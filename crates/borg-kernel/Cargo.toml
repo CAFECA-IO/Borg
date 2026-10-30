@@ -1,10 +1,23 @@
 [package]
 name = "borg-kernel"
-description = "Event bus, heartbeat, scheduling and lifecycle of a drone"
+description = "The Kernel: task loop, heartbeat, directive standstill, replay and the daemon worker"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
+
+[dependencies]
+borg-types.workspace = true
+borg-events.workspace = true
+borg-directive.workspace = true
+borg-mind.workspace = true
+borg-llm.workspace = true
+borg-exec.workspace = true
+borg-organs.workspace = true
+borg-chain.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
 
 [lints]
 workspace = true

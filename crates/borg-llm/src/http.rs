@@ -1,0 +1,264 @@
+//! 開發用的 Locutus 後端：任何 OpenAI 相容的 `/v1/chat/completions` 伺服器
+//! （llama.cpp 的 llama-server、Ollama、vLLM、LM Studio）。
+//!
+//! Locutus 節點（L1，`/borg/locutus/1` over libp2p、簽章與計量）完成前，以這個「免費模式」開發；
+//! 同一個後端也可以當成離線後備模型（指向本機的小模型）。
+
+use crate::pool::{LlmReply, LlmRequest, Locutus, LocutusError};
+use crate::{Price, Route, Section, Usage};
+use std::time::Duration;
+
+pub struct HttpLocutus {
+    id: String,
+    kind: Route,
+    base_url: String,
+    model: String,
+    api_key: Option<String>,
+    price: Price,
+}
+
+impl HttpLocutus {
+    /// `base_url` 例如 `http://127.0.0.1:8080/v1`；`model` 是伺服器上的模型名稱。
+    pub fn new(
+        id: impl Into<String>,
+        kind: Route,
+        base_url: impl Into<String>,
+        model: impl Into<String>,
+    ) -> HttpLocutus {
+        HttpLocutus {
+            id: id.into(),
+            kind,
+            base_url: base_url.into().trim_end_matches('/').to_owned(),
+            model: model.into(),
+            api_key: None,
+            price: Price {
+                input_per_mtok: 0,
+                cached_per_mtok: 0,
+                output_per_mtok: 0,
+                cache_ttl_s: 300,
+            },
+        }
+    }
+
+    pub fn with_api_key(mut self, key: impl Into<String>) -> HttpLocutus {
+        self.api_key = Some(key.into());
+        self
+    }
+
+    pub fn with_price(mut self, p: Price) -> HttpLocutus {
+        self.price = p;
+        self
+    }
+}
+
+fn join(sections: &[Section]) -> String {
+    sections
+        .iter()
+        .map(|s| format!("## {}\n{}", s.name, s.text))
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+/// 組成 OpenAI 相容的請求本文：快取標記之前的段落放 system，之後放 user，讓伺服器的前綴快取生效。
+pub fn chat_body(model: &str, req: &LlmRequest) -> serde_json::Value {
+    let mut body = serde_json::json!({
+        "model": model,
+        "messages": [
+            {"role": "system", "content": join(req.prompt.prefix())},
+            {"role": "user", "content": join(req.prompt.rest())},
+        ],
+        "max_tokens": req.max_tokens,
+        "temperature": 0,
+        "cache_prompt": true,
+    });
+    if let Some(schema) = &req.schema {
+        body["response_format"] = serde_json::json!({
+            "type": "json_schema",
+            "json_schema": {"name": "action", "strict": true, "schema": schema},
+        });
+    }
+    body
+}
+
+/// 解析回覆本文。
+pub fn parse_reply(v: &serde_json::Value) -> Result<LlmReply, LocutusError> {
+    let text = v["choices"][0]["message"]["content"]
+        .as_str()
+        .ok_or_else(|| {
+            LocutusError::Rejected(format!(
+                "unexpected reply: {}",
+                truncate(&v.to_string(), 200)
+            ))
+        })?
+        .to_owned();
+    let u = &v["usage"];
+    Ok(LlmReply {
+        text,
+        reported: Usage {
+            tokens_in: u["prompt_tokens"].as_u64().unwrap_or(0),
+            tokens_cached: u["prompt_tokens_details"]["cached_tokens"]
+                .as_u64()
+                .unwrap_or(0),
+            tokens_out: u["completion_tokens"].as_u64().unwrap_or(0),
+        },
+    })
+}
+
+fn truncate(s: &str, n: usize) -> String {
+    s.chars().take(n).collect()
+}
+
+impl Locutus for HttpLocutus {
+    fn id(&self) -> &str {
+        &self.id
+    }
+    fn kind(&self) -> Route {
+        self.kind
+    }
+    fn price(&self) -> Price {
+        self.price
+    }
+
+    fn complete(&mut self, req: &LlmRequest, timeout: Duration) -> Result<LlmReply, LocutusError> {
+        let agent: ureq::Agent = ureq::Agent::config_builder()
+            .timeout_global(Some(timeout))
+            .http_status_as_error(false)
+            .build()
+            .into();
+        let body = chat_body(&self.model, req).to_string();
+        let mut r = agent
+            .post(&format!("{}/chat/completions", self.base_url))
+            .header("Content-Type", "application/json")
+            .header("Idempotency-Key", &req.idem_key.to_hex());
+        if let Some(k) = &self.api_key {
+            r = r.header("Authorization", &format!("Bearer {k}"));
+        }
+        let mut resp = r.send(body.as_bytes()).map_err(|e| match e {
+            ureq::Error::Timeout(_) => LocutusError::Timeout,
+            other => LocutusError::Unreachable(other.to_string()),
+        })?;
+        let status = resp.status().as_u16();
+        let text = resp
+            .body_mut()
+            .read_to_string()
+            .map_err(|e| LocutusError::Unreachable(e.to_string()))?;
+        if status >= 500 || status == 429 {
+            return Err(LocutusError::Unreachable(format!("HTTP {status}")));
+        }
+        if status >= 400 {
+            return Err(LocutusError::Rejected(format!(
+                "HTTP {status}: {}",
+                truncate(&text, 200)
+            )));
+        }
+        let v: serde_json::Value = serde_json::from_str(&text)
+            .map_err(|e| LocutusError::Rejected(format!("bad JSON: {e}")))?;
+        parse_reply(&v)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Prompt;
+    use borg_types::sha256;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    fn req() -> LlmRequest {
+        LlmRequest {
+            model: "drone-lm".into(),
+            prompt: Prompt::new(
+                vec![Section::public("directive", "rules")],
+                vec![Section::private("task", "hi")],
+            )
+            .unwrap(),
+            max_tokens: 64,
+            schema: Some(serde_json::json!({"type": "object"})),
+            idem_key: sha256(b"k"),
+        }
+    }
+
+    #[test]
+    fn body_layout() {
+        let b = chat_body("m", &req());
+        assert_eq!(b["messages"][0]["content"], "## directive\nrules");
+        assert_eq!(b["messages"][1]["content"], "## task\nhi");
+        assert_eq!(b["response_format"]["type"], "json_schema");
+        assert_eq!(b["temperature"], 0);
+    }
+
+    /// 一個只回固定 JSON 的 HTTP 伺服器，順便記下收到的請求。
+    fn server(status: u16, body: &'static str) -> (String, std::sync::mpsc::Receiver<String>) {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/v1", l.local_addr().unwrap());
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            if let Some(Ok(mut c)) = l.incoming().next() {
+                let mut buf = vec![0u8; 65536];
+                let mut got = Vec::new();
+                loop {
+                    let n = c.read(&mut buf).unwrap_or(0);
+                    got.extend_from_slice(&buf[..n]);
+                    let s = String::from_utf8_lossy(&got).to_string();
+                    if let Some(i) = s.find("\r\n\r\n") {
+                        let len = s[..i]
+                            .lines()
+                            .find_map(|l| {
+                                l.to_ascii_lowercase()
+                                    .strip_prefix("content-length:")
+                                    .map(|v| v.trim().parse::<usize>().unwrap_or(0))
+                            })
+                            .unwrap_or(0);
+                        if got.len() >= i + 4 + len {
+                            break;
+                        }
+                    }
+                    if n == 0 {
+                        break;
+                    }
+                }
+                tx.send(String::from_utf8_lossy(&got).into_owned()).ok();
+                let _ = write!(c, "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            }
+        });
+        (url, rx)
+    }
+
+    #[test]
+    fn talks_to_an_openai_compatible_server() {
+        let (url, rx) = server(
+            200,
+            r#"{"choices":[{"message":{"content":"{\"action\":\"done\",\"summary\":\"ok\"}"}}],"usage":{"prompt_tokens":12,"completion_tokens":7}}"#,
+        );
+        let mut l = HttpLocutus::new("dev", Route::Public, url, "qwen").with_api_key("k-1");
+        let r = l.complete(&req(), Duration::from_secs(5)).unwrap();
+        assert_eq!(r.text, r#"{"action":"done","summary":"ok"}"#);
+        assert_eq!(r.reported.tokens_in, 12);
+        let sent = rx.recv().unwrap();
+        assert!(sent.starts_with("POST /v1/chat/completions"));
+        assert!(sent.to_ascii_lowercase().contains("idempotency-key: "));
+        assert!(sent.contains("Bearer k-1"));
+    }
+
+    #[test]
+    fn errors_map_to_failover_kinds() {
+        let (url, _rx) = server(503, "{}");
+        let mut l = HttpLocutus::new("dev", Route::Public, url, "m");
+        assert!(matches!(
+            l.complete(&req(), Duration::from_secs(5)),
+            Err(LocutusError::Unreachable(_))
+        ));
+        let (url, _rx) = server(400, r#"{"error":"bad"}"#);
+        let mut l = HttpLocutus::new("dev", Route::Public, url, "m");
+        assert!(matches!(
+            l.complete(&req(), Duration::from_secs(5)),
+            Err(LocutusError::Rejected(_))
+        ));
+        let mut l = HttpLocutus::new("dev", Route::Public, "http://127.0.0.1:9/v1", "m");
+        assert!(matches!(
+            l.complete(&req(), Duration::from_secs(2)),
+            Err(LocutusError::Unreachable(_))
+        ));
+    }
+}

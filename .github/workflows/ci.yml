@@ -17,9 +17,13 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+      # 沙箱測試需要非特權 user namespace（Ubuntu 24.04 預設以 AppArmor 限制）
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+        env:
+          BORG_REQUIRE_SANDBOX: "1"
 
   sim:
     runs-on: ubuntu-latest

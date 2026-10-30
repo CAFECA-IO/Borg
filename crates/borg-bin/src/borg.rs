@@ -1,18 +1,39 @@
-//! borg：命令列工具。M1 先提供不需要常駐程式的子命令。
+//! borg：命令列工具。連到 `droned` 的子命令以 `<root>/owner.key` 簽章（`--root` 或 `$BORG_ROOT`，預設 `~/.borg`）。
 
+use borg_bin::{default_root, key_path, socket_path};
 use borg_directive::{Context, Directive, Engine, Verdict};
+use borg_events::blob::BlobStore;
 use borg_events::EventLog;
+use borg_rpc::auth::Key;
+use borg_rpc::Client;
 use borg_types::Action;
+use serde_json::{json, Value};
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 const USAGE: &str = "\
 usage:
   borg --version
   borg log verify <events.jsonl>
-  borg directive check <platform.toml> [--owner <owner.toml>] [--untrusted] <action.json>";
+  borg directive check <platform.toml> [--owner <owner.toml>] [--untrusted] <action.json>
+  borg key new [--out FILE]
+  borg [--root DIR] status
+  borg [--root DIR] task create <request> [--steps N] [--budget MICRO_NANITE]
+  borg [--root DIR] task get|cancel|watch <task>
+  borg [--root DIR] task steer <task> <text>
+  borg [--root DIR] events [--task ID] [--since N] [--type T] [--wait S]
+  borg [--root DIR] replay <task> [--from N]
+  borg [--root DIR] pause|resume|directives";
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let mut root = default_root();
+    if let Some(i) = args.iter().position(|a| a == "--root") {
+        if let Some(r) = args.get(i + 1) {
+            root = PathBuf::from(r);
+            args.drain(i..i + 2);
+        }
+    }
     let refs: Vec<&str> = args.iter().map(String::as_str).collect();
     let r = match refs.as_slice() {
         ["--version"] | ["-V"] => {
@@ -21,6 +42,8 @@ fn main() -> ExitCode {
         }
         ["log", "verify", path] => log_verify(path),
         ["directive", "check", rest @ ..] => directive_check(rest),
+        ["key", "new", rest @ ..] => key_new(rest),
+        [cmd, rest @ ..] if is_rpc(cmd) => rpc(&root, cmd, rest),
         _ => Err(USAGE.to_owned()),
     };
     match r {
@@ -37,6 +60,14 @@ fn log_verify(path: &str) -> Result<(), String> {
         return Err(format!("{path}: no such file"));
     }
     let log = EventLog::open(path).map_err(|e| format!("{path}: {e}"))?;
+    // 同一目錄下有 blobs/ 時，也檢查每個模型輸入都能重建
+    let blobs_dir = std::path::Path::new(path).with_file_name("blobs");
+    if blobs_dir.is_dir() {
+        let blobs = BlobStore::open(&blobs_dir).map_err(|e| e.to_string())?;
+        let n =
+            borg_events::model::verify_inputs(&log, &blobs).map_err(|e| format!("{path}: {e}"))?;
+        println!("model inputs: {n} reconstructible");
+    }
     let tasks = log.count_by_task();
     println!(
         "ok: {} events, {} tasks, pending intents {}, head {}",
@@ -93,6 +124,129 @@ fn directive_check(args: &[&str]) -> Result<(), String> {
             rule: Some((issuer, id)),
         } => println!("allow ({issuer:?} rule {id})"),
         Verdict::Allow { rule: None } => println!("allow (class default)"),
+    }
+    Ok(())
+}
+
+fn key_new(args: &[&str]) -> Result<(), String> {
+    let k = Key::generate().map_err(|e| e.to_string())?;
+    match args {
+        ["--out", file] => {
+            use std::io::Write;
+            use std::os::unix::fs::OpenOptionsExt;
+            let mut f = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .open(file)
+                .map_err(|e| format!("{file}: {e}"))?;
+            f.write_all(k.to_hex().as_bytes())
+                .map_err(|e| e.to_string())?;
+            println!("{}", k.address());
+        }
+        [] => {
+            println!("address: {}", k.address());
+            println!("secret:  {}", k.to_hex());
+        }
+        _ => return Err(USAGE.to_owned()),
+    }
+    Ok(())
+}
+
+fn is_rpc(cmd: &str) -> bool {
+    matches!(
+        cmd,
+        "status" | "task" | "events" | "replay" | "pause" | "resume" | "directives"
+    )
+}
+
+fn opt<'a>(args: &'a [&str], name: &str) -> Option<&'a str> {
+    args.iter()
+        .position(|a| *a == name)
+        .and_then(|i| args.get(i + 1).copied())
+}
+
+fn print(v: &Value) {
+    println!("{}", serde_json::to_string_pretty(v).unwrap_or_default());
+}
+
+fn rpc(root: &std::path::Path, cmd: &str, args: &[&str]) -> Result<(), String> {
+    let kp = key_path(root);
+    let key =
+        Key::from_hex(&std::fs::read_to_string(&kp).map_err(|e| format!("{}: {e}", kp.display()))?)
+            .map_err(|e| e.to_string())?;
+    let mut c = Client::new(socket_path(root), key);
+    let call = |c: &mut Client, m: &str, p: Value| c.call(m, p).map_err(|e| e.to_string());
+    match (cmd, args) {
+        ("status", []) => print(&call(&mut c, "borg_status", json!({}))?),
+        ("directives", []) => print(&call(&mut c, "borg_directives", json!({}))?),
+        ("pause", []) => print(&call(&mut c, "borg_pause", json!({}))?),
+        ("resume", []) => print(&call(&mut c, "borg_resume", json!({}))?),
+        ("task", ["create", request, rest @ ..]) => {
+            let mut p = json!({ "request": request });
+            if let Some(n) = opt(rest, "--steps") {
+                p["max_steps"] = json!(n.parse::<u32>().map_err(|e| e.to_string())?);
+            }
+            if let Some(b) = opt(rest, "--budget") {
+                p["budget"] = json!(b.parse::<u64>().map_err(|e| e.to_string())?);
+            }
+            let r = call(&mut c, "borg_createTask", p)?;
+            println!("{}", r["task"].as_str().unwrap_or_default());
+        }
+        ("task", ["get", id]) => print(&call(&mut c, "borg_getTask", json!({ "task": id }))?),
+        ("task", ["cancel", id]) => print(&call(&mut c, "borg_cancelTask", json!({ "task": id }))?),
+        ("task", ["steer", id, text]) => print(&call(
+            &mut c,
+            "borg_steerTask",
+            json!({ "task": id, "text": text }),
+        )?),
+        ("task", ["watch", id]) => {
+            let mut since = 0u64;
+            loop {
+                let r = call(
+                    &mut c,
+                    "borg_events",
+                    json!({ "task": id, "since": since, "wait": 30, "types": ["step", "observation", "directive_check", "self_check", "task_end", "failure"] }),
+                )?;
+                since = r["next"].as_u64().unwrap_or(since);
+                for e in r["events"].as_array().cloned().unwrap_or_default() {
+                    let b = &e["body"];
+                    println!("#{} {}", e["seq"], b);
+                    if b["type"] == "task_end" {
+                        let v = call(&mut c, "borg_getTask", json!({ "task": id }))?;
+                        println!("outcome: {}", v["outcome"]);
+                        if let Some(o) = v["last_observation"].as_str() {
+                            println!("{o}");
+                        }
+                        return Ok(());
+                    }
+                }
+            }
+        }
+        ("events", rest) => {
+            let mut p = json!({
+                "since": opt(rest, "--since").and_then(|v| v.parse::<u64>().ok()).unwrap_or(0),
+                "wait": opt(rest, "--wait").and_then(|v| v.parse::<u64>().ok()).unwrap_or(0),
+            });
+            if let Some(t) = opt(rest, "--task") {
+                p["task"] = json!(t);
+            }
+            if let Some(t) = opt(rest, "--type") {
+                p["types"] = json!([t]);
+            }
+            print(&call(&mut c, "borg_events", p)?);
+        }
+        ("replay", [id, rest @ ..]) => {
+            let from = opt(rest, "--from")
+                .and_then(|v| v.parse::<u32>().ok())
+                .unwrap_or(1);
+            print(&call(
+                &mut c,
+                "borg_replay",
+                json!({ "task": id, "from_step": from }),
+            )?);
+        }
+        _ => return Err(USAGE.to_owned()),
     }
     Ok(())
 }

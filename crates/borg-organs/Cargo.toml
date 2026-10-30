@@ -1,10 +1,16 @@
 [package]
 name = "borg-organs"
-description = "sys / sense / net / mem / ext capability traits and built-in providers"
+description = "Capability interfaces (sys, sense, net, mem) and their built-in providers"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
+
+[dependencies]
+borg-types.workspace = true
+borg-exec.workspace = true
+serde.workspace = true
+libc.workspace = true
 
 [lints]
 workspace = true

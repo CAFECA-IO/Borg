@@ -31,21 +31,46 @@
 
 | type | 欄位 | 用途 |
 |---|---|---|
-| `heartbeat` | — | 心跳 |
-| `task_start` | `request_hash` | 任務開始 |
-| `step` | `n` | 第 n 步 |
-| `model_request` | `input_hash`, `model`, `locutus?` | 送進模型的請求（記雜湊與去向） |
-| `infer` | `locutus`, `tokens_in`, `tokens_cached`, `tokens_out`, `cost` | Locutus 推論的計費，Kernel 自己重算 |
+| `heartbeat` | — | 心跳（無指令停擺時停止） |
+| `task_start` | `request_hash`, `max_steps`, `budget`, `from` | 任務開始；請求原文在 blob |
+| `step` | `n` | 第 n 步（接在這一步的 `model_reply` 之後） |
+| `model_request` | `input_hash`, `model`, `locutus?`, `sections[{name, private, blob}]` | 送進模型的請求；每段內容在 blob。裁決請求的 `model` 以 `judge:` 開頭 |
+| `model_reply` | `input_hash`, `output`, `locutus?`, `signature?` | 模型的回覆（blob） |
+| `infer` | `locutus`, `tokens_in`, `tokens_cached`, `tokens_out`, `cost` | 推論計費，用 Kernel 自己重算的 token 數 |
 | `directive_check` | `action_hash`, `verdict`, `rule?` | 指令判定：`forbid` / `judge` / `allow` |
 | `intent` | `key`, `class`, `action_hash` | 跨越邊界的動作送出前的意圖 |
 | `outcome` | `key`, `ok`, `detail` | 意圖的結果 |
 | `needs_confirmation` | `key` | 續跑時無法確認是否已送達，等主人或雇主確認 |
-| `failure` | `step`, `reason` | 失敗 |
+| `tool_result` | `step`, `key`, `report` | 執行報告（exit code、signal、逾時、截斷、記憶體不足、輸出）的 JSON，在 blob |
+| `observation` | `step`, `content` | 這一步給模型看的結果（blob）；失敗以 `[error] ` 開頭 |
+| `steer` | `content` | 交辦者補充的指示（blob） |
+| `snapshot` | `path`, `before?` | Kernel 寫檔前的內容（blob）；`before` 為空表示原本不存在 |
+| `directive_state` | `kind`, `valid`, `version?`, `reason` | 讀到新版指令、指令無效或被撤銷 |
+| `anchor` | `head`, `events`, `block` | 日誌雜湊錨定到鏈上（每 12 次心跳） |
+| `external` | `source`, `content` | 注入的外部內容（不可信） |
+| `failure` | `step`, `reason` | 失敗（指令禁止、防禦規則、推論失敗、無法重建輸入…） |
 | `attribution` | `layer`, `earliest_step?` | 失敗歸因（PLAN §9.7.1） |
-| `self_check` | `signal`, `decision?` | 任務自檢的規則訊號或決定（PLAN §6.1） |
+| `self_check` | `signal`, `decision?` | 任務自檢的規則訊號（JSON）或決定 |
 | `task_end` | `outcome` | 結果類型（下表） |
 
 `task_end.outcome`：`success`、`abandoned`（判斷無法完成）、`steps_exhausted`、`budget_exhausted`、`directive_stopped`、`sandbox_unavailable`、`execution_error`、`cancelled`。
+
+## Blob 儲存與「輸入可重建」
+
+- 大段內容存在 `state/blobs/<前 2 碼>/<sha256>`（內容定址；讀取時驗證雜湊；寫入先寫暫存檔再改名）。
+- 每次送出模型請求前（`model::record_request`）：每段內容寫進 blob → 寫入 `model_request` → **從日誌重建一次並比對**；不符就寫 `failure` 並拒絕送出（PLAN §10.4 的不變式）。裁決請求同樣遵守。
+- 寫進日誌的是遮蔽 secret 之後、實際送出的內容。
+- `borg log verify <events.jsonl>`：驗證雜湊鏈；同目錄有 `blobs/` 時也逐一重建每個模型請求。
+
+## 重播（`borg_replay`）
+
+任務狀態完全由日誌推導（`TaskState::load`）。重播對每一步：
+
+1. 取出當時錄下的輸入；
+2. 只用「這個請求之前」的事件重新推導任務狀態，並組出輸入（固定開頭沿用當時錄下的段落），比對是否與當時送出的**完全相同**；
+3. 以目前的指令對錄下的行動再檢驗一次（不執行），列出當時與現在的判定。
+
+回傳每一步的結果與 `first_divergence`（第一個無法重現的步驟）。
 
 ## 冪等鍵與續跑
 

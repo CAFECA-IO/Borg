@@ -201,3 +201,67 @@ mod tests {
         .is_read_only());
     }
 }
+
+/// 行動格式的 JSON Schema，交給 Locutus 做文法約束解碼（PLAN §3.1）。
+pub fn action_schema() -> serde_json::Value {
+    use serde_json::json;
+    let s = |max: usize| json!({"type": "string", "minLength": 1, "maxLength": max});
+    let variant = |name: &str, props: serde_json::Value, required: &[&str]| {
+        let mut p = props.as_object().cloned().unwrap_or_default();
+        p.insert("action".into(), json!({"const": name}));
+        let mut req: Vec<&str> = vec!["action"];
+        req.extend_from_slice(required);
+        json!({"type": "object", "properties": p, "required": req, "additionalProperties": false})
+    };
+    json!({
+        "oneOf": [
+            variant("think", json!({"text": s(MAX_TEXT)}), &["text"]),
+            variant("run", json!({"argv": {"type": "array", "items": {"type": "string"}, "minItems": 1}}), &["argv"]),
+            variant("run", json!({"shell": s(MAX_TEXT)}), &["shell"]),
+            variant("write", json!({"path": s(4096), "content": {"type": "string", "maxLength": MAX_WRITE}}), &["path", "content"]),
+            variant("look", json!({"paths": {"type": "array", "items": {"type": "string"}, "minItems": 1}, "check": s(MAX_TEXT)}), &["paths", "check"]),
+            variant("recall", json!({"query": s(MAX_TEXT)}), &["query"]),
+            variant("ask_remote", json!({"question": s(MAX_TEXT)}), &["question"]),
+            variant("delegate", json!({
+                "brief": s(MAX_TEXT),
+                "tools": {"type": "array", "items": {"type": "string"}},
+                "max_steps": {"type": "integer", "minimum": 1},
+                "budget": {"type": "integer", "minimum": 0}
+            }), &["brief", "max_steps", "budget"]),
+            variant("done", json!({"summary": s(MAX_TEXT)}), &["summary"]),
+        ]
+    })
+}
+
+#[cfg(test)]
+mod schema_tests {
+    use super::*;
+
+    #[test]
+    fn schema_lists_every_action() {
+        let v = action_schema();
+        let names: std::collections::BTreeSet<String> = v["oneOf"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| {
+                x["properties"]["action"]["const"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned()
+            })
+            .collect();
+        for n in [
+            "think",
+            "run",
+            "write",
+            "look",
+            "recall",
+            "ask_remote",
+            "delegate",
+            "done",
+        ] {
+            assert!(names.contains(n), "{n}");
+        }
+    }
+}

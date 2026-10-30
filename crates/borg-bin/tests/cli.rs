@@ -55,6 +55,9 @@ fn log_verify_detects_tampering() {
             Some("t1"),
             EventBody::TaskStart {
                 request_hash: sha256(b"hi"),
+                max_steps: 10,
+                budget: 0,
+                from: "owner".into(),
             },
         )
         .unwrap();

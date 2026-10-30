@@ -27,6 +27,12 @@ repository = "https://github.com/CAFECA-IO/Borg"
 rust-version = "1.85"
 
 [workspace.dependencies]
+tree-sitter = "0.25"
+tree-sitter-bash = "0.25"
+libc = "0.2"
+k256 = { version = "0.13.4", default-features = false, features = ["ecdsa", "std"] }
+sha3 = "0.10.9"
+ureq = { version = "3.5", default-features = false, features = ["rustls"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 sha2 = "0.11.1"
@@ -39,9 +45,13 @@ borg-directive = { path = "crates/borg-directive" }
 borg-mind = { path = "crates/borg-mind" }
 borg-llm = { path = "crates/borg-llm" }
 borg-exec = { path = "crates/borg-exec" }
+borg-organs = { path = "crates/borg-organs" }
+borg-chain = { path = "crates/borg-chain" }
+borg-kernel = { path = "crates/borg-kernel" }
+borg-rpc = { path = "crates/borg-rpc" }
 
 [workspace.lints.rust]
-unsafe_code = "forbid"
+unsafe_code = "deny"   # 只在 borg-exec 的沙箱模組以 #[allow] 個別開放，並附 SAFETY 說明
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }

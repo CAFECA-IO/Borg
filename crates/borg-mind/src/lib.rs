@@ -6,7 +6,7 @@
 pub mod action;
 pub mod selfcheck;
 
-pub use action::{ActionError, ModelAction};
+pub use action::{action_schema, ActionError, ModelAction};
 pub use selfcheck::{
     decide, Calibration, Choice, Decision, DecisionInput, Handoff, Monitor, MonitorConfig, Signal,
     StepObservation,

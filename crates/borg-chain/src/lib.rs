@@ -1,6 +1,550 @@
-//! Borg 鏈的介面層：節點、錢包、收支、讀取 `Params`、指令與登錄、推論通道、雇用。
+//! Borg 鏈的介面層（PLAN §7.1、CHAIN.md）。
 //!
-//! 狀態：**尚未實作**，排在 M1（第一部分）、M6（第二部分）。設計見 `docs/design/PLAN.md` §7.1、`docs/design/CHAIN.md`。
+//! M1 第一部分：[`Chain`] 介面與 [`MockChain`]（模擬鏈）。鏈 C1 交付後以開發鏈的實作取代，介面不變。
+//! 模擬鏈實作 drone 在 M1 需要的部分：帳戶、餘額、轉帳、交易冪等鍵（`tx.idem_ttl` 30 天內重複的鍵
+//! 不再執行、回傳第一次的結果）、`DirectiveRegistry`（版本單調遞增、主人指令只接受帳戶登錄上的現任主人）、
+//! 事件日誌錨定。第二部分（再生、身份獎勵、陪審、委託、雇用）在 M6。
 
-/// 這個 crate 預定實作的階段。
-pub const PLANNED_MILESTONE: &str = "M1（第一部分）、M6（第二部分）";
+use borg_types::{Hash32, MicroNanite};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+/// 交易冪等鍵的保留時間（CHAIN.md `tx.idem_ttl`）。
+pub const IDEM_TTL_S: u64 = 30 * 24 * 3600;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DirectiveKind {
+    Platform,
+    Owner,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum TxKind {
+    /// 平台登記一個 drone 帳戶（M1 以平台交易代替主人身分憑證的自動登記）。
+    Register {
+        account: String,
+        owner: Option<String>,
+    },
+    Mint {
+        to: String,
+        amount: MicroNanite,
+    },
+    Transfer {
+        to: String,
+        amount: MicroNanite,
+    },
+    PublishDirective {
+        kind: DirectiveKind,
+        drone: Option<String>,
+        version: u32,
+        text: String,
+    },
+    RevokeDirective {
+        kind: DirectiveKind,
+        drone: Option<String>,
+    },
+    /// 事件日誌的雜湊錨定（PLAN §10.4）。
+    Anchor {
+        head: Hash32,
+        events: u64,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Tx {
+    pub from: String,
+    pub idem_key: Hash32,
+    pub kind: TxKind,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Receipt {
+    pub block: u64,
+    pub ok: bool,
+    pub detail: String,
+    /// 這是重送：回傳的是第一次的結果，沒有再執行。
+    #[serde(default)]
+    pub duplicate: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DirectiveRecord {
+    pub version: u32,
+    pub text: String,
+    pub block: u64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Account {
+    pub balance: MicroNanite,
+    pub owner: Option<String>,
+    pub last_anchor: Option<(Hash32, u64)>,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ChainError {
+    #[error("io: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("state: {0}")]
+    State(String),
+}
+
+/// drone 對鏈的需求。
+pub trait Chain: Send {
+    fn height(&self) -> u64;
+    fn account(&self, addr: &str) -> Option<Account>;
+    /// 送出交易。同一個冪等鍵在保留期內只執行一次，重送時回傳第一次的收據（`duplicate = true`）。
+    fn submit(&mut self, tx: Tx, now_s: u64) -> Result<Receipt, ChainError>;
+    /// `DirectiveRegistry.current(kind, drone)`。
+    fn directive(&self, kind: DirectiveKind, drone: Option<&str>) -> Option<DirectiveRecord>;
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct State {
+    height: u64,
+    platform: String,
+    accounts: BTreeMap<String, Account>,
+    directives: BTreeMap<String, DirectiveRecord>,
+    /// 撤銷後保留最後的版本號，新版本不能比它小。
+    last_version: BTreeMap<String, u32>,
+    idem: BTreeMap<String, (Receipt, u64)>,
+}
+
+/// 模擬鏈：每筆交易一個區塊；可選擇存成 JSON 檔（每筆交易後寫入）。
+pub struct MockChain {
+    s: State,
+    path: Option<PathBuf>,
+}
+
+fn dkey(kind: DirectiveKind, drone: Option<&str>) -> String {
+    match kind {
+        DirectiveKind::Platform => "platform".into(),
+        DirectiveKind::Owner => format!("owner:{}", drone.unwrap_or("")),
+    }
+}
+
+impl MockChain {
+    /// `platform` 是平台地址：只有它能發布平台指令、登記帳戶與鑄幣。
+    pub fn new(platform: impl Into<String>) -> MockChain {
+        MockChain {
+            s: State {
+                platform: platform.into(),
+                ..State::default()
+            },
+            path: None,
+        }
+    }
+
+    /// 開啟（不存在就建立）一個存成檔案的模擬鏈。
+    pub fn open(
+        path: impl AsRef<Path>,
+        platform: impl Into<String>,
+    ) -> Result<MockChain, ChainError> {
+        let path = path.as_ref().to_path_buf();
+        let s = if path.exists() {
+            serde_json::from_slice(&std::fs::read(&path)?)
+                .map_err(|e| ChainError::State(e.to_string()))?
+        } else {
+            State {
+                platform: platform.into(),
+                ..State::default()
+            }
+        };
+        Ok(MockChain {
+            s,
+            path: Some(path),
+        })
+    }
+
+    fn save(&self) -> Result<(), ChainError> {
+        if let Some(p) = &self.path {
+            let tmp = p.with_extension("tmp");
+            std::fs::write(
+                &tmp,
+                serde_json::to_vec_pretty(&self.s).map_err(|e| ChainError::State(e.to_string()))?,
+            )?;
+            std::fs::rename(tmp, p)?;
+        }
+        Ok(())
+    }
+
+    fn apply(&mut self, tx: &Tx) -> Result<String, String> {
+        let platform = tx.from == self.s.platform;
+        match &tx.kind {
+            TxKind::Register { account, owner } => {
+                if !platform {
+                    return Err("only the platform registers accounts in the mock chain".into());
+                }
+                if self.s.accounts.contains_key(account) {
+                    return Err("account exists".into());
+                }
+                self.s.accounts.insert(
+                    account.clone(),
+                    Account {
+                        owner: owner.clone(),
+                        ..Account::default()
+                    },
+                );
+                Ok(format!("registered {account}"))
+            }
+            TxKind::Mint { to, amount } => {
+                if !platform {
+                    return Err("only the platform mints".into());
+                }
+                self.s.accounts.entry(to.clone()).or_default().balance += amount;
+                Ok(format!("minted {amount} to {to}"))
+            }
+            TxKind::Transfer { to, amount } => {
+                let from = self.s.accounts.get_mut(&tx.from).ok_or("unknown sender")?;
+                if from.balance < *amount {
+                    return Err(format!("insufficient balance: {} < {amount}", from.balance));
+                }
+                from.balance -= amount;
+                self.s.accounts.entry(to.clone()).or_default().balance += amount;
+                Ok(format!("transferred {amount} to {to}"))
+            }
+            TxKind::PublishDirective {
+                kind,
+                drone,
+                version,
+                text,
+            } => {
+                match kind {
+                    DirectiveKind::Platform if !platform => {
+                        return Err("only the platform publishes it".into())
+                    }
+                    DirectiveKind::Owner => {
+                        let d = drone.as_deref().ok_or("owner directive needs a drone")?;
+                        let owner = self.s.accounts.get(d).and_then(|a| a.owner.clone());
+                        if owner.as_deref() != Some(tx.from.as_str()) {
+                            return Err(
+                                "only the current owner publishes the owner directive".into()
+                            );
+                        }
+                    }
+                    _ => {}
+                }
+                let k = dkey(*kind, drone.as_deref());
+                let last = self.s.last_version.get(&k).copied().unwrap_or(0);
+                if *version <= last {
+                    return Err(format!("version {version} is not newer than {last}"));
+                }
+                self.s.last_version.insert(k.clone(), *version);
+                self.s.directives.insert(
+                    k,
+                    DirectiveRecord {
+                        version: *version,
+                        text: text.clone(),
+                        block: self.s.height + 1,
+                    },
+                );
+                Ok(format!("published {kind:?} v{version}"))
+            }
+            TxKind::RevokeDirective { kind, drone } => {
+                let allowed = match kind {
+                    DirectiveKind::Platform => platform,
+                    DirectiveKind::Owner => {
+                        platform
+                            || drone
+                                .as_deref()
+                                .and_then(|d| self.s.accounts.get(d))
+                                .and_then(|a| a.owner.as_deref())
+                                == Some(tx.from.as_str())
+                    }
+                };
+                if !allowed {
+                    return Err("not allowed to revoke".into());
+                }
+                self.s.directives.remove(&dkey(*kind, drone.as_deref()));
+                Ok("revoked".into())
+            }
+            TxKind::Anchor { head, events } => {
+                let a = self.s.accounts.get_mut(&tx.from).ok_or("unknown account")?;
+                a.last_anchor = Some((*head, *events));
+                Ok(format!("anchored {events} events"))
+            }
+        }
+    }
+}
+
+impl Chain for MockChain {
+    fn height(&self) -> u64 {
+        self.s.height
+    }
+
+    fn account(&self, addr: &str) -> Option<Account> {
+        self.s.accounts.get(addr).cloned()
+    }
+
+    fn submit(&mut self, tx: Tx, now_s: u64) -> Result<Receipt, ChainError> {
+        self.s
+            .idem
+            .retain(|_, (_, t)| now_s.saturating_sub(*t) < IDEM_TTL_S);
+        let k = format!("{}:{}", tx.from, tx.idem_key.to_hex());
+        if let Some((r, _)) = self.s.idem.get(&k) {
+            return Ok(Receipt {
+                duplicate: true,
+                ..r.clone()
+            });
+        }
+        let result = self.apply(&tx);
+        self.s.height += 1;
+        let r = Receipt {
+            block: self.s.height,
+            ok: result.is_ok(),
+            detail: result.unwrap_or_else(|e| e),
+            duplicate: false,
+        };
+        self.s.idem.insert(k, (r.clone(), now_s));
+        self.save()?;
+        Ok(r)
+    }
+
+    fn directive(&self, kind: DirectiveKind, drone: Option<&str>) -> Option<DirectiveRecord> {
+        self.s.directives.get(&dkey(kind, drone)).cloned()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use borg_types::{sha256, NANITE};
+
+    fn tx(from: &str, key: &str, kind: TxKind) -> Tx {
+        Tx {
+            from: from.into(),
+            idem_key: sha256(key.as_bytes()),
+            kind,
+        }
+    }
+
+    fn setup() -> MockChain {
+        let mut c = MockChain::new("platform");
+        for (k, t) in [
+            (
+                "r1",
+                TxKind::Register {
+                    account: "drone-1".into(),
+                    owner: Some("alice".into()),
+                },
+            ),
+            (
+                "m1",
+                TxKind::Mint {
+                    to: "drone-1".into(),
+                    amount: 100 * NANITE,
+                },
+            ),
+        ] {
+            assert!(c.submit(tx("platform", k, t), 0).unwrap().ok);
+        }
+        c
+    }
+
+    #[test]
+    fn transfers_are_idempotent_within_ttl() {
+        let mut c = setup();
+        let t = tx(
+            "drone-1",
+            "pay-1",
+            TxKind::Transfer {
+                to: "bob".into(),
+                amount: 10 * NANITE,
+            },
+        );
+        let r1 = c.submit(t.clone(), 100).unwrap();
+        let r2 = c.submit(t.clone(), 200).unwrap();
+        assert!(r1.ok && !r1.duplicate);
+        assert!(r2.duplicate && r2.block == r1.block);
+        assert_eq!(c.account("drone-1").unwrap().balance, 90 * NANITE);
+        // 保留期過後同一個鍵視為新交易
+        let r3 = c.submit(t, 100 + IDEM_TTL_S).unwrap();
+        assert!(!r3.duplicate);
+        assert_eq!(c.account("drone-1").unwrap().balance, 80 * NANITE);
+    }
+
+    #[test]
+    fn insufficient_balance_fails_without_effect() {
+        let mut c = setup();
+        let r = c
+            .submit(
+                tx(
+                    "drone-1",
+                    "big",
+                    TxKind::Transfer {
+                        to: "bob".into(),
+                        amount: 1000 * NANITE,
+                    },
+                ),
+                1,
+            )
+            .unwrap();
+        assert!(!r.ok);
+        assert_eq!(c.account("drone-1").unwrap().balance, 100 * NANITE);
+    }
+
+    #[test]
+    fn directive_registry_rules() {
+        let mut c = setup();
+        let publish = |kind, drone: Option<&str>, version, text: &str| TxKind::PublishDirective {
+            kind,
+            drone: drone.map(str::to_owned),
+            version,
+            text: text.into(),
+        };
+        assert!(
+            !c.submit(
+                tx(
+                    "mallory",
+                    "p0",
+                    publish(DirectiveKind::Platform, None, 1, "x")
+                ),
+                1
+            )
+            .unwrap()
+            .ok
+        );
+        assert!(
+            c.submit(
+                tx(
+                    "platform",
+                    "p1",
+                    publish(DirectiveKind::Platform, None, 1, "v1")
+                ),
+                1
+            )
+            .unwrap()
+            .ok
+        );
+        assert!(
+            !c.submit(
+                tx(
+                    "platform",
+                    "p2",
+                    publish(DirectiveKind::Platform, None, 1, "again")
+                ),
+                1
+            )
+            .unwrap()
+            .ok
+        );
+        assert!(
+            c.submit(
+                tx(
+                    "platform",
+                    "p3",
+                    publish(DirectiveKind::Platform, None, 2, "v2")
+                ),
+                1
+            )
+            .unwrap()
+            .ok
+        );
+        assert_eq!(
+            c.directive(DirectiveKind::Platform, None).unwrap().text,
+            "v2"
+        );
+        // 主人指令：只接受帳戶登錄上的現任主人
+        assert!(
+            !c.submit(
+                tx(
+                    "bob",
+                    "o0",
+                    publish(DirectiveKind::Owner, Some("drone-1"), 1, "x")
+                ),
+                1
+            )
+            .unwrap()
+            .ok
+        );
+        assert!(
+            c.submit(
+                tx(
+                    "alice",
+                    "o1",
+                    publish(DirectiveKind::Owner, Some("drone-1"), 1, "mine")
+                ),
+                1
+            )
+            .unwrap()
+            .ok
+        );
+        assert_eq!(
+            c.directive(DirectiveKind::Owner, Some("drone-1"))
+                .unwrap()
+                .text,
+            "mine"
+        );
+        // 撤銷後沒有有效指令；之後不能用舊版本號重新發布
+        assert!(
+            c.submit(
+                tx(
+                    "platform",
+                    "rv",
+                    TxKind::RevokeDirective {
+                        kind: DirectiveKind::Platform,
+                        drone: None
+                    }
+                ),
+                2
+            )
+            .unwrap()
+            .ok
+        );
+        assert!(c.directive(DirectiveKind::Platform, None).is_none());
+        assert!(
+            !c.submit(
+                tx(
+                    "platform",
+                    "p4",
+                    publish(DirectiveKind::Platform, None, 2, "old")
+                ),
+                2
+            )
+            .unwrap()
+            .ok
+        );
+    }
+
+    #[test]
+    fn persists_to_file() {
+        let p = std::env::temp_dir().join(format!("borg-chain-{}.json", std::process::id()));
+        let _ = std::fs::remove_file(&p);
+        {
+            let mut c = MockChain::open(&p, "platform").unwrap();
+            c.submit(
+                tx(
+                    "platform",
+                    "m",
+                    TxKind::Mint {
+                        to: "d".into(),
+                        amount: 5,
+                    },
+                ),
+                0,
+            )
+            .unwrap();
+        }
+        let mut c = MockChain::open(&p, "ignored").unwrap();
+        assert_eq!(c.account("d").unwrap().balance, 5);
+        assert!(
+            c.submit(
+                tx(
+                    "platform",
+                    "m",
+                    TxKind::Mint {
+                        to: "d".into(),
+                        amount: 5
+                    }
+                ),
+                1
+            )
+            .unwrap()
+            .duplicate
+        );
+        let _ = std::fs::remove_file(&p);
+    }
+}

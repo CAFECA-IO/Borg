@@ -4,24 +4,30 @@ Borg 是一群自主的 AI 節點——**drone**——組成的 **Collective**�
 
 這個倉庫是 Rust 重構版（前身是 Python 版的 SinoBee）。名詞對照見 [docs/NAMING.md](docs/NAMING.md)。
 
-> 狀態：**M0 骨架 ＋ M1 核心元件**。`droned` 還不能運行任務；可以獨立測試的核心（事件日誌、指令引擎、行動格式、行動管線、Locutus 計費、任務自檢）已完成並有測試。
+> 狀態：**M1 大部分完成**。`droned` 可以接任何 OpenAI 相容的推論伺服器（llama-server、Ollama、vLLM）當開發用的 Locutus，
+> 透過 `borg` CLI 交辦任務、在 Landlock 沙箱內執行、全程記入可重播的事件日誌。驗收對照與尚未完成的項目見
+> [docs/M1-STATUS.md](docs/M1-STATUS.md)（libp2p、正式鏈與 Locutus 節點、內嵌離線模型等待其他工作）。
 
 ## 目錄
 
 ```
 crates/          Rust workspace（16 個 crate）
   borg-types       共用型別：雜湊、動作、動作類別表、nanite 單位
-  borg-events      事件日誌：雜湊鏈、意圖與冪等鍵、續跑
+  borg-events      事件日誌：雜湊鏈、意圖與冪等鍵、blob 儲存、輸入可重建、重播紀錄
   borg-directive   指令格式與規則引擎（forbid → judge → allow）、裁決組合
-  borg-mind        行動格式、任務自檢（規則監控、校準、決策、交接包）
-  borg-llm         Locutus 用戶端核心：前綴快取、報價驗證、Kernel 計費、付款通道、路由
-  borg-exec        唯一的行動管線：判定 → 裁決 → 意圖 → 執行 → 結果、續跑
+  borg-mind        行動格式與 JSON Schema、任務自檢（規則監控、校準、決策、交接包）
+  borg-llm         Locutus 用戶端：選擇與故障轉移、離線後備、secret 遮蔽、Kernel 計費、付款通道、HTTP 後端
+  borg-exec        唯一的行動管線、shell 解析、防禦規則、Landlock 沙箱（borg-sandbox）、出口代理
+  borg-organs      原生能力：sys（本機／沙箱）、sense、mem 的最小版本
+  borg-chain       鏈的介面與模擬鏈（帳戶、轉帳、交易冪等鍵、DirectiveRegistry、錨定）
+  borg-kernel      任務迴圈、裁決者、心跳與錨定、無指令停擺、續跑、重播、常駐工作執行緒
+  borg-rpc         borg_* JSON-RPC：secp256k1 簽章、防重放、角色
   borg-bin         droned（drone 常駐程式）與 borg（CLI）
-  borg-kernel、borg-rpc、borg-organs、borg-memory、borg-tools、
-  borg-chain、borg-hive、borg-genome、borg-vinculum   之後的里程碑（目前是空殼）
+  borg-memory、borg-tools、borg-hive、borg-genome、borg-vinculum   之後的里程碑（目前是空殼）
 genomes/seed/    種子基因組
 docs/design/     設計文件（PLAN 是總計劃）
-docs/spec/       格式與介面規格（事件日誌、指令、行動、RPC）
+docs/spec/       格式與介面規格（事件日誌、指令、行動、RPC、沙箱）
+docs/M1-STATUS.md  M1 驗收對照
 docs/reference/  參考研究
 docs/history/    歷次審查與提案
 sim/             經濟與社群模擬的回歸測試（30 項）
@@ -29,7 +35,8 @@ sim/             經濟與社群模擬的回歸測試（30 項）
 
 ## 建置與測試
 
-需要 Rust 1.85 以上與 Python 3.10 以上。
+需要 Rust 1.85 以上、C 編譯器（tree-sitter）與 Python 3.10 以上。沙箱的整合測試需要 Linux 的非特權 user namespace
+與 Landlock；不支援的環境會略過（設定 `BORG_REQUIRE_SANDBOX=1` 則改為失敗，CI 使用這個設定）。
 
 ```sh
 cargo test --workspace
@@ -41,13 +48,24 @@ python3 -m sim.regress --quick     # 設計回歸測試（約 20 秒；不加 --
 ## 試用
 
 ```sh
-cargo build
-# 指令判定
-./target/debug/borg directive check docs/spec/examples/platform.toml \
+cargo build --release
+B=./target/release
+# 建立開發環境（~/.borg：種子基因組、模擬鏈、主人金鑰）；Locutus 指向任何 OpenAI 相容端點
+$B/droned init --locutus http://127.0.0.1:11434/v1 --model qwen2.5:7b
+$B/droned run &
+$B/borg status
+T=$($B/borg task create "列出工作目錄並建立 hello.txt")
+$B/borg task watch $T
+$B/borg replay $T                                   # 以錄下的輸出重播，檢查每一步的輸入都能重現
+$B/borg log verify ~/.borg/state/events.jsonl       # 驗證雜湊鏈與每個模型輸入
+
+# 只檢查指令判定（不需要 droned）
+$B/borg directive check docs/spec/examples/platform.toml \
     --owner docs/spec/examples/owner.toml docs/spec/examples/action-net.json
-# 驗證事件日誌的雜湊鏈
-./target/debug/borg log verify ~/.borg/state/events.jsonl
 ```
+
+在 Linux 上把 `~/.borg/droned.toml` 的 `[exec] sandbox` 設成 `true`，模型的 `run` 會在 Landlock 沙箱內執行（見
+[docs/spec/sandbox.md](docs/spec/sandbox.md)）；`droned sandbox-check` 執行啟動自檢。macOS 上沙箱不可用，請以 Docker 部署 drone。
 
 ## 里程碑
 
@@ -64,7 +82,7 @@ MVP 共 41.5 週（詳見 [docs/design/PLAN.md](docs/design/PLAN.md) §13）：
 | M6 | 再生、身份獎勵、陪審、委託、雇用 | 6.5 |
 | M7 | 最小 Hive、檔案市場、通訊與部署 | 5 |
 
-本輪提前完成了 M2 的規則引擎核心（指令格式與判定順序）與 M4 的任務自檢核心，因為它們能獨立測試、且行動管線需要它們。
+M0 時提前完成了 M2 的規則引擎核心與 M4 的任務自檢核心（規則監控與決策），因為行動管線需要它們。
 
 ## 授權
 

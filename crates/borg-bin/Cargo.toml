@@ -6,6 +6,10 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
+[lib]
+name = "borg_bin"
+path = "src/lib.rs"
+
 [[bin]]
 name = "droned"
 path = "src/droned.rs"
@@ -18,8 +22,15 @@ path = "src/borg.rs"
 borg-types.workspace = true
 borg-events.workspace = true
 borg-directive.workspace = true
+borg-llm.workspace = true
+borg-exec.workspace = true
+borg-organs.workspace = true
+borg-chain.workspace = true
+borg-kernel.workspace = true
+borg-rpc.workspace = true
+serde.workspace = true
 serde_json.workspace = true
-
+toml.workspace = true
 
 [lints]
 workspace = true

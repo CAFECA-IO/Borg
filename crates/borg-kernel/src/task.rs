@@ -1,0 +1,346 @@
+//! 任務狀態：完全由事件日誌推導（PLAN §10.4「推導」），續跑與重播都用同一個函式。
+//!
+//! 一步的事件順序：`ModelRequest` → `ModelReply` → `Infer` → `Step{n}` → （指令檢驗、意圖、結果…）→ `Observation{n}`。
+//! 裁決請求的模型名稱以 `judge:` 開頭，不算在步驟裡。
+
+use borg_events::blob::BlobStore;
+use borg_events::model::{InputSection, ModelInput};
+use borg_events::{EventBody, EventLog, TaskOutcome};
+use borg_types::{Hash32, MicroNanite};
+use std::collections::HashSet;
+
+pub const JUDGE_MODEL_PREFIX: &str = "judge:";
+/// 觀察中標示失敗的開頭（自檢以它判斷「錯誤」）。
+pub const ERROR_PREFIX: &str = "[error] ";
+/// 完整列出的最近步數；更早的只列一行摘要。
+const FULL_HISTORY: usize = 12;
+const OBS_MAX: usize = 4000;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct StepRecord {
+    pub n: u32,
+    pub action: Option<String>,
+    pub observation: Option<String>,
+    pub locutus: Option<String>,
+}
+
+impl StepRecord {
+    pub fn is_error(&self) -> bool {
+        self.observation
+            .as_deref()
+            .is_some_and(|o| o.starts_with(ERROR_PREFIX))
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TaskState {
+    pub id: String,
+    pub request: String,
+    pub from: String,
+    pub max_steps: u32,
+    pub budget: MicroNanite,
+    pub steps: Vec<StepRecord>,
+    /// (在第幾步之後, 內容)
+    pub steers: Vec<(u32, String)>,
+    pub spent: MicroNanite,
+    pub outcome: Option<TaskOutcome>,
+    pub signals: Vec<String>,
+    pub started_at: u64,
+    /// 上下文是否含不可信內容（M1：外部內容事件出現過就算）。
+    pub untrusted: bool,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum TaskError {
+    #[error("task {0} not found")]
+    NotFound(String),
+    #[error("blob: {0}")]
+    Blob(#[from] std::io::Error),
+}
+
+fn text(blobs: &BlobStore, h: &Hash32) -> Result<String, TaskError> {
+    Ok(String::from_utf8_lossy(&blobs.get(h)?).into_owned())
+}
+
+impl TaskState {
+    pub fn load(log: &EventLog, blobs: &BlobStore, id: &str) -> Result<TaskState, TaskError> {
+        let mut st: Option<TaskState> = None;
+        let mut judge_inputs: HashSet<Hash32> = HashSet::new();
+        let mut pending: Option<(String, Option<String>)> = None;
+        for e in log
+            .events()
+            .iter()
+            .filter(|e| e.task.as_deref() == Some(id))
+        {
+            if let EventBody::TaskStart {
+                request_hash,
+                max_steps,
+                budget,
+                from,
+            } = &e.body
+            {
+                st = Some(TaskState {
+                    id: id.to_owned(),
+                    request: text(blobs, request_hash)?,
+                    from: from.clone(),
+                    max_steps: *max_steps,
+                    budget: *budget,
+                    started_at: e.ts,
+                    ..TaskState::default()
+                });
+                continue;
+            }
+            let Some(s) = st.as_mut() else { continue };
+            match &e.body {
+                EventBody::ModelRequest {
+                    input_hash, model, ..
+                } if model.starts_with(JUDGE_MODEL_PREFIX) => {
+                    judge_inputs.insert(*input_hash);
+                }
+                EventBody::ModelReply {
+                    input_hash,
+                    output,
+                    locutus,
+                    ..
+                } if !judge_inputs.contains(input_hash) => {
+                    pending = Some((text(blobs, output)?, locutus.clone()));
+                }
+                EventBody::Step { n } => {
+                    let (action, locutus) =
+                        pending.take().map_or((None, None), |(a, l)| (Some(a), l));
+                    s.steps.push(StepRecord {
+                        n: *n,
+                        action,
+                        observation: None,
+                        locutus,
+                    });
+                    s.signals.clear();
+                }
+                EventBody::Observation { step, content } => {
+                    let o = text(blobs, content)?;
+                    if let Some(r) = s.steps.iter_mut().rev().find(|r| r.n == *step) {
+                        r.observation = Some(o);
+                    }
+                }
+                EventBody::Steer { content } => {
+                    s.steers.push((s.steps.len() as u32, text(blobs, content)?));
+                }
+                EventBody::Infer { cost, .. } => s.spent += cost,
+                EventBody::SelfCheck { signal, .. } => s.signals.push(signal.clone()),
+                EventBody::External { .. } => s.untrusted = true,
+                EventBody::TaskEnd { outcome } => s.outcome = Some(*outcome),
+                _ => {}
+            }
+        }
+        st.ok_or_else(|| TaskError::NotFound(id.to_owned()))
+    }
+
+    pub fn next_step(&self) -> u32 {
+        self.steps.len() as u32 + 1
+    }
+
+    fn history(&self) -> String {
+        let mut out = String::new();
+        let cut = self.steps.len().saturating_sub(FULL_HISTORY);
+        for (i, r) in self.steps.iter().enumerate() {
+            let action = r.action.as_deref().unwrap_or("(none)");
+            let obs = r.observation.as_deref().unwrap_or("(no result recorded)");
+            if i < cut {
+                let first = obs.lines().next().unwrap_or("");
+                out.push_str(&format!(
+                    "- 第 {} 步：{} → {}\n",
+                    r.n,
+                    truncate(action, 160),
+                    truncate(first, 160)
+                ));
+            } else {
+                out.push_str(&format!(
+                    "### 第 {} 步\n動作：{}\n結果：\n{}\n\n",
+                    r.n,
+                    action,
+                    truncate(obs, OBS_MAX)
+                ));
+            }
+        }
+        if out.is_empty() {
+            out.push_str("（尚未有任何步驟）");
+        }
+        out
+    }
+
+    /// 這一步的模型輸入。`prefix` 是公開的固定開頭（指令、準則、劇本、格式），其餘依任務狀態產生。
+    /// 只依日誌推導出的狀態，不讀時鐘，所以重播時能產生相同的輸入。
+    pub fn build_input(
+        &self,
+        model: &str,
+        prefix: &[InputSection],
+        owner_directive: Option<&str>,
+    ) -> ModelInput {
+        let mut sections = prefix.to_vec();
+        if let Some(o) = owner_directive {
+            sections.push(InputSection {
+                name: "owner-directive".into(),
+                private: true,
+                text: o.to_owned(),
+            });
+        }
+        sections.push(InputSection {
+            name: "task".into(),
+            private: true,
+            text: format!("交辦者：{}\n\n{}", self.from, self.request),
+        });
+        sections.push(InputSection {
+            name: "history".into(),
+            private: true,
+            text: self.history(),
+        });
+        if !self.steers.is_empty() {
+            let t = self
+                .steers
+                .iter()
+                .map(|(after, s)| format!("- （第 {after} 步之後）{s}"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            sections.push(InputSection {
+                name: "steer".into(),
+                private: true,
+                text: t,
+            });
+        }
+        let mut status = format!(
+            "預算：步數 {}/{}、推論花費 {}/{}（micro-nanite）",
+            self.steps.len(),
+            self.max_steps,
+            self.spent,
+            if self.budget == 0 {
+                "不限".to_owned()
+            } else {
+                self.budget.to_string()
+            }
+        );
+        if !self.signals.is_empty() {
+            status.push_str(&format!("\n自檢訊號：{}", self.signals.join("；")));
+            status.push_str("\n請依「失敗處理」劇本決定：換方法、求助，或判斷無法完成並交接。");
+        }
+        status.push_str("\n請只輸出一個符合行動格式的 JSON 物件。");
+        sections.push(InputSection {
+            name: "status".into(),
+            private: false,
+            text: status,
+        });
+        ModelInput {
+            model: model.to_owned(),
+            sections,
+        }
+    }
+}
+
+pub fn truncate(s: &str, max: usize) -> String {
+    if s.chars().count() <= max {
+        return s.to_owned();
+    }
+    let head: String = s.chars().take(max).collect();
+    format!("{head}…（截斷）")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use borg_events::model::{record_reply, record_request};
+    use borg_types::sha256;
+
+    #[test]
+    fn state_is_derived_from_the_log() {
+        let mut log = EventLog::in_memory();
+        let mut blobs = BlobStore::in_memory();
+        let req = blobs.put(b"list files").unwrap();
+        log.append(
+            1,
+            Some("t1"),
+            EventBody::TaskStart {
+                request_hash: req,
+                max_steps: 5,
+                budget: 1000,
+                from: "owner".into(),
+            },
+        )
+        .unwrap();
+        let input = ModelInput {
+            model: "m".into(),
+            sections: vec![],
+        };
+        let h = record_request(&mut log, &mut blobs, 2, "t1", &input, None).unwrap();
+        record_reply(
+            &mut log,
+            &mut blobs,
+            2,
+            "t1",
+            h,
+            r#"{"action":"run","argv":["ls"]}"#,
+            Some("loc"),
+        )
+        .unwrap();
+        log.append(
+            2,
+            Some("t1"),
+            EventBody::Infer {
+                locutus: "loc".into(),
+                tokens_in: 1,
+                tokens_cached: 0,
+                tokens_out: 1,
+                cost: 7,
+            },
+        )
+        .unwrap();
+        log.append(2, Some("t1"), EventBody::Step { n: 1 }).unwrap();
+        // 裁決請求不算在步驟裡
+        let j = ModelInput {
+            model: format!("{JUDGE_MODEL_PREFIX}m"),
+            sections: vec![],
+        };
+        let hj = record_request(&mut log, &mut blobs, 2, "t1", &j, None).unwrap();
+        record_reply(
+            &mut log,
+            &mut blobs,
+            2,
+            "t1",
+            hj,
+            "{\"allow\":true}",
+            Some("other"),
+        )
+        .unwrap();
+        let o = blobs.put(b"a.txt").unwrap();
+        log.append(
+            2,
+            Some("t1"),
+            EventBody::Observation {
+                step: 1,
+                content: o,
+            },
+        )
+        .unwrap();
+        let s = blobs.put(b"also check b").unwrap();
+        log.append(3, Some("t1"), EventBody::Steer { content: s })
+            .unwrap();
+
+        let st = TaskState::load(&log, &blobs, "t1").unwrap();
+        assert_eq!(st.request, "list files");
+        assert_eq!(st.steps.len(), 1);
+        assert_eq!(
+            st.steps[0].action.as_deref(),
+            Some(r#"{"action":"run","argv":["ls"]}"#)
+        );
+        assert_eq!(st.steps[0].observation.as_deref(), Some("a.txt"));
+        assert_eq!(st.spent, 7);
+        assert_eq!(st.steers, vec![(1, "also check b".to_owned())]);
+        let input = st.build_input("m", &[], None);
+        assert!(input.sections.iter().any(|s| s.name == "steer"));
+        // 同樣的日誌兩次推導出相同的輸入
+        let again = TaskState::load(&log, &blobs, "t1")
+            .unwrap()
+            .build_input("m", &[], None);
+        assert_eq!(input.hash(), again.hash());
+        assert!(TaskState::load(&log, &blobs, "nope").is_err());
+        let _ = sha256(b"");
+    }
+}

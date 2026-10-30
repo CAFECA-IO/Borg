@@ -1,37 +1,52 @@
 # borg_* RPC
 
-> 實作：`crates/borg-rpc`（M1 後段）。設計依據：PLAN §11。這份是要實作的介面約定；目前尚未實作。
+> 實作：`crates/borg-rpc`。設計依據：PLAN §11。
 
-## 通道
+## 傳輸
 
-- **JSON-RPC**：掛在鏈節點原有的 JSON-RPC 上（`borg_*` 命名空間），預設只綁 127.0.0.1。
-- **libp2p**：請求與回應協定 `/borg/rpc/1.0`，傳送同樣的 JSON-RPC 訊息（CBOR 編碼）。
-- 第一階段鏈節點為子程序：節點把 `borg_*` 請求經本機 Unix socket 轉給 `droned`；socket 只接受 `droned` 系統使用者（`SO_PEERCRED`）。
+| 通道 | 狀態 | 說明 |
+|---|---|---|
+| 本機 Unix socket | **M1 已實作** | `<root>/run/droned.sock`，權限 0600；只接受與 `droned` 同一個使用者（或 root）的連線（`SO_PEERCRED`）。一行一個 JSON-RPC 2.0 請求，一行一個回應 |
+| 鏈節點 JSON-RPC 轉接 | 待鏈 C1 | 鏈節點把 `borg_*` 命名空間經上面的 Unix socket 轉給 `droned` |
+| libp2p `/borg/rpc/1.0` | 待 libp2p 整合 | 同一組方法，CBOR 編碼 |
 
 ## 簽章
 
-每個 `borg_*` 請求附上呼叫者私鑰對 `(method, H(params), ts, nonce)` 的簽章（secp256k1，與鏈上帳戶相同）；本機的 `borg` CLI 也一樣。依簽章者的地址判斷角色。
+每個請求都要有 `auth`：
 
-| 角色 | 判斷方式 | 範圍 |
-|---|---|---|
-| platform | 編譯進 Kernel 的平台公鑰 | 升級、裁罰、暫停／恢復、調閱事件 |
-| owner | 帳戶登錄上的主人 | 交辦任務、Hive、暫停／恢復、注資、記憶／知識／工具 |
-| employer | 有效 `Hire` 的雇主 | 只限雇用範圍內的任務方法與其事件 |
-| host | 無主 drone 的宿主 | `borg_status` 的公開欄位 |
-| user / peer | 其他人與其他 drone | 請求任務或對話（drone 可拒絕）、協作 |
+```json
+{"jsonrpc":"2.0","id":1,"method":"borg_getTask","params":{"task":"t1-ab12cd"},
+ "auth":{"addr":"0x7e5f…","ts":1793318400,"nonce":"<24 hex>","sig":"<130 hex>"}}
+```
 
-## M1 要實作的方法
+- 簽章內容：`H("borg-rpc-v1", method, H(params_json), ts, nonce)`，`H` 同事件日誌的長度前綴 SHA-256。
+- `sig` 是 secp256k1 的可回復簽章（r ‖ s ‖ v，65 位元組）。伺服器回復出公鑰、導出 Ethereum 形式的地址，必須等於 `addr`。
+- `ts` 與伺服器時間相差不超過 300 秒；同一地址的 `nonce` 在時間窗內只能用一次（防重放）。
+- `borg key new` 產生金鑰；`droned init` 在沒有指定主人時產生 `<root>/owner.key`。
 
-| 方法 | 參數 | 回傳 |
-|---|---|---|
-| `borg_status` | — | 生命狀態、nanite、身體狀態、目前議程（host 只看公開欄位） |
-| `borg_createTask` | `request`, `budget?`, `max_steps?` | `task` id |
-| `borg_getTask` | `task` | 狀態、進度（已完成子目標／總數）、預算用量、結果類型 |
-| `borg_steerTask` | `task`, `text` | 因指令停止的任務回錯誤 |
-| `borg_cancelTask` | `task` | — |
-| `borg_events` | `since?`, `types?`, `task?`, `wait?`（≤ 60 秒） | 事件（格式見 event-log.md）；完整內容限 owner、platform |
-| `borg_directives` | — | 目前的指令、版本、區塊高度（唯讀） |
-| `borg_pause` / `borg_resume` | — | platform、owner |
+## 角色
+
+| 角色 | 判斷方式 |
+|---|---|
+| platform | 設定的平台地址（正式版為編譯進 Kernel 的平台公鑰） |
+| owner | 帳戶登錄上的主人地址（或設定檔 `roles.owner`） |
+| employer | 有效 `Hire` 的雇主（M6） |
+| host | 無主 drone 的宿主 |
+| user | 其他簽章者 |
+
+## 方法（M1）
+
+| 方法 | 參數 | 允許的角色 | 回傳 |
+|---|---|---|---|
+| `borg_status` | — | 全部（host、user 只看公開欄位） | `{role, status}` |
+| `borg_createTask` | `request`, `max_steps?`, `budget?` | owner | `{task}` |
+| `borg_getTask` | `task` | owner、platform | 任務檢視：步數、花費、結果類型、最後的動作與觀察、自檢訊號 |
+| `borg_steerTask` | `task`, `text` | owner | 已結束或因指令停止的任務回錯誤 |
+| `borg_cancelTask` | `task` | owner | 立即終止正在執行的指令，記錄 `cancelled` |
+| `borg_events` | `since?`, `types?`, `task?`, `limit?`（≤1000）, `wait?`（≤60 秒長輪詢） | owner、platform | `{events, next}` |
+| `borg_directives` | — | owner、platform | 平台與主人指令的版本、鏈高度、停擺原因 |
+| `borg_pause` / `borg_resume` | — | owner、platform | — |
+| `borg_replay` | `task`, `from_step?` | owner、platform | 重播報告（見 event-log.md） |
 
 其他方法（`borg_file*`、`borg_hive*`、`borg_vinculum*`、`borg_commission*`、`borg_genome*`、`borg_memory*`…）依 PLAN §11.3，隨所屬里程碑實作。
 
@@ -39,8 +54,12 @@
 
 | code | 意義 |
 |---|---|
-| -32001 | 簽章無效或過期 |
+| -32700 | 請求不是有效的 JSON |
+| -32601 | 方法不存在 |
+| -32602 | 參數錯誤 |
+| -32001 | 未簽章、簽章無效、過期或重放 |
 | -32002 | 角色無權呼叫 |
-| -32003 | 被指令停止 |
+| -32003 | 被指令停止（含無指令停擺） |
 | -32004 | 任務不存在 |
 | -32005 | nanite 不足 |
+| -32000 | 其他內部錯誤 |

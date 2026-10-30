@@ -1,0 +1,635 @@
+//! Locutus 的選擇、故障轉移、送出前檢查與計費（LOCUTUS §3–§7、PLAN §3.1）。
+//!
+//! - 依路由（公開／私有／離線）挑候選，依預估花費排序；逾時或拒絕就換下一個，整體在 `failover_budget`
+//!   （預設 30 秒）內完成；連不上的 Locutus 冷卻一段時間不再嘗試。
+//! - 公開與私有 Locutus 都連不上時改用離線後備模型；裁決請求不能用離線模型，改回報「延後」。
+//! - 送出前掃描 `secret`：任何 Locutus 都不送，掃到就拒絕送出（Kernel 應先以 [`SecretVault::redact`] 遮蔽）。
+//! - 計費一律用 Kernel 自己的 tokenizer 重算；Locutus 多報時只依 Kernel 的數字簽憑證，並記一次懷疑。
+
+use crate::{
+    CacheTracker, Channel, Price, Prompt, Route, RouteInput, Section, TokenCount, Usage, Voucher,
+};
+use borg_types::{Hash32, MicroNanite};
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
+
+/// 一次推論請求。
+#[derive(Clone, Debug)]
+pub struct LlmRequest {
+    pub model: String,
+    pub prompt: Prompt,
+    pub max_tokens: u32,
+    /// 文法約束：行動格式的 JSON Schema。
+    pub schema: Option<serde_json::Value>,
+    /// 冪等鍵：重送時 Locutus 回傳原本的回覆、不另計費。
+    pub idem_key: Hash32,
+}
+
+/// Locutus 的回覆與它自己回報的用量。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LlmReply {
+    pub text: String,
+    pub reported: Usage,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum LocutusError {
+    #[error("unreachable: {0}")]
+    Unreachable(String),
+    #[error("timed out")]
+    Timeout,
+    #[error("rejected: {0}")]
+    Rejected(String),
+}
+
+/// 一個推論後端：公開 Locutus、主人的私有 Locutus，或本機的離線後備模型。
+pub trait Locutus: Send {
+    fn id(&self) -> &str;
+    fn kind(&self) -> Route;
+    fn price(&self) -> Price;
+    fn complete(&mut self, req: &LlmRequest, timeout: Duration) -> Result<LlmReply, LocutusError>;
+}
+
+/// 重算 token 數。正式版用 `ModelRegistry` 登記的 tokenizer；開發模式以近似值代替。
+pub trait Tokenizer: Send {
+    fn count(&self, text: &str) -> u64;
+}
+
+/// 開發用的近似 tokenizer：ASCII 約 4 字元一個 token，其他字元（例如中文）一字一個 token。
+pub struct ApproxTokenizer;
+
+impl Tokenizer for ApproxTokenizer {
+    fn count(&self, text: &str) -> u64 {
+        let ascii = text.bytes().filter(|b| b.is_ascii()).count() as u64;
+        let other = text.chars().filter(|c| !c.is_ascii()).count() as u64;
+        ascii.div_ceil(4) + other
+    }
+}
+
+/// 標為 `secret` 的值（金鑰、憑證、`state/` 的內容）。
+#[derive(Clone, Default)]
+pub struct SecretVault {
+    secrets: Vec<(String, String)>,
+}
+
+impl SecretVault {
+    pub fn new() -> SecretVault {
+        SecretVault::default()
+    }
+
+    pub fn add(&mut self, name: impl Into<String>, value: impl Into<String>) {
+        let v = value.into();
+        if v.len() >= 4 {
+            self.secrets.push((name.into(), v));
+        }
+    }
+
+    /// 第一個出現在請求中的 secret 名稱。
+    pub fn find_in(&self, p: &Prompt) -> Option<String> {
+        p.prefix().iter().chain(p.rest()).find_map(|s| {
+            self.secrets
+                .iter()
+                .find(|(_, v)| s.text.contains(v.as_str()))
+                .map(|(n, _)| n.clone())
+        })
+    }
+
+    fn redact_section(&self, s: &Section) -> Section {
+        let mut text = s.text.clone();
+        for (n, v) in &self.secrets {
+            text = text.replace(v.as_str(), &format!("[secret:{n}]"));
+        }
+        Section {
+            name: s.name.clone(),
+            text,
+            private: s.private,
+        }
+    }
+
+    /// 把每段內容中的 secret 換成 `[secret:名稱]`。
+    pub fn redact(&self, p: &Prompt) -> Prompt {
+        let prefix = p.prefix().iter().map(|s| self.redact_section(s)).collect();
+        let rest = p.rest().iter().map(|s| self.redact_section(s)).collect();
+        Prompt::new(prefix, rest).expect("redaction keeps the prefix public")
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum PoolError {
+    #[error("request contains secret '{0}'; refused to send")]
+    SecretInRequest(String),
+    #[error("no Locutus available for {0:?}")]
+    NoneAvailable(Route),
+    /// 裁決需要公開或私有 Locutus，但都連不上：動作延後。
+    #[error("judge unavailable: no reachable Locutus besides the offline model")]
+    JudgeDeferred,
+    #[error("channel: {0}")]
+    Channel(String),
+}
+
+/// 一次完成的推論與 Kernel 認定的帳。
+#[derive(Clone, Debug)]
+pub struct Completion {
+    pub text: String,
+    pub locutus: String,
+    pub route: Route,
+    /// Kernel 重算的用量（計費依據）。
+    pub billed: Usage,
+    pub reported: Usage,
+    pub cost: MicroNanite,
+    pub voucher: Option<Voucher>,
+    /// Locutus 回報的 token 數多於 Kernel 重算（記一次懷疑）。
+    pub overreported: bool,
+    /// 這次嘗試失敗而換掉的 Locutus 與原因。
+    pub failovers: Vec<(String, String)>,
+}
+
+/// 這次請求的用途。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Purpose {
+    /// 一般的思考步驟：全部連不上時可用離線模型。
+    Step,
+    /// 裁決：不能用離線模型，也不能用 `exclude` 中的 Locutus（產生動作的那一個）。
+    Judge,
+}
+
+struct Member {
+    l: Box<dyn Locutus>,
+    down_until: Option<Instant>,
+    channel: Option<Channel>,
+}
+
+pub struct Pool {
+    members: Vec<Member>,
+    offline: Option<Box<dyn Locutus>>,
+    tracker: CacheTracker,
+    tokenizer: Box<dyn Tokenizer>,
+    pub vault: SecretVault,
+    /// 單一 Locutus 的逾時上限。
+    pub attempt_timeout: Duration,
+    /// 換到下一個 Locutus 的總時限（LOCUTUS 驗收：30 秒內換到下一個）。
+    pub failover_budget: Duration,
+    /// 連不上的 Locutus 冷卻多久。
+    pub cooldown: Duration,
+    /// 每個 Locutus 的懷疑次數（逾時、多報 token…）。
+    pub suspicion: HashMap<String, u32>,
+}
+
+impl Pool {
+    pub fn new(tokenizer: Box<dyn Tokenizer>) -> Pool {
+        Pool {
+            members: Vec::new(),
+            offline: None,
+            tracker: CacheTracker::new(),
+            tokenizer,
+            vault: SecretVault::new(),
+            attempt_timeout: Duration::from_secs(10),
+            failover_budget: Duration::from_secs(30),
+            cooldown: Duration::from_secs(60),
+            suspicion: HashMap::new(),
+        }
+    }
+
+    /// 加入公開或私有 Locutus；`channel` 為推論付款通道（開發用的免費模式為 `None`）。
+    pub fn add(&mut self, l: Box<dyn Locutus>, channel: Option<Channel>) {
+        if l.kind() == Route::Offline {
+            self.offline = Some(l);
+        } else {
+            self.members.push(Member {
+                l,
+                down_until: None,
+                channel,
+            });
+        }
+    }
+
+    pub fn ids(&self) -> Vec<String> {
+        self.members.iter().map(|m| m.l.id().to_owned()).collect()
+    }
+
+    fn up(m: &Member, now: Instant) -> bool {
+        m.down_until.is_none_or(|t| now >= t)
+    }
+
+    /// 目前是否有公開或私有 Locutus 可以當裁決者（排除 `exclude`）。
+    pub fn judge_available(&self, exclude: &[String]) -> bool {
+        let now = Instant::now();
+        self.members
+            .iter()
+            .any(|m| Self::up(m, now) && !exclude.iter().any(|e| e == m.l.id()))
+    }
+
+    fn count(&self, req: &LlmRequest, reply: &str) -> TokenCount {
+        let join = |ss: &[Section]| {
+            ss.iter()
+                .map(|s| s.text.as_str())
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        let prefix = self.tokenizer.count(&join(req.prompt.prefix()));
+        let rest = self.tokenizer.count(&join(req.prompt.rest()));
+        TokenCount {
+            prefix,
+            total_in: prefix + rest,
+            out: self.tokenizer.count(reply),
+        }
+    }
+
+    /// 送出一個請求。`route` 決定候選類別；`exclude` 是不能使用的 Locutus（裁決時為產生動作的那一個）。
+    pub fn complete(
+        &mut self,
+        req: &LlmRequest,
+        route: RouteInput,
+        purpose: Purpose,
+        exclude: &[String],
+        now_s: u64,
+    ) -> Result<Completion, PoolError> {
+        if let Some(name) = self.vault.find_in(&req.prompt) {
+            return Err(PoolError::SecretInRequest(name));
+        }
+        let preferred = crate::route(route).map_err(|_| PoolError::NoneAvailable(Route::Public))?;
+        // 候選順序：偏好的類別在前；主人資料且主人禁止公開時，公開 Locutus 不列入。
+        let public_ok = !(route.has_private_data && route.owner_forbids_public);
+        let est = self.count(req, "");
+        let mut order: Vec<usize> = (0..self.members.len())
+            .filter(|&i| {
+                let m = &self.members[i];
+                !exclude.iter().any(|e| e == m.l.id()) && (m.l.kind() != Route::Public || public_ok)
+            })
+            .collect();
+        let est_usage = Usage {
+            tokens_in: est.total_in,
+            tokens_cached: 0,
+            tokens_out: req.max_tokens as u64,
+        };
+        order.sort_by_key(|&i| {
+            let m = &self.members[i];
+            (
+                (m.l.kind() != preferred) as u8,
+                m.l.price().cost(&est_usage),
+            )
+        });
+
+        let start = Instant::now();
+        let mut failovers = Vec::new();
+        for i in order {
+            let now = Instant::now();
+            if !Self::up(&self.members[i], now) {
+                continue;
+            }
+            let left = self.failover_budget.saturating_sub(start.elapsed());
+            if left.is_zero() {
+                break;
+            }
+            let timeout = self.attempt_timeout.min(left);
+            let m = &mut self.members[i];
+            match m.l.complete(req, timeout) {
+                Ok(reply) => return self.settle(i, req, reply, failovers, now_s),
+                Err(e) => {
+                    let id = m.l.id().to_owned();
+                    m.down_until = Some(Instant::now() + self.cooldown);
+                    if e == LocutusError::Timeout {
+                        *self.suspicion.entry(id.clone()).or_default() += 1;
+                    }
+                    failovers.push((id, e.to_string()));
+                }
+            }
+        }
+        // 公開與私有都不行
+        if purpose == Purpose::Judge {
+            return Err(PoolError::JudgeDeferred);
+        }
+        let Some(off) = self.offline.as_mut() else {
+            return Err(PoolError::NoneAvailable(preferred));
+        };
+        let reply = off
+            .complete(req, self.attempt_timeout)
+            .map_err(|_| PoolError::NoneAvailable(Route::Offline))?;
+        let off_id = off.id().to_owned();
+        let n = self.count(req, &reply.text);
+        Ok(Completion {
+            text: reply.text,
+            locutus: off_id,
+            route: Route::Offline,
+            billed: Usage {
+                tokens_in: n.total_in,
+                tokens_cached: 0,
+                tokens_out: n.out,
+            },
+            reported: reply.reported,
+            cost: 0,
+            voucher: None,
+            overreported: false,
+            failovers,
+        })
+    }
+
+    fn settle(
+        &mut self,
+        i: usize,
+        req: &LlmRequest,
+        reply: LlmReply,
+        failovers: Vec<(String, String)>,
+        now_s: u64,
+    ) -> Result<Completion, PoolError> {
+        let n = self.count(req, &reply.text);
+        let m = &mut self.members[i];
+        let id = m.l.id().to_owned();
+        let price = m.l.price();
+        let billed = self.tracker.account(&id, &price, &req.prompt, n, now_s);
+        let cost = price.cost(&billed);
+        // 多報：回報的輸入或輸出 token 數超過 Kernel 重算的 5% 以上
+        let over = |rep: u64, ours: u64| rep > ours + ours / 20 + 1;
+        let overreported = over(reply.reported.tokens_in, billed.tokens_in)
+            || over(reply.reported.tokens_out, billed.tokens_out);
+        if overreported {
+            *self.suspicion.entry(id.clone()).or_default() += 1;
+        }
+        let voucher = match m.channel.as_mut() {
+            Some(c) => Some(
+                c.charge(req.idem_key, cost)
+                    .map_err(|e| PoolError::Channel(e.to_string()))?,
+            ),
+            None => None,
+        };
+        Ok(Completion {
+            text: reply.text,
+            locutus: id,
+            route: m.l.kind(),
+            billed,
+            reported: reply.reported,
+            cost,
+            voucher,
+            overreported,
+            failovers,
+        })
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use crate::Section;
+    use borg_types::sha256;
+    use std::sync::{Arc, Mutex};
+
+    /// 測試用的 Locutus：可設定失敗、延遲、多報 token，並記下收到的請求。
+    pub struct Fake {
+        pub id: String,
+        pub kind: Route,
+        pub price: Price,
+        pub fail: Option<LocutusError>,
+        pub delay: Duration,
+        pub overreport: u64,
+        pub seen: Arc<Mutex<Vec<String>>>,
+        pub reply: String,
+    }
+
+    impl Fake {
+        pub fn new(id: &str, kind: Route, input_per_mtok: u64) -> Fake {
+            Fake {
+                id: id.into(),
+                kind,
+                price: Price {
+                    input_per_mtok,
+                    cached_per_mtok: input_per_mtok / 2,
+                    output_per_mtok: input_per_mtok * 4,
+                    cache_ttl_s: 600,
+                },
+                fail: None,
+                delay: Duration::ZERO,
+                overreport: 0,
+                seen: Arc::new(Mutex::new(Vec::new())),
+                reply: r#"{"action":"done","summary":"ok"}"#.into(),
+            }
+        }
+    }
+
+    impl Locutus for Fake {
+        fn id(&self) -> &str {
+            &self.id
+        }
+        fn kind(&self) -> Route {
+            self.kind
+        }
+        fn price(&self) -> Price {
+            self.price
+        }
+        fn complete(
+            &mut self,
+            req: &LlmRequest,
+            timeout: Duration,
+        ) -> Result<LlmReply, LocutusError> {
+            let all: Vec<String> = req
+                .prompt
+                .prefix()
+                .iter()
+                .chain(req.prompt.rest())
+                .map(|s| s.text.clone())
+                .collect();
+            self.seen.lock().unwrap().push(all.join("\n"));
+            if self.delay > timeout {
+                std::thread::sleep(timeout);
+                return Err(LocutusError::Timeout);
+            }
+            std::thread::sleep(self.delay);
+            if let Some(e) = &self.fail {
+                return Err(e.clone());
+            }
+            let n = ApproxTokenizer.count(&all.join("\n"));
+            Ok(LlmReply {
+                text: self.reply.clone(),
+                reported: Usage {
+                    tokens_in: n + self.overreport,
+                    tokens_cached: 0,
+                    tokens_out: ApproxTokenizer.count(&self.reply) + self.overreport,
+                },
+            })
+        }
+    }
+
+    fn req(task: &str) -> LlmRequest {
+        LlmRequest {
+            model: "drone-lm".into(),
+            prompt: Prompt::new(
+                vec![Section::public("directive", "rules ".repeat(200))],
+                vec![Section::private("task", task)],
+            )
+            .unwrap(),
+            max_tokens: 256,
+            schema: None,
+            idem_key: sha256(task.as_bytes()),
+        }
+    }
+
+    fn public() -> RouteInput {
+        RouteInput {
+            public_reachable: true,
+            ..RouteInput::default()
+        }
+    }
+
+    #[test]
+    fn picks_cheapest_and_fails_over() {
+        let mut pool = Pool::new(Box::new(ApproxTokenizer));
+        let mut cheap = Fake::new("cheap", Route::Public, 100);
+        cheap.fail = Some(LocutusError::Unreachable("connection refused".into()));
+        pool.add(Box::new(cheap), None);
+        pool.add(Box::new(Fake::new("pricey", Route::Public, 900)), None);
+        let c = pool
+            .complete(&req("a"), public(), Purpose::Step, &[], 0)
+            .unwrap();
+        assert_eq!(c.locutus, "pricey");
+        assert_eq!(c.failovers[0].0, "cheap");
+        // 冷卻中：下一次直接用 pricey，不再嘗試 cheap
+        let c = pool
+            .complete(&req("b"), public(), Purpose::Step, &[], 1)
+            .unwrap();
+        assert!(c.failovers.is_empty());
+    }
+
+    #[test]
+    fn hanging_locutus_is_replaced_within_budget() {
+        let mut pool = Pool::new(Box::new(ApproxTokenizer));
+        pool.attempt_timeout = Duration::from_millis(150);
+        pool.failover_budget = Duration::from_millis(400);
+        let mut hang = Fake::new("hang", Route::Public, 1);
+        hang.delay = Duration::from_secs(60);
+        pool.add(Box::new(hang), None);
+        pool.add(Box::new(Fake::new("ok", Route::Public, 5)), None);
+        let t = Instant::now();
+        let c = pool
+            .complete(&req("a"), public(), Purpose::Step, &[], 0)
+            .unwrap();
+        assert_eq!(c.locutus, "ok");
+        assert!(t.elapsed() < Duration::from_millis(400));
+        assert_eq!(pool.suspicion.get("hang"), Some(&1));
+    }
+
+    #[test]
+    fn offline_fallback_and_judge_deferral() {
+        let mut pool = Pool::new(Box::new(ApproxTokenizer));
+        let mut down = Fake::new("pub", Route::Public, 1);
+        down.fail = Some(LocutusError::Unreachable("dns".into()));
+        pool.add(Box::new(down), None);
+        pool.add(Box::new(Fake::new("offline", Route::Offline, 0)), None);
+        let c = pool
+            .complete(&req("a"), public(), Purpose::Step, &[], 0)
+            .unwrap();
+        assert_eq!(c.route, Route::Offline);
+        assert_eq!(c.cost, 0);
+        assert_eq!(
+            pool.complete(&req("b"), public(), Purpose::Judge, &[], 0)
+                .unwrap_err(),
+            PoolError::JudgeDeferred
+        );
+        assert!(!pool.judge_available(&[]));
+    }
+
+    #[test]
+    fn judge_runs_on_a_different_locutus() {
+        let mut pool = Pool::new(Box::new(ApproxTokenizer));
+        pool.add(Box::new(Fake::new("a", Route::Public, 1)), None);
+        pool.add(Box::new(Fake::new("b", Route::Public, 9)), None);
+        let c = pool
+            .complete(&req("x"), public(), Purpose::Judge, &["a".into()], 0)
+            .unwrap();
+        assert_eq!(c.locutus, "b");
+    }
+
+    #[test]
+    fn secrets_never_leave() {
+        let mut pool = Pool::new(Box::new(ApproxTokenizer));
+        let f = Fake::new("pub", Route::Public, 1);
+        let seen = f.seen.clone();
+        pool.add(Box::new(f), None);
+        pool.vault.add("github_token", "ghp_SuperSecretValue123");
+        let r = req("use ghp_SuperSecretValue123 to push");
+        assert_eq!(
+            pool.complete(&r, public(), Purpose::Step, &[], 0)
+                .unwrap_err(),
+            PoolError::SecretInRequest("github_token".into())
+        );
+        assert!(seen.lock().unwrap().is_empty());
+        let mut r2 = r.clone();
+        r2.prompt = pool.vault.redact(&r.prompt);
+        pool.complete(&r2, public(), Purpose::Step, &[], 0).unwrap();
+        let sent = seen.lock().unwrap().join("");
+        assert!(!sent.contains("ghp_SuperSecretValue123"));
+        assert!(sent.contains("[secret:github_token]"));
+    }
+
+    #[test]
+    fn owner_private_routing() {
+        let mut pool = Pool::new(Box::new(ApproxTokenizer));
+        let p = Fake::new("pub", Route::Public, 1);
+        let seen_pub = p.seen.clone();
+        pool.add(Box::new(p), None);
+        pool.add(Box::new(Fake::new("offline", Route::Offline, 0)), None);
+        let forbid = RouteInput {
+            has_private_data: true,
+            owner_forbids_public: true,
+            public_reachable: true,
+            private_locutus_available: false,
+        };
+        let c = pool
+            .complete(&req("owner data"), forbid, Purpose::Step, &[], 0)
+            .unwrap();
+        assert_eq!(c.route, Route::Offline);
+        assert!(seen_pub.lock().unwrap().is_empty());
+        // 預設（沒有禁止）可以送公開 Locutus
+        let c = pool
+            .complete(
+                &req("owner data"),
+                RouteInput {
+                    owner_forbids_public: false,
+                    ..forbid
+                },
+                Purpose::Step,
+                &[],
+                0,
+            )
+            .unwrap();
+        assert_eq!(c.route, Route::Public);
+    }
+
+    #[test]
+    fn vouchers_follow_kernel_counts_not_reported_ones() {
+        let mut pool = Pool::new(Box::new(ApproxTokenizer));
+        let mut liar = Fake::new("liar", Route::Public, 1_000_000);
+        liar.overreport = 5_000;
+        pool.add(Box::new(liar), Some(Channel::open("ch", 1_000_000_000)));
+        let r = req("x");
+        let c = pool.complete(&r, public(), Purpose::Step, &[], 0).unwrap();
+        assert!(c.overreported);
+        assert!(c.reported.tokens_in > c.billed.tokens_in + 1000);
+        let honest_cost = Price {
+            input_per_mtok: 1_000_000,
+            cached_per_mtok: 500_000,
+            output_per_mtok: 4_000_000,
+            cache_ttl_s: 600,
+        }
+        .cost(&c.billed);
+        assert_eq!(c.cost, honest_cost);
+        assert_eq!(c.voucher.as_ref().unwrap().cumulative, honest_cost);
+        assert_eq!(pool.suspicion.get("liar"), Some(&1));
+        // 同一冪等鍵重送不重複計費
+        let again = pool.complete(&r, public(), Purpose::Step, &[], 1).unwrap();
+        assert_eq!(again.voucher.unwrap().cumulative, honest_cost);
+    }
+
+    #[test]
+    fn second_step_bills_prefix_at_cache_price() {
+        let mut pool = Pool::new(Box::new(ApproxTokenizer));
+        pool.add(Box::new(Fake::new("p", Route::Public, 1_000_000)), None);
+        let a = pool
+            .complete(&req("step one"), public(), Purpose::Step, &[], 0)
+            .unwrap();
+        let b = pool
+            .complete(&req("step two"), public(), Purpose::Step, &[], 30)
+            .unwrap();
+        assert_eq!(a.billed.tokens_cached, 0);
+        assert!(b.billed.tokens_cached > 0);
+        assert!(b.cost < a.cost);
+    }
+}

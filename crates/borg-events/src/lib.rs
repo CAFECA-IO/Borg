@@ -4,6 +4,11 @@
 //! - 跨越邊界的動作先寫 [`EventBody::Intent`] 並落盤，再送出；收到結果寫 [`EventBody::Outcome`]。
 //!   續跑時 [`EventLog::pending_intents`] 列出有意圖、沒有結果的動作。
 //! - 磁碟格式：一行一筆 JSON（JSONL），每次附加後 `sync_data`。
+//! - 大段內容（模型輸入的每一段、模型輸出、工具結果）存在內容定址的 [`blob::BlobStore`]，事件只記雜湊。
+//! - [`model::record_request`] 在送出前把輸入寫進日誌並以日誌重建、比對，不符就拒絕送出（PLAN §10.4）。
+
+pub mod blob;
+pub mod model;
 
 use borg_types::{sha256_parts, ActionClass, Hash32, MicroNanite};
 use serde::{Deserialize, Serialize};
@@ -35,17 +40,73 @@ pub enum TaskOutcome {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum EventBody {
     Heartbeat,
+    /// 任務開始。請求原文在 blob（`request_hash` 即其雜湊）。
     TaskStart {
         request_hash: Hash32,
+        #[serde(default)]
+        max_steps: u32,
+        #[serde(default)]
+        budget: MicroNanite,
+        /// 交辦者：owner、employer、user…
+        #[serde(default)]
+        from: String,
     },
     Step {
         n: u32,
     },
-    /// 送進模型的請求（完整輸入可由日誌重建；這裡記雜湊與去向）。
+    /// 送進模型的請求。每段內容以雜湊指向 blob 儲存，完整輸入可由日誌重建（PLAN §10.4 的不變式）。
     ModelRequest {
         input_hash: Hash32,
         model: String,
         locutus: Option<String>,
+        sections: Vec<SectionRef>,
+    },
+    /// 模型的回覆（重播時以它取代真正的模型）。
+    ModelReply {
+        input_hash: Hash32,
+        output: Hash32,
+        locutus: Option<String>,
+        /// Locutus 對回覆的簽章（M1 開發模式為空）。
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        signature: Option<String>,
+    },
+    /// 工具或指令的執行結果（`ExecReport` 的 JSON 存在 blob）。
+    ToolResult {
+        step: u32,
+        key: Hash32,
+        report: Hash32,
+    },
+    /// 一步的觀察（動作的結果，給下一步的模型看）；內容在 blob。
+    Observation {
+        step: u32,
+        content: Hash32,
+    },
+    /// 交辦者補充的指示；內容在 blob。
+    Steer {
+        content: Hash32,
+    },
+    /// Kernel 能力修改檔案前的快照（PLAN §10.4）；`before` 為 None 表示原本不存在。
+    Snapshot {
+        path: String,
+        before: Option<Hash32>,
+    },
+    /// 指令狀態改變：讀到新版本、無效或撤銷（PLAN §10.5）。
+    DirectiveState {
+        kind: String,
+        valid: bool,
+        version: Option<u32>,
+        reason: String,
+    },
+    /// 事件日誌錨定到鏈上（PLAN §10.4）。
+    Anchor {
+        head: Hash32,
+        events: u64,
+        block: u64,
+    },
+    /// 注入的外部內容（網頁、Hive 訊息、委託內容…），標記來源，一律視為不可信。
+    External {
+        source: String,
+        content: Hash32,
     },
     /// Locutus 推論的計費紀錄。
     Infer {
@@ -93,6 +154,14 @@ pub enum EventBody {
     TaskEnd {
         outcome: TaskOutcome,
     },
+}
+
+/// 請求中一段內容的參照。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SectionRef {
+    pub name: String,
+    pub private: bool,
+    pub blob: Hash32,
 }
 
 /// 一筆事件。

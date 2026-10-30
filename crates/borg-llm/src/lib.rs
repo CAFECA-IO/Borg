@@ -6,7 +6,10 @@
 //! - 推論付款通道的累計憑證，同一冪等鍵重送不重複計費；
 //! - 隱私路由：主人資料預設可送公開 Locutus，主人可禁止。
 //!
-//! 網路傳輸在 M1 後段接上；這裡只放可以獨立測試的部分。
+//! 推論請求的選擇、故障轉移與送出在 [`pool`]；開發用的 HTTP 後端在 [`http`]。
+
+pub mod http;
+pub mod pool;
 
 use borg_types::{sha256, sha256_parts, Hash32, MicroNanite};
 use serde::{Deserialize, Serialize};
@@ -53,10 +56,6 @@ pub enum LlmError {
         need: MicroNanite,
         left: MicroNanite,
     },
-    #[error(
-        "owner forbids sending private data to public Locutus and no private Locutus is available"
-    )]
-    NoRouteForPrivate,
 }
 
 /// 一次推論請求：快取標記之前是共用前綴。
@@ -294,13 +293,15 @@ pub struct RouteInput {
     pub public_reachable: bool,
 }
 
+/// 依資料分類與可用的 Locutus 決定送往哪一類。主人資料預設可送公開 Locutus；主人禁止時改用私有 Locutus，
+/// 沒有私有的就用離線模型。
 pub fn route(r: RouteInput) -> Result<Route, LlmError> {
     if r.has_private_data && r.private_locutus_available {
         return Ok(Route::Private);
     }
     if r.has_private_data && r.owner_forbids_public {
-        // 沒有私有 Locutus：只能用離線模型，且需要能在本機完成。
-        return Err(LlmError::NoRouteForPrivate);
+        // 沒有私有 Locutus、主人又禁止送公開 Locutus：改用離線模型（LOCUTUS §7）。
+        return Ok(Route::Offline);
     }
     if r.public_reachable {
         Ok(Route::Public)
@@ -457,7 +458,7 @@ mod tests {
                 owner_forbids_public: true,
                 ..base
             }),
-            Err(LlmError::NoRouteForPrivate)
+            Ok(Route::Offline)
         );
         assert_eq!(route(RouteInput::default()), Ok(Route::Offline));
     }
