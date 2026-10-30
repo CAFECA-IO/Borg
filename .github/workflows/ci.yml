@@ -25,6 +25,18 @@ jobs:
         env:
           BORG_REQUIRE_SANDBOX: "1"
 
+  offline-llama:
+    # 內嵌 llama.cpp 的建置檢查（需要 cmake；不下載模型）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: sudo apt-get update && sudo apt-get install -y cmake
+      - run: cargo clippy -p borg-llm -p borg-bin --all-targets --features borg-llm/offline-llama,borg-bin/offline-llama -- -D warnings
+
   sim:
     runs-on: ubuntu-latest
     steps:

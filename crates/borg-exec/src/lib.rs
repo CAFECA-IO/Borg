@@ -12,3 +12,4 @@ pub mod runner;
 pub use runner::{run, CancelToken, Dispatcher, ExecReport, RunSpec};
 pub mod proxy;
 pub mod sandbox;
+pub mod tls;

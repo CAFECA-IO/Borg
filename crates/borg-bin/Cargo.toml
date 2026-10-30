@@ -32,5 +32,10 @@ serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
 
+[features]
+# 內嵌 llama.cpp 的離線後備模型（需要 cmake 與 C++ 編譯器）；macOS 用 metal
+offline-llama = ["borg-llm/offline-llama"]
+metal = ["offline-llama", "borg-llm/metal"]
+
 [lints]
 workspace = true

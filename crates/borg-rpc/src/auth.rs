@@ -79,6 +79,10 @@ impl Key {
         Key::from_bytes(&b)
     }
 
+    pub fn secret_bytes(&self) -> [u8; 32] {
+        self.0.to_bytes().into()
+    }
+
     pub fn to_hex(&self) -> String {
         hex::encode(self.0.to_bytes())
     }

@@ -17,6 +17,7 @@ usage:
   borg log verify <events.jsonl>
   borg directive check <platform.toml> [--owner <owner.toml>] [--untrusted] <action.json>
   borg key new [--out FILE]
+  （以下子命令可加 --peer /ip4/…/tcp/…/p2p/<節點 ID> 改經 libp2p 直連）
   borg [--root DIR] status
   borg [--root DIR] task create <request> [--steps N] [--budget MICRO_NANITE]
   borg [--root DIR] task get|cancel|watch <task>
@@ -34,6 +35,13 @@ fn main() -> ExitCode {
             args.drain(i..i + 2);
         }
     }
+    let mut peer = None;
+    if let Some(i) = args.iter().position(|a| a == "--peer") {
+        if let Some(r) = args.get(i + 1) {
+            peer = Some(r.clone());
+            args.drain(i..i + 2);
+        }
+    }
     let refs: Vec<&str> = args.iter().map(String::as_str).collect();
     let r = match refs.as_slice() {
         ["--version"] | ["-V"] => {
@@ -43,7 +51,7 @@ fn main() -> ExitCode {
         ["log", "verify", path] => log_verify(path),
         ["directive", "check", rest @ ..] => directive_check(rest),
         ["key", "new", rest @ ..] => key_new(rest),
-        [cmd, rest @ ..] if is_rpc(cmd) => rpc(&root, cmd, rest),
+        [cmd, rest @ ..] if is_rpc(cmd) => rpc(&root, peer.as_deref(), cmd, rest),
         _ => Err(USAGE.to_owned()),
     };
     match r {
@@ -170,13 +178,36 @@ fn print(v: &Value) {
     println!("{}", serde_json::to_string_pretty(v).unwrap_or_default());
 }
 
-fn rpc(root: &std::path::Path, cmd: &str, args: &[&str]) -> Result<(), String> {
+/// 連到 droned 的方式：本機 Unix socket（簽章），或 libp2p 以節點 ID 直連。
+enum Conn {
+    Local(Client),
+    P2p { key: Key, addr: borg_rpc::p2p::Addr },
+}
+
+impl Conn {
+    fn call(&mut self, m: &str, p: Value) -> Result<Value, borg_rpc::RpcError> {
+        match self {
+            Conn::Local(c) => c.call(m, p),
+            Conn::P2p { key, addr } => {
+                borg_rpc::p2p::call(key, addr, m, p, std::time::Duration::from_secs(75))
+            }
+        }
+    }
+}
+
+fn rpc(root: &std::path::Path, peer: Option<&str>, cmd: &str, args: &[&str]) -> Result<(), String> {
     let kp = key_path(root);
     let key =
         Key::from_hex(&std::fs::read_to_string(&kp).map_err(|e| format!("{}: {e}", kp.display()))?)
             .map_err(|e| e.to_string())?;
-    let mut c = Client::new(socket_path(root), key);
-    let call = |c: &mut Client, m: &str, p: Value| c.call(m, p).map_err(|e| e.to_string());
+    let mut c = match peer {
+        Some(a) => Conn::P2p {
+            key,
+            addr: a.parse().map_err(|e| format!("{a}: {e}"))?,
+        },
+        None => Conn::Local(Client::new(socket_path(root), key)),
+    };
+    let call = |c: &mut Conn, m: &str, p: Value| c.call(m, p).map_err(|e| e.to_string());
     match (cmd, args) {
         ("status", []) => print(&call(&mut c, "borg_status", json!({}))?),
         ("directives", []) => print(&call(&mut c, "borg_directives", json!({}))?),

@@ -280,3 +280,52 @@ fn cancel_kills_the_sandboxed_tree() {
     assert!(!marker.exists());
     let _ = std::fs::remove_dir_all(&e.root);
 }
+
+#[test]
+fn credentials_bring_a_trusted_ca_bundle_into_the_sandbox() {
+    use borg_exec::proxy::Credential;
+    use borg_exec::tls::{LocalCa, TlsMitm};
+    use std::sync::Arc;
+    let Some(e) = env("ca") else { return };
+    let ca = Arc::new(LocalCa::generate("drone-test").unwrap());
+    let pem = ca.cert_pem.clone();
+    let sandbox = Sandbox::new(SHIM, e.root.join("run2"), vec![e.state.clone()])
+        .with_tls(Arc::new(TlsMitm::with_webpki_roots(ca).unwrap()));
+    let policy = ProxyPolicy {
+        domains: vec!["api.github.com".into()],
+        allow_cidrs: vec![],
+        credentials: vec![Credential {
+            placeholder: "BORG_PLACEHOLDER_GH".into(),
+            value: "ghp_real".into(),
+            domain: "api.github.com".into(),
+        }],
+    };
+    let mut spec = RunSpec::new(
+        vec![
+            "/bin/sh".into(),
+            "-c".into(),
+            "tail -c 3000 \"$SSL_CERT_FILE\"; echo; echo \"tok=$GH\"".into(),
+        ],
+        &e.cfg.workdir,
+    );
+    spec.env = vec![
+        ("PATH".into(), "/usr/bin:/bin".into()),
+        ("GH".into(), "BORG_PLACEHOLDER_GH".into()),
+    ];
+    let (r, _) = sandbox
+        .run(
+            &e.cfg,
+            Some(policy),
+            &spec,
+            &CancelToken::new(),
+            &Mutex::new(Dispatcher::new()),
+        )
+        .unwrap();
+    assert!(r.passed(), "{r:?}");
+    assert!(
+        r.stdout.contains(pem.trim()),
+        "the bundle contains the drone CA"
+    );
+    assert!(r.stdout.contains("tok=BORG_PLACEHOLDER_GH") && !r.stdout.contains("ghp_real"));
+    let _ = std::fs::remove_dir_all(&e.root);
+}

@@ -9,6 +9,8 @@
 //! 推論請求的選擇、故障轉移與送出在 [`pool`]；開發用的 HTTP 後端在 [`http`]。
 
 pub mod http;
+#[cfg(feature = "offline-llama")]
+pub mod llama;
 pub mod pool;
 
 use borg_types::{sha256, sha256_parts, Hash32, MicroNanite};

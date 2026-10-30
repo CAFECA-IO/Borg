@@ -8,9 +8,17 @@
 |---|---|---|
 | 本機 Unix socket | **M1 已實作** | `<root>/run/droned.sock`，權限 0600；只接受與 `droned` 同一個使用者（或 root）的連線（`SO_PEERCRED`）。一行一個 JSON-RPC 2.0 請求，一行一個回應 |
 | 鏈節點 JSON-RPC 轉接 | 待鏈 C1 | 鏈節點把 `borg_*` 命名空間經上面的 Unix socket 轉給 `droned` |
-| libp2p `/borg/rpc/1.0` | 待 libp2p 整合 | 同一組方法，CBOR 編碼 |
+| libp2p `/borg/rpc/1.0` | **已實作**（TCP + Noise + Yamux） | 同一組方法；CBOR 訊息內以 JSON 文字攜帶參數與結果 |
 
-## 簽章
+## libp2p
+
+- 節點金鑰就是 drone 的帳戶金鑰（secp256k1，`state/keys/drone.key`），節點 ID 由它導出（`droned id`）。
+- Noise 在連線建立時驗證對方的節點 ID，所以這個通道的請求**不另外簽章**：由節點 ID 取出公鑰、導出地址，依地址判斷角色。
+  只接受 secp256k1 金鑰的節點。
+- 訊息：`{method, params_json}` → `{result_json?, error?}`（CBOR）。JSON 以文字攜帶，因為 `serde_json::Value` 經 CBOR 往返不精確。
+- `droned.toml` 的 `[p2p] listen = ["/ip4/0.0.0.0/tcp/4001"]`；`borg --peer /ip4/…/tcp/4001/p2p/<節點 ID> status`。
+
+## 簽章（Unix socket）
 
 每個請求都要有 `auth`：
 

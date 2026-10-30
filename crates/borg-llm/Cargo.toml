@@ -12,6 +12,16 @@ serde.workspace = true
 thiserror.workspace = true
 serde_json.workspace = true
 ureq.workspace = true
+llama-cpp-2 = { workspace = true, optional = true }
+
+[features]
+# 內嵌 llama.cpp 的離線後備模型與 embedding（需要 cmake 與 C++ 編譯器；macOS 可加 metal）
+offline-llama = ["dep:llama-cpp-2"]
+metal = ["offline-llama", "llama-cpp-2/metal"]
 
 [lints]
 workspace = true
+
+[[example]]
+name = "offline_bench"
+required-features = ["offline-llama"]

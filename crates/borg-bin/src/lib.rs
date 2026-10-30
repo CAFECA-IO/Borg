@@ -28,7 +28,7 @@ pub struct ChainConfig {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct RolesConfig {
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub platform: Vec<String>,
     /// 沒寫時以鏈上帳戶登錄的主人為準。
     #[serde(default)]
@@ -42,9 +42,17 @@ pub struct LocutusConfig {
     pub id: String,
     /// `public`、`private` 或 `offline`。
     pub kind: String,
-    /// OpenAI 相容端點，例如 `http://127.0.0.1:8080/v1`。
+    /// OpenAI 相容端點，例如 `http://127.0.0.1:8080/v1`（`gguf` 有值時不用）。
+    #[serde(default)]
     pub url: String,
+    #[serde(default)]
     pub model: String,
+    /// `kind = "offline"` 時可改用內嵌的 llama.cpp 直接載入 GGUF（需以 `--features offline-llama` 建置）。
+    #[serde(default)]
+    pub gguf: Option<PathBuf>,
+    /// 內嵌模型的上下文長度（預設 4096）。
+    #[serde(default)]
+    pub n_ctx: Option<u32>,
     #[serde(default)]
     pub api_key_env: Option<String>,
 }
@@ -54,6 +62,22 @@ pub struct ExecConfig {
     /// 模型的 `run` 也在沙箱內執行（需要 Linux 的 user namespace 與 Landlock）。
     #[serde(default)]
     pub sandbox: bool,
+    /// 沙箱內可以連的網域（經出口代理）；空的表示完全不能連網。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub allow_domains: Vec<String>,
+    /// 主人授權的私有網段（例如 `192.168.1.0/24`）。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub allow_cidrs: Vec<String>,
+    /// 憑證：子程序的環境變數只拿到假值，代理送往 `domain` 時才換成真值（HTTP 與 HTTPS）。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub credential: Vec<CredentialConfig>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct CredentialConfig {
+    /// 真值所在的環境變數（droned 的環境）；子程序看到同名變數，值是假值。
+    pub env: String,
+    pub domain: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -71,13 +95,27 @@ pub struct DronedConfig {
     pub chain: ChainConfig,
     #[serde(default)]
     pub roles: RolesConfig,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub locutus: Vec<LocutusConfig>,
     /// 值視為 secret 的環境變數名稱：任何 Locutus 都不送（LOCUTUS §7）。
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub secret_env: Vec<String>,
     #[serde(default)]
     pub exec: ExecConfig,
+    #[serde(default)]
+    pub p2p: P2pConfig,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct P2pConfig {
+    /// libp2p 監聽位址，例如 `/ip4/0.0.0.0/tcp/4001`；空的表示不開 libp2p。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub listen: Vec<String>,
+}
+
+/// drone 的金鑰（帳戶簽署者，也是 libp2p 的節點金鑰）；不在基因組裡、不會遺傳。
+pub fn drone_key_path(root: &Path) -> PathBuf {
+    root.join("state").join("keys").join("drone.key")
 }
 
 impl DronedConfig {
@@ -218,6 +256,9 @@ pub fn init(o: &InitOptions) -> Result<PathBuf, String> {
         locutus: o.locutus.iter().cloned().collect(),
         secret_env: vec![],
         exec: ExecConfig::default(),
+        p2p: P2pConfig {
+            listen: vec!["/ip4/0.0.0.0/tcp/4001".into()],
+        },
     };
     let path = o.root.join("droned.toml");
     if !path.exists() {
@@ -259,6 +300,11 @@ mod tests {
             Some("0xabc")
         );
         assert!(chain.directive(DirectiveKind::Platform, None).is_some());
+        // 使用者在檔尾加 [[locutus]] 也能讀
+        let mut text = std::fs::read_to_string(&p).unwrap();
+        text.push_str("\n[[locutus]]\nid = \"dev\"\nkind = \"public\"\nurl = \"http://127.0.0.1:11434/v1\"\nmodel = \"m\"\n");
+        std::fs::write(&p, text).unwrap();
+        assert_eq!(DronedConfig::load(&p).unwrap().locutus.len(), 1);
         // 再跑一次不會壞
         init(&InitOptions {
             root: root.clone(),

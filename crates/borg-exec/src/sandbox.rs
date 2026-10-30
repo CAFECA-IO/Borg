@@ -63,6 +63,9 @@ pub struct SandboxConfig {
     /// 需要的最低 Landlock ABI（預設 1）；核心不支援就拒絕執行。
     #[serde(default = "default_abi")]
     pub min_abi: i32,
+    /// 信任 drone 本機 CA 的根憑證清單（代理終止 TLS 替換憑證時才有）。
+    #[serde(default)]
+    pub ca_bundle: Option<PathBuf>,
 }
 
 fn default_port() -> u16 {
@@ -90,6 +93,19 @@ impl SandboxConfig {
             }
             v.push(("NO_PROXY".into(), String::new()));
             v.push(("no_proxy".into(), String::new()));
+        }
+        if let Some(b) = &self.ca_bundle {
+            let b = b.display().to_string();
+            for k in [
+                "SSL_CERT_FILE",
+                "CURL_CA_BUNDLE",
+                "REQUESTS_CA_BUNDLE",
+                "GIT_SSL_CAINFO",
+                "AWS_CA_BUNDLE",
+                "NODE_EXTRA_CA_CERTS",
+            ] {
+                v.push((k.to_owned(), b.clone()));
+            }
         }
         v
     }
@@ -658,6 +674,8 @@ pub struct Sandbox {
     run_dir: PathBuf,
     /// 一律隱藏的路徑：`state/` 與 `droned` socket 所在目錄。
     always_hidden: Vec<PathBuf>,
+    /// 對有登記憑證的網域終止 TLS（HTTPS 憑證替換）。
+    tls: Option<std::sync::Arc<crate::tls::TlsMitm>>,
 }
 
 impl Sandbox {
@@ -670,7 +688,13 @@ impl Sandbox {
             shim: shim.into(),
             run_dir: run_dir.into(),
             always_hidden,
+            tls: None,
         }
+    }
+
+    pub fn with_tls(mut self, tls: std::sync::Arc<crate::tls::TlsMitm>) -> Sandbox {
+        self.tls = Some(tls);
+        self
     }
 
     /// 與目前執行檔放在同一個目錄的 `borg-sandbox`。
@@ -697,7 +721,12 @@ impl Sandbox {
             Some(p) => {
                 let (path, f) = crate::runner::private_temp(&self.run_dir, ".sock")?;
                 drop(f);
-                let proxy = EgressProxy::start(&path, p)?;
+                if let (Some(tls), false) = (&self.tls, p.credentials.is_empty()) {
+                    let bundle = cfg.tmpdir.join("borg-ca-bundle.pem");
+                    tls.ca.write_bundle(&bundle)?;
+                    cfg.ca_bundle = Some(bundle);
+                }
+                let proxy = EgressProxy::start_tls(&path, p, self.tls.clone())?;
                 cfg.proxy_socket = Some(path);
                 Some(proxy)
             }

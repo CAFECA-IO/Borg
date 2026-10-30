@@ -6,7 +6,7 @@ Borg 是一群自主的 AI 節點——**drone**——組成的 **Collective**�
 
 > 狀態：**M1 大部分完成**。`droned` 可以接任何 OpenAI 相容的推論伺服器（llama-server、Ollama、vLLM）當開發用的 Locutus，
 > 透過 `borg` CLI 交辦任務、在 Landlock 沙箱內執行、全程記入可重播的事件日誌。驗收對照與尚未完成的項目見
-> [docs/M1-STATUS.md](docs/M1-STATUS.md)（libp2p、正式鏈與 Locutus 節點、內嵌離線模型等待其他工作）。
+> [docs/M1-STATUS.md](docs/M1-STATUS.md)（正式鏈、Locutus 節點與視覺模型等待其他工作）。
 
 ## 目錄
 
@@ -35,7 +35,7 @@ sim/             經濟與社群模擬的回歸測試（30 項）
 
 ## 建置與測試
 
-需要 Rust 1.85 以上、C 編譯器（tree-sitter）與 Python 3.10 以上。沙箱的整合測試需要 Linux 的非特權 user namespace
+需要 Rust 1.85 以上、C 編譯器（tree-sitter）與 Python 3.10 以上；`offline-llama` feature 另需 cmake 與 C++ 編譯器。沙箱的整合測試需要 Linux 的非特權 user namespace
 與 Landlock；不支援的環境會略過（設定 `BORG_REQUIRE_SANDBOX=1` 則改為失敗，CI 使用這個設定）。
 
 ```sh
@@ -62,6 +62,19 @@ $B/borg log verify ~/.borg/state/events.jsonl       # 驗證雜湊鏈與每個�
 # 只檢查指令判定（不需要 droned）
 $B/borg directive check docs/spec/examples/platform.toml \
     --owner docs/spec/examples/owner.toml docs/spec/examples/action-net.json
+```
+
+遠端：`droned` 預設在 `/ip4/0.0.0.0/tcp/4001` 開 libp2p；在另一台機器以 `borg --peer /ip4/<IP>/tcp/4001/p2p/<節點 ID> status`
+直連（節點 ID 由 `droned id` 取得；主人金鑰 `owner.key` 要在那台機器上）。
+
+完全離線：`cargo build --release --features borg-bin/offline-llama`（macOS 用 `borg-bin/metal`，需要 cmake），在
+`droned.toml` 加上：
+
+```toml
+[[locutus]]
+id = "offline"
+kind = "offline"
+gguf = "/path/to/Llama-3.2-1B-Instruct-Q4_K_M.gguf"
 ```
 
 在 Linux 上把 `~/.borg/droned.toml` 的 `[exec] sandbox` 設成 `true`，模型的 `run` 會在 Landlock 沙箱內執行（見

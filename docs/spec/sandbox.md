@@ -29,8 +29,24 @@
 - 解析結果只要有一個是禁止的位址就整個拒絕；然後**直接連到檢查過的 IP**（不再重新解析，沒有 DNS rebinding 的空檔）。
 - 永遠拒絕：loopback、link-local（含 169.254.169.254）、未指定、多播、廣播、本機任何介面的 IP、IPv4-mapped 的上述位址。
 - 預設拒絕、主人可逐段授權：10/8、172.16/12、192.168/16、100.64/10、fc00::/7。
-- 支援 `CONNECT`（HTTPS）與絕對網址的 HTTP。HTTP 請求送往宣告網域時，把憑證的假值換成真值；
-  **HTTPS 的憑證替換需要代理終止 TLS，尚未實作**。
+- 支援 `CONNECT`（HTTPS）與絕對網址的 HTTP。
+- **憑證替換**：子程序的環境變數只拿到假值（`BORG_PLACEHOLDER_<名稱>`）。HTTP 請求送往宣告網域時直接替換標頭；
+  HTTPS 只在**有登記憑證的網域**終止 TLS：以 drone 自己的本機 CA（`state/ca/`，沙箱看不到私鑰）即時簽發該網域的憑證，
+  上游以 webpki 根憑證照常驗證（驗證失敗就中斷、真值不會送出），替換標頭中的假值、強制 `Connection: close`
+  （一個連線一個請求）。沒有登記憑證的網域一律只轉送加密的位元組。
+  沙箱內的 `SSL_CERT_FILE`、`CURL_CA_BUNDLE`、`REQUESTS_CA_BUNDLE`、`GIT_SSL_CAINFO`、`AWS_CA_BUNDLE`、`NODE_EXTRA_CA_CERTS`
+  指向「系統根憑證＋本機 CA」的清單。真值同時登記為 secret，任何 Locutus 都看不到。
+- `droned.toml`：
+
+  ```toml
+  [exec]
+  sandbox = true
+  allow_domains = ["pypi.org", "files.pythonhosted.org"]
+  allow_cidrs = ["192.168.1.0/24"]      # 主人授權的私有網段
+  [[exec.credential]]
+  env = "GITHUB_TOKEN"                   # droned 環境中的真值
+  domain = "api.github.com"
+  ```
 - 每一筆決定（放行或拒絕的原因、連到的 IP）都回傳給 Kernel。
 
 ## 啟動自檢

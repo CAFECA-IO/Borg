@@ -16,6 +16,9 @@ tree-sitter-bash.workspace = true
 libc.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+rcgen.workspace = true
+rustls.workspace = true
+webpki-roots.workspace = true
 
 [lints]
 workspace = true

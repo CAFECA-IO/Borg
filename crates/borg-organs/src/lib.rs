@@ -45,6 +45,8 @@ pub struct SandboxExecutor {
     pub sandbox: Sandbox,
     pub base: SandboxConfig,
     pub policy: Option<ProxyPolicy>,
+    /// 額外給子程序的環境變數（例如憑證的假值）。
+    pub env: Vec<(String, String)>,
 }
 
 impl Executor for SandboxExecutor {

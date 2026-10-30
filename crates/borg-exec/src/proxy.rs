@@ -263,6 +263,7 @@ struct Shared {
     resolver: Arc<dyn Resolve>,
     guard: Guard,
     decisions: Mutex<Vec<Decision>>,
+    tls: Option<Arc<crate::tls::TlsMitm>>,
 }
 
 /// 執行中的代理；drop 時停止並移除 socket。
@@ -276,10 +277,19 @@ pub struct EgressProxy {
 impl EgressProxy {
     /// 在 `path` 建立 Unix socket 並開始服務。
     pub fn start(path: &Path, policy: ProxyPolicy) -> io::Result<EgressProxy> {
+        Self::start_tls(path, policy, None)
+    }
+
+    /// 同 [`EgressProxy::start`]；`tls` 不為空時，對有登記憑證的網域終止 TLS 並替換憑證。
+    pub fn start_tls(
+        path: &Path,
+        policy: ProxyPolicy,
+        tls: Option<Arc<crate::tls::TlsMitm>>,
+    ) -> io::Result<EgressProxy> {
         let local = local_addresses();
         let p2 = policy.clone();
         let guard: Guard = Arc::new(move |ip| p2.check_ip(ip, &local));
-        Self::start_with(path, policy, Arc::new(SystemResolver), guard)
+        Self::start_with(path, policy, Arc::new(SystemResolver), guard, tls)
     }
 
     fn start_with(
@@ -287,6 +297,7 @@ impl EgressProxy {
         policy: ProxyPolicy,
         resolver: Arc<dyn Resolve>,
         guard: Guard,
+        tls: Option<Arc<crate::tls::TlsMitm>>,
     ) -> io::Result<EgressProxy> {
         let _ = std::fs::remove_file(path);
         let listener = bind_unix(path)?;
@@ -296,6 +307,7 @@ impl EgressProxy {
             resolver,
             guard,
             decisions: Mutex::new(Vec::new()),
+            tls,
         });
         let (s2, sh2) = (stop.clone(), shared.clone());
         let handle = thread::spawn(move || {
@@ -467,6 +479,19 @@ fn serve(mut c: UnixStream, sh: &Shared) -> io::Result<()> {
         match connect(sh, &host, port) {
             Ok((up, _)) => {
                 c.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")?;
+                let creds: Vec<&Credential> = sh
+                    .policy
+                    .credentials
+                    .iter()
+                    .filter(|k| host_matches(&host, &k.domain))
+                    .collect();
+                if let (Some(tls), false) = (&sh.tls, creds.is_empty()) {
+                    // 有登記憑證的網域：終止 TLS、替換標頭中的假值
+                    if !rest.is_empty() {
+                        return deny(&mut c, "unexpected data before TLS handshake");
+                    }
+                    return tls.intercept(c, up, &host, &creds);
+                }
                 let mut up = up;
                 if !rest.is_empty() {
                     up.write_all(&rest)?;
@@ -656,7 +681,7 @@ mod tests {
                 ],
             ),
         ]);
-        let proxy = EgressProxy::start_with(&path, policy, Arc::new(dns), guard).unwrap();
+        let proxy = EgressProxy::start_with(&path, policy, Arc::new(dns), guard, None).unwrap();
         for target in ["local.test", "rebind.test", "127.0.0.1", "undeclared.test"] {
             let r = ask(
                 &path,
@@ -698,7 +723,7 @@ mod tests {
             ("api.test", vec![up.ip()]),
             ("other.test", vec![up.ip()]),
         ]);
-        let proxy = EgressProxy::start_with(&path, policy, Arc::new(dns), guard).unwrap();
+        let proxy = EgressProxy::start_with(&path, policy, Arc::new(dns), guard, None).unwrap();
         let r = ask(
             &path,
             &format!(
@@ -730,5 +755,184 @@ mod tests {
         s.read_to_string(&mut out).ok();
         assert!(out.ends_with("PING"));
         assert_eq!(proxy.decisions().iter().filter(|d| d.allowed).count(), 3);
+    }
+
+    mod https {
+        use super::*;
+        use crate::tls::{LocalCa, TlsMitm};
+        use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
+        use rustls::{
+            ClientConfig, ClientConnection, RootCertStore, ServerConfig, ServerConnection,
+            StreamOwned,
+        };
+
+        fn provider() -> Arc<rustls::crypto::CryptoProvider> {
+            Arc::new(rustls::crypto::ring::default_provider())
+        }
+
+        /// 自簽憑證的 HTTPS 上游：回傳收到的請求原文。
+        fn tls_upstream(host: &str) -> (SocketAddr, CertificateDer<'static>) {
+            let ck = rcgen::generate_simple_self_signed(vec![host.to_owned()]).unwrap();
+            let der = ck.cert.der().clone();
+            let key =
+                PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(ck.signing_key.serialize_der()));
+            let cfg = Arc::new(
+                ServerConfig::builder_with_provider(provider())
+                    .with_safe_default_protocol_versions()
+                    .unwrap()
+                    .with_no_client_auth()
+                    .with_single_cert(vec![der.clone()], key)
+                    .unwrap(),
+            );
+            let l = TcpListener::bind("127.0.0.1:0").unwrap();
+            let addr = l.local_addr().unwrap();
+            thread::spawn(move || {
+                for c in l.incoming().flatten() {
+                    let cfg = cfg.clone();
+                    thread::spawn(move || {
+                        let Ok(conn) = ServerConnection::new(cfg) else {
+                            return;
+                        };
+                        let mut s = StreamOwned::new(conn, c);
+                        let mut got = Vec::new();
+                        let mut buf = [0u8; 4096];
+                        while !got.windows(4).any(|w| w == b"\r\n\r\n") {
+                            match s.read(&mut buf) {
+                                Ok(0) | Err(_) => return,
+                                Ok(n) => got.extend_from_slice(&buf[..n]),
+                            }
+                        }
+                        let body = String::from_utf8_lossy(&got).into_owned();
+                        let _ = write!(
+                            s,
+                            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                            body.len(),
+                            body
+                        );
+                        s.conn.send_close_notify();
+                        let _ = s.flush();
+                    });
+                }
+            });
+            (addr, der)
+        }
+
+        /// 經代理以 CONNECT 建立 TLS 並送出一個請求；`trust` 是用戶端信任的根憑證。
+        fn https_get(
+            proxy: &Path,
+            host: &str,
+            port: u16,
+            trust: CertificateDer<'static>,
+            auth: &str,
+        ) -> io::Result<String> {
+            let mut s = UnixStream::connect(proxy)?;
+            write!(s, "CONNECT {host}:{port} HTTP/1.1\r\n\r\n")?;
+            let mut buf = [0u8; 256];
+            let n = s.read(&mut buf)?;
+            let line = String::from_utf8_lossy(&buf[..n]).into_owned();
+            if !line.contains(" 200 ") {
+                return Ok(line);
+            }
+            let mut roots = RootCertStore::empty();
+            roots.add(trust).unwrap();
+            let cfg = Arc::new(
+                ClientConfig::builder_with_provider(provider())
+                    .with_safe_default_protocol_versions()
+                    .unwrap()
+                    .with_root_certificates(roots)
+                    .with_no_client_auth(),
+            );
+            let conn = ClientConnection::new(cfg, ServerName::try_from(host.to_owned()).unwrap())
+                .map_err(io::Error::other)?;
+            let mut t = StreamOwned::new(conn, s);
+            write!(t, "GET /v1/me HTTP/1.1\r\nHost: {host}\r\nAuthorization: Bearer {auth}\r\nConnection: keep-alive\r\n\r\n")?;
+            let mut out = Vec::new();
+            match t.read_to_end(&mut out) {
+                Ok(_) => {}
+                Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => {}
+                Err(e) => return Err(e),
+            }
+            Ok(String::from_utf8_lossy(&out).into_owned())
+        }
+
+        fn proxy_with(
+            name: &str,
+            upstream_trust: CertificateDer<'static>,
+            port_host: SocketAddr,
+        ) -> (PathBuf, EgressProxy, Arc<LocalCa>) {
+            let path = sock(name);
+            let ca = Arc::new(LocalCa::generate("drone-test").unwrap());
+            let mut roots = RootCertStore::empty();
+            roots.add(upstream_trust).unwrap();
+            let mitm = Arc::new(TlsMitm::new(ca.clone(), roots).unwrap());
+            let policy = ProxyPolicy {
+                domains: vec!["api.test".into(), "plain.test".into()],
+                credentials: vec![Credential {
+                    placeholder: "BORG_FAKE_TOKEN_9".into(),
+                    value: "s3cr3t-real".into(),
+                    domain: "api.test".into(),
+                }],
+                ..ProxyPolicy::default()
+            };
+            let dns = FakeDns(vec![
+                ("api.test", vec![port_host.ip()]),
+                ("plain.test", vec![port_host.ip()]),
+            ]);
+            let guard: Guard = Arc::new(|_| None);
+            let p =
+                EgressProxy::start_with(&path, policy, Arc::new(dns), guard, Some(mitm)).unwrap();
+            (path, p, ca)
+        }
+
+        #[test]
+        fn credentials_are_substituted_inside_tls() {
+            let (up, up_cert) = tls_upstream("api.test");
+            let (path, _p, ca) = proxy_with("https", up_cert, up);
+            let r = https_get(
+                &path,
+                "api.test",
+                up.port(),
+                ca.cert_der().clone(),
+                "BORG_FAKE_TOKEN_9",
+            )
+            .unwrap();
+            assert!(r.starts_with("HTTP/1.1 200"), "{r}");
+            assert!(r.contains("Bearer s3cr3t-real"), "{r}");
+            assert!(!r.contains("BORG_FAKE_TOKEN_9"));
+            assert!(r.contains("Connection: close") && !r.contains("keep-alive"));
+        }
+
+        #[test]
+        fn domains_without_credentials_stay_opaque_tunnels() {
+            let (up, up_cert) = tls_upstream("plain.test");
+            let (path, _p, ca) = proxy_with("tunnel", up_cert.clone(), up);
+            // 用戶端只信任上游自己的憑證也能連上：代理沒有終止 TLS
+            let r =
+                https_get(&path, "plain.test", up.port(), up_cert, "BORG_FAKE_TOKEN_9").unwrap();
+            assert!(r.contains("Bearer BORG_FAKE_TOKEN_9"), "{r}");
+            // 只信任本機 CA 時握手失敗（證明不是代理簽的）
+            assert!(https_get(&path, "plain.test", up.port(), ca.cert_der().clone(), "x").is_err());
+        }
+
+        #[test]
+        fn untrusted_upstream_is_refused() {
+            let (up, _real_cert) = tls_upstream("api.test");
+            // 代理只信任另一張不相干的憑證：上游驗證失敗，真值不會送出
+            let other = rcgen::generate_simple_self_signed(vec!["api.test".to_owned()]).unwrap();
+            let (path, _p, ca) = proxy_with("untrusted", other.cert.der().clone(), up);
+            let r = https_get(
+                &path,
+                "api.test",
+                up.port(),
+                ca.cert_der().clone(),
+                "BORG_FAKE_TOKEN_9",
+            );
+            if let Ok(body) = r {
+                assert!(
+                    !body.contains("s3cr3t-real") && !body.contains("200 OK"),
+                    "{body}"
+                );
+            }
+        }
     }
 }

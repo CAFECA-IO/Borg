@@ -8,6 +8,7 @@
 //! 錯誤碼見 `docs/spec/rpc.md`。
 
 pub mod auth;
+pub mod p2p;
 
 use auth::{Auth, AuthError, Key, NonceGuard};
 use borg_kernel::daemon::{now_s, read_events, Handle};
@@ -150,11 +151,15 @@ impl Server {
             .unwrap_or_else(|e| e.into_inner())
             .check(auth, now_s())
             .map_err(|e: AuthError| err(ERR_AUTH, e.to_string()))?;
-        let role = self.roles.read().map(|r| r.of(&addr)).unwrap_or(Role::User);
-        let p = &req.params;
+        self.dispatch_as(&addr, &req.method, &req.params)
+    }
+
+    /// 以已驗證的呼叫者地址執行一個方法（Unix socket 以簽章驗證；libp2p 由 Noise 驗證節點 ID）。
+    pub fn dispatch_as(&self, addr: &str, method: &str, p: &Value) -> Result<Value, RpcError> {
+        let role = self.roles.read().map(|r| r.of(addr)).unwrap_or(Role::User);
         let h = &self.handle;
         use Role::*;
-        match req.method.as_str() {
+        match method {
             "borg_status" => {
                 let st = h
                     .status()
@@ -249,7 +254,7 @@ impl Server {
             }
             "borg_pause" | "borg_resume" => {
                 allow(role, &[Owner, Platform])?;
-                h.pause(req.method == "borg_pause")
+                h.pause(method == "borg_pause")
                     .map_err(|e| err(ERR_INTERNAL, e))?;
                 Ok(json!({"ok": true}))
             }

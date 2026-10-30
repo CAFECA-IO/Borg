@@ -9,7 +9,9 @@
 
 use borg_bin::{default_root, init, key_path, DronedConfig, InitOptions, LocutusConfig};
 use borg_chain::{Chain, MockChain};
+use borg_exec::proxy::{Cidr, Credential, ProxyPolicy};
 use borg_exec::sandbox::{Sandbox, SandboxConfig};
+use borg_exec::tls::{LocalCa, TlsMitm};
 use borg_exec::{CancelToken, ExecReport, RunSpec};
 use borg_kernel::{Kernel, KernelConfig};
 use borg_llm::http::HttpLocutus;
@@ -28,6 +30,7 @@ usage:
   droned init [--root DIR] [--drone-id ID] [--owner 0xADDR] [--locutus URL --model NAME]
   droned run [--config FILE]
   droned sandbox-check [--config FILE]
+  droned id [--config FILE]
   droned --version";
 
 fn flag(args: &[String], name: &str) -> Option<String> {
@@ -44,6 +47,7 @@ fn main() -> ExitCode {
             Ok(())
         }
         Some("init") => cmd_init(&args[1..]),
+        Some("id") => cmd_id(&args[1..]),
         Some("run") => cmd_run(&args[1..]),
         Some("sandbox-check") => cmd_sandbox_check(&args[1..]),
         _ => Err(USAGE.to_owned()),
@@ -92,6 +96,8 @@ fn cmd_init(args: &[String]) -> Result<(), String> {
             url,
             model,
             api_key_env: None,
+            gguf: None,
+            n_ctx: None,
         }),
         _ => None,
     };
@@ -110,6 +116,27 @@ fn cmd_init(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// drone 的金鑰：不存在就產生（0600）。
+fn drone_key(root: &std::path::Path) -> Result<Key, String> {
+    let p = borg_bin::drone_key_path(root);
+    if p.exists() {
+        return Key::from_hex(&std::fs::read_to_string(&p).map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string());
+    }
+    std::fs::create_dir_all(p.parent().expect("has parent")).map_err(|e| e.to_string())?;
+    let k = Key::generate().map_err(|e| e.to_string())?;
+    write_secret(&p, &k.to_hex())?;
+    Ok(k)
+}
+
+fn cmd_id(args: &[String]) -> Result<(), String> {
+    let cfg = DronedConfig::load(&config_path(args))?;
+    let key = drone_key(&cfg.root)?;
+    println!("address {}", key.address());
+    println!("node    {}", borg_rpc::p2p::peer_id(&key)?);
+    Ok(())
+}
+
 fn write_secret(p: &std::path::Path, text: &str) -> Result<(), String> {
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
@@ -120,6 +147,33 @@ fn write_secret(p: &std::path::Path, text: &str) -> Result<(), String> {
         .open(p)
         .map_err(|e| format!("{}: {e}", p.display()))?;
     f.write_all(text.as_bytes()).map_err(|e| e.to_string())
+}
+
+/// 以內嵌的 llama.cpp 載入離線後備模型。
+#[cfg(feature = "offline-llama")]
+fn load_gguf(
+    id: &str,
+    path: &std::path::Path,
+    n_ctx: u32,
+) -> Result<Box<dyn borg_llm::pool::Locutus>, String> {
+    let l = borg_llm::llama::LlamaLocutus::load(id, path, n_ctx)?;
+    eprintln!(
+        "droned: offline model {} loaded in {} ms",
+        path.display(),
+        l.last.load_ms
+    );
+    Ok(Box::new(l))
+}
+
+#[cfg(not(feature = "offline-llama"))]
+fn load_gguf(
+    id: &str,
+    _path: &std::path::Path,
+    _n_ctx: u32,
+) -> Result<Box<dyn borg_llm::pool::Locutus>, String> {
+    Err(format!(
+        "locutus {id}: gguf requires droned built with --features offline-llama"
+    ))
 }
 
 /// 沙箱不可用時的執行世界：一律拒絕（故障閉鎖）。
@@ -150,6 +204,66 @@ fn sandbox_for(cfg: &DronedConfig) -> Result<(Sandbox, SandboxConfig), String> {
         ..SandboxConfig::default()
     };
     Ok((sb, base))
+}
+
+type Egress = (
+    Option<ProxyPolicy>,
+    Vec<(String, String)>,
+    Option<Arc<TlsMitm>>,
+);
+
+/// 出口代理的設定：宣告的網域、授權的私有網段、憑證（子程序只拿到假值；真值同時登記為 secret）。
+fn egress(cfg: &DronedConfig, pool: &mut Pool) -> Result<Egress, String> {
+    if cfg.exec.allow_domains.is_empty() && cfg.exec.credential.is_empty() {
+        return Ok((None, vec![], None));
+    }
+    let mut allow_cidrs = Vec::new();
+    for c in &cfg.exec.allow_cidrs {
+        allow_cidrs.push(Cidr::parse(c).ok_or_else(|| format!("bad cidr {c}"))?);
+    }
+    let mut credentials = Vec::new();
+    let mut env = Vec::new();
+    for c in &cfg.exec.credential {
+        let Ok(value) = std::env::var(&c.env) else {
+            eprintln!(
+                "droned: warning: credential {} is not set in the environment",
+                c.env
+            );
+            continue;
+        };
+        let placeholder = format!("BORG_PLACEHOLDER_{}", c.env.to_ascii_uppercase());
+        pool.vault.add(c.env.clone(), value.clone());
+        env.push((c.env.clone(), placeholder.clone()));
+        credentials.push(Credential {
+            placeholder,
+            value,
+            domain: c.domain.clone(),
+        });
+    }
+    let mut domains = cfg.exec.allow_domains.clone();
+    for c in &credentials {
+        if !domains.iter().any(|d| d.eq_ignore_ascii_case(&c.domain)) {
+            domains.push(c.domain.clone());
+        }
+    }
+    let tls = if credentials.is_empty() {
+        None
+    } else {
+        let ca = LocalCa::load_or_create(&cfg.root.join("state/ca"), &cfg.drone_id)
+            .map_err(|e| e.to_string())?;
+        Some(Arc::new(
+            TlsMitm::with_webpki_roots(Arc::new(ca)).map_err(|e| e.to_string())?,
+        ))
+    };
+    Ok((
+        Some(ProxyPolicy {
+            domains,
+            allow_cidrs,
+            credentials,
+        }),
+        env,
+        tls,
+    ))
 }
 
 fn cmd_sandbox_check(args: &[String]) -> Result<(), String> {
@@ -185,6 +299,10 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
             "offline" => Route::Offline,
             k => return Err(format!("locutus {}: unknown kind {k}", l.id)),
         };
+        if let Some(path) = &l.gguf {
+            pool.add(load_gguf(&l.id, path, l.n_ctx.unwrap_or(4096))?, None);
+            continue;
+        }
         let mut h = HttpLocutus::new(l.id.clone(), kind, l.url.clone(), l.model.clone());
         if let Some(env) = &l.api_key_env {
             if let Ok(k) = std::env::var(env) {
@@ -208,11 +326,19 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
         let (sb, base) = sandbox_for(&cfg)?;
         std::fs::create_dir_all(&base.workdir).map_err(|e| e.to_string())?;
         match sb.self_check(&base, "127.0.0.1:8545", &cfg.socket()) {
-            Ok(()) => Box::new(SandboxExecutor {
-                sandbox: sb,
-                base,
-                policy: None,
-            }),
+            Ok(()) => {
+                let (policy, env, tls) = egress(&cfg, &mut pool)?;
+                let sb = match tls {
+                    Some(t) => sb.with_tls(t),
+                    None => sb,
+                };
+                Box::new(SandboxExecutor {
+                    sandbox: sb,
+                    base,
+                    policy,
+                    env,
+                })
+            }
             Err(e) => {
                 eprintln!("droned: sandbox self-check failed, refusing all commands: {e}");
                 Box::new(Refuse(e))
@@ -249,10 +375,29 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
     ));
     let sock = cfg.socket();
     let join = server
+        .clone()
         .serve_unix(&sock)
         .map_err(|e| format!("{}: {e}", sock.display()))?;
+    let mut p2p_line = String::new();
+    if !cfg.p2p.listen.is_empty() {
+        let key = drone_key(&cfg.root)?;
+        let mut listen = Vec::new();
+        for a in &cfg.p2p.listen {
+            listen.push(a.parse().map_err(|e| format!("p2p listen {a}: {e}"))?);
+        }
+        let srv = borg_rpc::p2p::serve(server, &key, &listen)?;
+        p2p_line = format!(
+            "\nnode {}\n{}",
+            srv.peer_id,
+            srv.addrs
+                .iter()
+                .map(|a| format!("  listening on {a}"))
+                .collect::<Vec<_>>()
+                .join("\n")
+        );
+    }
     println!(
-        "droned {} ready: drone {}, socket {}, startup {} ms",
+        "droned {} ready: drone {}, socket {}, startup {} ms{p2p_line}",
         env!("CARGO_PKG_VERSION"),
         cfg.drone_id,
         sock.display(),
