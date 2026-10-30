@@ -1,8 +1,8 @@
 //! 身體接上開發鏈（CHAIN-C0 §8 的最後兩項）：`droned init --chain devnet` 在鏈上建立並啟動 drone、讀指令；
 //! 開發鏈的 Locutus 免費模式下，drone 經 `LocutusRegistry` 找到 Locutus 並完成任務；交易冪等鍵重送只執行一次。
 //!
-//! 需要 `borg-chain` 執行檔：`BORG_CHAIN_BIN=/path/to/borg-chain cargo test -p borg-bin --test devnet`
-//! （`cd chain && cargo build --release -p borg-node`）。沒設定時略過。
+//! 需要 `borg-chain` 執行檔：`BORG_CHAIN_BIN=chain/target/debug/borg-chain cargo test -p borg-bin --test devnet`
+//! （先 `cd chain && cargo build -p borg-node`；相對路徑以倉庫根目錄為準）。沒設定時略過。
 
 use borg_bin::{init, DevnetInit, DronedConfig, InitOptions};
 use borg_chain::rpc::{key_from_hex, ModelEntry, DEV_PLATFORM_KEY};
@@ -81,6 +81,22 @@ fn drone_lives_on_the_devnet() {
         eprintln!("BORG_CHAIN_BIN not set; skipping");
         return;
     };
+    // 測試的工作目錄是 crates/borg-bin；相對路徑以倉庫根目錄為準。
+    let bin = {
+        let p = PathBuf::from(&bin);
+        if p.is_absolute() {
+            p
+        } else {
+            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../..")
+                .join(p)
+        }
+    };
+    assert!(
+        bin.is_file(),
+        "BORG_CHAIN_BIN={} does not exist (build it: cd chain && cargo build -p borg-node)",
+        bin.display()
+    );
     let dir =
         PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("devnet-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
