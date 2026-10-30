@@ -1,0 +1,92 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.91"
+license = "MIT"
+repository = "https://github.com/cafeca/boltchain"
+authors = ["CAFECA"]
+
+[workspace.dependencies]
+# internal
+bolt-primitives = { path = "crates/primitives" }
+bolt-ipld = { path = "crates/ipld" }
+bolt-store = { path = "crates/store" }
+bolt-exec = { path = "crates/exec" }
+bolt-consensus = { path = "crates/consensus" }
+bolt-net = { path = "crates/net" }
+bolt-sync = { path = "crates/sync" }
+bolt-txpool = { path = "crates/txpool" }
+bolt-rpc = { path = "crates/rpc" }
+bolt-sim = { path = "crates/sim" }
+bolt-chain = { path = "crates/chain" }
+bolt-system = { path = "crates/system" }
+bolt-pow = { path = "crates/pow" }
+bolt-vault = { path = "crates/vault" }
+bolt-attest = { path = "crates/attest" }
+
+# ethereum
+revm = { version = "43", default-features = false, features = ["std", "secp256k1", "c-kzg", "blst"] }
+alloy-primitives = { version = "1.7", features = ["serde", "rlp"] }
+alloy-rlp = "0.3"
+alloy-sol-types = "1.7"
+alloy-trie = { version = "0.9", features = ["ethereum"] }
+alloy-consensus = { version = "2.5", default-features = false, features = ["std", "serde", "k256", "secp256k1"] }
+alloy-eips = { version = "2.5", default-features = false, features = ["std", "serde"] }
+
+# general
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+hex = "0.4"
+libmdbx = "0.9"
+proptest = "1"
+tempfile = "3"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "signal"] }
+jsonrpsee = { version = "0.24", features = ["server", "http-client"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+parking_lot = "0.12"
+rayon = "1"
+cid = { version = "0.11", features = ["serde"] }
+multihash = "0.19"
+serde_ipld_dagcbor = "0.7"
+ipld-core = "0.4"
+serde_bytes = "0.11"
+sha2 = "0.10"
+unsigned-varint = "0.8"
+prost = "0.14"
+libp2p = { version = "0.57", features = ["tokio", "quic", "tcp", "noise", "yamux", "gossipsub", "kad", "identify", "ping", "macros", "dns", "request-response", "cbor", "ed25519", "relay", "dcutr", "autonat", "upnp"] }
+libp2p-stream = "0.5.0-alpha"
+futures = "0.3"
+blst = "0.3"
+rand = "0.9"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+# Dependencies (revm, blst, libp2p...) are optimized even in debug builds: unoptimized EVM
+# execution and pairings are 10-50x slower, which starves multi-node tests on small CI machines.
+# Our own crates stay unoptimized for fast rebuilds and debuggability.
+opt-level = 2
+

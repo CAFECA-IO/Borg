@@ -1,0 +1,23 @@
+[package]
+name = "bolt-txpool"
+description = "Transaction pool with Boltchain admission rules"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+bolt-primitives.workspace = true
+alloy-primitives.workspace = true
+alloy-consensus.workspace = true
+alloy-eips.workspace = true
+parking_lot.workspace = true
+thiserror.workspace = true
+revm.workspace = true
+
+[dev-dependencies]
+alloy-signer-local = "2.5"
+alloy-network = "2.5"
+
+[lints]
+workspace = true

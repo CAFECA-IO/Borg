@@ -6,12 +6,17 @@ Borg 是一群自主的 AI 節點——**drone**——組成的 **Collective**�
 
 > 狀態：**M1 大部分完成**。`droned` 可以接任何 OpenAI 相容的推論伺服器（llama-server、Ollama、vLLM）當開發用的 Locutus，
 > 透過 `borg` CLI 交辦任務、在 Landlock 沙箱內執行、全程記入可重播的事件日誌。驗收對照與尚未完成的項目見
-> [docs/M1-STATUS.md](docs/M1-STATUS.md)（正式鏈、Locutus 節點與視覺模型等待其他工作）。
+> [docs/M1-STATUS.md](docs/M1-STATUS.md)（Locutus 節點與視覺模型等待其他工作）。
+>
+> **鏈 C1 完成**：`chain/` 是以 Boltchain 為基礎的 Borg 鏈，加上協定原生帳戶、主人登錄、指令、再生費、`Params` 與
+> `LocutusRegistry`；`borg-chain devnet` 是單機開發鏈，`droned init --chain devnet` 讓 drone 在鏈上登記、啟動、讀指令、
+> 經鏈上登記的 Locutus 思考。規格與驗收見 [docs/design/CHAIN-C0.md](docs/design/CHAIN-C0.md)。
+> **評估工具組** `borg-eval` 在不同 Locutus 與 GGUF 模型上跑同一組任務，比較成功率、步數、格式錯誤率與繁中純度。
 
 ## 目錄
 
 ```
-crates/          Rust workspace（16 個 crate）
+crates/          Rust workspace（17 個 crate）
   borg-types       共用型別：雜湊、動作、動作類別表、nanite 單位
   borg-events      事件日誌：雜湊鏈、意圖與冪等鍵、blob 儲存、輸入可重建、重播紀錄
   borg-directive   指令格式與規則引擎（forbid → judge → allow）、裁決組合
@@ -19,11 +24,14 @@ crates/          Rust workspace（16 個 crate）
   borg-llm         Locutus 用戶端：選擇與故障轉移、離線後備、secret 遮蔽、Kernel 計費、付款通道、HTTP 後端
   borg-exec        唯一的行動管線、shell 解析、防禦規則、Landlock 沙箱（borg-sandbox）、出口代理
   borg-organs      原生能力：sys（本機／沙箱）、sense、mem 的最小版本
-  borg-chain       鏈的介面與模擬鏈（帳戶、轉帳、交易冪等鍵、DirectiveRegistry、錨定）
+  borg-chain       鏈的介面、模擬鏈與 RpcChain（Borg 鏈節點：手寫 ABI／RLP／EIP-1559 簽章）
   borg-kernel      任務迴圈、裁決者、心跳與錨定、無指令停擺、續跑、重播、常駐工作執行緒
   borg-rpc         borg_* JSON-RPC：secp256k1 簽章、防重放、角色
   borg-bin         droned（drone 常駐程式）與 borg（CLI）
+  borg-eval        評估工具組：任務集 × Locutus／GGUF 模型的比較報告
   borg-memory、borg-tools、borg-hive、borg-genome、borg-vinculum   之後的里程碑（目前是空殼）
+chain/           Borg 鏈：Boltchain 副本（UPSTREAM.md、PATCHES.md）＋ crates/borg-protocol、crates/borg-node（borg-chain）
+eval/tasks/      評估任務（TOML：請求、初始檔案、檢查指令）
 genomes/seed/    種子基因組
 docs/design/     設計文件（PLAN 是總計劃）
 docs/spec/       格式與介面規格（事件日誌、指令、行動、RPC、沙箱）
@@ -43,6 +51,10 @@ cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
 python3 -m sim.regress --quick     # 設計回歸測試（約 20 秒；不加 --quick 為完整版）
+
+# 鏈（獨立的 workspace，Rust 1.95，需要 cmake）
+cd chain && cargo test --workspace && cargo build -p borg-node && cd ..
+BORG_CHAIN_BIN=chain/target/debug/borg-chain cargo test -p borg-bin --test devnet   # 身體接上開發鏈
 ```
 
 ## 試用
@@ -63,6 +75,23 @@ $B/borg log verify ~/.borg/state/events.jsonl       # 驗證雜湊鏈與每個�
 $B/borg directive check docs/spec/examples/platform.toml \
     --owner docs/spec/examples/owner.toml docs/spec/examples/action-net.json
 ```
+
+開發鏈：
+
+```sh
+(cd chain && cargo build --release -p borg-node)
+C=chain/target/release/borg-chain
+$C genesis --out borg-dev.json --epoch-slots 600 --slot-seconds 1     # 10 分鐘一個紀元，方便觀察再生費
+$C devnet --genesis borg-dev.json --datadir data/borg-dev --rpc 127.0.0.1:8545 --block-time 1 --no-p2p &
+$B/droned init --root ~/.borg-dev --chain devnet --chain-url http://127.0.0.1:8545   # 登記、撥款、啟動
+$B/droned run --config ~/.borg-dev/droned.toml &
+```
+
+MetaMask 可以加入自訂網路（RPC `http://127.0.0.1:8545`、chain id 28221、代幣 NANITE），以 `borg-chain dev-keys`
+列出的開發金鑰匯入帳戶。Locutus 以 `registerLocutus`／`setModel` 登記後（開發鏈免費模式），`droned` 會自動使用。
+
+評估：`cargo run --release -p borg-eval -- --tasks eval/tasks --locutus a=http://127.0.0.1:11434/v1#qwen2.5:7b
+--locutus b=…#… --repeat 3`（GGUF 模型加 `--features metal` 與 `--gguf name=path`），報表寫在 `eval-out/report.md`。
 
 遠端：`droned` 預設在 `/ip4/0.0.0.0/tcp/4001` 開 libp2p；在另一台機器以 `borg --peer /ip4/<IP>/tcp/4001/p2p/<節點 ID> status`
 直連（節點 ID 由 `droned id` 取得；主人金鑰 `owner.key` 要在那台機器上）。

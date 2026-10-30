@@ -8,7 +8,7 @@
 //! ```
 
 use borg_bin::{default_root, init, key_path, DronedConfig, InitOptions, LocutusConfig};
-use borg_chain::{Chain, MockChain};
+use borg_chain::{Chain, MockChain, RpcChain};
 use borg_exec::proxy::{Cidr, Credential, ProxyPolicy};
 use borg_exec::sandbox::{Sandbox, SandboxConfig};
 use borg_exec::tls::{LocalCa, TlsMitm};
@@ -102,15 +102,27 @@ fn cmd_init(args: &[String]) -> Result<(), String> {
         }),
         _ => None,
     };
+    let devnet = match flag(args, "--chain").as_deref() {
+        None | Some("mock") => None,
+        Some("devnet") => Some(borg_bin::DevnetInit {
+            url: flag(args, "--chain-url").unwrap_or_else(|| "http://127.0.0.1:8545".into()),
+            drone_key_hex: drone_key(&root)?.to_hex(),
+        }),
+        Some(other) => return Err(format!("--chain {other}: expected mock or devnet")),
+    };
     let path = init(&InitOptions {
         root: root.clone(),
         drone_id: drone_id.clone(),
         owner: owner.clone(),
         locutus,
+        devnet,
     })?;
+    let cfg = DronedConfig::load(&path)?;
     println!(
-        "initialized {} (drone {drone_id}, owner {owner})",
-        root.display()
+        "initialized {} (drone {}, owner {owner}, chain {})",
+        root.display(),
+        cfg.drone_id,
+        cfg.chain.mode
     );
     println!("config: {}", path.display());
     println!("next: droned run --config {}", path.display());
@@ -281,17 +293,47 @@ fn cmd_sandbox_check(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// 開發鏈的 Locutus 免費模式：`LocutusRegistry` 上公開、HTTP 端點的 Locutus（id、URL、第一個模型）。
+fn discover_locutus(cfg: &DronedConfig) -> Result<Vec<(String, String, String)>, String> {
+    let url = cfg.chain.url.as_deref().unwrap_or_default();
+    let key = borg_chain::rpc::key_from_hex(&drone_key(&cfg.root)?.to_hex())?;
+    let c = RpcChain::connect(url, key).map_err(|e| e.to_string())?;
+    if c.param("locutus.free").map_err(|e| e.to_string())? == 0 {
+        return Ok(vec![]); // 付費 Locutus 需要推論通道（C2）
+    }
+    Ok(c.locutus_registry()
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .filter(|l| !l.private && l.endpoint.starts_with("http") && !l.models.is_empty())
+        .map(|l| {
+            (
+                format!("chain:{}", &borg_chain::eth::addr_hex(&l.operator)[..10]),
+                l.endpoint,
+                l.models[0].model.clone(),
+            )
+        })
+        .collect())
+}
+
 fn cmd_run(args: &[String]) -> Result<(), String> {
     let t0 = Instant::now();
     let cfg = DronedConfig::load(&config_path(args))?;
-    if cfg.chain.mode != "mock" {
-        return Err(format!(
-            "chain mode '{}' is not available yet (use mock)",
-            cfg.chain.mode
-        ));
-    }
-    let chain =
-        MockChain::open(&cfg.chain.path, cfg.chain.platform.clone()).map_err(|e| e.to_string())?;
+    let chain: Box<dyn Chain> = match cfg.chain.mode.as_str() {
+        "mock" => Box::new(
+            MockChain::open(&cfg.chain.path, cfg.chain.platform.clone())
+                .map_err(|e| e.to_string())?,
+        ),
+        "devnet" => {
+            let url = cfg
+                .chain
+                .url
+                .as_deref()
+                .ok_or("chain.url is required for devnet")?;
+            let key = borg_chain::rpc::key_from_hex(&drone_key(&cfg.root)?.to_hex())?;
+            Box::new(RpcChain::connect(url, key).map_err(|e| format!("{url}: {e}"))?)
+        }
+        m => return Err(format!("chain mode '{m}': expected mock or devnet")),
+    };
 
     // Locutus
     let mut pool = Pool::new(Box::new(ApproxTokenizer));
@@ -318,12 +360,24 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
         }
         pool.add(Box::new(h), None);
     }
+    if cfg.chain.mode == "devnet" && cfg.chain.discover_locutus {
+        for (id, url, model) in discover_locutus(&cfg)? {
+            if cfg.locutus.iter().any(|l| l.url == url) {
+                continue;
+            }
+            eprintln!("droned: Locutus {id} from the chain registry: {url} ({model})");
+            pool.add(
+                Box::new(HttpLocutus::new(id, Route::Public, url, model)),
+                None,
+            );
+        }
+    }
     for name in &cfg.secret_env {
         if let Ok(v) = std::env::var(name) {
             pool.vault.add(name.clone(), v);
         }
     }
-    if cfg.locutus.is_empty() {
+    if pool.is_empty() {
         eprintln!("droned: warning: no [[locutus]] configured; tasks will wait until one is added");
     }
 
@@ -363,8 +417,7 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
         .owner
         .clone()
         .or_else(|| chain.account(&cfg.drone_id).and_then(|a| a.owner));
-    let kernel =
-        Kernel::open(kc.clone(), Box::new(chain), pool, exec).map_err(|e| e.to_string())?;
+    let kernel = Kernel::open(kc.clone(), chain, pool, exec).map_err(|e| e.to_string())?;
     let handle = borg_kernel::daemon::spawn(
         kernel,
         Duration::from_secs(cfg.heartbeat_s.max(1)),

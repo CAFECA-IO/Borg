@@ -1,0 +1,49 @@
+{
+  "dev": true,
+  "config": {
+    "chainId": 1338,
+    "slotSeconds": 2,
+    "epochSlots": 32,
+    "committeeSize": 16,
+    "gasLimit": 30000000,
+    "minBaseFeeWei": 10000000,
+    "pow": {
+      "algorithm": "randombolt",
+      "initialDifficulty": "0x100",
+      "blockSeconds": 4,
+      "halfLifeSeconds": 120
+    },
+    "checkpointMinStakers": 2,
+    "checkpointMinStakeBolt": 128,
+    "checkpointDepth": 4,
+    "posMinStakers": 3,
+    "posMinStakeBolt": 192,
+    "posStreakEpochs": 2
+  },
+  "timestamp": 0,
+  "extraData": "0x426f6c74636861696e20706f77",
+  "devTeeRoot": [
+    "0x220465356bb008f48c3603b8c15cee1aa98d2b63c66d07dfb7babd673b587cca",
+    "0x2b28481e29984bc5a407134ff9e9b0dcca4c7d722b0127339b6806f496f2bf5b"
+  ],
+  "alloc": {
+    "0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc": {
+      "nonce": 0,
+      "balance": "0x21e19e0c9bab2400000",
+      "code": "0x",
+      "storage": {}
+    },
+    "0x70997970c51812dc3a010c7d01b50e0d17dc79c8": {
+      "nonce": 0,
+      "balance": "0x21e19e0c9bab2400000",
+      "code": "0x",
+      "storage": {}
+    },
+    "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266": {
+      "nonce": 0,
+      "balance": "0x21e19e0c9bab2400000",
+      "code": "0x",
+      "storage": {}
+    }
+  }
+}

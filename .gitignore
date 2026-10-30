@@ -3,3 +3,4 @@
 *.pyc
 sim/regress-report.json
 .DS_Store
+/chain/target

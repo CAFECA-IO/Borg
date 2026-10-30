@@ -1,0 +1,11 @@
+id = "fix-typo"
+tags = ["file"]
+request = "config.ini 裡把拼錯的 recieve 全部改成 receive，其他內容不要動。"
+max_steps = 8
+
+[[setup]]
+path = "config.ini"
+content = "[mail]\nrecieve_timeout = 30\nauto_recieve = true\nsender = borg\n"
+
+[check]
+run = "! grep -q recieve config.ini && test \"$(grep -c receive config.ini)\" = 2 && grep -q \"sender = borg\" config.ini"

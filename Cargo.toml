@@ -17,7 +17,9 @@ members = [
     "crates/borg-genome",
     "crates/borg-vinculum",
     "crates/borg-bin",
+    "crates/borg-eval",
 ]
+exclude = ["chain"]
 
 [workspace.package]
 version = "0.1.0"

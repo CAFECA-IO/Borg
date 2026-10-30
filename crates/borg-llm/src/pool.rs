@@ -191,6 +191,11 @@ impl Pool {
     }
 
     /// 加入公開或私有 Locutus；`channel` 為推論付款通道（開發用的免費模式為 `None`）。
+    /// 沒有任何 Locutus（也沒有離線後備模型）。
+    pub fn is_empty(&self) -> bool {
+        self.members.is_empty() && self.offline.is_none()
+    }
+
     pub fn add(&mut self, l: Box<dyn Locutus>, channel: Option<Channel>) {
         if l.kind() == Route::Offline {
             self.offline = Some(l);

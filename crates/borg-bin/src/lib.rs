@@ -20,10 +20,20 @@ fn d_steps() -> u32 {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ChainConfig {
-    /// `mock`：模擬鏈（鏈 C1 交付前的唯一選項）。
+    /// `mock`：模擬鏈（測試用）；`devnet`：Borg 鏈節點（`borg-chain devnet`，C1 起）。
     pub mode: String,
     pub path: PathBuf,
     pub platform: String,
+    /// `devnet` 的 JSON-RPC 位址。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// 開發鏈的 Locutus 免費模式下，自動加入 `LocutusRegistry` 登記的 Locutus。
+    #[serde(default = "d_true")]
+    pub discover_locutus: bool,
+}
+
+fn d_true() -> bool {
+    true
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -185,6 +195,110 @@ pub struct InitOptions {
     pub drone_id: String,
     pub owner: String,
     pub locutus: Option<LocutusConfig>,
+    /// 使用開發鏈（而不是模擬鏈）：`droned init --chain devnet --chain-url …`。
+    pub devnet: Option<DevnetInit>,
+}
+
+/// 開發鏈上的初始化參數。
+pub struct DevnetInit {
+    pub url: String,
+    /// drone 金鑰（hex）；drone 的 ID 就是它的地址。
+    pub drone_key_hex: String,
+}
+
+/// 開發鏈上建立 drone（CHAIN-C0 §7.2）：沒有平台指令就以開發平台金鑰發布、以開發發行者金鑰簽主人憑證、
+/// drone 自己登記（免費系統交易）、平台撥 100 nanite、`activate()`。每一步都可重跑。
+/// 回傳 drone 的地址。開發金鑰是公開的，只能用在開發鏈。
+pub fn bootstrap_devnet(url: &str, drone_key_hex: &str, owner: &str) -> Result<String, String> {
+    use borg_chain::rpc::{key_from_hex, sign_credential, DEV_ISSUER_KEY, DEV_PLATFORM_KEY};
+    use borg_chain::{eth, RpcChain};
+    let s = |e: borg_chain::ChainError| e.to_string();
+    let drone = RpcChain::connect(url, key_from_hex(drone_key_hex)?).map_err(s)?;
+    let mut platform = RpcChain::connect(url, key_from_hex(DEV_PLATFORM_KEY)?).map_err(s)?;
+    let me = drone.address_hex();
+    let ok = |r: borg_chain::Receipt, what: &str| {
+        if r.ok {
+            Ok(())
+        } else {
+            Err(format!("{what} failed: {}", r.detail))
+        }
+    };
+    if platform.directive(DirectiveKind::Platform, None).is_none() {
+        let r = platform
+            .submit(
+                Tx {
+                    from: platform.address_hex(),
+                    idem_key: sha256(b"dev-platform-directive-v1"),
+                    kind: TxKind::PublishDirective {
+                        kind: DirectiveKind::Platform,
+                        drone: None,
+                        version: 1,
+                        text: DEV_PLATFORM_DIRECTIVE.into(),
+                    },
+                },
+                0,
+            )
+            .map_err(s)?;
+        ok(r, "publishing the development platform directive")?;
+    }
+    let mut drone = drone;
+    let acct = drone.protocol_account(&drone.address()).map_err(s)?;
+    if acct.kind == 0 {
+        let owner_addr = eth::parse_addr(owner).ok();
+        let nullifier = eth::keccak(format!("borg-dev-owner:{}", owner.to_lowercase()).as_bytes());
+        let issuer = key_from_hex(DEV_ISSUER_KEY)?;
+        let cred = sign_credential(
+            &issuer,
+            drone.chain_id(),
+            &drone.address(),
+            &owner_addr.unwrap_or([0u8; 20]),
+            &nullifier,
+        )?;
+        let r = drone
+            .submit(
+                Tx {
+                    from: me.clone(),
+                    idem_key: borg_types::sha256_parts(&[b"register", me.as_bytes()]),
+                    kind: TxKind::RegisterSelf {
+                        owner: owner_addr.map(|a| eth::addr_hex(&a)),
+                        nullifier: borg_types::Hash32(nullifier),
+                        credential: hex::encode(cred),
+                        node_id: me.clone(),
+                    },
+                },
+                0,
+            )
+            .map_err(s)?;
+        ok(r, "registering the drone")?;
+    }
+    let r = platform
+        .submit(
+            Tx {
+                from: platform.address_hex(),
+                idem_key: sha256(format!("dev-fund:{me}").as_bytes()),
+                kind: TxKind::Transfer {
+                    to: me.clone(),
+                    amount: 100 * NANITE,
+                },
+            },
+            0,
+        )
+        .map_err(s)?;
+    ok(r, "funding the drone")?;
+    if drone.protocol_account(&drone.address()).map_err(s)?.status == 1 {
+        let r = drone
+            .submit(
+                Tx {
+                    from: me.clone(),
+                    idem_key: borg_types::sha256_parts(&[b"activate", me.as_bytes()]),
+                    kind: TxKind::Activate,
+                },
+                0,
+            )
+            .map_err(s)?;
+        ok(r, "activating the drone")?;
+    }
+    Ok(me)
 }
 
 /// 建立開發環境：目錄、種子基因組、設定檔、模擬鏈（登記帳戶、撥 100 nanite、發布開發用平台指令）。
@@ -204,7 +318,67 @@ pub fn init(o: &InitOptions) -> Result<PathBuf, String> {
     std::fs::create_dir_all(o.root.join("drone/tool")).map_err(io)?;
 
     let chain_path = o.root.join("state/chain.json");
-    let mut chain = MockChain::open(&chain_path, DEV_PLATFORM).map_err(|e| e.to_string())?;
+    let (drone_id, chain_cfg) = match &o.devnet {
+        Some(d) => (
+            bootstrap_devnet(&d.url, &d.drone_key_hex, &o.owner)?,
+            ChainConfig {
+                mode: "devnet".into(),
+                path: chain_path.clone(),
+                platform: borg_chain::eth::addr_hex(&borg_chain::eth::parse_addr(
+                    "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+                )?),
+                url: Some(d.url.clone()),
+                discover_locutus: true,
+            },
+        ),
+        None => {
+            mock_init(o, &chain_path)?;
+            (
+                o.drone_id.clone(),
+                ChainConfig {
+                    mode: "mock".into(),
+                    path: chain_path.clone(),
+                    platform: DEV_PLATFORM.into(),
+                    url: None,
+                    discover_locutus: true,
+                },
+            )
+        }
+    };
+
+    let cfg = DronedConfig {
+        drone_id,
+        root: o.root.clone(),
+        model: d_model(),
+        heartbeat_s: d_heartbeat(),
+        max_steps: d_steps(),
+        owner_forbids_public: false,
+        chain: chain_cfg,
+        roles: RolesConfig::default(),
+        locutus: o.locutus.iter().cloned().collect(),
+        secret_env: vec![],
+        exec: ExecConfig::default(),
+        p2p: P2pConfig {
+            listen: vec!["/ip4/0.0.0.0/tcp/4001".into()],
+        },
+    };
+    let path = o.root.join("droned.toml");
+    if !path.exists() {
+        let mut text = String::from("# droned 設定（開發環境）。Locutus 可指向任何 OpenAI 相容端點：llama-server、Ollama、vLLM。\n");
+        text.push_str(&toml::to_string_pretty(&cfg).map_err(|e| e.to_string())?);
+        if cfg.locutus.is_empty() {
+            text.push_str(
+                "\n# [[locutus]]\n# id = \"dev\"\n# kind = \"public\"\n# url = \"http://127.0.0.1:11434/v1\"\n# model = \"qwen2.5:7b\"\n",
+            );
+        }
+        std::fs::write(&path, text).map_err(io)?;
+    }
+    Ok(path)
+}
+
+/// 模擬鏈：登記帳戶、撥 100 nanite、發布開發用平台指令。
+fn mock_init(o: &InitOptions, chain_path: &Path) -> Result<(), String> {
+    let mut chain = MockChain::open(chain_path, DEV_PLATFORM).map_err(|e| e.to_string())?;
     let txs = [
         (
             "init-register",
@@ -242,39 +416,7 @@ pub fn init(o: &InitOptions) -> Result<PathBuf, String> {
             )
             .map_err(|e| e.to_string())?;
     }
-
-    let cfg = DronedConfig {
-        drone_id: o.drone_id.clone(),
-        root: o.root.clone(),
-        model: d_model(),
-        heartbeat_s: d_heartbeat(),
-        max_steps: d_steps(),
-        owner_forbids_public: false,
-        chain: ChainConfig {
-            mode: "mock".into(),
-            path: chain_path,
-            platform: DEV_PLATFORM.into(),
-        },
-        roles: RolesConfig::default(),
-        locutus: o.locutus.iter().cloned().collect(),
-        secret_env: vec![],
-        exec: ExecConfig::default(),
-        p2p: P2pConfig {
-            listen: vec!["/ip4/0.0.0.0/tcp/4001".into()],
-        },
-    };
-    let path = o.root.join("droned.toml");
-    if !path.exists() {
-        let mut text = String::from("# droned 設定（開發環境）。Locutus 可指向任何 OpenAI 相容端點：llama-server、Ollama、vLLM。\n");
-        text.push_str(&toml::to_string_pretty(&cfg).map_err(|e| e.to_string())?);
-        if cfg.locutus.is_empty() {
-            text.push_str(
-                "\n# [[locutus]]\n# id = \"dev\"\n# kind = \"public\"\n# url = \"http://127.0.0.1:11434/v1\"\n# model = \"qwen2.5:7b\"\n",
-            );
-        }
-        std::fs::write(&path, text).map_err(io)?;
-    }
-    Ok(path)
+    Ok(())
 }
 
 #[cfg(test)]
@@ -290,6 +432,7 @@ mod tests {
             drone_id: "drone-x".into(),
             owner: "0xabc".into(),
             locutus: None,
+            devnet: None,
         })
         .unwrap();
         let cfg = DronedConfig::load(&p).unwrap();
@@ -314,6 +457,7 @@ mod tests {
             drone_id: "drone-x".into(),
             owner: "0xabc".into(),
             locutus: None,
+            devnet: None,
         })
         .unwrap();
         let _ = std::fs::remove_dir_all(&root);

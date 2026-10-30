@@ -1,0 +1,35 @@
+[package]
+name = "bolt-chain"
+description = "Chain state machine: genesis initialisation, block production and import on top of the store"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+bolt-primitives.workspace = true
+bolt-exec.workspace = true
+bolt-store.workspace = true
+bolt-system.workspace = true
+bolt-consensus.workspace = true
+alloy-primitives.workspace = true
+alloy-consensus.workspace = true
+alloy-eips.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+rayon.workspace = true
+bolt-ipld.workspace = true
+revm.workspace = true
+parking_lot.workspace = true
+bolt-pow.workspace = true
+alloy-rlp.workspace = true
+alloy-trie.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+alloy-signer-local = "2.5"
+alloy-network = "2.5"
+alloy-sol-types.workspace = true
+
+[lints]
+workspace = true

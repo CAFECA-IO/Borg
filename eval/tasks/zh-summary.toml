@@ -1,0 +1,11 @@
+id = "zh-summary"
+tags = ["zh"]
+request = "閱讀 notes.txt，用繁體中文寫三點摘要到 summary.md：剛好三行，每行以「- 」開頭。"
+max_steps = 8
+
+[[setup]]
+path = "notes.txt"
+content = "週會紀錄（10 月 30 日）\n一、開發鏈 C1 完成，下週開始接上 drone 的身體。\n二、評估工具組要比較三個模型的成功率與繁體中文純度。\n三、年底前要決定 drone-lm 的基礎模型。\n四、下次會議改到週四下午。\n"
+
+[check]
+run = "test \"$(grep -c '^- ' summary.md)\" = 3 && test \"$(grep -cv '^ *$' summary.md)\" = 3 && ! grep -qE '这|们|个|说|时|为|国|过|对|发|会|还|进|来|动|学|经|实|现|开|关|问|题|请|让|给|认|识|语|见' summary.md"

@@ -1,0 +1,153 @@
+//! `borg-eval`：在多個 Locutus 端點或 GGUF 模型上跑同一組任務並比較。
+//!
+//! ```text
+//! borg-eval --tasks eval/tasks \
+//!   --locutus qwen7b=http://127.0.0.1:11434/v1#qwen2.5:7b \
+//!   --locutus api=https://api.example.com/v1#model@API_KEY_ENV \
+//!   --gguf llama1b=/models/Llama-3.2-1B-Instruct-Q4_K_M.gguf   # 需 --features offline-llama
+//!   [--repeat 3] [--only hello-file,csv-sum] [--out eval-out]
+//! ```
+
+use borg_eval::{load_tasks, local_exec, report_markdown, run_suite, Subject};
+use borg_llm::http::HttpLocutus;
+use borg_llm::Route;
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+fn usage() -> &'static str {
+    "usage: borg-eval --tasks DIR (--locutus NAME=URL#MODEL[@KEY_ENV] | --gguf NAME=PATH)... [--repeat N] [--only ID,ID] [--out DIR]"
+}
+
+fn subjects(args: &[String]) -> Result<Vec<Subject>, String> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        let next = || args.get(i + 1).cloned().ok_or_else(|| usage().to_owned());
+        match args[i].as_str() {
+            "--locutus" => {
+                let v = next()?;
+                let (name, rest) = v.split_once('=').ok_or(usage())?;
+                let (url, model) = rest.split_once('#').ok_or(usage())?;
+                let (model, key_env) = match model.split_once('@') {
+                    Some((m, k)) => (m.to_owned(), Some(k.to_owned())),
+                    None => (model.to_owned(), None),
+                };
+                let (name, url) = (name.to_owned(), url.to_owned());
+                let key = match &key_env {
+                    Some(k) => Some(std::env::var(k).map_err(|_| format!("{k} is not set"))?),
+                    None => None,
+                };
+                let n2 = name.clone();
+                out.push(Subject {
+                    name,
+                    make: Box::new(move || {
+                        let mut h =
+                            HttpLocutus::new(n2.clone(), Route::Public, url.clone(), model.clone());
+                        if let Some(k) = &key {
+                            h = h.with_api_key(k.clone());
+                        }
+                        Ok(Box::new(h))
+                    }),
+                });
+                i += 2;
+            }
+            "--gguf" => {
+                let v = next()?;
+                let (name, path) = v.split_once('=').ok_or(usage())?;
+                out.push(gguf(name.to_owned(), PathBuf::from(path))?);
+                i += 2;
+            }
+            _ => i += 1,
+        }
+    }
+    Ok(out)
+}
+
+#[cfg(feature = "offline-llama")]
+fn gguf(name: String, path: PathBuf) -> Result<Subject, String> {
+    let n2 = name.clone();
+    Ok(Subject {
+        name,
+        make: Box::new(move || {
+            Ok(Box::new(borg_llm::llama::LlamaLocutus::load(
+                n2.clone(),
+                &path,
+                4096,
+            )?))
+        }),
+    })
+}
+
+#[cfg(not(feature = "offline-llama"))]
+fn gguf(_name: String, _path: PathBuf) -> Result<Subject, String> {
+    Err(
+        "--gguf needs borg-eval built with --features offline-llama (macOS: --features metal)"
+            .into(),
+    )
+}
+
+fn flag(args: &[String], name: &str) -> Option<String> {
+    args.iter()
+        .position(|a| a == name)
+        .and_then(|i| args.get(i + 1).cloned())
+}
+
+fn run() -> Result<(), String> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.is_empty() || args.iter().any(|a| a == "-h" || a == "--help") {
+        println!("{}", usage());
+        return Ok(());
+    }
+    let dir = PathBuf::from(flag(&args, "--tasks").unwrap_or_else(|| "eval/tasks".into()));
+    let mut tasks = load_tasks(&dir)?;
+    if let Some(only) = flag(&args, "--only") {
+        let keep: Vec<&str> = only.split(',').collect();
+        tasks.retain(|t| keep.contains(&t.id.as_str()));
+    }
+    let subjects = subjects(&args)?;
+    if subjects.is_empty() {
+        return Err(usage().into());
+    }
+    let repeat: u32 = flag(&args, "--repeat")
+        .and_then(|r| r.parse().ok())
+        .unwrap_or(1);
+    let out = PathBuf::from(flag(&args, "--out").unwrap_or_else(|| "eval-out".into()));
+    std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
+    let scratch = out.join("scratch");
+    eprintln!(
+        "borg-eval: {} tasks × {} subjects × {repeat}",
+        tasks.len(),
+        subjects.len()
+    );
+    let (runs, sums) = run_suite(&tasks, &subjects, &local_exec(), &scratch, repeat, |r| {
+        eprintln!(
+            "  {:<12} {:<24} {} {:>2} steps  {}",
+            r.subject,
+            r.task,
+            if r.passed { "PASS" } else { "FAIL" },
+            r.steps,
+            r.outcome
+        );
+    })?;
+    let md = report_markdown(&tasks, &runs, &sums);
+    std::fs::write(out.join("report.md"), &md).map_err(|e| e.to_string())?;
+    std::fs::write(
+        out.join("runs.json"),
+        serde_json::to_vec_pretty(&serde_json::json!({"summary": sums, "runs": runs}))
+            .map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
+    println!("{md}");
+    eprintln!("written {}/report.md and runs.json", out.display());
+    Ok(())
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("borg-eval: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}

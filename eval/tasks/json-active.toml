@@ -1,0 +1,11 @@
+id = "json-active"
+tags = ["data"]
+request = "users.json 裡 active 為 true 的使用者名字，依字母排序、一行一個寫進 active.txt。"
+max_steps = 8
+
+[[setup]]
+path = "users.json"
+content = "[\n {\n  \"name\": \"Mia\",\n  \"active\": true\n },\n {\n  \"name\": \"Ben\",\n  \"active\": false\n },\n {\n  \"name\": \"Ada\",\n  \"active\": true\n },\n {\n  \"name\": \"Kai\",\n  \"active\": true\n }\n]\n"
+
+[check]
+run = "test \"$(cat active.txt)\" = \"$(printf 'Ada\\nKai\\nMia')\""

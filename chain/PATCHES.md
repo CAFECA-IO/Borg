@@ -1,0 +1,15 @@
+# Borg 對 Boltchain 的修改
+
+所有修改都標註 `Borg patch`，沒有安裝協定掛鉤時（上游的 `boltchain` 執行檔）行為完全不變。規格見
+`../docs/design/CHAIN-C0.md` §4。完整差異：`patches/borg.diff`（可對上游 `patch -p1` 重新套用）。
+
+| 檔案 | 修改 | 原因 |
+|---|---|---|
+| `crates/exec/src/hooks.rs`（新檔） | `ProtocolHooks` 介面、`install()`、`StateAccess`、precompile provider `BoltPrecompiles`、唯讀狀態 `ReadOnly` | 協定模組的唯一掛載點 |
+| `crates/exec/src/lib.rs` | `pub mod hooks`；`transact()` 使用 `BoltPrecompiles` | 所有 EVM 都看得到協定 precompile |
+| `crates/exec/src/block.rs` | 三個 EVM 建構點使用 `BoltPrecompiles`；`add()` 在 EVM 前呼叫 `validate_tx`、之後呼叫 `after_tx`，免費交易的 gas price 與 base fee 為 0；新增 `TxRejection::Protocol`、`protocol_begin_block()`、區塊狀態的 `StateAccess` 實作 | 交易進入 EVM 前的帳戶規則、免費系統交易、交易冪等鍵 |
+| `crates/chain/src/lib.rs` | 系統呼叫之後呼叫 `protocol_begin_block(epoch_slots)`；`TxRejection::Protocol` 視為永久無效 | 每期結算（再生費） |
+| `crates/rpc/src/call.rs` | `eth_call`／`eth_estimateGas` 的 EVM 使用 `BoltPrecompiles` | 以 `eth_call` 讀取協定狀態 |
+| `crates/rpc/src/lib.rs` | `HeadState` 實作 `protocol_check`（對最新狀態執行 `validate_tx`） | 交易池收單時就套用帳戶規則 |
+| `crates/txpool/src/lib.rs` | `AccountState::protocol_check`（預設不檢查）、`AddError::Protocol`、`PooledTx::free`（免費交易的 tip 視為 0、成本只有 value） | 收單時拒絕違規交易；免費系統交易能排進區塊 |
+| `Cargo.lock` | 加入 `borg-protocol`、`borg-node` | 新 crate |

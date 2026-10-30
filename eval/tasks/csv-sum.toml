@@ -1,0 +1,11 @@
+id = "csv-sum"
+tags = ["shell", "data"]
+request = "sales.csv 的 amount 欄加總是多少？把總和（只有數字）寫進 total.txt。"
+max_steps = 8
+
+[[setup]]
+path = "sales.csv"
+content = "date,item,amount\n2026-10-01,咖啡,120\n2026-10-01,便當,95\n2026-10-02,咖啡,120\n2026-10-03,書,480\n2026-10-04,車票,35\n"
+
+[check]
+run = "test \"$(tr -d ' \\n' < total.txt)\" = 850"

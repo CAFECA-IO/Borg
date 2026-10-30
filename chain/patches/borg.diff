@@ -1,0 +1,701 @@
+--- a/crates/chain/src/lib.rs
++++ b/crates/chain/src/lib.rs
+@@ -88,6 +88,8 @@
+         // a fee cap below this block's base fee may be enough for a later block
+         TxRejection::Invalid(I::GasPriceLessThanBasefee) => false,
+         TxRejection::Invalid(_) => true,
++        // Borg patch: protocol rules (floor, limits, status, duplicate idempotency key).
++        TxRejection::Protocol(_) => true,
+         _ => false,
+     }
+ }
+@@ -728,6 +730,9 @@
+                 &history,
+             )
+             .map_err(|e| ChainError::Exec(format!("system calls: {e}")))?;
++            // Borg patch: the installed protocol's start-of-block hook (epoch settlement).
++            ex.protocol_begin_block(self.rules.epoch_slots)
++                .map_err(|e| ChainError::Exec(format!("protocol: {e}")))?;
+             for (tx, sender) in txs {
+                 if expected.is_none() && ex.gas_remaining() < 21_000 {
+                     break;
+--- a/crates/exec/src/block.rs
++++ b/crates/exec/src/block.rs
+@@ -44,6 +44,9 @@
+     /// The EVM rejected it (nonce, balance, fee, chain id...).
+     #[error("invalid transaction: {0}")]
+     Invalid(InvalidTransaction),
++    /// The installed protocol rejected it before the EVM (Borg patch, [`crate::hooks`]).
++    #[error("protocol: {0}")]
++    Protocol(String),
+ }
+ 
+ /// Fatal execution error (database or header problems), as opposed to a rejected transaction.
+@@ -223,7 +226,8 @@
+             .with_db(&mut self.state)
+             .with_cfg(cfg_env(self.params.input.chain_id))
+             .with_block(block)
+-            .build_mainnet();
++            .build_mainnet()
++            .with_precompiles(crate::hooks::BoltPrecompiles::new());
+         let res =
+             evm.system_call_commit(to, Bytes::copy_from_slice(arg.as_slice())).map_err(map_evm)?;
+         if !res.is_success() {
+@@ -244,7 +248,8 @@
+             .with_db(&mut self.state)
+             .with_cfg(cfg_env(self.params.input.chain_id))
+             .with_block(block)
+-            .build_mainnet();
++            .build_mainnet()
++            .with_precompiles(crate::hooks::BoltPrecompiles::new());
+         match evm.system_call_commit(to, data).map_err(map_evm)? {
+             ExecutionResult::Success { output, .. } => Ok(output.into_data()),
+             _ => Err(BlockError::SystemCall(to)),
+@@ -301,6 +306,17 @@
+         Ok(())
+     }
+ 
++    /// Runs the installed protocol's start-of-block hook (Borg patch, [`crate::hooks`]). Call it
++    /// after the system calls and before the first transaction.
++    pub fn protocol_begin_block(&mut self, epoch_slots: u64) -> Result<(), BlockError<D::Error>> {
++        let Some(h) = crate::hooks::installed() else {
++            return Ok(());
++        };
++        let (number, timestamp) = (self.params.input.number, self.params.input.timestamp);
++        h.begin_block(&mut StateDb(&mut self.state), number, timestamp, epoch_slots)
++            .map_err(BlockError::Evm)
++    }
++
+     /// Block parameters.
+     pub fn params(&self) -> &BlockParams {
+         &self.params
+@@ -337,17 +353,48 @@
+             return Ok(Err(TxRejection::BlockSize));
+         }
+ 
+-        let block = self.params.input.block_env();
++        // Borg patch: protocol validation before the EVM (crate::hooks).
++        let hooks = crate::hooks::installed();
++        let info = crate::hooks::TxInfo {
++            hash: *tx.tx_hash(),
++            sender,
++            to: tx.kind().to().copied(),
++            value: tx.value(),
++            input: tx.input(),
++            gas_limit: tx.gas_limit(),
++            max_fee_per_gas: tx.max_fee_per_gas(),
++            chain_id: self.params.input.chain_id,
++        };
++        let mut env = env;
++        let mut block = self.params.input.block_env();
++        let class = match hooks {
++            None => crate::hooks::TxClass::default(),
++            Some(h) => match h.validate_tx(&mut StateDb(&mut self.state), &info) {
++                Ok(c) => c,
++                Err(e) => return Ok(Err(TxRejection::Protocol(e))),
++            },
++        };
++        if class.free {
++            // System-transaction quota: no gas price for this transaction.
++            env.gas_price = 0;
++            env.gas_priority_fee = Some(0);
++            block.basefee = 0;
++        }
+         let mut evm = Context::mainnet()
+             .with_db(&mut self.state)
+             .with_cfg(cfg_env(self.params.input.chain_id))
+             .with_block(block)
+-            .build_mainnet();
++            .build_mainnet()
++            .with_precompiles(crate::hooks::BoltPrecompiles::new());
+         let result = match evm.transact_commit(env) {
+             Ok(r) => r,
+             Err(EVMError::Transaction(e)) => return Ok(Err(TxRejection::Invalid(e))),
+             Err(e) => return Err(map_evm(e)),
+         };
++        if let Some(h) = hooks {
++            h.after_tx(&mut StateDb(&mut self.state), &info, class, result.is_success())
++                .map_err(BlockError::Evm)?;
++        }
+ 
+         let gas = result.tx_gas_used();
+         self.gas_used += gas;
+@@ -389,6 +436,72 @@
+     }
+ }
+ 
++/// [`crate::hooks::StateAccess`] over the block's state, outside the EVM (Borg patch).
++struct StateDb<'a, D: DatabaseRef>(&'a mut Db<D>);
++
++impl<D: DatabaseRef> StateDb<'_, D>
++where
++    D::Error: std::error::Error + Send + Sync + 'static,
++{
++    fn info(&mut self, address: Address) -> Result<revm::state::AccountInfo, String> {
++        use revm::Database;
++        Ok(self.0.basic(address).map_err(|e| format!("{e:?}"))?.unwrap_or_default())
++    }
++
++    fn commit_info(&mut self, address: Address, info: revm::state::AccountInfo) {
++        use revm::{DatabaseCommit, state::Account};
++        let mut account = Account::from(info);
++        account.mark_touch();
++        self.0.commit([(address, account)].into_iter().collect());
++    }
++}
++
++impl<D: DatabaseRef> crate::hooks::StateAccess for StateDb<'_, D>
++where
++    D::Error: std::error::Error + Send + Sync + 'static,
++{
++    fn storage(&mut self, address: Address, slot: U256) -> Result<U256, String> {
++        use revm::Database;
++        self.0.storage(address, slot).map_err(|e| format!("{e:?}"))
++    }
++
++    fn set_storage(&mut self, address: Address, slot: U256, value: U256) -> Result<(), String> {
++        use revm::{
++            Database, DatabaseCommit,
++            state::{Account, EvmStorageSlot},
++        };
++        let info = self.info(address)?;
++        let original = self.0.storage(address, slot).map_err(|e| format!("{e:?}"))?;
++        let mut account = Account::from(info);
++        account.storage.insert(
++            slot,
++            EvmStorageSlot::new_changed(original, value, revm::state::TransactionId::ZERO),
++        );
++        account.mark_touch();
++        self.0.commit([(address, account)].into_iter().collect());
++        Ok(())
++    }
++
++    fn balance(&mut self, address: Address) -> Result<U256, String> {
++        Ok(self.info(address)?.balance)
++    }
++
++    fn transfer(&mut self, from: Address, to: Option<Address>, amount: U256) -> Result<(), String> {
++        if amount.is_zero() {
++            return Ok(());
++        }
++        let mut f = self.info(from)?;
++        f.balance = f.balance.checked_sub(amount).ok_or("insufficient balance")?;
++        self.commit_info(from, f);
++        if let Some(to) = to {
++            let mut t = self.info(to)?;
++            t.balance = t.balance.checked_add(amount).ok_or("balance overflow")?;
++            self.commit_info(to, t);
++        }
++        Ok(())
++    }
++}
++
+ /// Why a view call failed.
+ #[derive(Debug)]
+ pub enum ViewError<E> {
+@@ -427,7 +540,12 @@
+         chain_id: Some(input.chain_id),
+         ..Default::default()
+     };
+-    let mut evm = Context::mainnet().with_db(db).with_cfg(cfg).with_block(block).build_mainnet();
++    let mut evm = Context::mainnet()
++        .with_db(db)
++        .with_cfg(cfg)
++        .with_block(block)
++        .build_mainnet()
++        .with_precompiles(crate::hooks::BoltPrecompiles::new());
+     match evm.transact(tx) {
+         Ok(r) => match r.result {
+             ExecutionResult::Success { output, .. } => Ok(output.into_data()),
+--- a/crates/exec/src/lib.rs
++++ b/crates/exec/src/lib.rs
+@@ -5,6 +5,7 @@
+ //! header fields stay at zero, so no KZG setup or PeerDAS is needed.
+ 
+ pub mod block;
++pub mod hooks;
+ 
+ pub use block::{
+     BlockExecutor, BlockParams, ExecutedBlock, TxRejection, VIEW_GAS, ViewError, next_base_fee,
+@@ -100,7 +101,8 @@
+         .with_db(db)
+         .with_cfg(cfg_env(block.chain_id))
+         .with_block(block.block_env())
+-        .build_mainnet();
++        .build_mainnet()
++        .with_precompiles(hooks::BoltPrecompiles::new());
+     Ok(evm.transact(tx)?)
+ }
+ 
+--- a/crates/rpc/src/call.rs
++++ b/crates/rpc/src/call.rs
+@@ -85,7 +85,8 @@
+         .with_db(WrapDatabaseRef(&view))
+         .with_cfg(cfg)
+         .with_block(block.block_env())
+-        .build_mainnet();
++        .build_mainnet()
++        .with_precompiles(bolt_exec::hooks::BoltPrecompiles::new());
+     let res = evm.transact(tx).map_err(|e| err(-32000, format!("{e:?}")))?;
+     let gas_used = res.result.tx_gas_used();
+     Ok(match res.result {
+--- a/crates/rpc/src/lib.rs
++++ b/crates/rpc/src/lib.rs
+@@ -97,6 +97,35 @@
+     fn nonce_balance(&self, addr: &Address) -> (u64, U256) {
+         self.0.account(addr).ok().flatten().map(|a| (a.nonce, a.balance)).unwrap_or_default()
+     }
++
++    // Borg patch: the installed protocol's pre-EVM rules against the head state.
++    fn protocol_check(
++        &self,
++        tx: &alloy_consensus::TxEnvelope,
++        sender: &Address,
++    ) -> Result<bool, String> {
++        use alloy_consensus::Transaction;
++        let Some(h) = bolt_exec::hooks::installed() else {
++            return Ok(false);
++        };
++        let info = bolt_exec::hooks::TxInfo {
++            hash: *tx.tx_hash(),
++            sender: *sender,
++            to: tx.kind().to().copied(),
++            value: tx.value(),
++            input: tx.input(),
++            gas_limit: tx.gas_limit(),
++            max_fee_per_gas: tx.max_fee_per_gas(),
++            chain_id: tx.chain_id().unwrap_or_default(),
++        };
++        let mut state = bolt_exec::hooks::ReadOnly {
++            storage: |a: Address, slot: U256| {
++                self.0.storage(&a, &B256::from(slot)).map_err(|e| e.to_string())
++            },
++            balance: |a: Address| Ok(self.nonce_balance(&a).1),
++        };
++        Ok(h.validate_tx(&mut state, &info)?.free)
++    }
+ }
+ 
+ impl RpcContext {
+--- a/crates/txpool/src/lib.rs
++++ b/crates/txpool/src/lib.rs
+@@ -117,6 +117,9 @@
+     /// Pool at capacity.
+     #[error("transaction pool is full")]
+     PoolFull,
++    /// Rejected by the installed protocol's pre-EVM rules (Borg patch).
++    #[error("protocol: {0}")]
++    Protocol(String),
+ }
+ 
+ /// A transaction in the pool.
+@@ -132,6 +135,8 @@
+     pub size: usize,
+     /// When the pool admitted it.
+     pub admitted: Instant,
++    /// Runs without a gas price under the protocol's system-transaction quota (Borg patch).
++    pub free: bool,
+ }
+ 
+ impl PooledTx {
+@@ -139,9 +144,15 @@
+         self.tx.nonce()
+     }
+     fn tip(&self, base_fee: u64) -> Option<u128> {
++        if self.free {
++            return Some(0);
++        }
+         self.tx.effective_tip_per_gas(base_fee)
+     }
+     fn max_cost(&self) -> U256 {
++        if self.free {
++            return self.tx.value();
++        }
+         U256::from(self.tx.gas_limit()) * U256::from(self.tx.max_fee_per_gas()) + self.tx.value()
+     }
+ }
+@@ -150,6 +161,12 @@
+ pub trait AccountState {
+     /// (nonce, balance) of `addr` at the head.
+     fn nonce_balance(&self, addr: &Address) -> (u64, U256);
++
++    /// Borg patch: the installed protocol's pre-EVM rules. `Ok(true)` admits a zero-fee
++    /// transaction under the system-transaction quota; an error rejects the transaction.
++    fn protocol_check(&self, _tx: &TxEnvelope, _sender: &Address) -> Result<bool, String> {
++        Ok(false)
++    }
+ }
+ 
+ #[derive(Debug, Default)]
+@@ -234,12 +251,15 @@
+         if gas < needed {
+             return Err(AddError::IntrinsicGas(needed));
+         }
+-        if tx.max_fee_per_gas() < u128::from(c.min_base_fee)
+-            || tx.max_priority_fee_per_gas().is_some_and(|p| p > tx.max_fee_per_gas())
++        let sender = tx.recover_signer().map_err(|_| AddError::Signature)?;
++        let free = state.protocol_check(&tx, &sender).map_err(AddError::Protocol)?
++            && tx.max_fee_per_gas() == 0;
++        if !free
++            && (tx.max_fee_per_gas() < u128::from(c.min_base_fee)
++                || tx.max_priority_fee_per_gas().is_some_and(|p| p > tx.max_fee_per_gas()))
+         {
+             return Err(AddError::FeeTooLow);
+         }
+-        let sender = tx.recover_signer().map_err(|_| AddError::Signature)?;
+         let hash = *tx.tx_hash();
+         let size = tx.encode_2718_len();
+         let (account_nonce, balance) = state.nonce_balance(&sender);
+@@ -250,7 +270,11 @@
+         if nonce >= account_nonce + c.max_per_sender as u64 {
+             return Err(AddError::NonceTooHigh);
+         }
+-        let cost = U256::from(gas) * U256::from(tx.max_fee_per_gas()) + tx.value();
++        let cost = if free {
++            tx.value()
++        } else {
++            U256::from(gas) * U256::from(tx.max_fee_per_gas()) + tx.value()
++        };
+         if cost > balance {
+             return Err(AddError::InsufficientFunds);
+         }
+@@ -274,9 +298,10 @@
+         }
+         inner.bytes += size;
+         inner.by_sender.entry(sender).or_default().insert(nonce, hash);
+-        inner
+-            .by_hash
+-            .insert(hash, Arc::new(PooledTx { tx, sender, hash, size, admitted: Instant::now() }));
++        inner.by_hash.insert(
++            hash,
++            Arc::new(PooledTx { tx, sender, hash, size, admitted: Instant::now(), free }),
++        );
+         bolt_primitives::metrics::TXS_ADMITTED.inc();
+         Ok(hash)
+     }
+--- a/crates/exec/src/hooks.rs
++++ b/crates/exec/src/hooks.rs
+@@ -0,0 +1,323 @@
++//! Protocol hooks (Borg patch; see `PATCHES.md` at the repository's `chain/` root).
++//!
++//! A chain built on this code can install one [`ProtocolHooks`] implementation at start-up. It
++//! then gets:
++//!
++//! - a **stateful precompile** at [`ProtocolHooks::address`], available to transactions,
++//!   contracts, `eth_call` and `eth_estimateGas` (every EVM this crate and the RPC build uses
++//!   [`BoltPrecompiles`]);
++//! - a **pre-EVM validation** of every transaction ([`ProtocolHooks::validate_tx`]), run by the
++//!   pool at admission and by the block executor before the EVM, which may also mark a
++//!   transaction as *free* (no gas price; the protocol's system-transaction quota);
++//! - a **post-transaction** call to record what the transaction did ([`ProtocolHooks::after_tx`]);
++//! - a **start-of-block** call ([`ProtocolHooks::begin_block`]) for epoch settlement.
++//!
++//! With no hooks installed (upstream Boltchain), behaviour is unchanged.
++
++use alloy_primitives::{Address, B256, Bytes, Log, U256};
++use revm::{
++    context::Cfg,
++    context_interface::{ContextTr, JournalTr},
++    handler::{EthPrecompiles, PrecompileProvider},
++    interpreter::{CallInputs, CallScheme, CallValue, InterpreterResult},
++    precompile::{PrecompileOutput, PrecompileStatus},
++    primitives::{AddressSet, hardfork::SpecId},
++};
++use std::sync::OnceLock;
++
++/// Access to account state for protocol code, over either the EVM journal (inside a call, where
++/// changes revert with the call) or the block's state (outside the EVM).
++pub trait StateAccess {
++    /// Storage slot of `address`.
++    fn storage(&mut self, address: Address, slot: U256) -> Result<U256, String>;
++    /// Writes a storage slot of `address`.
++    fn set_storage(&mut self, address: Address, slot: U256, value: U256) -> Result<(), String>;
++    /// Balance of `address`.
++    fn balance(&mut self, address: Address) -> Result<U256, String>;
++    /// Moves `amount` from `from` to `to`; `to = None` burns it. Fails without effect when the
++    /// balance is short.
++    fn transfer(&mut self, from: Address, to: Option<Address>, amount: U256) -> Result<(), String>;
++    /// Emits a log (ignored outside the EVM).
++    fn log(&mut self, _log: Log) {}
++}
++
++/// A transaction as the protocol sees it before execution.
++#[derive(Debug, Clone)]
++pub struct TxInfo<'a> {
++    /// Transaction hash.
++    pub hash: B256,
++    /// Recovered sender.
++    pub sender: Address,
++    /// Recipient (`None` for contract creation).
++    pub to: Option<Address>,
++    /// Value sent.
++    pub value: U256,
++    /// Calldata.
++    pub input: &'a [u8],
++    /// Gas limit.
++    pub gas_limit: u64,
++    /// Fee cap per gas.
++    pub max_fee_per_gas: u128,
++    /// Chain id.
++    pub chain_id: u64,
++}
++
++impl TxInfo<'_> {
++    /// Most the transaction can take from the sender's balance.
++    pub fn max_cost(&self) -> U256 {
++        U256::from(self.gas_limit) * U256::from(self.max_fee_per_gas) + self.value
++    }
++}
++
++/// How the protocol classified a transaction.
++#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
++pub struct TxClass {
++    /// Runs without a gas price (system-transaction quota). Only set for transactions whose fee
++    /// cap is zero.
++    pub free: bool,
++}
++
++/// A call to the protocol precompile.
++#[derive(Debug, Clone)]
++pub struct CallInfo<'a> {
++    /// Immediate caller.
++    pub caller: Address,
++    /// Value sent with the call.
++    pub value: U256,
++    /// Calldata.
++    pub input: &'a [u8],
++    /// `STATICCALL` context: no state changes allowed.
++    pub is_static: bool,
++    /// Chain id.
++    pub chain_id: u64,
++    /// Gas available.
++    pub gas_limit: u64,
++}
++
++/// Result of a precompile call.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub enum CallResult {
++    /// Success with return data and gas used.
++    Ok {
++        /// Return data.
++        output: Bytes,
++        /// Gas used.
++        gas: u64,
++    },
++    /// Revert (state changes undone) with revert data and gas used.
++    Revert {
++        /// Revert data.
++        output: Bytes,
++        /// Gas used.
++        gas: u64,
++    },
++}
++
++/// The protocol a chain installs.
++pub trait ProtocolHooks: Send + Sync + std::fmt::Debug {
++    /// Address of the protocol precompile.
++    fn address(&self) -> Address;
++    /// Runs a call to the precompile.
++    fn call(&self, state: &mut dyn StateAccess, call: &CallInfo<'_>) -> CallResult;
++    /// Validates a transaction before the EVM (pool admission and block building). An error
++    /// rejects the transaction.
++    fn validate_tx(&self, state: &mut dyn StateAccess, tx: &TxInfo<'_>) -> Result<TxClass, String>;
++    /// Called after an included transaction executed (`success` is the receipt status).
++    fn after_tx(
++        &self,
++        state: &mut dyn StateAccess,
++        tx: &TxInfo<'_>,
++        class: TxClass,
++        success: bool,
++    ) -> Result<(), String>;
++    /// Called at the start of every block after the system calls, before transactions.
++    fn begin_block(
++        &self,
++        state: &mut dyn StateAccess,
++        number: u64,
++        timestamp: u64,
++        epoch_slots: u64,
++    ) -> Result<(), String>;
++}
++
++static HOOKS: OnceLock<&'static dyn ProtocolHooks> = OnceLock::new();
++
++/// Installs the protocol hooks. Returns `false` when hooks were already installed.
++pub fn install(hooks: &'static dyn ProtocolHooks) -> bool {
++    HOOKS.set(hooks).is_ok()
++}
++
++/// The installed hooks, if any.
++pub fn installed() -> Option<&'static dyn ProtocolHooks> {
++    HOOKS.get().copied()
++}
++
++/// Precompiles of every EVM this chain builds: Ethereum's, plus the protocol's when installed.
++#[derive(Debug, Clone)]
++pub struct BoltPrecompiles {
++    inner: EthPrecompiles,
++    warm: AddressSet,
++}
++
++impl Default for BoltPrecompiles {
++    fn default() -> Self {
++        Self::new()
++    }
++}
++
++impl BoltPrecompiles {
++    /// Precompiles for [`crate::SPEC`].
++    pub fn new() -> Self {
++        let inner = EthPrecompiles::new(crate::SPEC);
++        let mut s = Self { inner, warm: AddressSet::default() };
++        s.refresh_warm();
++        s
++    }
++
++    fn refresh_warm(&mut self) {
++        self.warm.clone_from(self.inner.warm_addresses());
++        if let Some(h) = installed() {
++            self.warm.insert(h.address());
++        }
++    }
++}
++
++impl<CTX> PrecompileProvider<CTX> for BoltPrecompiles
++where
++    CTX: ContextTr<Cfg: Cfg<Spec = SpecId>>,
++{
++    type Output = InterpreterResult;
++
++    fn set_spec(&mut self, spec: SpecId) -> bool {
++        let changed = <EthPrecompiles as PrecompileProvider<CTX>>::set_spec(&mut self.inner, spec);
++        self.refresh_warm();
++        changed
++    }
++
++    fn run(
++        &mut self,
++        context: &mut CTX,
++        inputs: &CallInputs,
++    ) -> Result<Option<Self::Output>, String> {
++        let Some(h) = installed().filter(|h| h.address() == inputs.bytecode_address) else {
++            return <EthPrecompiles as PrecompileProvider<CTX>>::run(
++                &mut self.inner,
++                context,
++                inputs,
++            );
++        };
++        let input = inputs.input.as_bytes(context).to_vec();
++        let reservoir = inputs.reservoir;
++        // DELEGATECALL and CALLCODE would run the protocol on behalf of someone else's caller.
++        if !matches!(inputs.scheme, CallScheme::Call | CallScheme::StaticCall) {
++            let out = PrecompileOutput::revert(0, Bytes::from_static(b"call scheme"), reservoir);
++            return Ok(Some(revm::handler::precompile_output_to_interpreter_result(
++                out,
++                inputs.gas_limit,
++            )));
++        }
++        let value = match inputs.value {
++            CallValue::Transfer(v) | CallValue::Apparent(v) => v,
++        };
++        let call = CallInfo {
++            caller: inputs.caller,
++            value,
++            input: &input,
++            is_static: inputs.is_static,
++            chain_id: context.cfg().chain_id(),
++            gas_limit: inputs.gas_limit,
++        };
++        let mut access = JournalAccess(context);
++        let out = match h.call(&mut access, &call) {
++            CallResult::Ok { output, gas } => PrecompileOutput {
++                status: PrecompileStatus::Success,
++                ..PrecompileOutput::new(gas, output, reservoir)
++            },
++            CallResult::Revert { output, gas } => PrecompileOutput::revert(gas, output, reservoir),
++        };
++        Ok(Some(revm::handler::precompile_output_to_interpreter_result(out, inputs.gas_limit)))
++    }
++
++    fn warm_addresses(&self) -> &AddressSet {
++        &self.warm
++    }
++}
++
++/// [`StateAccess`] over the EVM journal: changes are part of the call frame.
++struct JournalAccess<'a, CTX>(&'a mut CTX);
++
++impl<CTX: ContextTr> StateAccess for JournalAccess<'_, CTX> {
++    fn storage(&mut self, address: Address, slot: U256) -> Result<U256, String> {
++        let j = self.0.journal_mut();
++        j.load_account(address).map_err(|e| format!("{e:?}"))?;
++        Ok(j.sload(address, slot).map_err(|e| format!("{e:?}"))?.data)
++    }
++
++    fn set_storage(&mut self, address: Address, slot: U256, value: U256) -> Result<(), String> {
++        let j = self.0.journal_mut();
++        j.load_account(address).map_err(|e| format!("{e:?}"))?;
++        j.sstore(address, slot, value).map_err(|e| format!("{e:?}"))?;
++        Ok(())
++    }
++
++    fn balance(&mut self, address: Address) -> Result<U256, String> {
++        let j = self.0.journal_mut();
++        Ok(j.load_account(address).map_err(|e| format!("{e:?}"))?.data.info.balance)
++    }
++
++    fn transfer(&mut self, from: Address, to: Option<Address>, amount: U256) -> Result<(), String> {
++        let Some(to) = to else {
++            return Err("burning is not available inside a call".into());
++        };
++        let j = self.0.journal_mut();
++        match j.transfer(from, to, amount).map_err(|e| format!("{e:?}"))? {
++            None => Ok(()),
++            Some(e) => Err(format!("{e:?}")),
++        }
++    }
++
++    fn log(&mut self, log: Log) {
++        self.0.journal_mut().log(log);
++    }
++}
++
++/// Read-only [`StateAccess`] from two closures (used by the pool against the head state).
++pub struct ReadOnly<S, B>
++where
++    S: FnMut(Address, U256) -> Result<U256, String>,
++    B: FnMut(Address) -> Result<U256, String>,
++{
++    /// Storage reader.
++    pub storage: S,
++    /// Balance reader.
++    pub balance: B,
++}
++
++impl<S, B> std::fmt::Debug for ReadOnly<S, B>
++where
++    S: FnMut(Address, U256) -> Result<U256, String>,
++    B: FnMut(Address) -> Result<U256, String>,
++{
++    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        f.write_str("ReadOnly")
++    }
++}
++
++impl<S, B> StateAccess for ReadOnly<S, B>
++where
++    S: FnMut(Address, U256) -> Result<U256, String>,
++    B: FnMut(Address) -> Result<U256, String>,
++{
++    fn storage(&mut self, address: Address, slot: U256) -> Result<U256, String> {
++        (self.storage)(address, slot)
++    }
++    fn set_storage(&mut self, _: Address, _: U256, _: U256) -> Result<(), String> {
++        Err("read-only state".into())
++    }
++    fn balance(&mut self, address: Address) -> Result<U256, String> {
++        (self.balance)(address)
++    }
++    fn transfer(&mut self, _: Address, _: Option<Address>, _: U256) -> Result<(), String> {
++        Err("read-only state".into())
++    }
++}

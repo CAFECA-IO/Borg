@@ -1,0 +1,913 @@
+//! Borg protocol modules (CHAIN.md §4; C1 scope in `docs/design/CHAIN-C0.md`).
+//!
+//! Installed into Boltchain through the Borg patch in `bolt_exec::hooks`:
+//!
+//! - **protocol-native accounts** (§4.3): drone and human accounts, owner and controller, spending
+//!   limits, the transfer floor, status checks and idempotency keys, enforced *before* the EVM;
+//! - **owner registry**: owners are registered automatically from an issuer's credential (on
+//!   development chains the dev issuer key);
+//! - **`DirectiveRegistry`**: platform and owner directives with monotonic versions;
+//! - **regen** (§4.8): `activate()`, maturation, the per-epoch regen fee, debt and death;
+//! - **`Params`** (§5.3) with defaults linked to `regen.fee`;
+//! - **`LocutusRegistry`**, minimal: endpoints, models and prices, and the development free mode.
+//!
+//! Everything is stored in the storage of [`PROTOCOL`] ([`store`]); the precompile at the same
+//! address is the read and write interface ([`abi::IBorgProtocol`]).
+
+pub mod abi;
+pub mod store;
+
+use abi::IBorgProtocol::{self as I, IBorgProtocolCalls as Call};
+use alloy_primitives::{Address, B256, Bytes, Log, Signature, U256, address, keccak256};
+use alloy_sol_types::{SolCall, SolError, SolEvent, SolInterface, SolValue};
+use bolt_exec::hooks::{CallInfo, CallResult, ProtocolHooks, StateAccess, TxClass, TxInfo};
+use store::{Field, GenesisState, Store, slot};
+
+/// Address of the protocol precompile and its storage.
+pub const PROTOCOL: Address = address!("0x000000000000000000000000000000000000b046");
+
+/// One nanite in wei (18 decimals). One micro-nanite (the body's unit) is 10^12 wei.
+pub const NANITE: u128 = 1_000_000_000_000_000_000;
+
+/// Marker of the idempotency-key suffix: calldata ends with `BORGIDEM ‖ key (32 bytes)`.
+pub const IDEM_MAGIC: &[u8; 8] = b"BORGIDEM";
+
+/// Account kinds.
+pub const KIND_DRONE: u8 = 1;
+/// Human account (owners are registered as human accounts).
+pub const KIND_HUMAN: u8 = 2;
+
+/// Registered, not yet activated.
+pub const STATUS_REGISTERED: u8 = 1;
+/// Activated: heartbeat, maturation, regen fee.
+pub const STATUS_ACTIVE: u8 = 2;
+/// Dead (final).
+pub const STATUS_DEAD: u8 = 3;
+/// Frozen by the platform.
+pub const STATUS_FROZEN: u8 = 4;
+
+/// Directive kinds.
+pub const DIRECTIVE_PLATFORM: u8 = 0;
+/// Owner directive (per drone).
+pub const DIRECTIVE_OWNER: u8 = 1;
+
+/// Longest directive text.
+pub const MAX_DIRECTIVE_BYTES: usize = 64 * 1024;
+
+/// Largest gas limit of a free system transaction.
+pub const FREE_GAS_MAX: u64 = 1_000_000;
+
+/// Parameters the platform may set. Unset values follow their default, several of which are
+/// multiples of `regen.fee` (PARAMS.md).
+pub const PARAMS: &[&str] = &[
+    "regen.fee",
+    "regen.maturation",
+    "regen.maturation_credit",
+    "regen.death_line",
+    "account.min_balance",
+    "account.floor_decay",
+    "account.free_tx",
+    "tx.idem_ttl",
+    "commission.free_below",
+    "jury.bond",
+    "locutus.stake",
+    "locutus.free",
+];
+
+// Gas of precompile calls (provisional schedule, C0 §5.4).
+const G_VIEW: u64 = 2_000;
+const G_WRITE: u64 = 25_000;
+const G_REGISTER: u64 = 60_000;
+const G_PER_WORD: u64 = 5_000;
+
+/// The Borg protocol.
+#[derive(Debug, Default)]
+pub struct BorgProtocol;
+
+/// Installs the protocol into this process's Boltchain (once; later calls are no-ops).
+pub fn install() {
+    static P: BorgProtocol = BorgProtocol;
+    bolt_exec::hooks::install(&P);
+}
+
+/// The idempotency key carried by calldata, if any.
+pub fn idem_key(input: &[u8]) -> Option<B256> {
+    let n = input.len();
+    (n >= 40 && &input[n - 40..n - 32] == IDEM_MAGIC).then(|| B256::from_slice(&input[n - 32..]))
+}
+
+fn strip_idem(input: &[u8]) -> &[u8] {
+    if idem_key(input).is_some() { &input[..input.len() - 40] } else { input }
+}
+
+/// Digest an issuer signs to vouch that `owner` (identified by `nullifier`) owns `drone`.
+pub fn credential_digest(chain_id: u64, drone: Address, owner: Address, nullifier: B256) -> B256 {
+    let mut b = Vec::with_capacity(21 + 32 + 20 + 20 + 32);
+    b.extend_from_slice(b"borg-owner-credential");
+    b.extend_from_slice(&U256::from(chain_id).to_be_bytes::<32>());
+    b.extend_from_slice(drone.as_slice());
+    b.extend_from_slice(owner.as_slice());
+    b.extend_from_slice(nullifier.as_slice());
+    keccak256(&b)
+}
+
+/// Signs a credential (development issuer, tests and tooling): 65 bytes `r ‖ s ‖ v` (v = 27/28).
+pub fn sign_credential(
+    issuer_key: &[u8; 32],
+    chain_id: u64,
+    drone: Address,
+    owner: Address,
+    nullifier: B256,
+) -> Result<Vec<u8>, String> {
+    let key = k256::ecdsa::SigningKey::from_bytes(issuer_key.into()).map_err(|e| e.to_string())?;
+    let digest = credential_digest(chain_id, drone, owner, nullifier);
+    let (sig, rec) = key.sign_prehash_recoverable(digest.as_slice()).map_err(|e| e.to_string())?;
+    let mut out = sig.to_bytes().to_vec();
+    out.push(27 + rec.to_byte());
+    Ok(out)
+}
+
+/// Address of a secp256k1 secret key.
+pub fn address_of(secret: &[u8; 32]) -> Result<Address, String> {
+    let key = k256::ecdsa::SigningKey::from_bytes(secret.into()).map_err(|e| e.to_string())?;
+    let p = key.verifying_key().to_encoded_point(false);
+    Ok(Address::from_slice(&keccak256(&p.as_bytes()[1..])[12..]))
+}
+
+fn recover(sig: &[u8], digest: B256) -> Option<Address> {
+    if sig.len() != 65 {
+        return None;
+    }
+    Signature::from_raw(sig).ok()?.recover_address_from_prehash(&digest).ok()
+}
+
+fn u(v: u128) -> U256 {
+    U256::from(v)
+}
+
+// ---------------------------------------------------------------- params
+
+fn param_slots(name: &str) -> (U256, U256) {
+    (slot("param.set", &[name.as_bytes()]), slot("param", &[name.as_bytes()]))
+}
+
+/// Current value of a parameter (set value or linked default).
+pub fn param(st: &mut Store<'_>, name: &str) -> Result<U256, String> {
+    let (set, val) = param_slots(name);
+    if !st.get(set)?.is_zero() {
+        return st.get(val);
+    }
+    let fee = |st: &mut Store<'_>| param(st, "regen.fee");
+    Ok(match name {
+        "regen.fee" => u(48 * NANITE),
+        "regen.maturation" => U256::from(14),
+        "regen.maturation_credit" | "regen.death_line" => fee(st)? * U256::from(3),
+        "account.min_balance" => param(st, "regen.maturation")? * fee(st)?,
+        "account.floor_decay" => U256::from(28),
+        "account.free_tx" => U256::from(50),
+        "tx.idem_ttl" => U256::from(30),
+        "commission.free_below" | "jury.bond" => fee(st)?,
+        "locutus.stake" => fee(st)? * U256::from(30),
+        "locutus.free" => U256::ZERO,
+        other => return Err(format!("unknown parameter {other}")),
+    })
+}
+
+fn param_u64(st: &mut Store<'_>, name: &str) -> Result<u64, String> {
+    Ok(param(st, name)?.saturating_to())
+}
+
+fn set_param(st: &mut Store<'_>, name: &str, value: U256) -> Result<(), String> {
+    if !PARAMS.contains(&name) {
+        return Err(format!("unknown parameter {name}"));
+    }
+    let (set, val) = param_slots(name);
+    st.set(set, U256::from(1))?;
+    st.set(val, value)
+}
+
+// ---------------------------------------------------------------- roles, epoch
+
+fn platform(st: &mut Store<'_>) -> Result<Address, String> {
+    st.get_addr(slot("role", &[b"platform"]))
+}
+
+fn issuer(st: &mut Store<'_>) -> Result<Address, String> {
+    st.get_addr(slot("role", &[b"issuer"]))
+}
+
+fn epoch(st: &mut Store<'_>) -> Result<u64, String> {
+    st.get_u64(slot("epoch", &[]))
+}
+
+// ---------------------------------------------------------------- owners
+
+fn owner_address(st: &mut Store<'_>, id: u64) -> Result<Address, String> {
+    if id == 0 {
+        return Ok(Address::ZERO);
+    }
+    st.get_addr(slot("owner.addr", &[&id.to_be_bytes()]))
+}
+
+fn owner_of(st: &mut Store<'_>, drone: Address) -> Result<Address, String> {
+    let id = st.acct_u64(drone, Field::OwnerId)?;
+    owner_address(st, id)
+}
+
+/// Owner id for a credential, registering the owner on first use.
+fn bind_owner(st: &mut Store<'_>, owner: Address, nullifier: B256) -> Result<u64, String> {
+    let by_null = slot("owner.null", &[nullifier.as_slice()]);
+    let by_addr = slot("owner.id", &[owner.as_slice()]);
+    let known = st.get_u64(by_null)?;
+    if known != 0 {
+        if owner_address(st, known)? != owner {
+            return Err("credential belongs to another owner address".into());
+        }
+        return Ok(known);
+    }
+    if st.get_u64(by_addr)? != 0 {
+        return Err("owner address already has another identity".into());
+    }
+    let next = slot("owner.next", &[]);
+    let id = st.get_u64(next)? + 1;
+    st.set_u64(next, id)?;
+    st.set_u64(by_null, id)?;
+    st.set_u64(by_addr, id)?;
+    st.set_addr(slot("owner.addr", &[&id.to_be_bytes()]), owner)?;
+    if st.acct_u64(owner, Field::Kind)? == 0 {
+        st.set_acct_u64(owner, Field::Kind, KIND_HUMAN as u64)?;
+    }
+    Ok(id)
+}
+
+fn check_credential(
+    st: &mut Store<'_>,
+    chain_id: u64,
+    drone: Address,
+    owner: Address,
+    nullifier: B256,
+    credential: &[u8],
+) -> Result<(), String> {
+    let digest = credential_digest(chain_id, drone, owner, nullifier);
+    let issuer = issuer(st)?;
+    match recover(credential, digest) {
+        Some(a) if a == issuer && !issuer.is_zero() => Ok(()),
+        _ => Err("invalid owner credential".into()),
+    }
+}
+
+// ---------------------------------------------------------------- accounts
+
+/// Effective controller: only the drone's current owner can control it.
+fn controller(st: &mut Store<'_>, drone: Address) -> Result<Address, String> {
+    let c = st.get_addr(store::acct(drone, Field::Controller))?;
+    let owner = owner_of(st, drone)?;
+    Ok(if !c.is_zero() && c == owner { c } else { Address::ZERO })
+}
+
+/// Transfer floor of `a` at the current epoch (CHAIN.md §4.8).
+pub fn floor(st: &mut Store<'_>, a: Address) -> Result<U256, String> {
+    if st.acct_u64(a, Field::Kind)? != KIND_DRONE as u64
+        || st.acct_u64(a, Field::Status)? != STATUS_ACTIVE as u64
+    {
+        return Ok(U256::ZERO);
+    }
+    let k = epoch(st)?.saturating_sub(st.acct_u64(a, Field::Activated)?);
+    let m = param_u64(st, "regen.maturation")?;
+    let min = param(st, "account.min_balance")?;
+    if k < m {
+        return Ok(min);
+    }
+    let d = param_u64(st, "account.floor_decay")?;
+    let j = k - m;
+    Ok(if j < d { min * U256::from(d - j) / U256::from(d) } else { U256::ZERO })
+}
+
+fn min_nonzero(a: U256, b: U256) -> U256 {
+    match (a.is_zero(), b.is_zero()) {
+        (true, _) => b,
+        (_, true) => a,
+        _ => a.min(b),
+    }
+}
+
+/// (per transaction, per epoch, spent this epoch); zero limit = none.
+fn limits(st: &mut Store<'_>, a: Address) -> Result<(U256, U256, U256), String> {
+    let per_tx = min_nonzero(st.acct(a, Field::LimitTxPlatform)?, st.acct(a, Field::LimitTxOwner)?);
+    let daily =
+        min_nonzero(st.acct(a, Field::LimitDayPlatform)?, st.acct(a, Field::LimitDayOwner)?);
+    let spent = if st.acct_u64(a, Field::SpentEpoch)? == epoch(st)? {
+        st.acct(a, Field::Spent)?
+    } else {
+        U256::ZERO
+    };
+    Ok((per_tx, daily, spent))
+}
+
+/// Rules a drone's own spending must satisfy.
+fn check_spend(st: &mut Store<'_>, a: Address, value: U256, max_cost: U256) -> Result<(), String> {
+    if !value.is_zero() && !st.acct(a, Field::Debt)?.is_zero() {
+        return Err("account is in debt: spending is refused".into());
+    }
+    let floor = floor(st, a)?;
+    let balance = st.state().balance(a)?;
+    // The floor limits what leaves the account; a transaction that cannot spend anything (a
+    // free system transaction) is not a transfer.
+    if !floor.is_zero() && !max_cost.is_zero() && balance.saturating_sub(max_cost) < floor {
+        return Err(format!(
+            "transfer floor: the balance must stay at least {floor} wei (has {balance}, spends up to {max_cost})"
+        ));
+    }
+    let (per_tx, daily, spent) = limits(st, a)?;
+    if !per_tx.is_zero() && value > per_tx {
+        return Err(format!("spending limit: {value} exceeds {per_tx} per transaction"));
+    }
+    if !daily.is_zero() && spent + value > daily {
+        return Err(format!("spending limit: {} exceeds {daily} per epoch", spent + value));
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------- directives
+
+fn dir_slots(kind: u8, drone: Address) -> (U256, U256, U256, U256) {
+    let k = [&[kind][..], drone.as_slice()];
+    (slot("dir.v", &k), slot("dir.b", &k), slot("dir.t", &k), slot("dir.last", &k))
+}
+
+fn has_platform_directive(st: &mut Store<'_>) -> Result<bool, String> {
+    let (v, ..) = dir_slots(DIRECTIVE_PLATFORM, Address::ZERO);
+    Ok(st.get_u64(v)? != 0)
+}
+
+// ---------------------------------------------------------------- regen
+
+fn burn(st: &mut Store<'_>, a: Address, amount: U256) -> Result<(), String> {
+    if amount.is_zero() {
+        return Ok(());
+    }
+    st.state().transfer(a, None, amount)?;
+    let k = slot("stats.burned", &[]);
+    let b = st.get(k)?;
+    st.set(k, b + amount)
+}
+
+/// Settles the epoch that just ended for every active drone (CHAIN.md §4.8).
+fn settle(st: &mut Store<'_>, new_epoch: u64) -> Result<(), String> {
+    if !has_platform_directive(st)? {
+        return Ok(()); // no valid platform directive: nobody pays, nobody dies
+    }
+    let ended = new_epoch - 1;
+    let fee = param(st, "regen.fee")?;
+    let m = param_u64(st, "regen.maturation")?;
+    let death = param(st, "regen.death_line")?;
+    let n = st.get_u64(slot("active.len", &[]))?;
+    for i in 0..n {
+        let a = st.get_addr(slot("active", &[&i.to_be_bytes()]))?;
+        if st.acct_u64(a, Field::Status)? != STATUS_ACTIVE as u64 {
+            continue;
+        }
+        let act = st.acct_u64(a, Field::Activated)?;
+        if ended < act || ended - act < m {
+            continue; // maturation
+        }
+        let mut balance = st.state().balance(a)?;
+        let mut debt = st.acct(a, Field::Debt)?;
+        let repay = debt.min(balance);
+        burn(st, a, repay)?;
+        debt -= repay;
+        balance -= repay;
+        let paid = fee.min(balance);
+        burn(st, a, paid)?;
+        debt += fee - paid;
+        st.set_acct(a, Field::Debt, debt)?;
+        if debt > death {
+            st.set_acct_u64(a, Field::Status, STATUS_DEAD as u64)?;
+        }
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------- precompile
+
+fn revert(msg: impl Into<String>, gas: u64) -> CallResult {
+    let output = alloy_sol_types::Revert::from(msg.into()).abi_encode().into();
+    CallResult::Revert { output, gas }
+}
+
+fn words(n: usize) -> u64 {
+    n.div_ceil(32) as u64
+}
+
+fn log(st: &mut Store<'_>, ev: &impl SolEvent) {
+    st.state().log(Log { address: PROTOCOL, data: ev.encode_log_data() });
+}
+
+impl BorgProtocol {
+    fn view(&self, st: &mut Store<'_>, call: Call) -> Result<Option<Vec<u8>>, String> {
+        Ok(Some(match call {
+            Call::accountOf(c) => {
+                let a = c.account;
+                let owner_id = st.acct_u64(a, Field::OwnerId)?;
+                let owner = owner_address(st, owner_id)?;
+                let ret = I::accountOfReturn {
+                    kind: st.acct_u64(a, Field::Kind)? as u8,
+                    status: st.acct_u64(a, Field::Status)? as u8,
+                    ownerId: owner_id,
+                    owner,
+                    controller: controller(st, a)?,
+                    activatedEpoch: st.acct_u64(a, Field::Activated)?,
+                    debt: st.acct(a, Field::Debt)?,
+                    floor: floor(st, a)?,
+                    anchorHead: st.get_b256(store::acct(a, Field::AnchorHead))?,
+                    anchorEvents: st.acct_u64(a, Field::AnchorEvents)?,
+                };
+                I::accountOfCall::abi_encode_returns(&ret)
+            }
+            Call::limitsOf(c) => {
+                let (per_tx, daily, spent) = limits(st, c.drone)?;
+                I::limitsOfCall::abi_encode_returns(&I::limitsOfReturn {
+                    perTx: per_tx,
+                    daily,
+                    spentThisEpoch: spent,
+                })
+            }
+            Call::param(c) => I::paramCall::abi_encode_returns(&param(st, &c.name)?),
+            Call::directive(c) => {
+                let (v, b, t, _) = dir_slots(c.kind, c.drone);
+                let version = st.get_u64(v)?;
+                let ret = I::directiveReturn {
+                    version,
+                    blockNumber: st.get_u64(b)?,
+                    text: if version == 0 {
+                        String::new()
+                    } else {
+                        String::from_utf8_lossy(&st.get_bytes(t)?).into_owned()
+                    },
+                };
+                I::directiveCall::abi_encode_returns(&ret)
+            }
+            Call::epoch(_) => I::epochCall::abi_encode_returns(&I::epochReturn {
+                current: epoch(st)?,
+                slots: st.get_u64(slot("epoch.slots", &[]))?,
+            }),
+            Call::idemTx(c) => {
+                let k = slot("idem", &[c.sender.as_slice(), c.key.as_slice()]);
+                let ttl = param_u64(st, "tx.idem_ttl")?;
+                let at =
+                    st.get_u64(slot("idem.epoch", &[c.sender.as_slice(), c.key.as_slice()]))?;
+                let h = st.get_b256(k)?;
+                let live = !h.is_zero() && epoch(st)?.saturating_sub(at) < ttl;
+                I::idemTxCall::abi_encode_returns(&if live { h } else { B256::ZERO })
+            }
+            Call::ownerIdOf(c) => I::ownerIdOfCall::abi_encode_returns(
+                &st.get_u64(slot("owner.id", &[c.owner.as_slice()]))?,
+            ),
+            Call::roles(_) => I::rolesCall::abi_encode_returns(&I::rolesReturn {
+                platform: platform(st)?,
+                issuer: issuer(st)?,
+            }),
+            Call::locutusCount(_) => {
+                I::locutusCountCall::abi_encode_returns(&st.get(slot("loc.len", &[]))?)
+            }
+            Call::locutusAt(c) => {
+                let i: u64 = c.index.saturating_to();
+                if i >= st.get_u64(slot("loc.len", &[]))? {
+                    return Err("no such Locutus".into());
+                }
+                let op = st.get_addr(slot("loc", &[&i.to_be_bytes()]))?;
+                let ret = I::locutusAtReturn {
+                    operator: op,
+                    endpoint: String::from_utf8_lossy(
+                        &st.get_bytes(slot("loc.endpoint", &[op.as_slice()]))?,
+                    )
+                    .into_owned(),
+                    isPrivate: !st.get(slot("loc.private", &[op.as_slice()]))?.is_zero(),
+                    vision: !st.get(slot("loc.vision", &[op.as_slice()]))?.is_zero(),
+                    models: st.get(slot("loc.models", &[op.as_slice()]))?,
+                };
+                I::locutusAtCall::abi_encode_returns(&ret)
+            }
+            Call::modelAt(c) => {
+                let op = c.operator;
+                let i: u64 = c.index.saturating_to();
+                if i >= st.get_u64(slot("loc.models", &[op.as_slice()]))? {
+                    return Err("no such model".into());
+                }
+                let k =
+                    |f: &str| slot("loc.model", &[op.as_slice(), &i.to_be_bytes(), f.as_bytes()]);
+                let ret = I::modelAtReturn {
+                    model: String::from_utf8_lossy(&st.get_bytes(k("name"))?).into_owned(),
+                    inputPrice: st.get(k("in"))?,
+                    cachedPrice: st.get(k("cached"))?,
+                    outputPrice: st.get(k("out"))?,
+                    cacheTtl: st.get_u64(k("ttl"))?,
+                };
+                I::modelAtCall::abi_encode_returns(&ret)
+            }
+            Call::burned(_) => {
+                I::burnedCall::abi_encode_returns(&st.get(slot("stats.burned", &[]))?)
+            }
+            _ => return Ok(None),
+        }))
+    }
+
+    /// State-changing calls. `Err` reverts the call.
+    fn write(&self, st: &mut Store<'_>, c: &CallInfo<'_>, call: Call) -> Result<u64, String> {
+        let me = c.caller;
+        let is_drone = |st: &mut Store<'_>| -> Result<bool, String> {
+            Ok(st.acct_u64(me, Field::Kind)? == KIND_DRONE as u64)
+        };
+        let status = |st: &mut Store<'_>, a: Address| st.acct_u64(a, Field::Status);
+        match call {
+            Call::register(r) => {
+                if st.acct_u64(me, Field::Kind)? != 0 {
+                    return Err("account already exists".into());
+                }
+                check_credential(st, c.chain_id, me, r.owner, r.nullifier, &r.credential)?;
+                let owner_id =
+                    if r.owner.is_zero() { 0 } else { bind_owner(st, r.owner, r.nullifier)? };
+                st.set_acct_u64(me, Field::Kind, KIND_DRONE as u64)?;
+                st.set_acct_u64(me, Field::Status, STATUS_REGISTERED as u64)?;
+                st.set_acct_u64(me, Field::OwnerId, owner_id)?;
+                let block = st.get_u64(slot("block", &[]))?;
+                st.set_acct_u64(me, Field::Registered, block)?;
+                st.set_bytes(store::acct(me, Field::NodeId), &r.nodeId)?;
+                log(st, &I::Registered { drone: me, ownerId: owner_id });
+                Ok(G_REGISTER + G_PER_WORD * words(r.nodeId.len()))
+            }
+            Call::activate(_) => {
+                if !is_drone(st)? || status(st, me)? != STATUS_REGISTERED as u64 {
+                    return Err("only a registered, not yet active drone can activate".into());
+                }
+                if !has_platform_directive(st)? {
+                    return Err("no valid platform directive".into());
+                }
+                let e = epoch(st)?;
+                st.set_acct_u64(me, Field::Status, STATUS_ACTIVE as u64)?;
+                st.set_acct_u64(me, Field::Activated, e)?;
+                let len = slot("active.len", &[]);
+                let n = st.get_u64(len)?;
+                st.set_addr(slot("active", &[&n.to_be_bytes()]), me)?;
+                st.set_u64(len, n + 1)?;
+                log(st, &I::Activated { drone: me, epoch: e });
+                Ok(G_WRITE * 2)
+            }
+            Call::setController(r) => {
+                if !is_drone(st)? {
+                    return Err("only a drone has a controller".into());
+                }
+                let owner = owner_of(st, me)?;
+                if !r.controller.is_zero() && r.controller != owner {
+                    return Err("only the drone's current owner can be its controller".into());
+                }
+                st.set_addr(store::acct(me, Field::Controller), r.controller)?;
+                Ok(G_WRITE)
+            }
+            Call::setLimits(r) => {
+                let d = r.drone;
+                let owner = owner_of(st, d)?;
+                let (ftx, fday) = if me == platform(st)? {
+                    (Field::LimitTxPlatform, Field::LimitDayPlatform)
+                } else if !owner.is_zero() && me == owner {
+                    (Field::LimitTxOwner, Field::LimitDayOwner)
+                } else {
+                    return Err("only the platform or the drone's owner sets limits".into());
+                };
+                st.set_acct(d, ftx, r.perTx)?;
+                st.set_acct(d, fday, r.daily)?;
+                Ok(G_WRITE * 2)
+            }
+            Call::transferFrom(r) => {
+                let d = r.drone;
+                if controller(st, d)? != me || me.is_zero() {
+                    return Err("caller is not the drone's controller".into());
+                }
+                let s = status(st, d)?;
+                if s == STATUS_DEAD as u64 || s == STATUS_FROZEN as u64 {
+                    return Err("account is dead or frozen".into());
+                }
+                if !st.acct(d, Field::Debt)?.is_zero() {
+                    return Err("account is in debt: spending is refused".into());
+                }
+                let floor = floor(st, d)?;
+                let balance = st.state().balance(d)?;
+                if balance < r.amount || balance - r.amount < floor {
+                    return Err(format!(
+                        "transfer floor: the balance must stay at least {floor} wei (has {balance})"
+                    ));
+                }
+                st.state().transfer(d, Some(r.to), r.amount)?;
+                Ok(G_WRITE)
+            }
+            Call::anchor(r) => {
+                if !is_drone(st)? || status(st, me)? == STATUS_DEAD as u64 {
+                    return Err("only a living drone anchors".into());
+                }
+                st.set_b256(store::acct(me, Field::AnchorHead), r.head)?;
+                st.set_acct_u64(me, Field::AnchorEvents, r.events)?;
+                log(st, &I::Anchored { drone: me, head: r.head, events: r.events });
+                Ok(G_WRITE)
+            }
+            Call::reassignOwner(r) => {
+                if me != platform(st)? {
+                    return Err("only the platform reassigns owners".into());
+                }
+                if st.acct_u64(r.drone, Field::Kind)? != KIND_DRONE as u64 {
+                    return Err("not a drone".into());
+                }
+                check_credential(st, c.chain_id, r.drone, r.newOwner, r.nullifier, &r.credential)?;
+                let id =
+                    if r.newOwner.is_zero() { 0 } else { bind_owner(st, r.newOwner, r.nullifier)? };
+                st.set_acct_u64(r.drone, Field::OwnerId, id)?;
+                // The previous owner's control ends now.
+                st.set_addr(store::acct(r.drone, Field::Controller), Address::ZERO)?;
+                st.set_acct(r.drone, Field::LimitTxOwner, U256::ZERO)?;
+                st.set_acct(r.drone, Field::LimitDayOwner, U256::ZERO)?;
+                Ok(G_WRITE * 3)
+            }
+            Call::publishDirective(r) => {
+                self.directive_auth(st, me, r.kind, r.drone)?;
+                if r.text.len() > MAX_DIRECTIVE_BYTES {
+                    return Err("directive text too long".into());
+                }
+                let (v, b, t, last) = dir_slots(r.kind, r.drone);
+                if r.version <= st.get_u64(last)? {
+                    return Err("directive version must increase".into());
+                }
+                st.set_u64(v, r.version)?;
+                st.set_u64(last, r.version)?;
+                let block = st.get_u64(slot("block", &[]))?;
+                st.set_u64(b, block)?;
+                st.set_bytes(t, r.text.as_bytes())?;
+                log(
+                    st,
+                    &I::DirectivePublished { kind: r.kind, drone: r.drone, version: r.version },
+                );
+                Ok(G_WRITE + G_PER_WORD * words(r.text.len()))
+            }
+            Call::revokeDirective(r) => {
+                self.directive_auth(st, me, r.kind, r.drone)?;
+                let (v, ..) = dir_slots(r.kind, r.drone);
+                st.set_u64(v, 0)?;
+                Ok(G_WRITE)
+            }
+            Call::setParam(r) => {
+                if me != platform(st)? {
+                    return Err("only the platform sets parameters".into());
+                }
+                set_param(st, &r.name, r.value)?;
+                Ok(G_WRITE)
+            }
+            Call::registerLocutus(r) => {
+                let free = !param(st, "locutus.free")?.is_zero();
+                if !free && !r.isPrivate {
+                    return Err(
+                        "public Locutus staking arrives in C2; development chains use locutus.free"
+                            .into(),
+                    );
+                }
+                let op = me.as_slice();
+                let idx = slot("loc.index", &[op]);
+                if st.get_u64(idx)? == 0 {
+                    let len = slot("loc.len", &[]);
+                    let n = st.get_u64(len)?;
+                    st.set_addr(slot("loc", &[&n.to_be_bytes()]), me)?;
+                    st.set_u64(len, n + 1)?;
+                    st.set_u64(idx, n + 1)?;
+                }
+                st.set_bytes(slot("loc.endpoint", &[op]), r.endpoint.as_bytes())?;
+                st.set(slot("loc.private", &[op]), U256::from(r.isPrivate as u8))?;
+                st.set(slot("loc.vision", &[op]), U256::from(r.vision as u8))?;
+                Ok(G_WRITE * 2 + G_PER_WORD * words(r.endpoint.len()))
+            }
+            Call::setModel(r) => {
+                let op = me.as_slice();
+                if st.get_u64(slot("loc.index", &[op]))? == 0 {
+                    return Err("register as a Locutus first".into());
+                }
+                if r.cachedPrice > r.inputPrice {
+                    return Err("cached-read price must not exceed the input price".into());
+                }
+                let name_key =
+                    slot("loc.modelidx", &[op, keccak256(r.model.as_bytes()).as_slice()]);
+                let mut i = st.get_u64(name_key)?;
+                if i == 0 {
+                    let len = slot("loc.models", &[op]);
+                    let n = st.get_u64(len)?;
+                    st.set_u64(len, n + 1)?;
+                    i = n + 1;
+                    st.set_u64(name_key, i)?;
+                }
+                let i = i - 1;
+                let k = |f: &str| slot("loc.model", &[op, &i.to_be_bytes(), f.as_bytes()]);
+                st.set_bytes(k("name"), r.model.as_bytes())?;
+                st.set(k("in"), r.inputPrice)?;
+                st.set(k("cached"), r.cachedPrice)?;
+                st.set(k("out"), r.outputPrice)?;
+                st.set_u64(k("ttl"), r.cacheTtl)?;
+                Ok(G_WRITE * 3 + G_PER_WORD * words(r.model.len()))
+            }
+            _ => Err("not a state-changing call".into()),
+        }
+    }
+
+    fn directive_auth(
+        &self,
+        st: &mut Store<'_>,
+        me: Address,
+        kind: u8,
+        drone: Address,
+    ) -> Result<(), String> {
+        match kind {
+            DIRECTIVE_PLATFORM if drone.is_zero() && me == platform(st)? => Ok(()),
+            DIRECTIVE_PLATFORM => Err("only the platform publishes platform directives".into()),
+            DIRECTIVE_OWNER => {
+                let owner = owner_of(st, drone)?;
+                if !owner.is_zero() && owner == me {
+                    Ok(())
+                } else {
+                    Err("only the drone's current owner publishes its owner directive".into())
+                }
+            }
+            _ => Err("unknown directive kind".into()),
+        }
+    }
+}
+
+impl ProtocolHooks for BorgProtocol {
+    fn address(&self) -> Address {
+        PROTOCOL
+    }
+
+    fn call(&self, state: &mut dyn StateAccess, c: &CallInfo<'_>) -> CallResult {
+        let input = strip_idem(c.input);
+        let Ok(call) = Call::abi_decode(input) else {
+            return revert("unknown call", G_VIEW);
+        };
+        let mut st = Store::new(state);
+        let base = G_VIEW + G_PER_WORD / 8 * words(input.len());
+        match self.view(&mut st, call.clone()) {
+            Ok(Some(out)) => {
+                return if base > c.gas_limit {
+                    revert("out of gas", c.gas_limit)
+                } else {
+                    CallResult::Ok { output: Bytes::from(out), gas: base }
+                };
+            }
+            Ok(None) => {}
+            Err(e) => return revert(e, base.min(c.gas_limit)),
+        }
+        if c.is_static {
+            return revert("state change in a static call", base.min(c.gas_limit));
+        }
+        if !c.value.is_zero() {
+            return revert("the protocol does not accept value", base.min(c.gas_limit));
+        }
+        match self.write(&mut st, c, call) {
+            Ok(g) if base + g <= c.gas_limit => {
+                CallResult::Ok { output: Bytes::new(), gas: base + g }
+            }
+            Ok(_) => revert("out of gas", c.gas_limit),
+            Err(e) => revert(e, base.min(c.gas_limit)),
+        }
+    }
+
+    fn validate_tx(&self, state: &mut dyn StateAccess, tx: &TxInfo<'_>) -> Result<TxClass, String> {
+        let mut st = Store::new(state);
+        let sender = tx.sender;
+        let kind = st.acct_u64(sender, Field::Kind)?;
+        let calldata = strip_idem(tx.input);
+        let selector: Option<[u8; 4]> = calldata.get(..4).and_then(|s| s.try_into().ok());
+        let to_protocol = tx.to == Some(PROTOCOL);
+        let is_anchor = to_protocol && selector == Some(I::anchorCall::SELECTOR);
+        // A repeated idempotency key is answered first: the transaction already ran.
+        if let Some(key) = idem_key(tx.input) {
+            let k = [sender.as_slice(), key.as_slice()];
+            let h = st.get_b256(slot("idem", &k))?;
+            if !h.is_zero() {
+                let at = st.get_u64(slot("idem.epoch", &k))?;
+                if epoch(&mut st)?.saturating_sub(at) < param_u64(&mut st, "tx.idem_ttl")? {
+                    return Err(format!("duplicate idempotency key; original transaction {h}"));
+                }
+            }
+        }
+        if kind == KIND_DRONE as u64 {
+            let s = st.acct_u64(sender, Field::Status)?;
+            if s == STATUS_DEAD as u64 {
+                return Err("account is dead".into());
+            }
+            if s == STATUS_FROZEN as u64 && !is_anchor {
+                return Err("account is frozen".into());
+            }
+            check_spend(&mut st, sender, tx.value, tx.max_cost())?;
+        }
+        // System-transaction quota (CHAIN.md §4.3): zero-fee register, activate and anchor.
+        let free_call = match selector {
+            Some(s) if s == I::registerCall::SELECTOR => kind == 0,
+            Some(s) if s == I::activateCall::SELECTOR || s == I::anchorCall::SELECTOR => {
+                kind == KIND_DRONE as u64
+            }
+            _ => false,
+        };
+        let free = tx.max_fee_per_gas == 0
+            && to_protocol
+            && tx.value.is_zero()
+            && tx.gas_limit <= FREE_GAS_MAX
+            && free_call
+            && {
+                let e = epoch(&mut st)?;
+                let used = if st.acct_u64(sender, Field::FreeEpoch)? == e {
+                    st.acct_u64(sender, Field::FreeCount)?
+                } else {
+                    0
+                };
+                used < param_u64(&mut st, "account.free_tx")?
+            };
+        Ok(TxClass { free })
+    }
+
+    fn after_tx(
+        &self,
+        state: &mut dyn StateAccess,
+        tx: &TxInfo<'_>,
+        class: TxClass,
+        success: bool,
+    ) -> Result<(), String> {
+        let mut st = Store::new(state);
+        let sender = tx.sender;
+        let e = epoch(&mut st)?;
+        if let Some(key) = idem_key(tx.input) {
+            let k = [sender.as_slice(), key.as_slice()];
+            st.set_b256(slot("idem", &k), tx.hash)?;
+            st.set_u64(slot("idem.epoch", &k), e)?;
+        }
+        let per_epoch = |st: &mut Store<'_>, ef: Field, cf: Field, add: U256| {
+            let cur = if st.acct_u64(sender, ef)? == e { st.acct(sender, cf)? } else { U256::ZERO };
+            st.set_acct_u64(sender, ef, e)?;
+            st.set_acct(sender, cf, cur + add)
+        };
+        if success && !tx.value.is_zero() && st.acct_u64(sender, Field::Kind)? == KIND_DRONE as u64
+        {
+            per_epoch(&mut st, Field::SpentEpoch, Field::Spent, tx.value)?;
+        }
+        if class.free {
+            per_epoch(&mut st, Field::FreeEpoch, Field::FreeCount, U256::from(1))?;
+        }
+        Ok(())
+    }
+
+    fn begin_block(
+        &self,
+        state: &mut dyn StateAccess,
+        number: u64,
+        _timestamp: u64,
+        epoch_slots: u64,
+    ) -> Result<(), String> {
+        if number == 0 || epoch_slots == 0 {
+            return Ok(());
+        }
+        let mut st = Store::new(state);
+        let e = (number - 1) / epoch_slots;
+        st.set_u64(slot("block", &[]), number)?;
+        let prev = epoch(&mut st)?;
+        if e != prev || st.get_u64(slot("epoch.slots", &[]))? != epoch_slots {
+            st.set_u64(slot("epoch", &[]), e)?;
+            st.set_u64(slot("epoch.slots", &[]), epoch_slots)?;
+        }
+        if number > 1 && (number - 1).is_multiple_of(epoch_slots) {
+            settle(&mut st, e)?;
+        }
+        Ok(())
+    }
+}
+
+/// Initial protocol storage for the genesis `alloc` of [`PROTOCOL`].
+pub fn genesis_storage(
+    platform: Address,
+    issuer: Address,
+    params: &[(&str, U256)],
+) -> Result<std::collections::BTreeMap<U256, U256>, String> {
+    let mut g = GenesisState::default();
+    {
+        let mut st = Store::new(&mut g);
+        st.set_addr(slot("role", &[b"platform"]), platform)?;
+        st.set_addr(slot("role", &[b"issuer"]), issuer)?;
+        for (name, value) in params {
+            set_param(&mut st, name, *value)?;
+        }
+    }
+    Ok(g.storage)
+}
+
+/// ABI-encoded calldata with an idempotency-key suffix.
+pub fn with_idem(mut calldata: Vec<u8>, key: B256) -> Vec<u8> {
+    calldata.extend_from_slice(IDEM_MAGIC);
+    calldata.extend_from_slice(key.as_slice());
+    calldata
+}
+
+/// Encodes a value as its ABI word sequence (re-exported for tests and tools).
+pub fn abi_encode<T: SolValue>(v: &T) -> Vec<u8> {
+    v.abi_encode()
+}

@@ -30,6 +30,7 @@ borg-kernel.workspace = true
 borg-rpc.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+hex.workspace = true
 toml.workspace = true
 
 [features]

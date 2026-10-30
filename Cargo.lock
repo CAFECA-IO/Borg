@@ -313,6 +313,7 @@ dependencies = [
  "borg-organs",
  "borg-rpc",
  "borg-types",
+ "hex",
  "serde",
  "serde_json",
  "toml",
@@ -323,9 +324,13 @@ name = "borg-chain"
 version = "0.1.0"
 dependencies = [
  "borg-types",
+ "hex",
+ "k256 0.13.4",
  "serde",
  "serde_json",
+ "sha3",
  "thiserror 2.0.21",
+ "ureq",
 ]
 
 [[package]]
@@ -335,6 +340,23 @@ dependencies = [
  "borg-types",
  "serde",
  "thiserror 2.0.21",
+ "toml",
+]
+
+[[package]]
+name = "borg-eval"
+version = "0.1.0"
+dependencies = [
+ "borg-bin",
+ "borg-chain",
+ "borg-events",
+ "borg-kernel",
+ "borg-llm",
+ "borg-mind",
+ "borg-organs",
+ "borg-types",
+ "serde",
+ "serde_json",
  "toml",
 ]
 

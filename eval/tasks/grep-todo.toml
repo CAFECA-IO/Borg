@@ -1,0 +1,19 @@
+id = "grep-todo"
+tags = ["shell"]
+request = "找出 src 目錄下所有含有 TODO 的行，每行寫成「檔名:行號」存到 todo.txt（檔名含 src/ 前綴，依檔名與行號排序）。"
+max_steps = 10
+
+[[setup]]
+path = "src/a.py"
+content = "import os\n# TODO: handle errors\nprint(1)\n"
+
+[[setup]]
+path = "src/b.py"
+content = "x = 1\ny = 2\n# TODO speed up\n# TODO tests\n"
+
+[[setup]]
+path = "src/c.py"
+content = "print('done')\n"
+
+[check]
+run = "test \"$(cat todo.txt)\" = \"$(printf 'src/a.py:2\\nsrc/b.py:3\\nsrc/b.py:4')\""

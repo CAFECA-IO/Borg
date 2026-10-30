@@ -1,0 +1,7 @@
+id = "scaffold"
+tags = ["file"]
+request = "建立 project 目錄，裡面有 src 與 tests 兩個子目錄，以及內容為「# demo」的 README.md。"
+max_steps = 8
+
+[check]
+run = "test -d project/src && test -d project/tests && grep -qx \"# demo\" project/README.md"

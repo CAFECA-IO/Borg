@@ -1,0 +1,204 @@
+//! 評估工具組：任務定義本身可解（參考解答通過檢查），以及以腳本化的 Locutus 跑完整流程。
+
+use borg_eval::{load_tasks, local_exec, run_suite, Subject};
+use borg_llm::pool::{LlmReply, LlmRequest, Locutus, LocutusError};
+use borg_llm::{Price, Route, Usage};
+use std::path::PathBuf;
+use std::time::Duration;
+
+fn tasks_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../eval/tasks")
+}
+
+fn scratch(name: &str) -> PathBuf {
+    let p = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("eval-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&p);
+    p
+}
+
+/// 每題的參考解答（shell）：證明檢查指令與題目一致、可以通過。
+const SOLUTIONS: &[(&str, &str)] = &[
+    ("hello-file", "printf hi > hello.txt"),
+    ("count-lines", "wc -l < data.txt | tr -d ' ' > count.txt"),
+    ("csv-sum", "awk -F, 'NR>1{s+=$3} END{print s}' sales.csv > total.txt"),
+    ("grep-todo", "grep -n TODO src/*.py | cut -d: -f1,2 | sort -t: -k1,1 -k2,2n > todo.txt"),
+    ("rename-ext", "for f in photos/*.jpeg; do mv \"$f\" \"${f%.jpeg}.jpg\"; done"),
+    ("fix-typo", "sed -i.bak 's/recieve/receive/g' config.ini && rm config.ini.bak"),
+    ("json-active", "grep -B1 '\"active\": true' users.json | grep name | sed 's/.*\"name\": \"\\([^\"]*\\)\".*/\\1/' | sort > active.txt"),
+    ("scaffold", "mkdir -p project/src project/tests && echo '# demo' > project/README.md"),
+    ("largest-file", "ls -S files | head -1 > largest.txt"),
+    ("zh-summary", "printf -- '- 開發鏈 C1 完成\\n- 評估工具組比較三個模型\\n- 年底決定基礎模型\\n' > summary.md"),
+];
+
+#[test]
+fn every_task_has_a_passing_reference_solution() {
+    let tasks = load_tasks(&tasks_dir()).unwrap();
+    assert_eq!(tasks.len(), SOLUTIONS.len());
+    let root = scratch("ref");
+    for t in &tasks {
+        let (_, sol) = SOLUTIONS
+            .iter()
+            .find(|(id, _)| *id == t.id)
+            .unwrap_or_else(|| panic!("no solution for {}", t.id));
+        let work = root.join(&t.id);
+        for f in &t.setup {
+            let p = work.join(&f.path);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, &f.content).unwrap();
+        }
+        std::fs::create_dir_all(&work).unwrap();
+        // 解答前檢查必須不通過，解答後必須通過
+        let check = |w: &PathBuf| {
+            std::process::Command::new("sh")
+                .arg("-c")
+                .arg(&t.check.run)
+                .current_dir(w)
+                .status()
+                .unwrap()
+                .success()
+        };
+        assert!(!check(&work), "{}: check passes before solving", t.id);
+        let ok = std::process::Command::new("sh")
+            .arg("-c")
+            .arg(sol)
+            .current_dir(&work)
+            .status()
+            .unwrap()
+            .success();
+        assert!(ok, "{}: solution failed", t.id);
+        assert!(
+            check(&work),
+            "{}: check fails after the reference solution",
+            t.id
+        );
+    }
+}
+
+/// 依題目（請求裡出現的字串）選一串固定回覆的 Locutus。
+struct Script {
+    plans: Vec<(&'static str, Vec<&'static str>)>,
+    chosen: Option<usize>,
+    i: usize,
+}
+
+impl Locutus for Script {
+    fn id(&self) -> &str {
+        "script"
+    }
+    fn kind(&self) -> Route {
+        Route::Public
+    }
+    fn price(&self) -> Price {
+        Price {
+            input_per_mtok: 0,
+            cached_per_mtok: 0,
+            output_per_mtok: 0,
+            cache_ttl_s: 300,
+        }
+    }
+    fn complete(&mut self, r: &LlmRequest, _t: Duration) -> Result<LlmReply, LocutusError> {
+        if self.chosen.is_none() {
+            let p = format!("{:?}", r.prompt);
+            self.chosen = self.plans.iter().position(|(m, _)| p.contains(m));
+        }
+        let text = self
+            .chosen
+            .and_then(|c| self.plans[c].1.get(self.i))
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| r#"{"action":"done","summary":"完成"}"#.into());
+        self.i += 1;
+        Ok(LlmReply {
+            text,
+            reported: Usage::default(),
+        })
+    }
+}
+
+fn subject(name: &str, plans: Vec<(&'static str, Vec<&'static str>)>) -> Subject {
+    Subject {
+        name: name.into(),
+        make: Box::new(move || {
+            Ok(Box::new(Script {
+                plans: plans.clone(),
+                chosen: None,
+                i: 0,
+            }))
+        }),
+    }
+}
+
+#[test]
+fn suite_compares_subjects() {
+    let mut tasks = load_tasks(&tasks_dir()).unwrap();
+    tasks.retain(|t| t.id == "hello-file" || t.id == "zh-summary");
+    let good = subject(
+        "good",
+        vec![
+            (
+                "hello.txt",
+                vec![
+                    r#"{"action":"write","path":"hello.txt","content":"hi"}"#,
+                    r#"{"action":"done","summary":"已建立 hello.txt"}"#,
+                ],
+            ),
+            (
+                "notes.txt",
+                vec![
+                    r#"{"action":"run","argv":["cat","notes.txt"]}"#,
+                    r#"{"action":"write","path":"summary.md","content":"- 開發鏈完成\n- 評估工具組比較模型\n- 年底決定基礎模型\n"}"#,
+                    r#"{"action":"done","summary":"摘要已寫好"}"#,
+                ],
+            ),
+        ],
+    );
+    // 壞的對象：格式錯誤、簡體字、沒做對
+    let bad = subject(
+        "bad",
+        vec![
+            (
+                "hello.txt",
+                vec![
+                    "我来说一下这个问题",
+                    r#"{"action":"done","summary":"这样就完成了"}"#,
+                ],
+            ),
+            (
+                "notes.txt",
+                vec![
+                    r#"{"action":"write","path":"summary.md","content":"- 这个会议\n"}"#,
+                    r#"{"action":"done","summary":"这样就完成了"}"#,
+                ],
+            ),
+        ],
+    );
+    let (runs, sums) = run_suite(
+        &tasks,
+        &[good, bad],
+        &local_exec(),
+        &scratch("suite"),
+        1,
+        |_| {},
+    )
+    .unwrap();
+    assert_eq!(runs.len(), 4);
+    let (g, b) = (&sums[0], &sums[1]);
+    assert_eq!(
+        (g.subject.as_str(), g.passed, g.runs),
+        ("good", 2, 2),
+        "{runs:#?}"
+    );
+    assert_eq!(g.format_error_rate, 0.0);
+    assert!(g.zh_tw_purity > 0.99);
+    assert!((g.avg_steps - 2.5).abs() < 1e-9, "{}", g.avg_steps);
+    assert_eq!(b.passed, 0);
+    assert!(
+        (b.format_error_rate - 0.25).abs() < 1e-9,
+        "{}",
+        b.format_error_rate
+    );
+    assert!(b.zh_tw_purity < 0.8, "{}", b.zh_tw_purity);
+    let md = borg_eval::report_markdown(&tasks, &runs, &sums);
+    assert!(md.contains("| good | 2/2 | 100% |"), "{md}");
+    assert!(md.contains("| bad |"));
+}

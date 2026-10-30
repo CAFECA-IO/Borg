@@ -57,7 +57,7 @@
 - **borg-kernel**：任務迴圈、裁決者（不同的 Locutus、兩家、遮蔽）、規則自檢訊號、心跳與每 12 次錨定、無指令停擺與自動恢復、續跑、重播、常駐程式工作執行緒。
 - **borg-rpc**：簽章、防重放、角色、M1 的 `borg_*` 方法；libp2p `/borg/rpc/1.0`（TCP + Noise + Yamux，節點金鑰即帳戶金鑰）。
 - **borg-organs**：sys（本機／沙箱）、sense.self、mem.recall 的最小版本。
-- **borg-chain**：`Chain` 介面與模擬鏈（帳戶、轉帳、交易冪等鍵 30 天、`DirectiveRegistry`、錨定）。
+- **borg-chain**：`Chain` 介面與模擬鏈（帳戶、轉帳、交易冪等鍵 30 天、`DirectiveRegistry`、錨定）；鏈 C1 起加上 `RpcChain`（接 `borg-chain devnet`）。
 - **borg-bin**：`droned init|run|sandbox-check`、`borg` 的 RPC 子命令。
 
 ## 尚未完成（依賴其他工作或排在之後）
@@ -65,7 +65,7 @@
 | 項目 | 原因 |
 |---|---|
 | libp2p 的 QUIC、打洞與中繼、gossipsub 公開廣播 | 目前只有 TCP 直連 |
-| 鏈節點、IPFS、輕節點連到設備節點；切換到開發鏈 | 等鏈 C1 |
+| 輕節點連到設備節點 | 鏈 C1 已完成（`docs/design/CHAIN-C0.md`）：`droned` 可直接接開發鏈（`--chain devnet`）；設備節點與輕節點在 D1 |
 | Locutus 傳輸 `/borg/locutus/1`、回覆簽章、交叉比對（2%） | 等 Locutus 節點 L1 |
 | 離線模型在 8 GB 參考設備上的實測、正式選定模型 | 需要實機；模型選定是 M0 決定項 |
 | embedding 接上檢索 | 檢索在 M3（`borg-memory`） |

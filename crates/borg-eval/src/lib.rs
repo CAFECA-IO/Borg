@@ -1,0 +1,454 @@
+//! 評估工具組（CHAIN-C0 §9；PLAN M0「模型選定」）：同一組任務在不同的 Locutus 端點或 GGUF 模型上各跑一次，
+//! 比較成功率、步數、行動格式錯誤率、繁體中文純度、延遲與 token。
+//!
+//! 每個任務是一個 TOML 檔：
+//!
+//! ```toml
+//! id = "hello-file"
+//! request = "在工作目錄建立 hello.txt，內容是 hi"
+//! max_steps = 8
+//! [[setup]]                      # 執行前放進任務工作目錄的檔案（選用）
+//! path = "data.csv"
+//! content = "a,1\nb,2\n"
+//! [check]
+//! run = "test \"$(cat hello.txt)\" = hi"   # 在工作目錄以 sh -c 執行，結束碼 0 = 通過
+//! ```
+//!
+//! 任務在乾淨的開發環境（種子基因組、模擬鏈、開發用平台指令）裡由真正的 Kernel 執行，與 `droned` 相同。
+
+use borg_bin::{init, InitOptions};
+use borg_chain::MockChain;
+use borg_events::{EventBody, TaskOutcome};
+use borg_kernel::{Kernel, KernelConfig, StepResult};
+use borg_llm::pool::{ApproxTokenizer, LlmReply, LlmRequest, Locutus, LocutusError, Pool};
+use borg_llm::{Price, Route};
+use borg_organs::{Executor, LocalExecutor};
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct SetupFile {
+    pub path: String,
+    pub content: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct Check {
+    /// `sh -c` 在任務工作目錄執行，結束碼 0 = 通過。
+    pub run: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct Task {
+    pub id: String,
+    pub request: String,
+    #[serde(default = "d_steps")]
+    pub max_steps: u32,
+    #[serde(default)]
+    pub setup: Vec<SetupFile>,
+    pub check: Check,
+    /// 分類（報表分組用），例如 `shell`、`file`、`zh`。
+    #[serde(default)]
+    pub tags: Vec<String>,
+}
+
+fn d_steps() -> u32 {
+    12
+}
+
+/// 讀取目錄下所有 `*.toml` 任務（依檔名排序）。
+pub fn load_tasks(dir: &Path) -> Result<Vec<Task>, String> {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
+        .map_err(|e| format!("{}: {e}", dir.display()))?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.extension().is_some_and(|x| x == "toml"))
+        .collect();
+    files.sort();
+    let mut out = Vec::new();
+    for f in files {
+        let t = std::fs::read_to_string(&f).map_err(|e| format!("{}: {e}", f.display()))?;
+        out.push(toml::from_str(&t).map_err(|e| format!("{}: {e}", f.display()))?);
+    }
+    Ok(out)
+}
+
+// ---------------------------------------------------------------- 繁體中文純度
+
+/// 只出現在簡體中文的常用字（繁體寫法不同、且不是繁體也通用的字）。
+const SIMPLIFIED_ONLY: &str = "这们个说时为国过对发会还进来动学经实现开关问题请让给认识语见观视点数据库线网络应该总结将与从样务业东车长马门风飞鱼鸟龙书买卖钱银铁错钟针编码页项预颜额显响险际陆阳阴阶队随隐难验输边运达远连选递适逻辑设计记讲论议许证评读谁调谈谢谱贝负贡财责贤败货质贩贪贫购贯贴贵贷贸费贺资赏赔赖赚赛赞赠赢赵轨转轮软轻载较辅辆辈辉辖辩辽迁违迟逊遗邮郑邻酱释钉钓钢钥钮钻铃铅铜铝铺链销锁锅锈锋锦键镇镜闪闭闯闲间闷闹闻阅阔阵陈隶雾静顶顺须顾顿领频颗饥饭饮饰饱饼馆驰驱驳驶驻驾骑骗骚鲁鲜鸡鸣鸭鸿麦黄齐齿龄龟爱罢笔宾补层产尝场处传带单当导灯敌电断吨夺尔儿丰妇复盖刚纲巩沟构刮柜汉护华划话怀坏欢环挥汇伙获击机积极级挤纪济继价坚监检简碱舰奖胶节洁紧仅尽惊竞旧举剧觉壳课垦恳块宽矿亏扩腊兰拦栏烂劳乐类离礼丽历厉励联练粮两疗猎临灵岭刘浏楼录驴虑乱罗萝妈满猫么梦弥觅绵庙灭亩钠纳脑恼内拟腻酿聂宁农浓诺欧鸥盘喷鹏飘苹凭泼岂启气弃汽牵签谦钳浅枪墙强抢桥窍亲顷穷琼区趋权劝确饶扰热荣锐润洒伞丧扫涩杀纱筛晒伤烧绍舍摄审婶渗声绳圣师湿诗势寿兽属术树帅双税丝饲耸诵颂诉肃虽岁孙损笋缩琐态摊滩叹汤烫涛讨腾誊体条厅听烃头图团颓蜕驮鸵椭洼袜弯湾顽万韦围伟伪纬卫稳窝乌污呜诬无芜牺习铣戏细虾峡侠狭吓纤衔县宪馅羡献乡详萧晓啸协胁谐写泻锌衅兴汹绣虚嘘叙绪续轩悬癣绚勋询寻驯训讯压鸦哑亚讶阉烟盐严阎艳厌砚彦谚鸯杨扬疡痒养腰摇尧遥窑谣药爷医铱颐仪蚁艺亿忆义诣谊译绎荫樱婴鹰缨莹萤营荧蝇颖哟拥痈咏优忧铀犹诱舆渔娱屿狱誉驭鸳渊辕园员圆缘愿约跃粤悦郧匀陨蕴酝晕韵杂灾攒暂赃脏凿枣灶择则泽贼扎轧铡闸诈斋债毡盏斩辗崭栈战绽张涨帐账胀蛰辙锗贞侦诊挣睁狰帧织职执纸挚掷帜终种肿众诌轴皱昼骤猪诸诛烛瞩嘱贮铸筑专砖桩装妆壮状锥赘坠缀谆浊兹渍踪综纵邹诅组";
+
+/// 文字中的 CJK 字數與簡體專用字數。
+pub fn cjk_counts(text: &str) -> (usize, usize) {
+    let mut cjk = 0;
+    let mut simp = 0;
+    for c in text.chars() {
+        if ('\u{4e00}'..='\u{9fff}').contains(&c) {
+            cjk += 1;
+            if SIMPLIFIED_ONLY.contains(c) {
+                simp += 1;
+            }
+        }
+    }
+    (cjk, simp)
+}
+
+// ---------------------------------------------------------------- 錄下每次回覆的 Locutus
+
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct Recorded {
+    pub replies: Vec<(String, u128)>,
+}
+
+/// 包住受測的 Locutus：錄下每個行動回覆（文字、毫秒）；裁決請求（`judge:` 模型）不計。
+pub struct Recorder {
+    inner: Box<dyn Locutus>,
+    pub log: Arc<Mutex<Recorded>>,
+}
+
+impl Recorder {
+    pub fn new(inner: Box<dyn Locutus>) -> Recorder {
+        Recorder {
+            inner,
+            log: Arc::default(),
+        }
+    }
+}
+
+impl Locutus for Recorder {
+    fn id(&self) -> &str {
+        self.inner.id()
+    }
+    fn kind(&self) -> Route {
+        self.inner.kind()
+    }
+    fn price(&self) -> Price {
+        self.inner.price()
+    }
+    fn complete(&mut self, req: &LlmRequest, timeout: Duration) -> Result<LlmReply, LocutusError> {
+        let t0 = Instant::now();
+        let r = self.inner.complete(req, timeout)?;
+        if !req.model.starts_with("judge:") {
+            self.log
+                .lock()
+                .expect("recorder lock")
+                .replies
+                .push((r.text.clone(), t0.elapsed().as_millis()));
+        }
+        Ok(r)
+    }
+}
+
+// ---------------------------------------------------------------- 執行
+
+/// 一個任務、一個受測對象的結果。
+#[derive(Clone, Debug, Serialize)]
+pub struct RunResult {
+    pub task: String,
+    pub subject: String,
+    pub passed: bool,
+    pub outcome: String,
+    pub steps: u32,
+    pub replies: usize,
+    pub format_errors: usize,
+    pub cjk_chars: usize,
+    pub simplified_chars: usize,
+    pub reply_ms: Vec<u128>,
+    pub tokens_in: u64,
+    pub tokens_out: u64,
+    pub wall_ms: u128,
+    pub check_output: String,
+}
+
+/// 產生受測 Locutus 的工廠（每個任務一個新的實例）。
+pub type Factory = Box<dyn Fn() -> Result<Box<dyn Locutus>, String>>;
+
+pub struct Subject {
+    pub name: String,
+    pub make: Factory,
+}
+
+/// 執行世界：預設直接在工作目錄執行；`droned` 的沙箱由呼叫端提供。
+pub type ExecFactory = Box<dyn Fn() -> Box<dyn Executor>>;
+
+pub fn local_exec() -> ExecFactory {
+    Box::new(|| Box::new(LocalExecutor))
+}
+
+/// 在 `scratch` 下為一個任務建立乾淨環境並執行。
+pub fn run_one(
+    task: &Task,
+    subject: &Subject,
+    exec: &ExecFactory,
+    scratch: &Path,
+) -> Result<RunResult, String> {
+    let root = scratch.join(format!(
+        "{}-{}",
+        sanitize(&subject.name),
+        sanitize(&task.id)
+    ));
+    let _ = std::fs::remove_dir_all(&root);
+    let cfg_path = init(&InitOptions {
+        root: root.clone(),
+        drone_id: "drone-eval".into(),
+        owner: "0x00000000000000000000000000000000000e7a10".into(),
+        locutus: None,
+        devnet: None,
+    })?;
+    let dcfg = borg_bin::DronedConfig::load(&cfg_path)?;
+    let chain = MockChain::open(&dcfg.chain.path, dcfg.chain.platform.clone())
+        .map_err(|e| e.to_string())?;
+    let rec = Recorder::new((subject.make)()?);
+    let log = rec.log.clone();
+    let mut pool = Pool::new(Box::new(ApproxTokenizer));
+    pool.add(Box::new(rec), None);
+    let mut kc = KernelConfig::new("drone-eval", &root);
+    kc.default_max_steps = task.max_steps;
+    let mut k =
+        Kernel::open(kc.clone(), Box::new(chain), pool, exec()).map_err(|e| e.to_string())?;
+    let now = || {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0)
+    };
+    k.refresh_directives(now()).map_err(|e| e.to_string())?;
+    let id = k
+        .create_task(now(), &task.request, "owner", Some(task.max_steps), None)
+        .map_err(|e| e.to_string())?;
+    let work = kc.work_root.join(&id);
+    std::fs::create_dir_all(&work).map_err(|e| e.to_string())?;
+    for f in &task.setup {
+        let p = work.join(&f.path);
+        if !p.starts_with(&work) || f.path.contains("..") {
+            return Err(format!("setup path {} leaves the workdir", f.path));
+        }
+        if let Some(parent) = p.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        std::fs::write(&p, &f.content).map_err(|e| e.to_string())?;
+    }
+    let t0 = Instant::now();
+    let res = k.run_task(now, &id);
+    let wall_ms = t0.elapsed().as_millis();
+    let outcome = match &res {
+        Ok(StepResult::Finished(o)) => format!("{o:?}"),
+        Ok(StepResult::Waiting(w)) => format!("waiting: {w}"),
+        Ok(StepResult::Continue) => "continue".into(),
+        Err(e) => format!("error: {e}"),
+    };
+    let st = k.task(&id).map_err(|e| e.to_string())?;
+    let (mut tokens_in, mut tokens_out) = (0, 0);
+    for e in k.log().events() {
+        if e.task.as_deref() == Some(id.as_str()) {
+            if let EventBody::Infer {
+                tokens_in: i,
+                tokens_out: o,
+                ..
+            } = &e.body
+            {
+                tokens_in += i;
+                tokens_out += o;
+            }
+        }
+    }
+    let check = std::process::Command::new("sh")
+        .arg("-c")
+        .arg(&task.check.run)
+        .current_dir(&work)
+        .output()
+        .map_err(|e| e.to_string())?;
+    let rec = log.lock().expect("recorder lock").clone();
+    let mut format_errors = 0;
+    let (mut cjk, mut simp) = (0, 0);
+    for (text, _) in &rec.replies {
+        if borg_mind::ModelAction::parse(text).is_err() {
+            format_errors += 1;
+        }
+        let (c, s) = cjk_counts(text);
+        cjk += c;
+        simp += s;
+    }
+    let mut check_output = String::from_utf8_lossy(&check.stdout).into_owned();
+    check_output.push_str(&String::from_utf8_lossy(&check.stderr));
+    check_output.truncate(500);
+    let succeeded = matches!(res, Ok(StepResult::Finished(TaskOutcome::Success)));
+    Ok(RunResult {
+        task: task.id.clone(),
+        subject: subject.name.clone(),
+        passed: succeeded && check.status.success(),
+        outcome,
+        steps: st.steps.len() as u32,
+        replies: rec.replies.len(),
+        format_errors,
+        cjk_chars: cjk,
+        simplified_chars: simp,
+        reply_ms: rec.replies.iter().map(|r| r.1).collect(),
+        tokens_in,
+        tokens_out,
+        wall_ms,
+        check_output,
+    })
+}
+
+fn sanitize(s: &str) -> String {
+    s.chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}
+
+/// 每個受測對象的彙總。
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct Summary {
+    pub subject: String,
+    pub runs: usize,
+    pub passed: usize,
+    pub success_rate: f64,
+    pub avg_steps: f64,
+    pub format_error_rate: f64,
+    /// 1 − 簡體專用字 ÷ CJK 字數；沒有中文時為 1。
+    pub zh_tw_purity: f64,
+    pub median_reply_ms: u128,
+    pub tokens_in: u64,
+    pub tokens_out: u64,
+}
+
+pub fn summarize(subject: &str, runs: &[RunResult]) -> Summary {
+    let mine: Vec<&RunResult> = runs.iter().filter(|r| r.subject == subject).collect();
+    let n = mine.len().max(1) as f64;
+    let replies: usize = mine.iter().map(|r| r.replies).sum();
+    let cjk: usize = mine.iter().map(|r| r.cjk_chars).sum();
+    let simp: usize = mine.iter().map(|r| r.simplified_chars).sum();
+    let mut ms: Vec<u128> = mine
+        .iter()
+        .flat_map(|r| r.reply_ms.iter().copied())
+        .collect();
+    ms.sort_unstable();
+    let passed = mine.iter().filter(|r| r.passed).count();
+    Summary {
+        subject: subject.to_owned(),
+        runs: mine.len(),
+        passed,
+        success_rate: passed as f64 / n,
+        avg_steps: mine.iter().map(|r| r.steps as f64).sum::<f64>() / n,
+        format_error_rate: if replies == 0 {
+            0.0
+        } else {
+            mine.iter().map(|r| r.format_errors).sum::<usize>() as f64 / replies as f64
+        },
+        zh_tw_purity: if cjk == 0 {
+            1.0
+        } else {
+            1.0 - simp as f64 / cjk as f64
+        },
+        median_reply_ms: ms.get(ms.len() / 2).copied().unwrap_or(0),
+        tokens_in: mine.iter().map(|r| r.tokens_in).sum(),
+        tokens_out: mine.iter().map(|r| r.tokens_out).sum(),
+    }
+}
+
+/// 跑完整組：每個受測對象 × 每個任務 × `repeat` 次。
+pub fn run_suite(
+    tasks: &[Task],
+    subjects: &[Subject],
+    exec: &ExecFactory,
+    scratch: &Path,
+    repeat: u32,
+    mut progress: impl FnMut(&RunResult),
+) -> Result<(Vec<RunResult>, Vec<Summary>), String> {
+    let mut runs = Vec::new();
+    for s in subjects {
+        for t in tasks {
+            for i in 0..repeat.max(1) {
+                let mut r = run_one(t, s, exec, &scratch.join(format!("r{i}")))?;
+                if repeat > 1 {
+                    r.task = format!("{}#{i}", r.task);
+                }
+                progress(&r);
+                runs.push(r);
+            }
+        }
+    }
+    let sums = subjects.iter().map(|s| summarize(&s.name, &runs)).collect();
+    Ok((runs, sums))
+}
+
+/// Markdown 報表。
+pub fn report_markdown(tasks: &[Task], runs: &[RunResult], sums: &[Summary]) -> String {
+    let mut m = String::from("# Borg 評估報告\n\n");
+    m.push_str("| 受測對象 | 通過 | 成功率 | 平均步數 | 格式錯誤率 | 繁中純度 | 回覆中位數 (ms) | 輸入 token | 輸出 token |\n|---|---|---|---|---|---|---|---|---|\n");
+    for s in sums {
+        m.push_str(&format!(
+            "| {} | {}/{} | {:.0}% | {:.1} | {:.1}% | {:.1}% | {} | {} | {} |\n",
+            s.subject,
+            s.passed,
+            s.runs,
+            s.success_rate * 100.0,
+            s.avg_steps,
+            s.format_error_rate * 100.0,
+            s.zh_tw_purity * 100.0,
+            s.median_reply_ms,
+            s.tokens_in,
+            s.tokens_out
+        ));
+    }
+    m.push_str("\n## 逐題\n\n| 任務 | ");
+    let subjects: Vec<&str> = sums.iter().map(|s| s.subject.as_str()).collect();
+    m.push_str(&subjects.join(" | "));
+    m.push_str(" |\n|---|");
+    m.push_str(&"---|".repeat(subjects.len()));
+    m.push('\n');
+    let mut ids: Vec<String> = runs.iter().map(|r| r.task.clone()).collect();
+    ids.dedup();
+    let mut seen = std::collections::BTreeSet::new();
+    ids.retain(|i| seen.insert(i.clone()));
+    for id in ids {
+        m.push_str(&format!("| {id} |"));
+        for s in &subjects {
+            let cell = runs
+                .iter()
+                .find(|r| r.task == id && r.subject == *s)
+                .map(|r| {
+                    format!(
+                        "{} {} 步{}",
+                        if r.passed { "✅" } else { "❌" },
+                        r.steps,
+                        if r.format_errors > 0 {
+                            format!("，格式錯 {}", r.format_errors)
+                        } else {
+                            String::new()
+                        }
+                    )
+                })
+                .unwrap_or_default();
+            m.push_str(&format!(" {cell} |"));
+        }
+        m.push('\n');
+    }
+    m.push_str(&format!(
+        "\n任務 {} 題。成功 = Kernel 回報 success 且檢查指令通過。格式錯誤率 = 無法解析為行動格式的回覆 ÷ 回覆數。繁中純度 = 1 − 簡體專用字 ÷ 中文字數。\n",
+        tasks.len()
+    ));
+    m
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn purity_counts_simplified_only_characters() {
+        assert_eq!(cjk_counts("這個問題請說明"), (7, 0));
+        assert_eq!(cjk_counts("这个问题请说明"), (7, 6));
+        assert_eq!(cjk_counts("hello"), (0, 0));
+        // 繁簡通用的字不算
+        assert_eq!(cjk_counts("皇后在公里外").1, 0);
+    }
+}

@@ -1,0 +1,31 @@
+[package]
+name = "borg-eval"
+description = "Evaluation toolkit: run task sets against Locutus endpoints and offline models, compare success, steps, action-format errors and Traditional Chinese purity"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "borg-eval"
+path = "src/main.rs"
+
+[dependencies]
+borg-types.workspace = true
+borg-events.workspace = true
+borg-mind.workspace = true
+borg-llm.workspace = true
+borg-organs.workspace = true
+borg-chain.workspace = true
+borg-kernel.workspace = true
+borg-bin = { path = "../borg-bin" }
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+
+[features]
+offline-llama = ["borg-llm/offline-llama", "borg-bin/offline-llama"]
+metal = ["offline-llama", "borg-llm/metal", "borg-bin/metal"]
+
+[lints]
+workspace = true

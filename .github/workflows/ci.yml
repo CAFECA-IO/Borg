@@ -37,6 +37,32 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y cmake
       - run: cargo clippy -p borg-llm -p borg-bin --all-targets --features borg-llm/offline-llama,borg-bin/offline-llama -- -D warnings
 
+  chain:
+    # Borg 鏈（chain/，Boltchain ＋ Borg 協定）：上游測試、C1 驗收，以及身體接上開發鏈的端對端測試
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.95
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            chain
+            .
+      - run: sudo apt-get update && sudo apt-get install -y cmake
+      - run: cargo fmt --all --check
+        working-directory: chain
+      - run: cargo clippy -p borg-protocol -p borg-node -p bolt-exec -p bolt-txpool -p bolt-rpc -p bolt-chain --all-targets -- -D warnings
+        working-directory: chain
+      - run: cargo test --workspace
+        working-directory: chain
+      - run: cargo build -p borg-node
+        working-directory: chain
+      - run: cargo test -p borg-bin --test devnet
+        env:
+          BORG_CHAIN_BIN: ${{ github.workspace }}/chain/target/debug/borg-chain
+
   sim:
     runs-on: ubuntu-latest
     steps:

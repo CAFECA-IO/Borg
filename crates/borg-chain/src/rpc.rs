@@ -1,0 +1,640 @@
+//! [`RpcChain`]: the body's [`Chain`] on a real Borg chain node over Ethereum JSON-RPC
+//! (`docs/design/CHAIN-C0.md` §7).
+//!
+//! - Reads are `eth_call`s to the protocol precompile; writes are EIP-1559 transactions signed
+//!   with the drone's key.
+//! - Every write carries the Kernel's idempotency key as a calldata suffix. Before sending, the
+//!   chain is asked whether the key was already used (`idemTx`); a duplicate returns the first
+//!   transaction's receipt with `duplicate = true` and is not sent again.
+//! - `register`, `activate` and `anchor` are sent as zero-fee system transactions first and as paid
+//!   transactions when the free quota is used up.
+
+use crate::eth::{self, Abi, Addr, Ret, Tx1559};
+use crate::{Account, Chain, ChainError, DirectiveKind, DirectiveRecord, Receipt, Tx, TxKind};
+use borg_types::{Hash32, MicroNanite};
+use k256::ecdsa::SigningKey;
+use serde_json::{json, Value};
+use std::time::{Duration, Instant};
+
+/// Address of the protocol precompile.
+pub const PROTOCOL: Addr = [
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xb0, 0x46,
+];
+
+/// Wei per micro-nanite (nanite has 18 decimals; the body counts in micro-nanite).
+pub const WEI_PER_MICRO: u128 = 1_000_000_000_000;
+
+/// Marker of the idempotency-key suffix.
+pub const IDEM_MAGIC: &[u8; 8] = b"BORGIDEM";
+
+/// Well-known development issuer key (Hardhat #1). Insecure: development chains only.
+pub const DEV_ISSUER_KEY: &str = "59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d";
+/// Well-known development platform key (Hardhat #0). Insecure: development chains only.
+pub const DEV_PLATFORM_KEY: &str =
+    "ac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
+
+/// A protocol account as `accountOf` returns it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProtocolAccount {
+    pub kind: u8,
+    pub status: u8,
+    pub owner_id: u64,
+    pub owner: Option<Addr>,
+    pub controller: Option<Addr>,
+    pub activated_epoch: u64,
+    pub debt_wei: u128,
+    pub floor_wei: u128,
+    pub anchor_head: [u8; 32],
+    pub anchor_events: u64,
+}
+
+/// A Locutus from the registry.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LocutusEntry {
+    pub operator: Addr,
+    pub endpoint: String,
+    pub private: bool,
+    pub vision: bool,
+    pub models: Vec<ModelEntry>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ModelEntry {
+    pub model: String,
+    pub input_price: u128,
+    pub cached_price: u128,
+    pub output_price: u128,
+    pub cache_ttl: u64,
+}
+
+/// The digest an owner-credential issuer signs (matches `borg_protocol::credential_digest`).
+pub fn credential_digest(
+    chain_id: u64,
+    drone: &Addr,
+    owner: &Addr,
+    nullifier: &[u8; 32],
+) -> [u8; 32] {
+    let mut b = b"borg-owner-credential".to_vec();
+    b.extend_from_slice(&eth::word_u128(chain_id as u128));
+    b.extend_from_slice(drone);
+    b.extend_from_slice(owner);
+    b.extend_from_slice(nullifier);
+    eth::keccak(&b)
+}
+
+/// Signs an owner credential (65 bytes, v = 27/28).
+pub fn sign_credential(
+    issuer: &SigningKey,
+    chain_id: u64,
+    drone: &Addr,
+    owner: &Addr,
+    nullifier: &[u8; 32],
+) -> Result<Vec<u8>, String> {
+    let d = credential_digest(chain_id, drone, owner, nullifier);
+    let (sig, rec) = issuer
+        .sign_prehash_recoverable(&d)
+        .map_err(|e| e.to_string())?;
+    let mut out = sig.to_bytes().to_vec();
+    out.push(27 + rec.to_byte());
+    Ok(out)
+}
+
+pub fn key_from_hex(h: &str) -> Result<SigningKey, String> {
+    let b = hex::decode(h.trim().trim_start_matches("0x")).map_err(|e| e.to_string())?;
+    SigningKey::from_slice(&b).map_err(|e| e.to_string())
+}
+
+/// JSON-RPC client of a Borg chain node, signing as one account.
+pub struct RpcChain {
+    url: String,
+    key: SigningKey,
+    address: Addr,
+    chain_id: u64,
+    agent: ureq::Agent,
+    /// How long to wait for a receipt.
+    pub receipt_timeout: Duration,
+}
+
+fn err(e: impl std::fmt::Display) -> ChainError {
+    ChainError::State(e.to_string())
+}
+
+fn hex_u128(v: &Value) -> Result<u128, ChainError> {
+    let s = v
+        .as_str()
+        .ok_or_else(|| err(format!("expected a hex number, got {v}")))?;
+    u128::from_str_radix(s.trim_start_matches("0x"), 16).map_err(err)
+}
+
+fn hex_bytes(v: &Value) -> Result<Vec<u8>, ChainError> {
+    let s = v
+        .as_str()
+        .ok_or_else(|| err(format!("expected hex data, got {v}")))?;
+    hex::decode(s.trim_start_matches("0x")).map_err(err)
+}
+
+fn h32(s: &str) -> Option<[u8; 32]> {
+    hex::decode(s.trim_start_matches("0x"))
+        .ok()?
+        .try_into()
+        .ok()
+}
+
+impl RpcChain {
+    /// Connects to `url` and signs as `key`.
+    pub fn connect(url: &str, key: SigningKey) -> Result<RpcChain, ChainError> {
+        let agent: ureq::Agent = ureq::Agent::config_builder()
+            .timeout_global(Some(Duration::from_secs(30)))
+            .http_status_as_error(false)
+            .build()
+            .into();
+        let address = eth::address_of(&key);
+        let mut c = RpcChain {
+            url: url.trim_end_matches('/').to_owned(),
+            key,
+            address,
+            chain_id: 0,
+            agent,
+            receipt_timeout: Duration::from_secs(60),
+        };
+        c.chain_id = hex_u128(&c.rpc("eth_chainId", json!([]))?)? as u64;
+        Ok(c)
+    }
+
+    pub fn address(&self) -> Addr {
+        self.address
+    }
+
+    pub fn address_hex(&self) -> String {
+        eth::addr_hex(&self.address)
+    }
+
+    pub fn chain_id(&self) -> u64 {
+        self.chain_id
+    }
+
+    /// One JSON-RPC call. A node error becomes `ChainError::State(message)`.
+    pub fn rpc(&self, method: &str, params: Value) -> Result<Value, ChainError> {
+        let body = json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params});
+        let mut resp = self
+            .agent
+            .post(&self.url)
+            .header("Content-Type", "application/json")
+            .send(body.to_string().as_bytes())
+            .map_err(|e| err(format!("{}: {e}", self.url)))?;
+        let text = resp.body_mut().read_to_string().map_err(err)?;
+        let v: Value = serde_json::from_str(&text).map_err(|e| err(format!("{e}: {text}")))?;
+        if let Some(e) = v.get("error") {
+            let mut msg = e["message"].as_str().unwrap_or("error").to_owned();
+            if let Some(reason) = e.get("data").and_then(|d| d.as_str()).and_then(|d| {
+                hex::decode(d.trim_start_matches("0x"))
+                    .ok()
+                    .and_then(|b| eth::revert_reason(&b))
+            }) {
+                msg = format!("{msg}: {reason}");
+            }
+            return Err(ChainError::State(msg));
+        }
+        Ok(v["result"].clone())
+    }
+
+    /// `eth_call` to the protocol precompile from this account.
+    pub fn view(&self, data: Vec<u8>) -> Result<Vec<u8>, ChainError> {
+        let r = self.rpc(
+            "eth_call",
+            json!([{"from": self.address_hex(), "to": eth::addr_hex(&PROTOCOL), "data": format!("0x{}", hex::encode(data))}, "latest"]),
+        )?;
+        hex_bytes(&r)
+    }
+
+    pub fn balance_wei(&self, a: &Addr) -> Result<u128, ChainError> {
+        hex_u128(&self.rpc("eth_getBalance", json!([eth::addr_hex(a), "latest"]))?)
+    }
+
+    pub fn protocol_account(&self, a: &Addr) -> Result<ProtocolAccount, ChainError> {
+        let out = self.view(eth::call("accountOf(address)", &[Abi::addr(a)]))?;
+        let r = Ret(&out);
+        let opt = |x: Addr| (x != [0u8; 20]).then_some(x);
+        Ok(ProtocolAccount {
+            kind: r.u64(0).map_err(err)? as u8,
+            status: r.u64(1).map_err(err)? as u8,
+            owner_id: r.u64(2).map_err(err)?,
+            owner: opt(r.addr(3).map_err(err)?),
+            controller: opt(r.addr(4).map_err(err)?),
+            activated_epoch: r.u64(5).map_err(err)?,
+            debt_wei: r.u128(6).map_err(err)?,
+            floor_wei: r.u128(7).map_err(err)?,
+            anchor_head: r.word(8).map_err(err)?,
+            anchor_events: r.u64(9).map_err(err)?,
+        })
+    }
+
+    pub fn param(&self, name: &str) -> Result<u128, ChainError> {
+        let out = self.view(eth::call("param(string)", &[Abi::str(name)]))?;
+        Ret(&out).u128(0).map_err(err)
+    }
+
+    /// Every registered Locutus with its models.
+    pub fn locutus_registry(&self) -> Result<Vec<LocutusEntry>, ChainError> {
+        let n = Ret(&self.view(eth::call("locutusCount()", &[]))?)
+            .u64(0)
+            .map_err(err)?;
+        let mut out = Vec::new();
+        for i in 0..n {
+            let b = self.view(eth::call("locutusAt(uint256)", &[Abi::uint(i as u128)]))?;
+            let r = Ret(&b);
+            let operator = r.addr(0).map_err(err)?;
+            let count = r.u64(4).map_err(err)?;
+            let mut models = Vec::new();
+            for j in 0..count {
+                let m = self.view(eth::call(
+                    "modelAt(address,uint256)",
+                    &[Abi::addr(&operator), Abi::uint(j as u128)],
+                ))?;
+                let m = Ret(&m);
+                models.push(ModelEntry {
+                    model: m.string(0).map_err(err)?,
+                    input_price: m.u128(1).map_err(err)?,
+                    cached_price: m.u128(2).map_err(err)?,
+                    output_price: m.u128(3).map_err(err)?,
+                    cache_ttl: m.u64(4).map_err(err)?,
+                });
+            }
+            out.push(LocutusEntry {
+                operator,
+                endpoint: r.string(1).map_err(err)?,
+                private: r.bool(2).map_err(err)?,
+                vision: r.bool(3).map_err(err)?,
+                models,
+            });
+        }
+        Ok(out)
+    }
+
+    fn idem_tx(&self, key: &Hash32) -> Result<Option<[u8; 32]>, ChainError> {
+        let out = self.view(eth::call(
+            "idemTx(address,bytes32)",
+            &[Abi::addr(&self.address), Abi::Word(key.0)],
+        ))?;
+        let h = Ret(&out).word(0).map_err(err)?;
+        Ok((h != [0u8; 32]).then_some(h))
+    }
+
+    fn receipt(&self, hash: &[u8; 32]) -> Result<Option<Value>, ChainError> {
+        let r = self.rpc(
+            "eth_getTransactionReceipt",
+            json!([format!("0x{}", hex::encode(hash))]),
+        )?;
+        Ok((!r.is_null()).then_some(r))
+    }
+
+    fn wait_receipt(&self, hash: &[u8; 32]) -> Result<Value, ChainError> {
+        let t0 = Instant::now();
+        loop {
+            if let Some(r) = self.receipt(hash)? {
+                return Ok(r);
+            }
+            if t0.elapsed() > self.receipt_timeout {
+                return Err(err(format!("no receipt for 0x{} yet", hex::encode(hash))));
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    }
+
+    fn to_receipt(
+        &self,
+        hash: &[u8; 32],
+        r: &Value,
+        data: &[u8],
+        to: &Addr,
+        duplicate: bool,
+    ) -> Result<Receipt, ChainError> {
+        let ok = r["status"] == "0x1";
+        let block = hex_u128(&r["blockNumber"])? as u64;
+        let mut detail = format!("0x{}", hex::encode(hash));
+        if !ok && !duplicate {
+            // Replay as a call to learn the revert reason.
+            let why = self
+                .rpc(
+                    "eth_call",
+                    json!([{"from": self.address_hex(), "to": eth::addr_hex(to), "data": format!("0x{}", hex::encode(data))}, format!("{:#x}", block.saturating_sub(1))]),
+                )
+                .err()
+                .map(|e| e.to_string());
+            if let Some(w) = why {
+                detail = format!("{detail}: {w}");
+            }
+        }
+        Ok(Receipt {
+            block,
+            ok,
+            detail,
+            duplicate,
+        })
+    }
+
+    /// Sends a transaction with an idempotency key and waits for its receipt.
+    pub fn send(
+        &self,
+        to: Addr,
+        value_wei: u128,
+        data: Vec<u8>,
+        idem: Hash32,
+        try_free: bool,
+    ) -> Result<Receipt, ChainError> {
+        if let Some(h) = self.idem_tx(&idem)? {
+            let r = self.wait_receipt(&h)?;
+            return self.to_receipt(&h, &r, &data, &to, true);
+        }
+        let mut full = data.clone();
+        full.extend_from_slice(IDEM_MAGIC);
+        full.extend_from_slice(&idem.0);
+        let nonce = hex_u128(&self.rpc(
+            "eth_getTransactionCount",
+            json!([self.address_hex(), "pending"]),
+        )?)? as u64;
+        let call = json!({"from": self.address_hex(), "to": eth::addr_hex(&to), "value": format!("{value_wei:#x}"), "data": format!("0x{}", hex::encode(&full))});
+        let gas = match self.rpc("eth_estimateGas", json!([call])) {
+            Ok(g) => (hex_u128(&g)? as u64).saturating_mul(12) / 10 + 10_000,
+            Err(_) => 1_000_000, // let the chain record the failure and its reason
+        };
+        let mut tx = Tx1559 {
+            chain_id: self.chain_id,
+            nonce,
+            max_priority_fee: 0,
+            max_fee: 0,
+            gas,
+            to,
+            value: value_wei,
+            data: full,
+        };
+        let attempt = |tx: &Tx1559| -> Result<[u8; 32], ChainError> {
+            let (raw, hash) = tx.sign(&self.key).map_err(err)?;
+            self.rpc(
+                "eth_sendRawTransaction",
+                json!([format!("0x{}", hex::encode(raw))]),
+            )?;
+            Ok(hash)
+        };
+        let paid = |tx: &mut Tx1559| -> Result<(), ChainError> {
+            let price = hex_u128(&self.rpc("eth_gasPrice", json!([]))?)?;
+            tx.max_fee = price.saturating_mul(2).max(1);
+            Ok(())
+        };
+        let free = try_free && gas <= 1_000_000;
+        if !free {
+            paid(&mut tx)?;
+        }
+        let hash = match attempt(&tx) {
+            Ok(h) => h,
+            Err(ChainError::State(m)) if free && m.contains("fee too low") => {
+                paid(&mut tx)?;
+                attempt(&tx)?
+            }
+            Err(ChainError::State(m)) if m.contains("duplicate idempotency key") => {
+                let h = m
+                    .rsplit(' ')
+                    .next()
+                    .and_then(h32)
+                    .ok_or_else(|| err(m.clone()))?;
+                let r = self.wait_receipt(&h)?;
+                return self.to_receipt(&h, &r, &data, &to, true);
+            }
+            Err(e) => return Err(e),
+        };
+        let r = self.wait_receipt(&hash)?;
+        self.to_receipt(&hash, &r, &data, &to, false)
+    }
+
+    /// Registers this account as a drone with an owner credential (zero-fee system transaction).
+    pub fn register(
+        &self,
+        owner: Option<&Addr>,
+        nullifier: [u8; 32],
+        credential: &[u8],
+        node_id: &[u8],
+    ) -> Result<Receipt, ChainError> {
+        let owner = owner.copied().unwrap_or([0u8; 20]);
+        let data = eth::call(
+            "register(address,bytes32,bytes,bytes)",
+            &[
+                Abi::addr(&owner),
+                Abi::Word(nullifier),
+                Abi::Bytes(credential.to_vec()),
+                Abi::Bytes(node_id.to_vec()),
+            ],
+        );
+        let idem = borg_types::sha256_parts(&[b"register", &self.address]);
+        self.send(PROTOCOL, 0, data, idem, true)
+    }
+
+    /// Registers this account as a Locutus and declares one model.
+    pub fn register_locutus(
+        &self,
+        endpoint: &str,
+        private: bool,
+        model: &ModelEntry,
+    ) -> Result<(), ChainError> {
+        let r = self.send(
+            PROTOCOL,
+            0,
+            eth::call(
+                "registerLocutus(string,bool,bool)",
+                &[Abi::str(endpoint), Abi::bool(private), Abi::bool(false)],
+            ),
+            borg_types::sha256_parts(&[b"locutus", &self.address, endpoint.as_bytes()]),
+            false,
+        )?;
+        if !r.ok {
+            return Err(err(r.detail));
+        }
+        let r = self.send(
+            PROTOCOL,
+            0,
+            eth::call(
+                "setModel(string,uint256,uint256,uint256,uint64)",
+                &[
+                    Abi::str(&model.model),
+                    Abi::uint(model.input_price),
+                    Abi::uint(model.cached_price),
+                    Abi::uint(model.output_price),
+                    Abi::uint(model.cache_ttl as u128),
+                ],
+            ),
+            borg_types::sha256_parts(&[b"model", &self.address, model.model.as_bytes()]),
+            false,
+        )?;
+        if r.ok {
+            Ok(())
+        } else {
+            Err(err(r.detail))
+        }
+    }
+
+    fn sender_is_me(&self, from: &str) -> Result<(), ChainError> {
+        match eth::parse_addr(from) {
+            Ok(a) if a == self.address => Ok(()),
+            _ => Err(err(format!(
+                "this node signs only as {} (not {from})",
+                self.address_hex()
+            ))),
+        }
+    }
+}
+
+fn dkind(k: DirectiveKind) -> u128 {
+    match k {
+        DirectiveKind::Platform => 0,
+        DirectiveKind::Owner => 1,
+    }
+}
+
+impl Chain for RpcChain {
+    fn height(&self) -> u64 {
+        self.rpc("eth_blockNumber", json!([]))
+            .ok()
+            .and_then(|v| hex_u128(&v).ok())
+            .unwrap_or(0) as u64
+    }
+
+    fn account(&self, addr: &str) -> Option<Account> {
+        let a = eth::parse_addr(addr).ok()?;
+        let p = self.protocol_account(&a).ok()?;
+        let balance = self.balance_wei(&a).ok()?;
+        Some(Account {
+            balance: (balance / WEI_PER_MICRO).min(MicroNanite::MAX as u128) as MicroNanite,
+            owner: p.owner.map(|o| eth::addr_hex(&o)),
+            last_anchor: (p.anchor_events > 0).then_some((Hash32(p.anchor_head), p.anchor_events)),
+        })
+    }
+
+    fn submit(&mut self, tx: Tx, _now_s: u64) -> Result<Receipt, ChainError> {
+        self.sender_is_me(&tx.from)?;
+        let p = PROTOCOL;
+        let (to, value, data, free) = match &tx.kind {
+            TxKind::Anchor { head, events } => (
+                p,
+                0,
+                eth::call(
+                    "anchor(bytes32,uint64)",
+                    &[Abi::Word(head.0), Abi::uint(*events as u128)],
+                ),
+                true,
+            ),
+            TxKind::Activate => (p, 0, eth::call("activate()", &[]), true),
+            TxKind::SetController { controller } => {
+                let c = match controller {
+                    Some(c) => eth::parse_addr(c).map_err(err)?,
+                    None => [0u8; 20],
+                };
+                (
+                    p,
+                    0,
+                    eth::call("setController(address)", &[Abi::addr(&c)]),
+                    false,
+                )
+            }
+            TxKind::Transfer { to, amount } => (
+                eth::parse_addr(to).map_err(err)?,
+                *amount as u128 * WEI_PER_MICRO,
+                Vec::new(),
+                false,
+            ),
+            TxKind::PublishDirective {
+                kind,
+                drone,
+                version,
+                text,
+            } => {
+                let d = match drone {
+                    Some(d) => eth::parse_addr(d).map_err(err)?,
+                    None => [0u8; 20],
+                };
+                (
+                    p,
+                    0,
+                    eth::call(
+                        "publishDirective(uint8,address,uint64,string)",
+                        &[
+                            Abi::uint(dkind(*kind)),
+                            Abi::addr(&d),
+                            Abi::uint(*version as u128),
+                            Abi::str(text),
+                        ],
+                    ),
+                    false,
+                )
+            }
+            TxKind::RevokeDirective { kind, drone } => {
+                let d = match drone {
+                    Some(d) => eth::parse_addr(d).map_err(err)?,
+                    None => [0u8; 20],
+                };
+                (
+                    p,
+                    0,
+                    eth::call(
+                        "revokeDirective(uint8,address)",
+                        &[Abi::uint(dkind(*kind)), Abi::addr(&d)],
+                    ),
+                    false,
+                )
+            }
+            TxKind::RegisterSelf {
+                owner,
+                nullifier,
+                credential,
+                node_id,
+            } => {
+                let o = match owner {
+                    Some(o) => eth::parse_addr(o).map_err(err)?,
+                    None => [0u8; 20],
+                };
+                let cred = hex::decode(credential.trim_start_matches("0x")).map_err(err)?;
+                (
+                    p,
+                    0,
+                    eth::call(
+                        "register(address,bytes32,bytes,bytes)",
+                        &[
+                            Abi::addr(&o),
+                            Abi::Word(nullifier.0),
+                            Abi::Bytes(cred),
+                            Abi::Bytes(node_id.as_bytes().to_vec()),
+                        ],
+                    ),
+                    true,
+                )
+            }
+            TxKind::Register { .. } | TxKind::Mint { .. } => {
+                return Err(err(
+                    "Register and Mint exist only on the mock chain; use RegisterSelf",
+                ));
+            }
+        };
+        self.send(to, value, data, tx.idem_key, free)
+    }
+
+    fn directive(&self, kind: DirectiveKind, drone: Option<&str>) -> Option<DirectiveRecord> {
+        let d = match drone {
+            Some(d) => eth::parse_addr(d).ok()?,
+            None => [0u8; 20],
+        };
+        let out = self
+            .view(eth::call(
+                "directive(uint8,address)",
+                &[Abi::uint(dkind(kind)), Abi::addr(&d)],
+            ))
+            .ok()?;
+        let r = Ret(&out);
+        let version = r.u64(0).ok()?;
+        if version == 0 {
+            return None;
+        }
+        Some(DirectiveRecord {
+            version: u32::try_from(version).ok()?,
+            block: r.u64(1).ok()?,
+            text: r.string(2).ok()?,
+        })
+    }
+}

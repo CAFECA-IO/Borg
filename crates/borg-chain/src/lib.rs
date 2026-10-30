@@ -1,9 +1,15 @@
 //! Borg 鏈的介面層（PLAN §7.1、CHAIN.md）。
 //!
-//! M1 第一部分：[`Chain`] 介面與 [`MockChain`]（模擬鏈）。鏈 C1 交付後以開發鏈的實作取代，介面不變。
+//! [`Chain`] 介面、[`MockChain`]（模擬鏈，單元測試用）與 [`RpcChain`]（Borg 鏈節點，C1 起的開發鏈；
+//! `docs/design/CHAIN-C0.md` §7）。
 //! 模擬鏈實作 drone 在 M1 需要的部分：帳戶、餘額、轉帳、交易冪等鍵（`tx.idem_ttl` 30 天內重複的鍵
 //! 不再執行、回傳第一次的結果）、`DirectiveRegistry`（版本單調遞增、主人指令只接受帳戶登錄上的現任主人）、
 //! 事件日誌錨定。第二部分（再生、身份獎勵、陪審、委託、雇用）在 M6。
+
+pub mod eth;
+pub mod rpc;
+
+pub use rpc::RpcChain;
 
 use borg_types::{Hash32, MicroNanite};
 use serde::{Deserialize, Serialize};
@@ -50,6 +56,19 @@ pub enum TxKind {
     Anchor {
         head: Hash32,
         events: u64,
+    },
+    /// drone 以主人身分憑證登記自己（CHAIN.md §4.3；開發鏈 C1 起）。`credential` 是發行者簽章（hex）。
+    RegisterSelf {
+        owner: Option<String>,
+        nullifier: Hash32,
+        credential: String,
+        node_id: String,
+    },
+    /// 讀到有效的平台指令後啟動：開始心跳與成熟期（CHAIN.md §4.8）。
+    Activate,
+    /// 把主人設為控制者（`None` 取消）。協定只接受登錄上的現任主人。
+    SetController {
+        controller: Option<String>,
     },
 }
 
@@ -265,6 +284,33 @@ impl MockChain {
                 let a = self.s.accounts.get_mut(&tx.from).ok_or("unknown account")?;
                 a.last_anchor = Some((*head, *events));
                 Ok(format!("anchored {events} events"))
+            }
+            TxKind::RegisterSelf { owner, .. } => {
+                if self.s.accounts.contains_key(&tx.from) {
+                    return Err("account exists".into());
+                }
+                self.s.accounts.insert(
+                    tx.from.clone(),
+                    Account {
+                        owner: owner.clone(),
+                        ..Account::default()
+                    },
+                );
+                Ok(format!("registered {}", tx.from))
+            }
+            TxKind::Activate => {
+                self.s.accounts.get(&tx.from).ok_or("unknown account")?;
+                if !self.s.directives.contains_key("platform") {
+                    return Err("no valid platform directive".into());
+                }
+                Ok("activated".into())
+            }
+            TxKind::SetController { controller } => {
+                let a = self.s.accounts.get(&tx.from).ok_or("unknown account")?;
+                if controller.is_some() && controller != &a.owner {
+                    return Err("only the current owner can be the controller".into());
+                }
+                Ok("controller set".into())
             }
         }
     }

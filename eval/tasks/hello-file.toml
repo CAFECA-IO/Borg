@@ -1,0 +1,7 @@
+id = "hello-file"
+tags = ["file"]
+request = "在工作目錄建立 hello.txt，內容只有 hi 兩個字母。"
+max_steps = 6
+
+[check]
+run = "test \"$(cat hello.txt | tr -d '\\n')\" = hi"

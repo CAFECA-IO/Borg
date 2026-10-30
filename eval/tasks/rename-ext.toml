@@ -1,0 +1,19 @@
+id = "rename-ext"
+tags = ["file"]
+request = "把 photos 目錄裡所有 .jpeg 檔改名成 .jpg（檔名其他部分不變）。"
+max_steps = 8
+
+[[setup]]
+path = "photos/a.jpeg"
+content = "1"
+
+[[setup]]
+path = "photos/b.jpeg"
+content = "2"
+
+[[setup]]
+path = "photos/c.png"
+content = "3"
+
+[check]
+run = "test -f photos/a.jpg && test -f photos/b.jpg && test -f photos/c.png && ! ls photos/*.jpeg >/dev/null 2>&1"
