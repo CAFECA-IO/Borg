@@ -98,6 +98,7 @@ fn cmd_init(args: &[String]) -> Result<(), String> {
             api_key_env: None,
             gguf: None,
             n_ctx: None,
+            gpu_layers: None,
         }),
         _ => None,
     };
@@ -155,8 +156,9 @@ fn load_gguf(
     id: &str,
     path: &std::path::Path,
     n_ctx: u32,
+    gpu_layers: Option<u32>,
 ) -> Result<Box<dyn borg_llm::pool::Locutus>, String> {
-    let l = borg_llm::llama::LlamaLocutus::load(id, path, n_ctx)?;
+    let l = borg_llm::llama::LlamaLocutus::load_with(id, path, n_ctx, gpu_layers)?;
     eprintln!(
         "droned: offline model {} loaded in {} ms",
         path.display(),
@@ -170,6 +172,7 @@ fn load_gguf(
     id: &str,
     _path: &std::path::Path,
     _n_ctx: u32,
+    _gpu_layers: Option<u32>,
 ) -> Result<Box<dyn borg_llm::pool::Locutus>, String> {
     Err(format!(
         "locutus {id}: gguf requires droned built with --features offline-llama"
@@ -300,7 +303,10 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
             k => return Err(format!("locutus {}: unknown kind {k}", l.id)),
         };
         if let Some(path) = &l.gguf {
-            pool.add(load_gguf(&l.id, path, l.n_ctx.unwrap_or(4096))?, None);
+            pool.add(
+                load_gguf(&l.id, path, l.n_ctx.unwrap_or(4096), l.gpu_layers)?,
+                None,
+            );
             continue;
         }
         let mut h = HttpLocutus::new(l.id.clone(), kind, l.url.clone(), l.model.clone());

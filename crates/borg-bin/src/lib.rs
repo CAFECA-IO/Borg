@@ -53,6 +53,9 @@ pub struct LocutusConfig {
     /// 內嵌模型的上下文長度（預設 4096）。
     #[serde(default)]
     pub n_ctx: Option<u32>,
+    /// 內嵌模型放到 GPU 的層數；0 表示只用 CPU。沒寫時用 llama.cpp 的預設（有 GPU 就全放）。
+    #[serde(default)]
+    pub gpu_layers: Option<u32>,
     #[serde(default)]
     pub api_key_env: Option<String>,
 }

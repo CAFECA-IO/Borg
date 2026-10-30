@@ -1,20 +1,26 @@
 //! 離線後備模型的基準測試（PLAN §1：參考設備 ≥ 15 tokens/s、載入 ≤ 5 秒）。
 //!
 //! ```text
-//! cargo run --release -p borg-llm --features offline-llama --example offline_bench -- model.gguf [tokens]
+//! cargo run --release -p borg-llm --features offline-llama --example offline_bench -- model.gguf [tokens] [--cpu]
 //! ```
+//!
+//! `--cpu` 不使用 GPU（macOS 上 llama.cpp 預設把模型放到 Metal；這個選項模擬沒有 GPU 的設備）。
 
 use borg_llm::llama::LlamaLocutus;
 use std::time::Duration;
 
 fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let cpu = args.iter().any(|a| a == "--cpu");
+    args.retain(|a| a != "--cpu");
     let Some(path) = args.first() else {
-        eprintln!("usage: offline_bench <model.gguf> [tokens]");
+        eprintln!("usage: offline_bench <model.gguf> [tokens] [--cpu]");
         std::process::exit(2);
     };
     let n: u32 = args.get(1).and_then(|v| v.parse().ok()).unwrap_or(128);
-    let mut l = LlamaLocutus::load("bench", std::path::Path::new(path), 4096).expect("load");
+    let gpu_layers = if cpu { Some(0) } else { None };
+    let mut l = LlamaLocutus::load_with("bench", std::path::Path::new(path), 4096, gpu_layers)
+        .expect("load");
     let load = l.last.load_ms;
     let t = Duration::from_secs(600);
     // 自由生成（量速度）
@@ -47,6 +53,14 @@ fn main() {
         })
         .unwrap_or_default();
     println!("model        {path}");
+    println!(
+        "device       {}",
+        if cpu {
+            "CPU only"
+        } else {
+            "default (GPU if available)"
+        }
+    );
     println!("load         {load} ms");
     println!(
         "prompt       {} tokens in {} ms ({:.1} tok/s)",

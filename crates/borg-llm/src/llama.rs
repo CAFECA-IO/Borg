@@ -51,6 +51,20 @@ fn backend() -> Result<&'static LlamaBackend, String> {
     .map_err(Clone::clone)
 }
 
+/// 模型參數。`gpu_layers` 為 `Some(0)` 時只用 CPU；`None` 時看環境變數 `BORG_LLAMA_GPU_LAYERS`，
+/// 都沒有就用 llama.cpp 的預設（有 GPU 時全部放到 GPU，例如 macOS 的 Metal）。
+fn model_params(gpu_layers: Option<u32>) -> LlamaModelParams {
+    let n = gpu_layers.or_else(|| {
+        std::env::var("BORG_LLAMA_GPU_LAYERS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+    });
+    match n {
+        Some(n) => LlamaModelParams::default().with_n_gpu_layers(n),
+        None => LlamaModelParams::default(),
+    }
+}
+
 fn threads() -> i32 {
     std::thread::available_parallelism()
         .map(|n| n.get() as i32)
@@ -87,8 +101,18 @@ pub struct LlamaLocutus {
 impl LlamaLocutus {
     /// 載入 GGUF。`n_ctx` 是上下文長度（token）。
     pub fn load(id: impl Into<String>, path: &Path, n_ctx: u32) -> Result<LlamaLocutus, String> {
+        Self::load_with(id, path, n_ctx, None)
+    }
+
+    /// 同 [`LlamaLocutus::load`]；`gpu_layers = Some(0)` 只用 CPU。
+    pub fn load_with(
+        id: impl Into<String>,
+        path: &Path,
+        n_ctx: u32,
+        gpu_layers: Option<u32>,
+    ) -> Result<LlamaLocutus, String> {
         let t = Instant::now();
-        let model = LlamaModel::load_from_file(backend()?, path, &LlamaModelParams::default())
+        let model = LlamaModel::load_from_file(backend()?, path, &model_params(gpu_layers))
             .map_err(|e| format!("{}: {e}", path.display()))?;
         Ok(LlamaLocutus {
             id: id.into(),
@@ -247,7 +271,7 @@ pub struct LlamaEmbedder {
 
 impl LlamaEmbedder {
     pub fn load(path: &Path) -> Result<LlamaEmbedder, String> {
-        let model = LlamaModel::load_from_file(backend()?, path, &LlamaModelParams::default())
+        let model = LlamaModel::load_from_file(backend()?, path, &model_params(None))
             .map_err(|e| format!("{}: {e}", path.display()))?;
         let dim = model.n_embd() as usize;
         Ok(LlamaEmbedder { model, dim })

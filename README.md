@@ -75,7 +75,11 @@ $B/borg directive check docs/spec/examples/platform.toml \
 id = "offline"
 kind = "offline"
 gguf = "/path/to/Llama-3.2-1B-Instruct-Q4_K_M.gguf"
+# gpu_layers = 0   # 只用 CPU；預設有 GPU（例如 Metal）就全部放上去
 ```
+
+基準測試：`cargo run --release -p borg-llm --features metal --example offline_bench -- <model.gguf> [tokens] [--cpu]`
+（Linux 用 `--features offline-llama`）。Apple M4 上 1B 模型約 105 tok/s，見 [docs/M1-STATUS.md](docs/M1-STATUS.md)。
 
 在 Linux 上把 `~/.borg/droned.toml` 的 `[exec] sandbox` 設成 `true`，模型的 `run` 會在 Landlock 沙箱內執行（見
 [docs/spec/sandbox.md](docs/spec/sandbox.md)）；`droned sandbox-check` 執行啟動自檢。macOS 上沙箱不可用，請以 Docker 部署 drone。

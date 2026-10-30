@@ -15,12 +15,15 @@
 
 離線後備模型（`--features offline-llama`，`crates/borg-llm/examples/offline_bench.rs`）：
 
-| 模型（GGUF） | 載入（目標 ≤ 5 s） | 生成（目標 ≥ 15 tok/s，8 GB 參考設備） | 峰值記憶體（目標 ≤ 1.5 GB） |
-|---|---|---|---|
-| Llama-3.2-1B-Instruct Q4_K_M（0.8 GB） | 1.1–1.4 s ✅ | 11.7 tok/s ◐（2 vCPU 雲端機器） | 1.5 GB（4096 token 上下文）◐ |
-| Qwen2.5-0.5B-Instruct Q4_K_M（0.5 GB） | 0.4 s ✅ | 22.0 tok/s ✅ | 0.7 GB ✅ |
+| 環境 | 模型（GGUF） | 載入（目標 ≤ 5 s） | 生成（目標 ≥ 15 tok/s） | 峰值記憶體（目標 ≤ 1.5 GB） |
+|---|---|---|---|---|
+| Apple M4（Metal，主人的 Mac） | Llama-3.2-1B-Instruct Q4_K_M | 0.17–0.19 s ✅（首次 4.4 s，含 Metal shader 編譯） | 100–108 tok/s ✅ | 1.16 GB ✅ |
+| Apple M4（Metal） | Qwen2.5-0.5B-Instruct Q4_K_M | 0.15 s ✅ | 161 tok/s ✅ | — |
+| 雲端 x86_64，2 vCPU（純 CPU） | Llama-3.2-1B-Instruct Q4_K_M | 1.1–1.4 s ✅ | 11.7 tok/s ◐ | 1.5 GB ◐（4096 token 上下文） |
+| 雲端 x86_64，2 vCPU（純 CPU） | Qwen2.5-0.5B-Instruct Q4_K_M | 0.4 s ✅ | 22 tok/s ✅ | 0.7 GB ✅ |
 
-- 量測環境只有 2 個 vCPU；8 GB 參考設備（4 核以上，或 Apple Silicon 的 Metal）需要實機量測確認 1B 模型的速度。
+- 有 GPU 的設備遠超過目標；只有 CPU 的弱設備，1B 模型可能低於 15 tok/s，需要在 8 GB 參考設備（4 核）與樹莓派 5 上實測。
+  `offline_bench … --cpu`（或 `droned.toml` 的 `gpu_layers = 0`、環境變數 `BORG_LLAMA_GPU_LAYERS=0`）只用 CPU，可在 Mac 上模擬沒有 GPU 的設備。
 - 兩個模型在文法約束下都只產生合法的行動 JSON；`droned` 只用內嵌的 1B 模型完成了「建立 hello.txt」任務（4 步，輸入全部可重建）。
 - 模型的正式選定仍是 M0 的決定項（繁體中文純度、行動格式遵守率、shell 題）。
 
