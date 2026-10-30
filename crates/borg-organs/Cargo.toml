@@ -1,0 +1,10 @@
+[package]
+name = "borg-organs"
+description = "sys / sense / net / mem / ext capability traits and built-in providers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true

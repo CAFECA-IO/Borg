@@ -1,0 +1,15 @@
+[package]
+name = "borg-llm"
+description = "Locutus client: request assembly with prefix caching, privacy routing and Kernel-side billing"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+borg-types.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

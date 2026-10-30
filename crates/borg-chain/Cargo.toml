@@ -1,0 +1,10 @@
+[package]
+name = "borg-chain"
+description = "Interface to the Borg chain node, wallet and Params"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true

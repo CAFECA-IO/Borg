@@ -1,0 +1,10 @@
+[package]
+name = "borg-rpc"
+description = "borg_* JSON-RPC methods and the /borg/rpc/1.0 libp2p protocol"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true

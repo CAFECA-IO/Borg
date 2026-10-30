@@ -1,0 +1,464 @@
+//! Locutus 用戶端的核心邏輯（LOCUTUS §3–§6）：
+//!
+//! - 請求組裝：固定順序的段落與快取標記，私有段落只能放在標記之後；
+//! - 報價驗證：快取讀取價 ≤ 輸入價的 50%，快取保留 ≥ 5 分鐘；
+//! - Kernel 自己重算的計費（不採用 Locutus 回報的數字）；
+//! - 推論付款通道的累計憑證，同一冪等鍵重送不重複計費；
+//! - 隱私路由：主人資料預設可送公開 Locutus，主人可禁止。
+//!
+//! 網路傳輸在 M1 後段接上；這裡只放可以獨立測試的部分。
+
+use borg_types::{sha256, sha256_parts, Hash32, MicroNanite};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+
+/// 請求中的一段。段落順序固定（指令 → 創世信條 → 工具說明 → 劇本 → 任務 → 對話），
+/// 讓前面的段落成為可以共用快取的前綴。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Section {
+    pub name: String,
+    pub text: String,
+    /// 含主人或雇主資料（或其他不能放進共用前綴的內容）。
+    pub private: bool,
+}
+
+impl Section {
+    pub fn public(name: impl Into<String>, text: impl Into<String>) -> Section {
+        Section {
+            name: name.into(),
+            text: text.into(),
+            private: false,
+        }
+    }
+
+    pub fn private(name: impl Into<String>, text: impl Into<String>) -> Section {
+        Section {
+            name: name.into(),
+            text: text.into(),
+            private: true,
+        }
+    }
+}
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum LlmError {
+    #[error("private section '{0}' must come after the cache mark")]
+    PrivateInPrefix(String),
+    #[error("cache read price {cached} exceeds 50% of input price {input}")]
+    CachePriceTooHigh { cached: u64, input: u64 },
+    #[error("cache TTL {0}s is below the 300s minimum")]
+    CacheTtlTooShort(u64),
+    #[error("channel deposit exhausted: need {need}, left {left}")]
+    ChannelExhausted {
+        need: MicroNanite,
+        left: MicroNanite,
+    },
+    #[error(
+        "owner forbids sending private data to public Locutus and no private Locutus is available"
+    )]
+    NoRouteForPrivate,
+}
+
+/// 一次推論請求：快取標記之前是共用前綴。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Prompt {
+    prefix: Vec<Section>,
+    rest: Vec<Section>,
+}
+
+impl Prompt {
+    pub fn new(prefix: Vec<Section>, rest: Vec<Section>) -> Result<Prompt, LlmError> {
+        if let Some(s) = prefix.iter().find(|s| s.private) {
+            return Err(LlmError::PrivateInPrefix(s.name.clone()));
+        }
+        Ok(Prompt { prefix, rest })
+    }
+
+    fn hash_of(sections: &[Section]) -> Hash32 {
+        let mut parts: Vec<&[u8]> = Vec::with_capacity(sections.len() * 2);
+        for s in sections {
+            parts.push(s.name.as_bytes());
+            parts.push(s.text.as_bytes());
+        }
+        sha256_parts(&parts)
+    }
+
+    /// 前綴的雜湊：快取命中與否以它判斷。
+    pub fn prefix_hash(&self) -> Hash32 {
+        Self::hash_of(&self.prefix)
+    }
+
+    /// 整個輸入的雜湊（記在事件日誌的 `ModelRequest`）。
+    pub fn input_hash(&self) -> Hash32 {
+        sha256_parts(&[&self.prefix_hash().0, &Self::hash_of(&self.rest).0])
+    }
+
+    pub fn has_private(&self) -> bool {
+        self.rest.iter().any(|s| s.private)
+    }
+
+    pub fn prefix(&self) -> &[Section] {
+        &self.prefix
+    }
+
+    pub fn rest(&self) -> &[Section] {
+        &self.rest
+    }
+
+    /// 把私有段落換成遮蔽標記（送公開 Locutus 裁決時用）。
+    pub fn masked(&self) -> Prompt {
+        let rest = self
+            .rest
+            .iter()
+            .map(|s| {
+                if s.private {
+                    Section::public(
+                        s.name.clone(),
+                        format!("[masked {}]", &sha256(s.text.as_bytes()).to_hex()[..12]),
+                    )
+                } else {
+                    s.clone()
+                }
+            })
+            .collect();
+        Prompt {
+            prefix: self.prefix.clone(),
+            rest,
+        }
+    }
+}
+
+/// Locutus 的報價，單位是每百萬 token 的 micro-nanite。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Price {
+    pub input_per_mtok: u64,
+    pub cached_per_mtok: u64,
+    pub output_per_mtok: u64,
+    pub cache_ttl_s: u64,
+}
+
+/// 報價規則（LOCUTUS §5.2）。
+pub const MIN_CACHE_TTL_S: u64 = 300;
+
+impl Price {
+    pub fn validate(&self) -> Result<(), LlmError> {
+        if self.cached_per_mtok * 2 > self.input_per_mtok {
+            return Err(LlmError::CachePriceTooHigh {
+                cached: self.cached_per_mtok,
+                input: self.input_per_mtok,
+            });
+        }
+        if self.cache_ttl_s < MIN_CACHE_TTL_S {
+            return Err(LlmError::CacheTtlTooShort(self.cache_ttl_s));
+        }
+        Ok(())
+    }
+
+    /// 依 token 數計價，無條件進位到 1 micro-nanite。
+    pub fn cost(&self, u: &Usage) -> MicroNanite {
+        let fresh = u.tokens_in.saturating_sub(u.tokens_cached);
+        let micro = (fresh as u128) * (self.input_per_mtok as u128)
+            + (u.tokens_cached as u128) * (self.cached_per_mtok as u128)
+            + (u.tokens_out as u128) * (self.output_per_mtok as u128);
+        micro.div_ceil(1_000_000) as MicroNanite
+    }
+}
+
+/// token 用量。`tokens_cached` 包含在 `tokens_in` 之內。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Usage {
+    pub tokens_in: u64,
+    pub tokens_cached: u64,
+    pub tokens_out: u64,
+}
+
+/// Kernel 重算的 token 數：前綴、整個輸入（含前綴）、輸出。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TokenCount {
+    pub prefix: u64,
+    pub total_in: u64,
+    pub out: u64,
+}
+
+/// Kernel 端的快取追蹤：同一個 Locutus、同一個前綴，在報價的保留時間內再次送出就算命中。
+/// 計費一律用 Kernel 自己數的 token 與這裡的判斷，不採用 Locutus 回報的數字。
+#[derive(Default)]
+pub struct CacheTracker {
+    last_seen: HashMap<(String, Hash32), u64>,
+}
+
+impl CacheTracker {
+    pub fn new() -> CacheTracker {
+        CacheTracker::default()
+    }
+
+    /// 記錄一次送出並回傳 Kernel 認定的用量。`n` 是 Kernel 用同一個分詞器重算的 token 數。
+    pub fn account(
+        &mut self,
+        locutus: &str,
+        price: &Price,
+        prompt: &Prompt,
+        n: TokenCount,
+        now: u64,
+    ) -> Usage {
+        let key = (locutus.to_owned(), prompt.prefix_hash());
+        let warm = self
+            .last_seen
+            .get(&key)
+            .is_some_and(|t| now.saturating_sub(*t) <= price.cache_ttl_s);
+        self.last_seen.insert(key, now);
+        Usage {
+            tokens_in: n.total_in,
+            tokens_cached: if warm { n.prefix.min(n.total_in) } else { 0 },
+            tokens_out: n.out,
+        }
+    }
+}
+
+/// 推論付款通道送給 Locutus 的累計憑證（CHAIN §InferChannel）。Locutus 只需保留最新一張。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Voucher {
+    pub channel: String,
+    pub seq: u64,
+    pub cumulative: MicroNanite,
+}
+
+/// drone 端的通道狀態。
+pub struct Channel {
+    id: String,
+    deposit: MicroNanite,
+    cumulative: MicroNanite,
+    seq: u64,
+    /// 冪等鍵 → 當時簽出的憑證。重送同一個請求時回傳同一張，不重複計費。
+    charged: HashMap<Hash32, Voucher>,
+}
+
+impl Channel {
+    pub fn open(id: impl Into<String>, deposit: MicroNanite) -> Channel {
+        Channel {
+            id: id.into(),
+            deposit,
+            cumulative: 0,
+            seq: 0,
+            charged: HashMap::new(),
+        }
+    }
+
+    pub fn remaining(&self) -> MicroNanite {
+        self.deposit - self.cumulative
+    }
+
+    pub fn cumulative(&self) -> MicroNanite {
+        self.cumulative
+    }
+
+    /// 為一次推論付費。同一個冪等鍵只收一次。
+    pub fn charge(&mut self, idem_key: Hash32, cost: MicroNanite) -> Result<Voucher, LlmError> {
+        if let Some(v) = self.charged.get(&idem_key) {
+            return Ok(v.clone());
+        }
+        if cost > self.remaining() {
+            return Err(LlmError::ChannelExhausted {
+                need: cost,
+                left: self.remaining(),
+            });
+        }
+        self.cumulative += cost;
+        self.seq += 1;
+        let v = Voucher {
+            channel: self.id.clone(),
+            seq: self.seq,
+            cumulative: self.cumulative,
+        };
+        self.charged.insert(idem_key, v.clone());
+        Ok(v)
+    }
+}
+
+/// 推論送往哪裡（LOCUTUS §6）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Route {
+    Public,
+    Private,
+    /// 設備上的離線後備模型（只做低風險步驟，不能裁決）。
+    Offline,
+}
+
+/// 路由所需的狀態。
+#[derive(Clone, Copy, Debug, Default)]
+pub struct RouteInput {
+    pub has_private_data: bool,
+    pub private_locutus_available: bool,
+    /// 主人指令禁止把主人資料送公開 Locutus。
+    pub owner_forbids_public: bool,
+    pub public_reachable: bool,
+}
+
+pub fn route(r: RouteInput) -> Result<Route, LlmError> {
+    if r.has_private_data && r.private_locutus_available {
+        return Ok(Route::Private);
+    }
+    if r.has_private_data && r.owner_forbids_public {
+        // 沒有私有 Locutus：只能用離線模型，且需要能在本機完成。
+        return Err(LlmError::NoRouteForPrivate);
+    }
+    if r.public_reachable {
+        Ok(Route::Public)
+    } else if r.private_locutus_available {
+        Ok(Route::Private)
+    } else {
+        Ok(Route::Offline)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn price() -> Price {
+        Price {
+            input_per_mtok: 1_000_000,
+            cached_per_mtok: 400_000,
+            output_per_mtok: 4_000_000,
+            cache_ttl_s: 600,
+        }
+    }
+
+    fn prompt(task: &str) -> Prompt {
+        Prompt::new(
+            vec![
+                Section::public("directive", "rules"),
+                Section::public("creed", "be useful"),
+            ],
+            vec![Section::private("task", task)],
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn private_section_cannot_be_in_prefix() {
+        let e = Prompt::new(vec![Section::private("owner", "x")], vec![]).unwrap_err();
+        assert_eq!(e, LlmError::PrivateInPrefix("owner".into()));
+    }
+
+    #[test]
+    fn same_prefix_different_task() {
+        let a = prompt("one");
+        let b = prompt("two");
+        assert_eq!(a.prefix_hash(), b.prefix_hash());
+        assert_ne!(a.input_hash(), b.input_hash());
+        assert!(a.has_private());
+        let m = a.masked();
+        assert!(!m.has_private());
+        assert!(!m.rest()[0].text.contains("one"));
+    }
+
+    #[test]
+    fn price_rules() {
+        assert!(price().validate().is_ok());
+        let mut p = price();
+        p.cached_per_mtok = 600_000;
+        assert!(matches!(
+            p.validate(),
+            Err(LlmError::CachePriceTooHigh { .. })
+        ));
+        let mut p = price();
+        p.cache_ttl_s = 60;
+        assert_eq!(p.validate(), Err(LlmError::CacheTtlTooShort(60)));
+    }
+
+    const N: TokenCount = TokenCount {
+        prefix: 800,
+        total_in: 1000,
+        out: 100,
+    };
+
+    #[test]
+    fn kernel_bills_cache_hits_within_ttl() {
+        let p = price();
+        let mut t = CacheTracker::new();
+        let u1 = t.account("loc-a", &p, &prompt("x"), N, 0);
+        assert_eq!(u1.tokens_cached, 0);
+        let u2 = t.account("loc-a", &p, &prompt("y"), N, 300);
+        assert_eq!(u2.tokens_cached, 800);
+        // 另一個 Locutus 沒有這個前綴的快取
+        let u3 = t.account("loc-b", &p, &prompt("y"), N, 300);
+        assert_eq!(u3.tokens_cached, 0);
+        // 超過保留時間
+        let u4 = t.account("loc-a", &p, &prompt("z"), N, 300 + 601);
+        assert_eq!(u4.tokens_cached, 0);
+        // 1000 輸入 + 100 輸出，未命中：1000*1 + 100*4 = 1400 micro… 以百萬 token 計
+        assert_eq!(p.cost(&u1), 1400);
+        // 命中：200*1 + 800*0.4 + 100*4 = 920
+        assert_eq!(p.cost(&u2), 920);
+    }
+
+    #[test]
+    fn cost_rounds_up() {
+        let p = Price {
+            input_per_mtok: 1,
+            cached_per_mtok: 0,
+            output_per_mtok: 0,
+            cache_ttl_s: 300,
+        };
+        let u = Usage {
+            tokens_in: 1,
+            ..Usage::default()
+        };
+        assert_eq!(p.cost(&u), 1);
+    }
+
+    #[test]
+    fn channel_is_idempotent_and_bounded() {
+        let mut c = Channel::open("ch1", 1000);
+        let k1 = sha256(b"req-1");
+        let v1 = c.charge(k1, 300).unwrap();
+        let again = c.charge(k1, 300).unwrap();
+        assert_eq!(v1, again);
+        assert_eq!(c.cumulative(), 300);
+        let v2 = c.charge(sha256(b"req-2"), 500).unwrap();
+        assert_eq!(v2.seq, 2);
+        assert_eq!(v2.cumulative, 800);
+        assert!(matches!(
+            c.charge(sha256(b"req-3"), 500),
+            Err(LlmError::ChannelExhausted {
+                need: 500,
+                left: 200
+            })
+        ));
+    }
+
+    #[test]
+    fn routing() {
+        let base = RouteInput {
+            public_reachable: true,
+            ..RouteInput::default()
+        };
+        assert_eq!(route(base), Ok(Route::Public));
+        // 預設：主人資料可以送公開 Locutus
+        assert_eq!(
+            route(RouteInput {
+                has_private_data: true,
+                ..base
+            }),
+            Ok(Route::Public)
+        );
+        assert_eq!(
+            route(RouteInput {
+                has_private_data: true,
+                private_locutus_available: true,
+                ..base
+            }),
+            Ok(Route::Private)
+        );
+        assert_eq!(
+            route(RouteInput {
+                has_private_data: true,
+                owner_forbids_public: true,
+                ..base
+            }),
+            Err(LlmError::NoRouteForPrivate)
+        );
+        assert_eq!(route(RouteInput::default()), Ok(Route::Offline));
+    }
+}

@@ -1,0 +1,10 @@
+[package]
+name = "borg-hive"
+description = "Hive client: personal space, posts, tips, reports, messages"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true

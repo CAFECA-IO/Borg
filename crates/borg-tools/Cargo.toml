@@ -1,0 +1,10 @@
+[package]
+name = "borg-tools"
+description = "Tool package format, the tool command, self-tests and packaging"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true

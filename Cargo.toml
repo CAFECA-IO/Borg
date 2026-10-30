@@ -1,0 +1,52 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/borg-types",
+    "crates/borg-events",
+    "crates/borg-directive",
+    "crates/borg-mind",
+    "crates/borg-llm",
+    "crates/borg-exec",
+    "crates/borg-kernel",
+    "crates/borg-rpc",
+    "crates/borg-organs",
+    "crates/borg-memory",
+    "crates/borg-tools",
+    "crates/borg-chain",
+    "crates/borg-hive",
+    "crates/borg-genome",
+    "crates/borg-vinculum",
+    "crates/borg-bin",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/CAFECA-IO/Borg"
+rust-version = "1.85"
+
+[workspace.dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.11.1"
+hex = "0.4.3"
+thiserror = "2.0.21"
+toml = "1.1.8"
+borg-types = { path = "crates/borg-types" }
+borg-events = { path = "crates/borg-events" }
+borg-directive = { path = "crates/borg-directive" }
+borg-mind = { path = "crates/borg-mind" }
+borg-llm = { path = "crates/borg-llm" }
+borg-exec = { path = "crates/borg-exec" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

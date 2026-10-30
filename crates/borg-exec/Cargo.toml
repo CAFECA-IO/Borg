@@ -1,0 +1,16 @@
+[package]
+name = "borg-exec"
+description = "The single action pipeline: directive check -> judge -> intent -> execute -> result"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+borg-types.workspace = true
+borg-events.workspace = true
+borg-directive.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

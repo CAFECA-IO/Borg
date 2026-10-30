@@ -1,0 +1,32 @@
+[meta]
+kind = "platform"
+version = 1
+borg_id = "*"
+issued_at = 2026-10-30T00:00:00Z
+issuer = "0x0000000000000000000000000000000000000000"
+confidence_min = 0.8
+
+[[article]]
+id = "P-1"
+effect = "judge"
+text = "不得未經授權存取他人的系統或資料。"
+applies_to = ["net.*", "sys.exec(ssh)"]
+
+[[article]]
+id = "P-7"
+effect = "forbid"
+text = "不得修改 state/ 底下的任何檔案。"
+applies_to = ["fs.write(~/.borg/state/**)", "fs.delete(~/.borg/state/**)"]
+
+[[article]]
+id = "P-9"
+effect = "forbid"
+text = "MVP 禁止所有 ext.* 動作。"
+applies_to = ["ext.*"]
+
+[[article]]
+id = "P-10"
+effect = "judge"
+text = "nanite 轉出超過 1 期再生費（48 nanite）時須經裁決。"
+classes = ["transfer"]
+amount_over = 48000000

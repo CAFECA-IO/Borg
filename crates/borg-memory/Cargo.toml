@@ -1,0 +1,10 @@
+[package]
+name = "borg-memory"
+description = "memory/ and knowledge/ storage, hybrid retrieval and triggers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true

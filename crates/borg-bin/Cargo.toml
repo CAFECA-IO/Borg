@@ -1,0 +1,25 @@
+[package]
+name = "borg-bin"
+description = "droned (the drone daemon) and borg (the API client CLI)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "droned"
+path = "src/droned.rs"
+
+[[bin]]
+name = "borg"
+path = "src/borg.rs"
+
+[dependencies]
+borg-types.workspace = true
+borg-events.workspace = true
+borg-directive.workspace = true
+serde_json.workspace = true
+
+
+[lints]
+workspace = true

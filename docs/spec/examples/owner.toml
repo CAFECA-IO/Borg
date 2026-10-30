@@ -1,0 +1,17 @@
+[meta]
+kind = "owner"
+version = 1
+borg_id = "drone-example"
+
+[[article]]
+id = "O-1"
+effect = "forbid"
+text = "不要動 /data/finance。"
+path_prefix = ["/data/finance"]
+
+[[article]]
+id = "O-2"
+effect = "allow"
+text = "可以在 /opt/app 安裝與修改。"
+classes = ["write_outside"]
+path_prefix = ["/opt/app"]

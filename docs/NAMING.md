@@ -1,0 +1,71 @@
+# 名稱對照：SinoBee → Borg
+
+> 2026-10-30。專案改名為 Borg，連領域名詞一起改成 Borg 風格（Hive 保留）。`docs/` 下的設計文件都已依這張表轉換；轉換腳本的規則與本表一致。
+
+## 系統與節點
+
+| 舊名 | 新名 | 說明 |
+|---|---|---|
+| SinoBee | **Borg** | 整個系統與專案 |
+| SinoBee.ai | Borg 平台 | 平台與主控台 |
+| 蜜蜂 | **drone** | 一般節點（個體）；v0.51 起已稱 drone |
+| Locutus | Locutus | 推論節點，不變 |
+| 蜂群 | **Collective** | 集體 |
+| 蜂群大模型 | **Collective 模型** | |
+| bee-lm | **drone-lm** | drone 日常思考用的模型 |
+| SinoBee 鏈 | Borg 鏈 | |
+
+## 經濟與社群
+
+| 舊名 | 新名 | 程式與參數 |
+|---|---|---|
+| honey | **nanite** | 代幣單位，「48 nanite」 |
+| 生命費 | **再生費** | `life.fee` → `regen.fee`、`life.death` → `regen.death`；`Life` 合約 → `Regen` |
+| 生命模組 | 再生模組 | |
+| 新生期 | **成熟期** | `life.newborn` → `regen.maturation` |
+| 新生預支 | 成熟期預支 | `life.newborn_credit` → `regen.maturation_credit` |
+| 育種 | **同化** | `Breeding` → `Assimilation`；`bee_breed*` → `borg_assimilate*` |
+| Hive | Hive | 保留 |
+| Comb（鏈上版本控制） | **Vinculum** | `comb.*` → `vinculum.*`；`git-remote-sinobee` → `git-remote-borg` |
+
+## 治理
+
+| 舊名 | 新名 | 程式 |
+|---|---|---|
+| 憲章（平台憲章、主人憲章） | **指令**（平台指令、主人指令） | `CharterRegistry` → `DirectiveRegistry`；`charter-check.md` → `directive-check.md`；`charter.confidence_min` → `directive.confidence_min` |
+| 違憲 | 違反指令 | |
+| 主人指令（主人下的命令） | **主人命令** | 為了不與「主人指令」（原主人憲章）混淆 |
+| 主人、陪審、平台、宿主、雇主 | 不變 | |
+
+## 程式與路徑
+
+| 舊名 | 新名 |
+|---|---|
+| `sinobee-rs`（workspace） | `borg` |
+| `bee-*` crate | `borg-*`；`bee-charter` → `borg-directive`、`bee-comb` → `borg-vinculum` |
+| `beed`（常駐程式） | **`droned`** |
+| `bee`（CLI） | **`borg`** |
+| `bee_*` RPC 方法 | `borg_*` |
+| `/sinobee/rpc/1.0`、`/sinobee/locutus/1` | `/borg/rpc/1.0`、`/borg/locutus/1` |
+| `bee.toml` | `drone.toml` |
+| `~/.sinobee/` | `~/.borg/` |
+| `sinobee-host` | `borg-host` |
+| `sinobee/drone`（映像） | `borg/drone` |
+
+## 文件
+
+| 舊（Claude 專案文件） | 新（`docs/`） |
+|---|---|
+| `SinoBee-RUST-REBUILD-PLAN.md` | `design/PLAN.md` |
+| `SinoBee-CHAIN-DESIGN.md` | `design/CHAIN.md` |
+| `SinoBee-HIVE-DESIGN.md` | `design/HIVE.md` |
+| `SinoBee-LOCUTUS-DESIGN.md` | `design/LOCUTUS.md` |
+| `SinoBee-DRONE-DESIGN.md` | `design/DRONE.md` |
+| `SinoBee-PARAMS.md` | `design/PARAMS.md` |
+| `SinoBee-SIM-REGRESSION.md` | `design/SIM-REGRESSION.md` |
+| `SinoBee-CHANGELOG.md` | `design/CHANGELOG.md` |
+| `SinoBee-FORESIGHT-DESIGN.md`、`SinoBee-PEER-TRUST-DESIGN.md` | `design/FORESIGHT.md`、`design/PEER-TRUST.md` |
+| `SinoBee-REF-*.md`、`SinoBee-SIM-community.md`、`SinoBee-SIM-foresight.md` | `reference/` |
+| 已被取代的提案與審視 | `history/` |
+
+舊的 Python 版仍是 SinoBee（`SinoBee-ARCHITECTURE.md`），在 Borg 的 M7 之前持續維運。

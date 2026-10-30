@@ -1,0 +1,35 @@
+# 種子 drone 的設定（PLAN §4、§5.3、§7.4）。新 drone 從這裡出生，個體準則另由種子準則隨機生成。
+# 經濟參數（再生費、死亡門檻、身份獎勵…）不在這裡，以鏈上的 Params 合約為準。
+
+name = ""                     # 出生時由 Borg UI 或 droned 填入
+
+[drives]                      # 驅力權重（0–1，可學習調整）；生存由生存監視器自動拉高
+survival     = 0.5
+growth       = 0.5
+learning     = 0.5
+curiosity    = 0.4
+contribution = 0.5
+maintenance  = 0.4
+
+[risk]
+risk_appetite = 0.3           # 每次行動最多投入餘額的比例，以 ¼ Kelly 計算後再受此上限約束
+reserve_days  = 7             # 儲備線：餘額低於 7 天再生費時停止非必要花費
+
+[llm]
+# 推論一律經由 Locutus（LOCUTUS §3）；本機只留離線後備模型與 embedding。
+offline_model     = { id = "", sha256 = "" }   # 約 1B 的離線後備模型（不能當裁決者）
+embedding_model   = { id = "", sha256 = "" }
+private_locutus   = ""        # 主人的私有 Locutus（選用）；只服務自己的 drone
+job_infer_share   = 0.02      # 一件委託的推論花費上限：報酬的 2%
+deliberate_per_day = 1        # 刻意練習每天最多 1 次
+
+[selfcheck]                   # 任務自檢（PLAN §6.1，v0.54）；playbook 可覆寫 stall_steps
+stall_steps    = 8
+repeat_limit   = 3
+burn_gap       = 0.30
+step_timeout_s = 600
+max_backtracks = 2
+
+[api]
+# borg_* 方法掛在鏈節點的 JSON-RPC 上，預設只綁本機；遠端操作走 libp2p（PLAN §11.4）
+rpc_bind = "127.0.0.1"

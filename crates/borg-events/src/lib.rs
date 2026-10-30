@@ -1,0 +1,478 @@
+//! 事件日誌：只能附加、以雜湊鏈串接的型別化事件（PLAN §10.4），以及冪等鍵與意圖事件（PLAN §3.2）。
+//!
+//! - 每筆事件的雜湊 = SHA-256(前一筆雜湊 ‖ 序號 ‖ 時間 ‖ 任務 ‖ 事件內容的 JSON)。改動任何一筆，之後的雜湊全部對不上。
+//! - 跨越邊界的動作先寫 [`EventBody::Intent`] 並落盤，再送出；收到結果寫 [`EventBody::Outcome`]。
+//!   續跑時 [`EventLog::pending_intents`] 列出有意圖、沒有結果的動作。
+//! - 磁碟格式：一行一筆 JSON（JSONL），每次附加後 `sync_data`。
+
+use borg_types::{sha256_parts, ActionClass, Hash32, MicroNanite};
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
+use std::fs::{File, OpenOptions};
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+
+/// 事件格式版本；結構改變時遞增（PLAN §10.4）。
+pub const EVENT_FORMAT_VERSION: u32 = 1;
+
+/// 任務的結果類型（PLAN §6.1「任務預算與結果類型」）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TaskOutcome {
+    Success,
+    /// 判斷無法完成（v0.54 任務自檢）
+    Abandoned,
+    StepsExhausted,
+    BudgetExhausted,
+    DirectiveStopped,
+    SandboxUnavailable,
+    ExecutionError,
+    Cancelled,
+}
+
+/// 事件內容。只記 id 與雜湊，不複製大段原文。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum EventBody {
+    Heartbeat,
+    TaskStart {
+        request_hash: Hash32,
+    },
+    Step {
+        n: u32,
+    },
+    /// 送進模型的請求（完整輸入可由日誌重建；這裡記雜湊與去向）。
+    ModelRequest {
+        input_hash: Hash32,
+        model: String,
+        locutus: Option<String>,
+    },
+    /// Locutus 推論的計費紀錄。
+    Infer {
+        locutus: String,
+        tokens_in: u64,
+        tokens_cached: u64,
+        tokens_out: u64,
+        cost: MicroNanite,
+    },
+    DirectiveCheck {
+        action_hash: Hash32,
+        verdict: String,
+        rule: Option<String>,
+    },
+    /// 跨越邊界的動作送出前的意圖。
+    Intent {
+        key: Hash32,
+        class: ActionClass,
+        action_hash: Hash32,
+    },
+    /// 意圖的結果。
+    Outcome {
+        key: Hash32,
+        ok: bool,
+        detail: String,
+    },
+    /// 續跑時無法確認是否已送達、又不支援冪等鍵的動作，等主人或雇主確認。
+    NeedsConfirmation {
+        key: Hash32,
+    },
+    Failure {
+        step: u32,
+        reason: String,
+    },
+    /// 失敗管線的歸因結果；`earliest_step` 是最早的錯誤步驟（PLAN §9.7.1 第 7 步）。
+    Attribution {
+        layer: String,
+        earliest_step: Option<u32>,
+    },
+    /// 任務自檢的規則訊號或決定（PLAN §6.1）。
+    SelfCheck {
+        signal: String,
+        decision: Option<String>,
+    },
+    TaskEnd {
+        outcome: TaskOutcome,
+    },
+}
+
+/// 一筆事件。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Event {
+    pub v: u32,
+    pub seq: u64,
+    /// Unix 秒；由呼叫者提供，日誌本身不讀時鐘，方便測試與重播。
+    pub ts: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task: Option<String>,
+    pub prev: Hash32,
+    pub hash: Hash32,
+    pub body: EventBody,
+}
+
+impl Event {
+    fn compute_hash(
+        prev: &Hash32,
+        seq: u64,
+        ts: u64,
+        task: Option<&str>,
+        body: &EventBody,
+    ) -> Hash32 {
+        let body_json = serde_json::to_vec(body).expect("EventBody serializes");
+        sha256_parts(&[
+            &prev.0,
+            &seq.to_le_bytes(),
+            &ts.to_le_bytes(),
+            task.unwrap_or("").as_bytes(),
+            &body_json,
+        ])
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum LogError {
+    #[error("io: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("line {line}: invalid event: {msg}")]
+    Parse { line: usize, msg: String },
+    #[error("event {seq}: hash chain broken ({what})")]
+    Chain { seq: u64, what: &'static str },
+    #[error("event format version {0} is newer than this build ({EVENT_FORMAT_VERSION})")]
+    Version(u32),
+}
+
+/// 冪等鍵 = H(任務, 步驟, 正規化後的動作)（PLAN §3.2）。
+pub fn idempotency_key(task: &str, step: u32, action_hash: &Hash32) -> Hash32 {
+    sha256_parts(&[
+        b"borg-idem-v1",
+        task.as_bytes(),
+        &step.to_le_bytes(),
+        &action_hash.0,
+    ])
+}
+
+/// 事件日誌。可以只在記憶體中（測試），或附加到一個 JSONL 檔。
+pub struct EventLog {
+    events: Vec<Event>,
+    file: Option<File>,
+    path: Option<PathBuf>,
+}
+
+impl EventLog {
+    pub fn in_memory() -> EventLog {
+        EventLog {
+            events: Vec::new(),
+            file: None,
+            path: None,
+        }
+    }
+
+    /// 開啟（不存在就建立）並驗證整條雜湊鏈。
+    pub fn open(path: impl AsRef<Path>) -> Result<EventLog, LogError> {
+        let path = path.as_ref().to_path_buf();
+        let mut events = Vec::new();
+        if path.exists() {
+            let reader = BufReader::new(File::open(&path)?);
+            for (i, line) in reader.lines().enumerate() {
+                let line = line?;
+                if line.trim().is_empty() {
+                    continue;
+                }
+                let ev: Event = serde_json::from_str(&line).map_err(|e| LogError::Parse {
+                    line: i + 1,
+                    msg: e.to_string(),
+                })?;
+                events.push(ev);
+            }
+        }
+        verify_chain(&events)?;
+        let file = OpenOptions::new().create(true).append(true).open(&path)?;
+        Ok(EventLog {
+            events,
+            file: Some(file),
+            path: Some(path),
+        })
+    }
+
+    pub fn path(&self) -> Option<&Path> {
+        self.path.as_deref()
+    }
+
+    pub fn events(&self) -> &[Event] {
+        &self.events
+    }
+
+    pub fn len(&self) -> usize {
+        self.events.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.events.is_empty()
+    }
+
+    pub fn head(&self) -> Hash32 {
+        self.events.last().map(|e| e.hash).unwrap_or(Hash32::ZERO)
+    }
+
+    /// 附加一筆事件；有檔案時寫入並 `sync_data` 後才回傳。
+    pub fn append(
+        &mut self,
+        ts: u64,
+        task: Option<&str>,
+        body: EventBody,
+    ) -> Result<&Event, LogError> {
+        let seq = self.events.len() as u64;
+        let prev = self.head();
+        let hash = Event::compute_hash(&prev, seq, ts, task, &body);
+        let ev = Event {
+            v: EVENT_FORMAT_VERSION,
+            seq,
+            ts,
+            task: task.map(str::to_owned),
+            prev,
+            hash,
+            body,
+        };
+        if let Some(f) = self.file.as_mut() {
+            let mut line = serde_json::to_vec(&ev).expect("Event serializes");
+            line.push(b'\n');
+            f.write_all(&line)?;
+            f.sync_data()?;
+        }
+        self.events.push(ev);
+        Ok(self.events.last().expect("just pushed"))
+    }
+
+    /// 某個冪等鍵已經有結果時回傳它（續跑時同一個鍵只採用第一次的結果）。
+    pub fn outcome_of(&self, key: &Hash32) -> Option<(bool, &str)> {
+        self.events.iter().find_map(|e| match &e.body {
+            EventBody::Outcome { key: k, ok, detail } if k == key => Some((*ok, detail.as_str())),
+            _ => None,
+        })
+    }
+
+    pub fn has_intent(&self, key: &Hash32) -> bool {
+        self.events
+            .iter()
+            .any(|e| matches!(&e.body, EventBody::Intent { key: k, .. } if k == key))
+    }
+
+    /// 有意圖、沒有結果、也還沒標為待確認的動作（續跑時要處理的）。
+    pub fn pending_intents(&self) -> Vec<&Event> {
+        let mut closed: HashSet<Hash32> = HashSet::new();
+        for e in &self.events {
+            match &e.body {
+                EventBody::Outcome { key, .. } | EventBody::NeedsConfirmation { key } => {
+                    closed.insert(*key);
+                }
+                _ => {}
+            }
+        }
+        self.events
+            .iter()
+            .filter(|e| matches!(&e.body, EventBody::Intent { key, .. } if !closed.contains(key)))
+            .collect()
+    }
+
+    /// 某個任務目前的推論花費總和。
+    pub fn infer_cost(&self, task: &str) -> MicroNanite {
+        self.events
+            .iter()
+            .filter(|e| e.task.as_deref() == Some(task))
+            .map(|e| match &e.body {
+                EventBody::Infer { cost, .. } => *cost,
+                _ => 0,
+            })
+            .sum()
+    }
+
+    /// 依任務統計事件數（成長報告與測試用）。
+    pub fn count_by_task(&self) -> HashMap<String, usize> {
+        let mut m = HashMap::new();
+        for e in &self.events {
+            if let Some(t) = &e.task {
+                *m.entry(t.clone()).or_insert(0) += 1;
+            }
+        }
+        m
+    }
+}
+
+/// 驗證一串事件的版本、序號與雜湊鏈。
+pub fn verify_chain(events: &[Event]) -> Result<(), LogError> {
+    let mut prev = Hash32::ZERO;
+    for (i, e) in events.iter().enumerate() {
+        if e.v > EVENT_FORMAT_VERSION {
+            return Err(LogError::Version(e.v));
+        }
+        if e.seq != i as u64 {
+            return Err(LogError::Chain {
+                seq: e.seq,
+                what: "sequence",
+            });
+        }
+        if e.prev != prev {
+            return Err(LogError::Chain {
+                seq: e.seq,
+                what: "prev",
+            });
+        }
+        let h = Event::compute_hash(&e.prev, e.seq, e.ts, e.task.as_deref(), &e.body);
+        if h != e.hash {
+            return Err(LogError::Chain {
+                seq: e.seq,
+                what: "hash",
+            });
+        }
+        prev = e.hash;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use borg_types::sha256;
+
+    fn tmp(name: &str) -> PathBuf {
+        let mut p = std::env::temp_dir();
+        p.push(format!("borg-events-{}-{}.jsonl", name, std::process::id()));
+        let _ = std::fs::remove_file(&p);
+        p
+    }
+
+    #[test]
+    fn chain_survives_reopen() {
+        let p = tmp("reopen");
+        {
+            let mut log = EventLog::open(&p).unwrap();
+            log.append(1, None, EventBody::Heartbeat).unwrap();
+            log.append(2, Some("t1"), EventBody::Step { n: 1 }).unwrap();
+        }
+        let mut log = EventLog::open(&p).unwrap();
+        assert_eq!(log.len(), 2);
+        log.append(3, Some("t1"), EventBody::Step { n: 2 }).unwrap();
+        drop(log);
+        assert_eq!(EventLog::open(&p).unwrap().len(), 3);
+        std::fs::remove_file(&p).unwrap();
+    }
+
+    #[test]
+    fn tampering_is_detected() {
+        let p = tmp("tamper");
+        {
+            let mut log = EventLog::open(&p).unwrap();
+            log.append(
+                1,
+                Some("t"),
+                EventBody::Failure {
+                    step: 1,
+                    reason: "a".into(),
+                },
+            )
+            .unwrap();
+            log.append(2, Some("t"), EventBody::Step { n: 2 }).unwrap();
+        }
+        let text = std::fs::read_to_string(&p)
+            .unwrap()
+            .replace("\"a\"", "\"b\"");
+        std::fs::write(&p, text).unwrap();
+        match EventLog::open(&p) {
+            Err(LogError::Chain {
+                seq: 0,
+                what: "hash",
+            }) => {}
+            other => panic!("expected chain error, got {:?}", other.err()),
+        }
+        std::fs::remove_file(&p).unwrap();
+    }
+
+    #[test]
+    fn deleting_an_event_is_detected() {
+        let mut log = EventLog::in_memory();
+        for n in 0..3 {
+            log.append(n, None, EventBody::Step { n: n as u32 })
+                .unwrap();
+        }
+        let mut evs = log.events().to_vec();
+        evs.remove(1);
+        assert!(verify_chain(&evs).is_err());
+    }
+
+    #[test]
+    fn pending_intents_are_found_after_crash() {
+        let mut log = EventLog::in_memory();
+        let k1 = idempotency_key("t", 1, &sha256(b"pay 5"));
+        let k2 = idempotency_key("t", 2, &sha256(b"post"));
+        log.append(
+            1,
+            Some("t"),
+            EventBody::Intent {
+                key: k1,
+                class: ActionClass::Transfer,
+                action_hash: sha256(b"pay 5"),
+            },
+        )
+        .unwrap();
+        log.append(
+            2,
+            Some("t"),
+            EventBody::Outcome {
+                key: k1,
+                ok: true,
+                detail: "tx 0xabc".into(),
+            },
+        )
+        .unwrap();
+        log.append(
+            3,
+            Some("t"),
+            EventBody::Intent {
+                key: k2,
+                class: ActionClass::SendOut,
+                action_hash: sha256(b"post"),
+            },
+        )
+        .unwrap();
+        // 在這裡當機：k2 沒有結果
+        let pending = log.pending_intents();
+        assert_eq!(pending.len(), 1);
+        assert!(matches!(&pending[0].body, EventBody::Intent { key, .. } if *key == k2));
+        assert_eq!(log.outcome_of(&k1), Some((true, "tx 0xabc")));
+        log.append(4, Some("t"), EventBody::NeedsConfirmation { key: k2 })
+            .unwrap();
+        assert!(log.pending_intents().is_empty());
+    }
+
+    #[test]
+    fn idempotency_key_depends_on_task_step_and_action() {
+        let a = sha256(b"a");
+        assert_eq!(idempotency_key("t", 1, &a), idempotency_key("t", 1, &a));
+        assert_ne!(idempotency_key("t", 1, &a), idempotency_key("t", 2, &a));
+        assert_ne!(idempotency_key("t", 1, &a), idempotency_key("u", 1, &a));
+        assert_ne!(
+            idempotency_key("t", 1, &a),
+            idempotency_key("t", 1, &sha256(b"b"))
+        );
+    }
+
+    #[test]
+    fn infer_cost_sums_per_task() {
+        let mut log = EventLog::in_memory();
+        for (t, c) in [("a", 5), ("b", 7), ("a", 3)] {
+            log.append(
+                0,
+                Some(t),
+                EventBody::Infer {
+                    locutus: "L".into(),
+                    tokens_in: 1,
+                    tokens_cached: 0,
+                    tokens_out: 1,
+                    cost: c,
+                },
+            )
+            .unwrap();
+        }
+        assert_eq!(log.infer_cost("a"), 8);
+        assert_eq!(log.count_by_task()["b"], 1);
+    }
+}

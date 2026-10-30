@@ -1,0 +1,16 @@
+[package]
+name = "borg-directive"
+description = "Directive (platform and owner) format and the forbid -> judge -> allow rule engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+borg-types.workspace = true
+serde.workspace = true
+toml.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true
