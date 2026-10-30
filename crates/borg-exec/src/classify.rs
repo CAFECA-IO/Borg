@@ -60,7 +60,20 @@ pub fn argv_shell_mixup(argv: &[String]) -> Option<String> {
             "argv[0] `{first}` 含空白，看起來是整行 shell 指令。{advice}"
         ));
     }
-    if let Some(op) = argv.iter().find(|a| SHELL_OPERATORS.contains(&a.as_str())) {
+    // `find … -exec cmd {} ;` 的 `;` 是 find 自己的參數，不是 shell 運算子。
+    let mut in_exec = false;
+    if let Some(op) = argv.iter().find(|a| {
+        let a = a.as_str();
+        if matches!(a, "-exec" | "-execdir" | "-ok" | "-okdir") {
+            in_exec = true;
+            return false;
+        }
+        if in_exec && a == ";" {
+            in_exec = false;
+            return false;
+        }
+        SHELL_OPERATORS.contains(&a)
+    }) {
         return Some(format!("argv 裡有 shell 運算子 `{op}`。{advice}"));
     }
     // 參數整個包在引號裡：在 argv 中引號是字面上的字元（例如 awk 收到 `'{print $1}'` 會語法錯誤）。
@@ -254,6 +267,7 @@ mod tests {
             ]),
             v(&["for f in photos/*.jpeg; do mv \"$f\" x; done"]),
             v(&["awk", "'{s+=$3} END {print s}'", "sales.csv"]),
+            v(&["find", "f", "-exec", "stat", "{}", ";", "|", "sort"]),
         ] {
             match plan_run(&argv, None, &wd()) {
                 RunPlan::Refused(why) => assert!(why.contains("\"shell\""), "{why}"),
@@ -265,6 +279,9 @@ mod tests {
             v(&["grep", "-E", "a|b", "f.txt"]),
             v(&["cat", "my notes.txt"]),
             v(&["echo", "a;b"]),
+            v(&[
+                "find", "photos", "-name", "*.jpeg", "-exec", "rm", "{}", ";",
+            ]),
             v(&["python3", "-c", "import json; print(1)"]),
             v(&["find", "files", "-printf", "%s %p | x"]),
         ] {
