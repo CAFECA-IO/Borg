@@ -400,7 +400,13 @@ pub fn run(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .process_group(0);
-    let mut child = cmd.spawn()?;
+    let mut child = cmd.spawn().map_err(|e| match e.kind() {
+        io::ErrorKind::NotFound => io::Error::new(
+            io::ErrorKind::NotFound,
+            format!("找不到指令 `{prog}`（這台機器沒有安裝，或名稱寫錯）"),
+        ),
+        _ => e,
+    })?;
     let pgid = child.id();
     lock(events).dispatch(&RunEvent::Started { pid: pgid });
 

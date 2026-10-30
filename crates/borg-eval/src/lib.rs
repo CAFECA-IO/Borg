@@ -205,6 +205,8 @@ pub fn run_one(
     let log = rec.log.clone();
     let mut pool = Pool::new(Box::new(ApproxTokenizer));
     pool.add(Box::new(rec), None);
+    // 只有一個受測對象：一次逾時之後不冷卻，下一步照常再試（droned 則會等下一次心跳）
+    pool.cooldown = Duration::ZERO;
     if let Some(t) = subject.timeout {
         pool.attempt_timeout = t;
         pool.failover_budget = t;

@@ -31,6 +31,11 @@ const DEV_SINKS: &[&str] = &["/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tt
 
 /// 由 argv 或 shell 文字產生檢驗計畫。`workdir` 是任務工作目錄（絕對路徑）。
 pub fn plan_run(argv: &[String], shell_src: Option<&str>, workdir: &Path) -> RunPlan {
+    if shell_src.is_none() {
+        if let Some(why) = argv_shell_mixup(argv) {
+            return RunPlan::Refused(why);
+        }
+    }
     let (plan, exec_argv) = match shell_src {
         Some(src) => (
             shell::parse(src),
@@ -41,13 +46,43 @@ pub fn plan_run(argv: &[String], shell_src: Option<&str>, workdir: &Path) -> Run
     from_plan(&plan, exec_argv, workdir)
 }
 
+/// shell 運算子：在 argv 裡只是普通字串，不會有管線、重導向或指令串接的效果。
+const SHELL_OPERATORS: &[&str] = &[
+    "|", "||", "&&", ";", "&", ">", ">>", "<", "<<", "2>", "2>>", "2>&1", "&>", "|&",
+];
+
+/// argv 看起來是寫給 shell 的（模型常見的錯誤）：回傳給模型看的說明。不執行，避免以錯誤的參數執行指令。
+pub fn argv_shell_mixup(argv: &[String]) -> Option<String> {
+    let advice = "argv 不經過 shell，`|`、`>`、`;`、`&&`、萬用字元與迴圈都不會生效。需要這些語法時請改用 {\"action\":\"run\",\"shell\":\"…\"}；單一指令則把每個參數放成 argv 的一個元素";
+    let first = argv.first()?;
+    if first.trim() != first || first.contains(char::is_whitespace) {
+        return Some(format!(
+            "argv[0] `{first}` 含空白，看起來是整行 shell 指令。{advice}"
+        ));
+    }
+    if let Some(op) = argv.iter().find(|a| SHELL_OPERATORS.contains(&a.as_str())) {
+        return Some(format!("argv 裡有 shell 運算子 `{op}`。{advice}"));
+    }
+    if let Some(a) = argv.iter().skip(1).find(|a| {
+        a.contains(char::is_whitespace)
+            && [" | ", " > ", " >> ", "; ", " && ", " < "]
+                .iter()
+                .any(|op| a.contains(op))
+    }) {
+        return Some(format!("argv 的參數 `{a}` 含 shell 語法。{advice}"));
+    }
+    None
+}
+
 fn from_plan(plan: &ShellPlan, exec_argv: Vec<String>, workdir: &Path) -> RunPlan {
     if let Some(shell::Opaque::DynamicCode(why)) = plan
         .opaque
         .iter()
         .find(|o| matches!(o, shell::Opaque::DynamicCode(_)))
     {
-        return RunPlan::Refused(format!("dynamic code: {why}"));
+        return RunPlan::Refused(format!(
+            "動態產生的程式碼（{why}）。執行時才產生的程式碼無法通過指令檢驗，請直接寫出要執行的指令"
+        ));
     }
     let mut checks = Vec::new();
     for c in &plan.commands {
@@ -196,6 +231,44 @@ pub fn inside(workdir: &Path, p: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn v(a: &[&str]) -> Vec<String> {
+        a.iter().map(|s| s.to_string()).collect()
+    }
+
+    /// 評估中 7B 模型最常見的錯誤：把 shell 語法放進 argv。拒絕並說明，不以錯誤的參數執行。
+    #[test]
+    fn shell_syntax_in_argv_is_refused_with_advice() {
+        for argv in [
+            v(&["find", "src", "-name", "*.py", "|", "sort"]),
+            v(&[
+                "mkdir",
+                "project;cd",
+                "project;mkdir",
+                "src",
+                ">",
+                "README.md",
+            ]),
+            v(&["for f in photos/*.jpeg; do mv \"$f\" x; done"]),
+            v(&["ls", "photos/*.jpeg > temp.txt; mv a b"]),
+        ] {
+            match plan_run(&argv, None, &wd()) {
+                RunPlan::Refused(why) => assert!(why.contains("\"shell\""), "{why}"),
+                other => panic!("{argv:?} was not refused: {other:?}"),
+            }
+        }
+        // 正常的 argv（含正規表示式的 `|`、檔名裡的空白）照常通過
+        for argv in [
+            v(&["grep", "-E", "a|b", "f.txt"]),
+            v(&["cat", "my notes.txt"]),
+            v(&["echo", "a;b"]),
+        ] {
+            assert!(
+                matches!(plan_run(&argv, None, &wd()), RunPlan::Check { .. }),
+                "{argv:?}"
+            );
+        }
+    }
 
     fn wd() -> PathBuf {
         PathBuf::from("/work/t1")

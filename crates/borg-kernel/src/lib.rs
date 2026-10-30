@@ -146,12 +146,15 @@ pub struct ReplayReport {
 
 const FORMAT: &str = "每一步只輸出一個 JSON 物件（行動格式）：\n\
 - {\"action\":\"think\",\"text\":…}：整理想法\n\
-- {\"action\":\"run\",\"argv\":[…]} 或 {\"action\":\"run\",\"shell\":\"…\"}：執行指令（工作目錄是任務目錄）\n\
+- {\"action\":\"run\",\"argv\":[\"head\",\"-n\",\"5\",\"README.md\"]}：執行單一指令，每個參數一個元素，不經過 shell（工作目錄是任務目錄）\n\
+- {\"action\":\"run\",\"shell\":\"ls logs/*.log | sort > list.txt\"}：需要管線、重導向、萬用字元、迴圈或多個指令時用 shell\n\
 - {\"action\":\"write\",\"path\":…,\"content\":…}：寫檔\n\
 - {\"action\":\"recall\",\"query\":…}：查記憶與知識\n\
 - {\"action\":\"done\",\"summary\":…}：完成，附上結果摘要\n\
 （look、ask_remote、delegate 在這個版本還不能用）\n\
-每個動作都會先經過指令檢驗；被禁止或被裁決者拒絕時，換別的做法或判斷無法完成。";
+每個動作都會先經過指令檢驗；被禁止或被裁決者拒絕時，換別的做法或判斷無法完成。\n\
+做法：改檔案前先讀出完整內容（write 會整個覆蓋）；宣告完成前先檢查結果（例如讀出產生的檔案），不要憑推測回報。\n\
+語言：所有文字（思考、摘要、寫出的中文內容）一律使用繁體中文（台灣用語），不使用簡體字。";
 
 pub struct Kernel {
     pub cfg: KernelConfig,
@@ -821,11 +824,7 @@ impl Kernel {
                                 reason: format!("defense rule: {why}"),
                             },
                         )?;
-                        Ok((
-                            format!("{ERROR_PREFIX}拒絕執行：{why}。執行時才產生的程式碼無法通過指令檢驗，請直接寫出要執行的指令。"),
-                            None,
-                            None,
-                        ))
+                        Ok((format!("{ERROR_PREFIX}拒絕執行：{why}。"), None, None))
                     }
                     RunPlan::Check {
                         exec,

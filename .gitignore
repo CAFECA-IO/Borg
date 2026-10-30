@@ -4,3 +4,4 @@
 sim/regress-report.json
 .DS_Store
 /chain/target
+/eval-out

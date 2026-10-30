@@ -52,7 +52,8 @@ fn subjects(args: &[String]) -> Result<Vec<Subject>, String> {
                         }
                         Ok(Box::new(h))
                     }),
-                    timeout,
+                    // 第一次請求可能要等端點載入模型（Ollama 冷啟動 7B 超過 10 秒）
+                    timeout: timeout.or(Some(std::time::Duration::from_secs(120))),
                 });
                 i += 2;
             }

@@ -118,8 +118,9 @@ impl SecretVault {
 pub enum PoolError {
     #[error("request contains secret '{0}'; refused to send")]
     SecretInRequest(String),
-    #[error("no Locutus available for {0:?}")]
-    NoneAvailable(Route),
+    /// 沒有可用的 Locutus；第二個欄位是這次嘗試失敗的原因（例如逾時），或「冷卻中」。
+    #[error("no Locutus available for {0:?}{1}")]
+    NoneAvailable(Route, String),
     /// 裁決需要公開或私有 Locutus，但都連不上：動作延後。
     #[error("judge unavailable: no reachable Locutus besides the offline model")]
     JudgeDeferred,
@@ -252,7 +253,8 @@ impl Pool {
         if let Some(name) = self.vault.find_in(&req.prompt) {
             return Err(PoolError::SecretInRequest(name));
         }
-        let preferred = crate::route(route).map_err(|_| PoolError::NoneAvailable(Route::Public))?;
+        let preferred = crate::route(route)
+            .map_err(|_| PoolError::NoneAvailable(Route::Public, String::new()))?;
         // 候選順序：偏好的類別在前；主人資料且主人禁止公開時，公開 Locutus 不列入。
         let public_ok = !(route.has_private_data && route.owner_forbids_public);
         let est = self.count(req, "");
@@ -304,12 +306,24 @@ impl Pool {
         if purpose == Purpose::Judge {
             return Err(PoolError::JudgeDeferred);
         }
+        let why = if failovers.is_empty() {
+            " (all Locutus cooling down after earlier failures)".to_owned()
+        } else {
+            format!(
+                " ({})",
+                failovers
+                    .iter()
+                    .map(|(id, e)| format!("{id}: {e}"))
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            )
+        };
         let Some(off) = self.offline.as_mut() else {
-            return Err(PoolError::NoneAvailable(preferred));
+            return Err(PoolError::NoneAvailable(preferred, why));
         };
         let reply = off
             .complete(req, self.attempt_timeout)
-            .map_err(|_| PoolError::NoneAvailable(Route::Offline))?;
+            .map_err(|e| PoolError::NoneAvailable(Route::Offline, format!(" (offline: {e})")))?;
         let off_id = off.id().to_owned();
         let n = self.count(req, &reply.text);
         Ok(Completion {
