@@ -35,7 +35,7 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@v2
       - run: sudo apt-get update && sudo apt-get install -y cmake
-      - run: cargo clippy -p borg-llm -p borg-bin --all-targets --features borg-llm/offline-llama,borg-bin/offline-llama -- -D warnings
+      - run: cargo clippy -p borg-llm -p borg-bin -p borg-eval --all-targets --features borg-llm/offline-llama,borg-bin/offline-llama,borg-eval/offline-llama -- -D warnings
 
   chain:
     # Borg 鏈（chain/，Boltchain ＋ Borg 協定）：上游測試、C1 驗收，以及身體接上開發鏈的端對端測試

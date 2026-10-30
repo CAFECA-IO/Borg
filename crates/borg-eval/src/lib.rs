@@ -167,6 +167,8 @@ pub type Factory = Box<dyn Fn() -> Result<Box<dyn Locutus>, String>>;
 pub struct Subject {
     pub name: String,
     pub make: Factory,
+    /// 每次推論的逾時（弱 CPU 上的 GGUF 模型需要放寬）；`None` 用 Locutus 池的預設值。
+    pub timeout: Option<Duration>,
 }
 
 /// 執行世界：預設直接在工作目錄執行；`droned` 的沙箱由呼叫端提供。
@@ -203,6 +205,10 @@ pub fn run_one(
     let log = rec.log.clone();
     let mut pool = Pool::new(Box::new(ApproxTokenizer));
     pool.add(Box::new(rec), None);
+    if let Some(t) = subject.timeout {
+        pool.attempt_timeout = t;
+        pool.failover_budget = t;
+    }
     let mut kc = KernelConfig::new("drone-eval", &root);
     kc.default_max_steps = task.max_steps;
     let mut k =

@@ -270,7 +270,7 @@ cargo run --release -p borg-eval -- --tasks eval/tasks \
 # GGUF：cargo run --release -p borg-eval --features metal -- --gguf llama1b=/path/model.gguf …
 ```
 
-輸出 `eval-out/report.md` 與 `runs.json`。M0 的模型選定（繁體中文純度、行動格式遵守率、shell 題）以這份報告為依據。
+輸出 `eval-out/report.md` 與 `runs.json`。M0 的模型選定（繁體中文純度、行動格式遵守率、shell 題）以這份報告為依據。第一次以真實模型（雲端 CPU 上的 0.5B、1B GGUF）執行的基線見 `docs/eval/2026-10-31-cloud-cpu-small-models.md`。
 
 ## 10. Vinculum 與 git 的雜湊（實驗結果）
 

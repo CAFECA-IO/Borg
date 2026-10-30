@@ -15,10 +15,14 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 fn usage() -> &'static str {
-    "usage: borg-eval --tasks DIR (--locutus NAME=URL#MODEL[@KEY_ENV] | --gguf NAME=PATH)... [--repeat N] [--only ID,ID] [--out DIR]"
+    "usage: borg-eval --tasks DIR (--locutus NAME=URL#MODEL[@KEY_ENV] | --gguf NAME=PATH)... [--repeat N] [--only ID,ID] [--timeout SECS] [--out DIR]"
 }
 
 fn subjects(args: &[String]) -> Result<Vec<Subject>, String> {
+    let timeout = flag(args, "--timeout")
+        .map(|t| t.parse::<u64>().map_err(|e| format!("--timeout: {e}")))
+        .transpose()?
+        .map(std::time::Duration::from_secs);
     let mut out = Vec::new();
     let mut i = 0;
     while i < args.len() {
@@ -48,13 +52,17 @@ fn subjects(args: &[String]) -> Result<Vec<Subject>, String> {
                         }
                         Ok(Box::new(h))
                     }),
+                    timeout,
                 });
                 i += 2;
             }
             "--gguf" => {
                 let v = next()?;
                 let (name, path) = v.split_once('=').ok_or(usage())?;
-                out.push(gguf(name.to_owned(), PathBuf::from(path))?);
+                let mut sub = gguf(name.to_owned(), PathBuf::from(path))?;
+                // 本機模型預設放寬到 300 秒（弱 CPU 上長提示的預填很慢）
+                sub.timeout = timeout.or(Some(std::time::Duration::from_secs(300)));
+                out.push(sub);
                 i += 2;
             }
             _ => i += 1,
@@ -72,9 +80,10 @@ fn gguf(name: String, path: PathBuf) -> Result<Subject, String> {
             Ok(Box::new(borg_llm::llama::LlamaLocutus::load(
                 n2.clone(),
                 &path,
-                4096,
+                8192,
             )?))
         }),
+        timeout: None,
     })
 }
 

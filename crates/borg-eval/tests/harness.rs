@@ -125,6 +125,7 @@ fn subject(name: &str, plans: Vec<(&'static str, Vec<&'static str>)>) -> Subject
                 i: 0,
             }))
         }),
+        timeout: None,
     }
 }
 
