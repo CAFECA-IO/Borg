@@ -63,13 +63,16 @@ pub fn argv_shell_mixup(argv: &[String]) -> Option<String> {
     if let Some(op) = argv.iter().find(|a| SHELL_OPERATORS.contains(&a.as_str())) {
         return Some(format!("argv 裡有 shell 運算子 `{op}`。{advice}"));
     }
+    // 參數整個包在引號裡：在 argv 中引號是字面上的字元（例如 awk 收到 `'{print $1}'` 會語法錯誤）。
+    // 參數內部的 `;`、`|` 則不檢查：`python3 -c "a; b"`、`grep -E "a|b"` 都是正常的 argv。
     if let Some(a) = argv.iter().skip(1).find(|a| {
-        a.contains(char::is_whitespace)
-            && [" | ", " > ", " >> ", "; ", " && ", " < "]
-                .iter()
-                .any(|op| a.contains(op))
+        a.len() >= 2
+            && ((a.starts_with('\'') && a.ends_with('\''))
+                || (a.starts_with('"') && a.ends_with('"')))
     }) {
-        return Some(format!("argv 的參數 `{a}` 含 shell 語法。{advice}"));
+        return Some(format!(
+            "argv 的參數 `{a}` 外面包著引號；argv 不經過 shell，引號會原封不動傳給程式。把引號拿掉，或改用 {{\"action\":\"run\",\"shell\":\"…\"}}"
+        ));
     }
     None
 }
@@ -250,7 +253,7 @@ mod tests {
                 "README.md",
             ]),
             v(&["for f in photos/*.jpeg; do mv \"$f\" x; done"]),
-            v(&["ls", "photos/*.jpeg > temp.txt; mv a b"]),
+            v(&["awk", "'{s+=$3} END {print s}'", "sales.csv"]),
         ] {
             match plan_run(&argv, None, &wd()) {
                 RunPlan::Refused(why) => assert!(why.contains("\"shell\""), "{why}"),
@@ -262,6 +265,8 @@ mod tests {
             v(&["grep", "-E", "a|b", "f.txt"]),
             v(&["cat", "my notes.txt"]),
             v(&["echo", "a;b"]),
+            v(&["python3", "-c", "import json; print(1)"]),
+            v(&["find", "files", "-printf", "%s %p | x"]),
         ] {
             assert!(
                 matches!(plan_run(&argv, None, &wd()), RunPlan::Check { .. }),

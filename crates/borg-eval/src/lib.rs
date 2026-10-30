@@ -362,6 +362,32 @@ pub fn summarize(subject: &str, runs: &[RunResult]) -> Summary {
     }
 }
 
+/// 先以一個很短的請求確認受測對象可用（例如 Ollama 沒有這個模型時回 404），避免整組任務都白跑。
+pub fn preflight(subject: &Subject) -> Result<(), String> {
+    let mut l = (subject.make)()?;
+    let req = LlmRequest {
+        model: "preflight".into(),
+        prompt: borg_llm::Prompt::new(
+            vec![borg_llm::Section::public(
+                "format",
+                "只輸出一個 JSON 物件。",
+            )],
+            vec![borg_llm::Section::public(
+                "task",
+                r#"回覆 {"action":"done","summary":"ok"}"#,
+            )],
+        )
+        .map_err(|e| e.to_string())?,
+        max_tokens: 32,
+        schema: None,
+        idem_key: borg_types::sha256(b"borg-eval-preflight"),
+    };
+    let t = subject.timeout.unwrap_or(Duration::from_secs(120));
+    l.complete(&req, t)
+        .map(|_| ())
+        .map_err(|e| format!("{}: {e}", subject.name))
+}
+
 /// 跑完整組：每個受測對象 × 每個任務 × `repeat` 次。
 pub fn run_suite(
     tasks: &[Task],

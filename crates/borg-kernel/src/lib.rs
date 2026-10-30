@@ -156,6 +156,17 @@ const FORMAT: &str = "每一步只輸出一個 JSON 物件（行動格式）：\
 做法：改檔案前先讀出完整內容（write 會整個覆蓋）；宣告完成前先檢查結果（例如讀出產生的檔案），不要憑推測回報。\n\
 語言：所有文字（思考、摘要、寫出的中文內容）一律使用繁體中文（台灣用語），不使用簡體字。";
 
+/// 執行環境的說明：模型預設以 GNU/Linux 的指令思考，在 macOS 上常用到 BSD 版沒有的選項。
+fn environment_text() -> String {
+    match std::env::consts::OS {
+        "macos" => "執行環境：macOS（BSD 版指令，不是 GNU）。注意：`sed -i` 要寫成 `sed -i '' …`；`find` 沒有 `-printf`；\
+`du` 沒有 `-b`（用 `wc -c` 或 `stat -f %z` 取得大小）；沒有 `rename`；可以用 python3。"
+            .into(),
+        "linux" => "執行環境：Linux（GNU 版指令）；可以用 python3。".into(),
+        os => format!("執行環境：{os}。"),
+    }
+}
+
 pub struct Kernel {
     pub cfg: KernelConfig,
     log: EventLog,
@@ -542,6 +553,11 @@ impl Kernel {
                 name: "format".into(),
                 private: false,
                 text: FORMAT.into(),
+            },
+            InputSection {
+                name: "environment".into(),
+                private: false,
+                text: environment_text(),
             },
         ]
     }

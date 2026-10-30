@@ -118,6 +118,19 @@ fn run() -> Result<(), String> {
     if subjects.is_empty() {
         return Err(usage().into());
     }
+    let mut failed = Vec::new();
+    for s in &subjects {
+        eprintln!("borg-eval: checking {} …", s.name);
+        if let Err(e) = borg_eval::preflight(s) {
+            failed.push(e);
+        }
+    }
+    if !failed.is_empty() {
+        return Err(format!(
+            "subjects not usable (Ollama: `ollama pull <model>`; check the URL and model name):\n  {}",
+            failed.join("\n  ")
+        ));
+    }
     let repeat: u32 = flag(&args, "--repeat")
         .and_then(|r| r.parse().ok())
         .unwrap_or(1);

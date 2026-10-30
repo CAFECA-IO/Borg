@@ -203,3 +203,40 @@ fn suite_compares_subjects() {
     assert!(md.contains("| good | 2/2 | 100% |"), "{md}");
     assert!(md.contains("| bad |"));
 }
+
+struct Missing;
+
+impl Locutus for Missing {
+    fn id(&self) -> &str {
+        "missing"
+    }
+    fn kind(&self) -> Route {
+        Route::Public
+    }
+    fn price(&self) -> Price {
+        Price {
+            input_per_mtok: 0,
+            cached_per_mtok: 0,
+            output_per_mtok: 0,
+            cache_ttl_s: 300,
+        }
+    }
+    fn complete(&mut self, _r: &LlmRequest, _t: Duration) -> Result<LlmReply, LocutusError> {
+        Err(LocutusError::Rejected(
+            "HTTP 404: model 'x' not found".into(),
+        ))
+    }
+}
+
+#[test]
+fn preflight_rejects_an_unusable_subject() {
+    let bad = Subject {
+        name: "x".into(),
+        make: Box::new(|| Ok(Box::new(Missing))),
+        timeout: None,
+    };
+    let e = borg_eval::preflight(&bad).unwrap_err();
+    assert!(e.contains("not found"), "{e}");
+    let ok = subject("ok", vec![]);
+    borg_eval::preflight(&ok).unwrap();
+}
