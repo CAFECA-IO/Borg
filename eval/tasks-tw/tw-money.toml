@@ -1,0 +1,11 @@
+id = "tw-money"
+tags = ["tw"]
+request = "amounts.txt 每行一個新臺幣金額（整數）。依原順序寫成「NT$1,234,567」的格式到 money.txt。"
+max_steps = 6
+
+[[setup]]
+path = "amounts.txt"
+content = "1234567\n500\n1000\n98765432\n0\n"
+
+[check]
+run = '''python3 -c 'import sys; sys.exit(0 if open("money.txt", encoding="utf-8").read().rstrip() == "NT$1,234,567\nNT$500\nNT$1,000\nNT$98,765,432\nNT$0" else 1)''''

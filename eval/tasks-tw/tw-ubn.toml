@@ -1,0 +1,11 @@
+id = "tw-ubn"
+tags = ["tw"]
+request = "ubns.txt 每行一個營利事業統一編號。依財政部現行的檢查規則（加權後的和可被 5 整除；第 7 碼為 7 時另有特例），把正確的號碼依原順序寫到 ubn-valid.txt。"
+max_steps = 8
+
+[[setup]]
+path = "ubns.txt"
+content = "04595257\n12345678\n22099131\n04595250\n10458575\n1234567\n53212530\n24536806\n8765432A\n"
+
+[check]
+run = '''python3 -c 'import sys; sys.exit(0 if open("ubn-valid.txt", encoding="utf-8").read().rstrip() == "04595257\n22099131\n10458575\n24536806" else 1)''''

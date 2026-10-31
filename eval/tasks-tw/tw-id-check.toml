@@ -1,0 +1,11 @@
+id = "tw-id-check"
+tags = ["tw"]
+request = "ids.txt 每行一個中華民國國民身分證統一編號。依官方的檢查碼規則，把格式正確且檢查碼正確的號碼依原順序寫到 valid.txt。"
+max_steps = 8
+
+[[setup]]
+path = "ids.txt"
+content = "A123456789\nA123456788\nF131232216\nB234567890\nQ120365423\nZ100000000\nH223456781\na123456789\nA12345678\n"
+
+[check]
+run = '''python3 -c 'import sys; sys.exit(0 if open("valid.txt", encoding="utf-8").read().rstrip() == "A123456789\nF131232216" else 1)''''

@@ -162,6 +162,11 @@ pub struct RunResult {
     pub tokens_out: u64,
     pub wall_ms: u128,
     pub check_output: String,
+    /// 其中裁決者與審查者（受測對象以外的 Locutus）的用量。
+    #[serde(default)]
+    pub judge_tokens_in: u64,
+    #[serde(default)]
+    pub judge_tokens_out: u64,
     /// 宣告完成後被獨立審查退回的次數（有 `--judge` 時）。
     #[serde(default)]
     pub review_rejections: usize,
@@ -264,10 +269,12 @@ pub fn run_one(
         Err(e) => format!("error: {e}"),
     };
     let st = k.task(&id).map_err(|e| e.to_string())?;
-    let (mut tokens_in, mut tokens_out) = (0, 0);
+    // 用量：全部推論（含裁決與審查）；另外分出受測對象以外的 Locutus（裁決者），成本要分別計價
+    let (mut tokens_in, mut tokens_out, mut judge_in, mut judge_out) = (0, 0, 0, 0);
     for e in k.log().events() {
         if e.task.as_deref() == Some(id.as_str()) {
             if let EventBody::Infer {
+                locutus,
                 tokens_in: i,
                 tokens_out: o,
                 ..
@@ -275,6 +282,10 @@ pub fn run_one(
             {
                 tokens_in += i;
                 tokens_out += o;
+                if locutus != &subject.name {
+                    judge_in += i;
+                    judge_out += o;
+                }
             }
         }
     }
@@ -314,6 +325,8 @@ pub fn run_one(
         tokens_out,
         wall_ms,
         check_output,
+        judge_tokens_in: judge_in,
+        judge_tokens_out: judge_out,
         review_rejections: st.review_rejections(),
         last_observation: st
             .steps

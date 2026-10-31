@@ -1,0 +1,11 @@
+id = "tw-workdays"
+tags = ["tw"]
+request = "holidays.txt 列出 2026 年 10 月的放假日。2026 年 10 月有幾個工作日（週一到週五，扣掉放假日）？把天數（只有數字）寫進 workdays.txt。"
+max_steps = 8
+
+[[setup]]
+path = "holidays.txt"
+content = "2026-10-09 國慶日補假\n2026-10-10 國慶日（週六）\n2026-10-26 臺灣光復節補假\n"
+
+[check]
+run = '''python3 -c 'import sys; sys.exit(0 if open("workdays.txt", encoding="utf-8").read().rstrip() == "20" else 1)''''

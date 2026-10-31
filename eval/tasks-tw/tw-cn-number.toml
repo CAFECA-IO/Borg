@@ -1,0 +1,11 @@
+id = "tw-cn-number"
+tags = ["tw"]
+request = "cn.txt 每行一個中文數字（例如 一千零二十）。依原順序換成阿拉伯數字寫到 numbers.txt。"
+max_steps = 8
+
+[[setup]]
+path = "cn.txt"
+content = "一千零二十\n三萬五千\n兩百零七\n十二\n九十九萬九千九百九十九\n一億零三百\n"
+
+[check]
+run = '''python3 -c 'import sys; sys.exit(0 if open("numbers.txt", encoding="utf-8").read().rstrip() == "1020\n35000\n207\n12\n999999\n100000300" else 1)''''

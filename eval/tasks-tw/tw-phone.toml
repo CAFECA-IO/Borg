@@ -1,0 +1,11 @@
+id = "tw-phone"
+tags = ["tw"]
+request = "phones.txt 有各種格式的台灣電話號碼。只取出手機號碼，統一寫成 09XX-XXX-XXX，去除重複後依數字排序寫到 mobiles.txt。"
+max_steps = 8
+
+[[setup]]
+path = "phones.txt"
+content = "+886 912 345 678\n0912-345-678\n886933111222\n(02)2345-6789\n0933 111 222\n+886-958-000-111\n07-3456789\n0921345678\n"
+
+[check]
+run = '''python3 -c 'import sys; sys.exit(0 if open("mobiles.txt", encoding="utf-8").read().rstrip() == "0912-345-678\n0921-345-678\n0933-111-222\n0958-000-111" else 1)''''

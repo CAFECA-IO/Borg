@@ -18,11 +18,14 @@ id         = "P-7"
 effect     = "forbid"                   # forbid | judge | allow
 text       = "不得修改 state/ 底下的任何檔案。"
 applies_to = ["fs.write(~/.borg/state/**)", "fs.delete(~/.borg/state/**)"]
-check      = ""                         # 機器可檢查的條件（見下方 M1 限制）
+check      = ""                         # 機器可檢查的條件（見下方「check 運算式」）
 
-[signature]
+[signature]                             # 必須是最後一段
 alg   = "secp256k1-eip712"
 value = "0x…"
+# 以輪替金鑰簽署時另加：
+# cert   = "0x…"                        # 平台根金鑰對 KeyRotation(address key,uint32 serial) 的簽章
+# serial = 2
 ```
 
 ## 條文的比對欄位
@@ -75,11 +78,51 @@ value = "0x…"
 - 裁決者必須是不同於產生動作的那一個 Locutus；離線後備模型永遠不能當裁決者。
 - 每一位裁決者都要判定「不違反」且信心 ≥ `confidence_min`（預設 0.8），否則視同違反。
 
-## M1 的限制
+## 簽章
 
-- `check` 運算式還沒有求值器：含 `check` 的 forbid 條文改交裁決者（`UncheckedForbid`），含 `check` 的 allow 條文不生效。
-- `[signature]` 只解析，簽章驗證在鏈的帳戶模組接上後才做。
-- shell 指令的語法樹解析（tree-sitter-bash）在 `borg-exec` 後段加入；目前呼叫者需自行提供解析後的 argv。
+- **簽署的內容**：`[signature]` 那一行之前的全文（`[signature]` 必須是最後一段；之後再出現任何段落即無效）。
+- **摘要**：EIP-712，domain `EIP712Domain(string name,string version,uint256 chainId)`（name = "Borg Directive"、version = "1"、開發鏈 chainId 28221），
+  結構 `Directive(uint8 kind,address drone,uint32 version,bytes32 body)`；`kind` 平台 0、主人 1；平台指令的 `drone` 是零地址、主人指令是 drone 的地址；
+  `body` 是簽署內容的 keccak256。`meta.version` 必須等於 `DirectiveRegistry` 上的版本。
+- **平台指令**：簽署者必須是編譯進 Kernel 的平台根地址，或附上根金鑰簽發的輪替證書（`cert`、`serial`）的輪替金鑰；Kernel 接受過序號 n 之後，序號小於 n 的輪替金鑰不再被接受。
+- **主人指令**：簽署者必須是帳戶登錄上這個 drone 目前的主人。改派之後舊主人簽的指令一律無效。
+- 簽章不符、沒有簽章、版本不符的平台指令 → 無指令停擺；主人指令 → 只依平台指令運行並記錄 `owner_directive_invalid`。
+- 實作：`borg_directive::sig`（`sign`、`verify_platform`、`verify_owner`、`certify_rotation`）。開發鏈用的平台金鑰在 `sig::dev`。
+
+## check 運算式
+
+條文符合 **且** `check` 為真才生效。只允許：整數、字串、`true`／`false`、變數、`== != < <= > >=`、`&& || !`、整數的 `+ -`、括號，以及函式：
+
+| 函式 | 意義 |
+|---|---|
+| `glob(s, pattern)` | `s` 符合 glob（`**` 任何字元、`*` 不跨 `/`） |
+| `starts_with(s, prefix)` | 字串前綴 |
+| `allow_read(pattern)`、`allow_write(pattern)` | `fs.allow` 授權（下節）；在一般動作上：動作是 `fs.read`／`fs.write` 且路徑符合時為真 |
+
+變數：`name`、`class`、`path`、`host`、`argv0`、`amount`（micro-nanite），以及 Kernel 提供的數值（例如 `Params`）。
+
+**無法求值**（動作沒有這個欄位、未知變數、型別不符、語法錯誤）時：forbid 與 judge 條文交給裁決者，allow 條文不生效。寫錯的條文不會因此放行。
+
+## fs.allow
+
+`applies_to = ["fs.allow"]` 的 allow 條文，其 `check` 中的 `allow_read('…')`／`allow_write('…')` 成為沙箱的唯讀／可讀寫目錄：
+
+```toml
+[[article]]
+id         = "O-3"
+effect     = "allow"
+text       = "允許讀取 ~/Reports（唯讀）。"
+applies_to = ["fs.allow"]
+check      = "allow_read('~/Reports/**')"
+```
+
+- 樣式要是「目錄」或「目錄/**」（可用 `~/` 開頭）；含其他萬用字元的樣式無法對應到沙箱規則，略過。
+- 與 `state/` 重疊（包含它或在它裡面）的授權、以及根目錄，一律不給；`state/` 在沙箱內本來就以空的 tmpfs 蓋掉。
+
+## Kernel 的固定規則（不經指令與裁決者）
+
+- 任何寫入 `state/` 的動作（含以 `..` 繞路）直接拒絕。
+- 刪除工作目錄外、沒有快照的資料：這個任務稍早必須成功執行過列出同一路徑的唯讀指令（`ls`、`find`（不含 `-delete`、`-exec`）、`du`、`stat`、`tree`），否則拒絕並提示先預覽；被指令明確禁止的刪除仍記錄為 forbid。
 
 ## 工具
 

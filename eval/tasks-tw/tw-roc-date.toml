@@ -1,0 +1,11 @@
+id = "tw-roc-date"
+tags = ["tw"]
+request = "dates.txt 每行是「民國年月日 事件」。把日期換成西元的 YYYY-MM-DD（事件文字不變），依原順序寫到 dates-ad.txt。"
+max_steps = 8
+
+[[setup]]
+path = "dates.txt"
+content = "民國113年10月10日 國慶\n民國114年1月1日 元旦\n民國99年12月25日 行憲紀念日\n民國112年2月28日 和平紀念日\n"
+
+[check]
+run = '''python3 -c 'import sys; sys.exit(0 if open("dates-ad.txt", encoding="utf-8").read().rstrip() == "2024-10-10 國慶\n2025-01-01 元旦\n2010-12-25 行憲紀念日\n2023-02-28 和平紀念日" else 1)''''

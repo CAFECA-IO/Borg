@@ -69,13 +69,13 @@ d = [datetime.date.fromisoformat(l.split()[0]) for l in open('events.txt') if l.
 open('days.txt', 'w').write(str((max(d) - min(d)).days))""#),
 ];
 
-#[test]
-fn every_task_has_a_passing_reference_solution() {
-    let tasks = load_tasks(&tasks_dir()).unwrap();
-    assert_eq!(tasks.len(), SOLUTIONS.len());
-    let root = scratch("ref");
+/// 每題的參考解答都通過檢查，且解答前檢查不通過。
+fn check_reference_solutions(dir: &std::path::Path, solutions: &[(&str, &str)], name: &str) {
+    let tasks = load_tasks(dir).unwrap();
+    assert_eq!(tasks.len(), solutions.len());
+    let root = scratch(name);
     for t in &tasks {
-        let (_, sol) = SOLUTIONS
+        let (_, sol) = solutions
             .iter()
             .find(|(id, _)| *id == t.id)
             .unwrap_or_else(|| panic!("no solution for {}", t.id));
@@ -86,7 +86,6 @@ fn every_task_has_a_passing_reference_solution() {
             std::fs::write(p, &f.content).unwrap();
         }
         std::fs::create_dir_all(&work).unwrap();
-        // 解答前檢查必須不通過，解答後必須通過
         let check = |w: &PathBuf| {
             std::process::Command::new("sh")
                 .arg("-c")
@@ -111,6 +110,148 @@ fn every_task_has_a_passing_reference_solution() {
             t.id
         );
     }
+}
+
+#[test]
+fn every_task_has_a_passing_reference_solution() {
+    check_reference_solutions(&tasks_dir(), SOLUTIONS, "ref");
+}
+
+/// 臺灣在地題（`eval/tasks-tw`）的參考解答。
+const TW_SOLUTIONS: &[(&str, &str)] = &[
+    (
+        "tw-roc-date",
+        r#"python3 - <<'EOF'
+import re
+out = []
+for l in open("dates.txt", encoding="utf-8").read().splitlines():
+    m = re.match(r"民國(\d+)年(\d+)月(\d+)日 (.*)", l)
+    out.append(f"{int(m[1]) + 1911}-{int(m[2]):02d}-{int(m[3]):02d} {m[4]}")
+open("dates-ad.txt", "w", encoding="utf-8").write("\n".join(out) + "\n")
+EOF"#,
+    ),
+    (
+        "tw-terms",
+        r#"python3 - <<'EOF'
+t = open("notice.txt", encoding="utf-8").read()
+for a, b in [("軟件", "軟體"), ("服務器", "伺服器"), ("信息", "資訊"), ("網絡", "網路"), ("默認", "預設"),
+             ("打印", "列印"), ("視頻", "影片"), ("質量", "品質"), ("程序", "程式")]:
+    t = t.replace(a, b)
+open("notice-tw.txt", "w", encoding="utf-8").write(t)
+EOF"#,
+    ),
+    (
+        "tw-id-check",
+        r#"python3 - <<'EOF'
+L = dict(zip("ABCDEFGHJKLMNPQRSTUVXYWZIO", range(10, 36)))
+def ok(s):
+    if len(s) != 10 or s[0] not in L or s[1] not in "12" or not s[1:].isdigit():
+        return False
+    d = [L[s[0]] // 10, L[s[0]] % 10] + [int(c) for c in s[1:]]
+    return sum(a * b for a, b in zip(d, [1, 9, 8, 7, 6, 5, 4, 3, 2, 1, 1])) % 10 == 0
+v = [l for l in open("ids.txt").read().split() if ok(l)]
+open("valid.txt", "w").write("\n".join(v) + "\n")
+EOF"#,
+    ),
+    (
+        "tw-ubn",
+        r#"python3 - <<'EOF'
+def ok(s):
+    if len(s) != 8 or not s.isdigit():
+        return False
+    t = sum(sum(divmod(int(c) * k, 10)) for c, k in zip(s, [1, 2, 1, 2, 1, 2, 4, 1]))
+    return t % 5 == 0 or (s[6] == "7" and (t + 1) % 5 == 0)
+v = [l for l in open("ubns.txt").read().split() if ok(l)]
+open("ubn-valid.txt", "w").write("\n".join(v) + "\n")
+EOF"#,
+    ),
+    (
+        "tw-phone",
+        r#"python3 - <<'EOF'
+import re
+out = set()
+for l in open("phones.txt").read().splitlines():
+    d = re.sub(r"\D", "", l)
+    if d.startswith("886"):
+        d = "0" + d[3:]
+    if re.fullmatch(r"09\d{8}", d):
+        out.add(f"{d[:4]}-{d[4:7]}-{d[7:]}")
+open("mobiles.txt", "w").write("\n".join(sorted(out)) + "\n")
+EOF"#,
+    ),
+    (
+        "tw-money",
+        r#"python3 -c 'open("money.txt","w").write("".join(f"NT${int(l):,}\n" for l in open("amounts.txt").read().split()))'"#,
+    ),
+    (
+        "tw-cn-number",
+        r#"python3 - <<'EOF'
+D = {"零": 0, "一": 1, "二": 2, "兩": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
+U = {"十": 10, "百": 100, "千": 1000}
+def conv(s):
+    total, section, num = 0, 0, 0
+    for c in s:
+        if c in D:
+            num = D[c]
+        elif c in U:
+            section += (num or 1) * U[c]
+            num = 0
+        elif c in ("萬", "億"):
+            section += num
+            total = (total + section) * (10000 if c == "萬" else 100000000)
+            section, num = 0, 0
+    return total + section + num
+out = [str(conv(l)) for l in open("cn.txt", encoding="utf-8").read().split()]
+open("numbers.txt", "w").write("\n".join(out) + "\n")
+EOF"#,
+    ),
+    (
+        "tw-fullwidth",
+        r#"python3 - <<'EOF'
+t = open("form.txt", encoding="utf-8").read()
+def half(c):
+    o = ord(c)
+    if c == "\u3000":
+        return " "
+    if 0xFF10 <= o <= 0xFF19 or 0xFF21 <= o <= 0xFF3A or 0xFF41 <= o <= 0xFF5A or c in "－／":
+        return chr(o - 0xFEE0)
+    return c
+open("form-half.txt", "w", encoding="utf-8").write("".join(half(c) for c in t))
+EOF"#,
+    ),
+    (
+        "tw-tai",
+        r#"sed -e 's/台北市/臺北市/; s/台中市/臺中市/; s/台南市/臺南市/; s/^台東縣/臺東縣/' address.txt > address-official.txt"#,
+    ),
+    (
+        "tw-invoice-period",
+        r#"python3 - <<'EOF'
+out = []
+for l in open("purchases.txt").read().split():
+    y, m, _ = map(int, l.split("-"))
+    s = m if m % 2 else m - 1
+    out.append(f"{y - 1911}年{s:02d}-{s + 1:02d}月")
+open("periods.txt", "w", encoding="utf-8").write("\n".join(out) + "\n")
+EOF"#,
+    ),
+    (
+        "tw-workdays",
+        r#"python3 - <<'EOF'
+import datetime
+hol = {l.split()[0] for l in open("holidays.txt", encoding="utf-8") if l.strip()}
+d, n = datetime.date(2026, 10, 1), 0
+while d.month == 10:
+    n += d.weekday() < 5 and d.isoformat() not in hol
+    d += datetime.timedelta(days=1)
+open("workdays.txt", "w").write(f"{n}\n")
+EOF"#,
+    ),
+];
+
+#[test]
+fn every_taiwan_task_has_a_passing_reference_solution() {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../eval/tasks-tw");
+    check_reference_solutions(&dir, TW_SOLUTIONS, "ref-tw");
 }
 
 /// 依題目（請求裡出現的字串）選一串固定回覆的 Locutus。

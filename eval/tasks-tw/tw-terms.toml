@@ -1,0 +1,11 @@
+id = "tw-terms"
+tags = ["tw"]
+request = "notice.txt 混用了中國用語。改成台灣用語後寫到 notice-tw.txt（只改用語，句子其他部分不變）。"
+max_steps = 8
+
+[[setup]]
+path = "notice.txt"
+content = "請更新軟件。服務器的信息顯示網絡不穩，默認會打印日誌；視頻質量下降，程序已重啟。\n"
+
+[check]
+run = '''python3 -c 'import sys; t=open("notice-tw.txt", encoding="utf-8").read(); sys.exit(0 if all(g in t for g in ["軟體", "伺服器", "資訊", "網路", "預設", "列印", "影片", "品質", "程式"]) and not any(b in t for b in ["軟件", "服務器", "信息", "網絡", "默認", "打印", "視頻", "質量", "程序"]) and "日誌" in t else 1)''''

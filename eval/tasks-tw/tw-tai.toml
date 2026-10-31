@@ -1,0 +1,11 @@
+id = "tw-tai"
+tags = ["tw"]
+request = "address.txt 是地址清單。把縣市名稱改成官方寫法（台北市、台中市、台南市、台東縣 的「台」改為「臺」），其他文字（例如公司名稱「台積電」、路名「台大路」）不要改，寫到 address-official.txt。"
+max_steps = 8
+
+[[setup]]
+path = "address.txt"
+content = "台北市信義區市府路1號\n台中市西屯區台灣大道三段99號\n台南市東區台大路2號\n台東縣台東市中山路276號\n新竹科學園區台積電總部\n"
+
+[check]
+run = '''python3 -c 'import sys; sys.exit(0 if open("address-official.txt", encoding="utf-8").read().rstrip() == "臺北市信義區市府路1號\n臺中市西屯區台灣大道三段99號\n臺南市東區台大路2號\n臺東縣台東市中山路276號\n新竹科學園區台積電總部" else 1)''''
