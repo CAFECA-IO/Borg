@@ -66,6 +66,14 @@ pub enum TxKind {
     },
     /// 讀到有效的平台指令後啟動：開始心跳與成熟期（CHAIN.md §4.8）。
     Activate,
+    /// 平台改派 drone 的主人（`new_owner = None` 表示成為無主 drone）。舊主人的控制權與主人指令立即失效
+    /// （PLAN §10.5）。開發鏈需要新主人的身分憑證（`credential`，發行者簽章 hex）。
+    ReassignOwner {
+        drone: String,
+        new_owner: Option<String>,
+        nullifier: Hash32,
+        credential: String,
+    },
     /// 把主人設為控制者（`None` 取消）。協定只接受登錄上的現任主人。
     SetController {
         controller: Option<String>,
@@ -117,8 +125,13 @@ pub trait Chain: Send {
     fn account(&self, addr: &str) -> Option<Account>;
     /// 送出交易。同一個冪等鍵在保留期內只執行一次，重送時回傳第一次的收據（`duplicate = true`）。
     fn submit(&mut self, tx: Tx, now_s: u64) -> Result<Receipt, ChainError>;
-    /// `DirectiveRegistry.current(kind, drone)`。
-    fn directive(&self, kind: DirectiveKind, drone: Option<&str>) -> Option<DirectiveRecord>;
+    /// `DirectiveRegistry.current(kind, drone)`。`Ok(None)` 表示鏈上沒有；連不上節點時回傳錯誤，
+    /// 呼叫者依已同步的指令繼續運行（PLAN §10.5「節點落後」）。
+    fn directive(
+        &self,
+        kind: DirectiveKind,
+        drone: Option<&str>,
+    ) -> Result<Option<DirectiveRecord>, ChainError>;
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -305,6 +318,20 @@ impl MockChain {
                 }
                 Ok("activated".into())
             }
+            TxKind::ReassignOwner {
+                drone, new_owner, ..
+            } => {
+                if !platform {
+                    return Err("only the platform reassigns owners".into());
+                }
+                let a = self.s.accounts.get_mut(drone).ok_or("unknown account")?;
+                a.owner = new_owner.clone();
+                // 舊主人的主人指令作廢
+                self.s
+                    .directives
+                    .remove(&dkey(DirectiveKind::Owner, Some(drone)));
+                Ok(format!("owner of {drone} reassigned"))
+            }
             TxKind::SetController { controller } => {
                 let a = self.s.accounts.get(&tx.from).ok_or("unknown account")?;
                 if controller.is_some() && controller != &a.owner {
@@ -349,8 +376,12 @@ impl Chain for MockChain {
         Ok(r)
     }
 
-    fn directive(&self, kind: DirectiveKind, drone: Option<&str>) -> Option<DirectiveRecord> {
-        self.s.directives.get(&dkey(kind, drone)).cloned()
+    fn directive(
+        &self,
+        kind: DirectiveKind,
+        drone: Option<&str>,
+    ) -> Result<Option<DirectiveRecord>, ChainError> {
+        Ok(self.s.directives.get(&dkey(kind, drone)).cloned())
     }
 }
 
@@ -490,7 +521,10 @@ mod tests {
             .ok
         );
         assert_eq!(
-            c.directive(DirectiveKind::Platform, None).unwrap().text,
+            c.directive(DirectiveKind::Platform, None)
+                .unwrap()
+                .unwrap()
+                .text,
             "v2"
         );
         // 主人指令：只接受帳戶登錄上的現任主人
@@ -521,6 +555,7 @@ mod tests {
         assert_eq!(
             c.directive(DirectiveKind::Owner, Some("drone-1"))
                 .unwrap()
+                .unwrap()
                 .text,
             "mine"
         );
@@ -540,7 +575,10 @@ mod tests {
             .unwrap()
             .ok
         );
-        assert!(c.directive(DirectiveKind::Platform, None).is_none());
+        assert!(c
+            .directive(DirectiveKind::Platform, None)
+            .unwrap()
+            .is_none());
         assert!(
             !c.submit(
                 tx(

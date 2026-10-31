@@ -338,7 +338,11 @@ name = "borg-directive"
 version = "0.1.0"
 dependencies = [
  "borg-types",
+ "hex",
+ "k256 0.13.4",
  "serde",
+ "serde_json",
+ "sha3",
  "thiserror 2.0.21",
  "toml",
 ]
@@ -454,6 +458,7 @@ name = "borg-rpc"
 version = "0.1.0"
 dependencies = [
  "borg-chain",
+ "borg-directive",
  "borg-events",
  "borg-kernel",
  "borg-llm",

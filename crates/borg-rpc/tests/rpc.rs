@@ -72,7 +72,7 @@ fn start(name: &str, with_directive: bool) -> (PathBuf, Key, Key, Arc<Server>) {
                         kind: DirectiveKind::Platform,
                         drone: None,
                         version: 1,
-                        text: PLATFORM.into(),
+                        text: borg_directive::sig::dev::sign_platform(PLATFORM, 1),
                     },
                 },
                 0,

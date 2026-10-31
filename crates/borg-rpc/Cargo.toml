@@ -25,6 +25,7 @@ futures.workspace = true
 workspace = true
 
 [dev-dependencies]
+borg-directive.workspace = true
 libp2p.workspace = true
 borg-chain.workspace = true
 borg-llm.workspace = true

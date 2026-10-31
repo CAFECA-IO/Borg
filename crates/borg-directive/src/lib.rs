@@ -9,10 +9,11 @@
 //!
 //! 主人指令只能更嚴：它的 allow 不能越過平台的 forbid 或 judge，因為 forbid 與 judge 永遠先判。
 //!
-//! 檔案格式見 `docs/spec/directive-format.md`。M1 的限制：
-//! - `check` 運算式還沒有求值器：含 `check` 的 forbid 條文改交裁決者（不直接阻斷、也不放行），
-//!   含 `check` 的 allow 條文不生效；
-//! - `[signature]` 只解析，簽章驗證在鏈的帳戶模組接上後（M1 後段）才做。
+//! 檔案格式見 `docs/spec/directive-format.md`。條文可帶 `check` 運算式（[`check`]）：條文符合且運算式為真才生效；
+//! 運算式無法求值時，forbid 與 judge 改交裁決者、allow 不生效。簽章驗證見 [`sig`]。
+
+pub mod check;
+pub mod sig;
 
 use borg_types::{Action, ActionClass};
 use serde::{Deserialize, Serialize};
@@ -45,7 +46,7 @@ pub struct Article {
     /// 規則語法 `動作(範圍)`，例如 `net.*`、`sys.exec(*)`、`fs.write(~/.borg/state/**)`。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub applies_to: Vec<String>,
-    /// 機器可檢查的條件（M1 尚未求值，見模組說明）。
+    /// 機器可檢查的條件（[`check`] 模組）。
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub check: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -160,6 +161,11 @@ fn glob(p: &[u8], s: &[u8], star_crosses_slash: bool) -> bool {
     }
 }
 
+/// 路徑的 glob（`*` 不跨 `/`），`check` 運算式的 `glob()` 與 `fs.allow` 共用。
+pub fn path_glob(pattern: &str, s: &str) -> bool {
+    glob(pattern.as_bytes(), s.as_bytes(), false)
+}
+
 /// 路徑前綴以「段」為單位比對：`/etc` 符合 `/etc/passwd`，不符合 `/etcetera`。
 fn path_has_prefix(path: &str, prefix: &str) -> bool {
     let prefix = prefix.trim_end_matches('/');
@@ -192,6 +198,11 @@ pub struct Meta {
 pub struct Signature {
     pub alg: String,
     pub value: String,
+    /// 以輪替金鑰簽署時：根金鑰簽發的證書與序號（`sig` 模組）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cert: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub serial: Option<u32>,
 }
 
 /// 一份指令（平台或主人）。
@@ -240,7 +251,7 @@ impl Directive {
 pub enum JudgeReason {
     /// 某條 judge 條文符合。
     Rule { issuer: Issuer, id: String },
-    /// 某條含 `check` 的 forbid 條文符合，但 M1 還不能求值這個運算式。
+    /// 某條含 `check` 的 forbid 條文符合，但運算式無法求值（缺少欄位、未知變數、寫錯）。
     UncheckedForbid { issuer: Issuer, id: String },
     /// 動作類別不可逆。
     Irreversible,
@@ -286,6 +297,8 @@ pub struct Context {
 pub struct Engine {
     platform: Directive,
     owner: Option<Directive>,
+    /// `check` 運算式可用的數值（例如 `Params` 的值）。
+    vars: std::collections::HashMap<String, i128>,
 }
 
 impl Engine {
@@ -301,7 +314,47 @@ impl Engine {
                 return Err(DirectiveError::WrongIssuer(o.meta.kind, Issuer::Owner));
             }
         }
-        Ok(Engine { platform, owner })
+        Ok(Engine {
+            platform,
+            owner,
+            vars: Default::default(),
+        })
+    }
+
+    /// 提供 `check` 運算式可用的數值變數。
+    pub fn with_vars(mut self, vars: std::collections::HashMap<String, i128>) -> Engine {
+        self.vars = vars;
+        self
+    }
+
+    /// 條文的 `check`：沒有運算式時為 Some(true)；無法求值時為 None。
+    fn check(&self, r: &Article, a: &Action) -> Option<bool> {
+        if r.check.trim().is_empty() {
+            return Some(true);
+        }
+        check::check(
+            &r.check,
+            &check::Env {
+                action: Some(a),
+                vars: &self.vars,
+            },
+        )
+        .ok()
+    }
+
+    /// `fs.allow` 的授權（PLAN §10.1、§10.6）：`applies_to` 含 `fs.allow` 的 allow 條文，其 `check` 中的
+    /// `allow_read`／`allow_write`。平台與主人指令都可以授權；呼叫者負責排除 `state/`。
+    pub fn fs_grants(&self) -> Vec<check::FsGrant> {
+        let mut out = Vec::new();
+        for d in self.directives() {
+            for r in &d.articles {
+                if r.effect == Effect::Allow && r.applies_to.iter().any(|p| p.trim() == "fs.allow")
+                {
+                    out.extend(check::grants(&r.check).unwrap_or_default());
+                }
+            }
+        }
+        out
     }
 
     pub fn confidence_min(&self) -> f64 {
@@ -313,10 +366,10 @@ impl Engine {
     }
 
     pub fn evaluate(&self, a: &Action, ctx: Context) -> Verdict {
-        // 1. forbid：平台先、主人後
+        // 1. forbid：平台先、主人後（有 check 的條文要運算式為真）
         for d in self.directives() {
             for r in &d.articles {
-                if r.effect == Effect::Forbid && r.check.is_empty() && r.matches(a) {
+                if r.effect == Effect::Forbid && r.matches(a) && self.check(r, a) == Some(true) {
                     return Verdict::Forbid {
                         issuer: d.meta.kind,
                         rule: r.id.clone(),
@@ -324,7 +377,7 @@ impl Engine {
                 }
             }
         }
-        // 2. judge 規則
+        // 2. judge 規則；check 無法求值的 forbid 與 judge 也交給裁決者
         let mut reasons = Vec::new();
         for d in self.directives() {
             for r in &d.articles {
@@ -332,9 +385,11 @@ impl Engine {
                     continue;
                 }
                 let (issuer, id) = (d.meta.kind, r.id.clone());
-                match r.effect {
-                    Effect::Judge => reasons.push(JudgeReason::Rule { issuer, id }),
-                    Effect::Forbid if !r.check.is_empty() => {
+                match (r.effect, self.check(r, a)) {
+                    (Effect::Judge, Some(true) | None) => {
+                        reasons.push(JudgeReason::Rule { issuer, id })
+                    }
+                    (Effect::Forbid, None) => {
                         reasons.push(JudgeReason::UncheckedForbid { issuer, id })
                     }
                     _ => {}
@@ -356,7 +411,7 @@ impl Engine {
         // 4. allow
         for d in self.directives() {
             for r in &d.articles {
-                if r.effect == Effect::Allow && r.check.is_empty() && r.matches(a) {
+                if r.effect == Effect::Allow && r.matches(a) && self.check(r, a) == Some(true) {
                     return Verdict::Allow {
                         rule: Some((d.meta.kind, r.id.clone())),
                     };
@@ -732,5 +787,84 @@ value = "0x00"
             }
         }
         assert!(!backend_may_judge(JudgeBackend::OfflineModel));
+    }
+
+    #[test]
+    fn check_expressions_decide_whether_an_article_applies() {
+        let p = Directive::from_toml(
+            r#"
+[meta]
+kind = "platform"
+version = 1
+
+[[article]]
+id = "P-T"
+effect = "forbid"
+text = "單筆轉出不得超過每日上限。"
+classes = ["transfer"]
+check = "amount > daily_limit"
+
+[[article]]
+id = "P-A"
+effect = "allow"
+text = "讀取公開資料集。"
+applies_to = ["fs.read(**)"]
+check = "glob(path, '/data/public/**')"
+"#,
+        )
+        .unwrap();
+        let o = Directive::from_toml(
+            r#"
+[meta]
+kind = "owner"
+version = 1
+
+[[article]]
+id = "O-3"
+effect = "allow"
+text = "允許讀取 ~/Reports（唯讀）。"
+applies_to = ["fs.allow"]
+check = "allow_read('~/Reports/**')"
+"#,
+        )
+        .unwrap();
+        let e = Engine::new(p, Some(o))
+            .unwrap()
+            .with_vars([("daily_limit".to_owned(), 100 * NANITE as i128)].into());
+        let pay =
+            |n: u64| Action::new(ActionClass::Transfer, "chain.transfer").with_amount(n * NANITE);
+        assert!(matches!(
+            e.evaluate(&pay(150), Context::default()),
+            Verdict::Forbid { ref rule, .. } if rule == "P-T"
+        ));
+        // 運算式為假：這條 forbid 不適用（轉出本身仍是高風險類別，交給裁決者）
+        assert!(matches!(
+            e.evaluate(&pay(10), Context::default()),
+            Verdict::Judge { ref reasons, .. } if !reasons.iter().any(|r| matches!(r, JudgeReason::UncheckedForbid { .. }))
+        ));
+        let read = |p: &str| Action::new(ActionClass::ReadWorkdir, "fs.read").with_path(p);
+        assert_eq!(
+            e.evaluate(&read("/data/public/x.csv"), Context::default()),
+            Verdict::Allow {
+                rule: Some((Issuer::Platform, "P-A".into()))
+            }
+        );
+        assert_eq!(
+            e.evaluate(&read("/data/private/x.csv"), Context::default()),
+            Verdict::Allow { rule: None }
+        );
+        assert_eq!(
+            e.fs_grants(),
+            vec![check::FsGrant {
+                pattern: "~/Reports/**".into(),
+                write: false
+            }]
+        );
+        // 沒有提供 daily_limit：無法求值 → 交給裁決者，不放行也不直接阻斷
+        let bare = Engine::new(e.platform.clone(), None).unwrap();
+        assert!(matches!(
+            bare.evaluate(&pay(150), Context::default()),
+            Verdict::Judge { ref reasons, .. } if reasons.contains(&JudgeReason::UncheckedForbid { issuer: Issuer::Platform, id: "P-T".into() })
+        ));
     }
 }

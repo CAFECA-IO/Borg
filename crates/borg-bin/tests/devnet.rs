@@ -212,7 +212,10 @@ fn drone_lives_on_the_devnet() {
     let acct = drone.account(&cfg.drone_id).unwrap();
     assert_eq!(acct.balance, 100 * NANITE);
     assert_eq!(acct.owner.as_deref(), Some(owner));
-    let d = drone.directive(DirectiveKind::Platform, None).unwrap();
+    let d = drone
+        .directive(DirectiveKind::Platform, None)
+        .unwrap()
+        .unwrap();
     assert!(d.text.contains("[meta]"));
     // Re-running init is idempotent.
     init(&InitOptions {

@@ -401,6 +401,8 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
                     base,
                     policy,
                     env,
+                    grants_ro: vec![],
+                    grants_rw: vec![],
                 })
             }
             Err(e) => {

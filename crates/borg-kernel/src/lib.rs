@@ -10,7 +10,7 @@ pub mod providers;
 pub mod task;
 
 use borg_chain::{Chain, DirectiveKind, Tx, TxKind};
-use borg_directive::{Context, Directive, Effect, Engine, Issuer};
+use borg_directive::{sig, Context, Directive, Effect, Engine, Issuer};
 use borg_events::blob::BlobStore;
 use borg_events::model::{self, reconstruct, record_reply, record_request, InputSection};
 use borg_events::{idempotency_key, EventBody, EventLog, LogError, TaskOutcome};
@@ -49,6 +49,10 @@ pub struct KernelConfig {
     pub owner_forbids_public: bool,
     /// 完成前驗證：寫入之後沒讀出結果就 `done` 時提醒一次（預設開啟）。
     pub verify_before_done: bool,
+    /// 指令簽章的 EIP-712 鏈 id（開發鏈 28221）。
+    pub chain_id: u64,
+    /// 平台根地址。正式版使用編譯進 Kernel 的 [`sig::PLATFORM_ROOT`]；不從 `droned.toml` 讀取。
+    pub platform_root: String,
     /// 完成時的獨立審查：另一個 Locutus 對照要求與實際結果判斷是否完成（預設開啟；沒有其他 Locutus 時略過）。
     pub review_done: bool,
 }
@@ -69,6 +73,8 @@ impl KernelConfig {
             owner_forbids_public: false,
             verify_before_done: true,
             review_done: true,
+            chain_id: sig::DEV_CHAIN_ID,
+            platform_root: sig::PLATFORM_ROOT.into(),
         }
     }
 }
@@ -107,6 +113,9 @@ pub struct Status {
     pub standstill_reason: Option<String>,
     pub platform_directive: Option<u32>,
     pub owner_directive: Option<u32>,
+    /// 帳戶登錄上目前的主人地址（RPC 的主人角色依它決定）。
+    #[serde(default)]
+    pub owner: Option<String>,
     pub heartbeats: u64,
     pub chain_height: u64,
     pub balance: MicroNanite,
@@ -185,9 +194,76 @@ pub struct Kernel {
     platform: Option<(u32, Directive)>,
     owner: Option<(u32, Directive)>,
     standstill: Option<String>,
+    /// 上次驗證過的鏈上狀態；沒有變化時不重新解析與驗證。
+    directive_key: Option<DirectiveKey>,
+    /// 已接受的最大平台輪替金鑰序號（序號不能倒退）。
+    key_serial: u32,
+    chain_unreachable: bool,
+    /// 上一次錨定沒送出去，下一次心跳重送。
+    anchor_pending: bool,
     heartbeats: u64,
     paused: bool,
     cancels: Cancels,
+}
+
+/// 只依文字處理 `.` 與 `..`（不讀檔案系統），讓 `work/../state/x` 也被認出在 `state/` 內。
+fn lexical(p: &Path) -> PathBuf {
+    use std::path::Component;
+    let mut out = PathBuf::new();
+    for c in p.components() {
+        match c {
+            Component::ParentDir => {
+                out.pop();
+            }
+            Component::CurDir => {}
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+/// `fs.allow` 授權 → 沙箱的唯讀／可讀寫目錄（PLAN §10.6）。樣式要是「目錄」或「目錄/**」（可用 `~` 開頭）；
+/// 其他萬用字元無法對應到沙箱規則，略過。與 `state/` 重疊（包含它或在它裡面）以及根目錄的授權一律不給。
+pub fn grant_paths(
+    grants: &[borg_directive::check::FsGrant],
+    home: Option<&Path>,
+    state_dir: &Path,
+) -> (Vec<PathBuf>, Vec<PathBuf>) {
+    let (mut ro, mut rw) = (Vec::new(), Vec::new());
+    for g in grants {
+        let p = g.pattern.trim();
+        let p = p
+            .strip_suffix("/**")
+            .or_else(|| p.strip_suffix("/*"))
+            .unwrap_or(p);
+        if p.contains(['*', '?', '[']) {
+            continue;
+        }
+        let path = match p.strip_prefix("~/") {
+            Some(rest) => match home {
+                Some(h) => h.join(rest),
+                None => continue,
+            },
+            None if p.starts_with('/') => PathBuf::from(p),
+            None => continue,
+        };
+        if path.parent().is_none() || path.starts_with(state_dir) || state_dir.starts_with(&path) {
+            continue;
+        }
+        if g.write {
+            rw.push(path);
+        } else {
+            ro.push(path);
+        }
+    }
+    (ro, rw)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct DirectiveKey {
+    platform: (u32, u64),
+    owner: Option<(u32, u64)>,
+    owner_addr: Option<String>,
 }
 
 /// 任務的取消訊號，與常駐程式的 RPC 執行緒共用（工作執行緒忙著執行指令時也能取消）。
@@ -242,6 +318,10 @@ impl Kernel {
             platform: None,
             owner: None,
             standstill: Some("directives not loaded yet".into()),
+            directive_key: None,
+            key_serial: 0,
+            chain_unreachable: false,
+            anchor_pending: false,
             heartbeats: 0,
             paused: false,
             cancels: Cancels::default(),
@@ -278,90 +358,173 @@ impl Kernel {
 
     // ---------- 指令 ----------
 
-    /// 從鏈上讀取兩份指令（PLAN §10.5）。沒有有效的平台指令就進入停擺；主人指令無效時只依平台指令運行。
+    /// 從鏈上讀取兩份指令並驗證簽章（PLAN §10.5）。每一步開始前與每次心跳都會呼叫；鏈上的版本與區塊
+    /// 沒有變化時不重新解析。沒有有效的平台指令就進入停擺；主人指令無效時只依平台指令運行。
+    /// 連不上鏈節點時依已同步的指令繼續運行（還沒有同步過任何指令時停擺）。
     pub fn refresh_directives(&mut self, now: u64) -> Result<bool, KernelError> {
-        let rec = self.chain.directive(DirectiveKind::Platform, None);
-        let platform = match rec {
-            None => Err("no platform directive on chain".to_owned()),
-            Some(r) => match Directive::from_toml(&r.text) {
-                Ok(d) if d.meta.kind == Issuer::Platform => Ok((r.version, d)),
-                Ok(_) => Err("platform slot holds a non-platform directive".into()),
-                Err(e) => Err(format!("invalid platform directive v{}: {e}", r.version)),
-            },
-        };
-        let (pv, pd) = match platform {
-            Ok(x) => x,
-            Err(why) => {
-                if self.standstill.as_deref() != Some(why.as_str()) {
+        let drone = self.cfg.drone_id.clone();
+        let reads = self
+            .chain
+            .directive(DirectiveKind::Platform, None)
+            .and_then(|p| {
+                self.chain
+                    .directive(DirectiveKind::Owner, Some(&drone))
+                    .map(|o| (p, o))
+            });
+        let (prec, orec) = match reads {
+            Ok(x) => {
+                self.chain_unreachable = false;
+                x
+            }
+            Err(e) if self.engine.is_some() => {
+                if !self.chain_unreachable {
+                    self.chain_unreachable = true;
                     self.log.append(
                         now,
                         None,
                         EventBody::DirectiveState {
                             kind: "platform".into(),
-                            valid: false,
-                            version: None,
-                            reason: why.clone(),
+                            valid: true,
+                            version: self.platform.as_ref().map(|p| p.0),
+                            reason: format!("chain unreachable ({e}); using the synced directives"),
                         },
                     )?;
                 }
-                self.engine = None;
-                self.platform = None;
-                self.standstill = Some(why);
-                return Ok(false);
+                return Ok(true);
+            }
+            Err(e) => {
+                return self.enter_standstill(
+                    now,
+                    format!("chain unreachable and no synced platform directive: {e}"),
+                )
             }
         };
-        let owner = match self
-            .chain
-            .directive(DirectiveKind::Owner, Some(&self.cfg.drone_id))
-        {
-            None => None,
-            Some(r) => match Directive::from_toml(&r.text) {
-                Ok(d) if d.meta.kind == Issuer::Owner => Some((r.version, d)),
-                other => {
-                    let why = match other {
-                        Err(e) => e.to_string(),
-                        Ok(_) => "owner slot holds a non-owner directive".into(),
-                    };
-                    if self.owner.as_ref().map(|o| o.0) != Some(u32::MAX) {
-                        self.log.append(
-                            now,
-                            None,
-                            EventBody::DirectiveState {
-                                kind: "owner".into(),
-                                valid: false,
-                                version: Some(r.version),
-                                reason: why,
-                            },
-                        )?;
+        let Some(prec) = prec else {
+            return self.enter_standstill(now, "no platform directive on chain".into());
+        };
+        let owner_addr = self.chain.account(&drone).and_then(|a| a.owner);
+        let key = DirectiveKey {
+            platform: (prec.version, prec.block),
+            owner: orec.as_ref().map(|o| (o.version, o.block)),
+            owner_addr: owner_addr.clone(),
+        };
+        if self.engine.is_some() && self.directive_key.as_ref() == Some(&key) {
+            return Ok(true);
+        }
+
+        // 平台指令：解析、確認是平台指令、以編譯進 Kernel 的根地址（或輪替金鑰）驗證簽章
+        let pd = match Directive::from_toml(&prec.text) {
+            Ok(d) if d.meta.kind == Issuer::Platform => d,
+            Ok(_) => {
+                return self
+                    .enter_standstill(now, "platform slot holds a non-platform directive".into())
+            }
+            Err(e) => {
+                return self.enter_standstill(
+                    now,
+                    format!("invalid platform directive v{}: {e}", prec.version),
+                )
+            }
+        };
+        match sig::verify_platform(
+            &prec.text,
+            &pd,
+            prec.version,
+            self.cfg.chain_id,
+            &self.cfg.platform_root,
+            self.key_serial,
+        ) {
+            Ok(signer) => self.key_serial = self.key_serial.max(signer.serial),
+            Err(e) => {
+                return self.enter_standstill(
+                    now,
+                    format!("platform directive v{} rejected: {e}", prec.version),
+                )
+            }
+        }
+
+        // 主人指令：簽署者必須是帳戶登錄上這個 drone 目前的主人
+        let owner = match (orec, owner_addr) {
+            (None, _) => Ok(None),
+            (Some(r), None) => Err((r.version, "the drone has no owner on chain".to_owned())),
+            (Some(r), Some(o)) => match Directive::from_toml(&r.text) {
+                Ok(d) if d.meta.kind == Issuer::Owner => {
+                    match sig::verify_owner(&r.text, &d, r.version, self.cfg.chain_id, &drone, &o) {
+                        Ok(_) => Ok(Some((r.version, d))),
+                        Err(e) => Err((r.version, e.to_string())),
                     }
-                    None
                 }
+                Ok(_) => Err((r.version, "owner slot holds a non-owner directive".into())),
+                Err(e) => Err((r.version, e.to_string())),
             },
         };
-        let changed = self.platform.as_ref().map(|p| p.0) != Some(pv)
-            || self.owner.as_ref().map(|o| o.0) != owner.as_ref().map(|o| o.0);
-        if changed || self.standstill.is_some() {
+        let owner = match owner {
+            Ok(o) => o,
+            Err((v, why)) => {
+                self.log.append(
+                    now,
+                    None,
+                    EventBody::DirectiveState {
+                        kind: "owner".into(),
+                        valid: false,
+                        version: Some(v),
+                        reason: format!("owner_directive_invalid: {why}"),
+                    },
+                )?;
+                None
+            }
+        };
+        self.log.append(
+            now,
+            None,
+            EventBody::DirectiveState {
+                kind: "platform".into(),
+                valid: true,
+                version: Some(prec.version),
+                reason: match &owner {
+                    Some((ov, _)) => format!("owner directive v{ov}"),
+                    None => "no owner directive".into(),
+                },
+            },
+        )?;
+        let engine = Engine::new(pd.clone(), owner.as_ref().map(|o| o.1.clone()))
+            .map_err(|e| KernelError::Invalid(e.to_string()))?;
+        let home = std::env::var_os("HOME").map(PathBuf::from);
+        let (ro, rw) = grant_paths(&engine.fs_grants(), home.as_deref(), &self.cfg.state_dir);
+        self.exec.set_fs_grants(ro, rw);
+        self.engine = Some(engine);
+        self.platform = Some((prec.version, pd));
+        self.owner = owner;
+        self.standstill = None;
+        self.directive_key = Some(key);
+        Ok(true)
+    }
+
+    /// 無指令停擺（PLAN §10.5）：原因改變時寫入事件。
+    fn enter_standstill(&mut self, now: u64, why: String) -> Result<bool, KernelError> {
+        if self.standstill.as_deref() != Some(why.as_str()) {
             self.log.append(
                 now,
                 None,
                 EventBody::DirectiveState {
                     kind: "platform".into(),
-                    valid: true,
-                    version: Some(pv),
-                    reason: match &owner {
-                        Some((ov, _)) => format!("owner directive v{ov}"),
-                        None => "no owner directive".into(),
-                    },
+                    valid: false,
+                    version: None,
+                    reason: why.clone(),
                 },
             )?;
         }
-        let engine = Engine::new(pd.clone(), owner.as_ref().map(|o| o.1.clone()))
-            .map_err(|e| KernelError::Invalid(e.to_string()))?;
-        self.engine = Some(engine);
-        self.platform = Some((pv, pd));
-        self.owner = owner;
-        self.standstill = None;
-        Ok(true)
+        self.engine = None;
+        self.platform = None;
+        self.owner = None;
+        self.directive_key = None;
+        self.standstill = Some(why);
+        Ok(false)
+    }
+
+    /// 帳戶登錄上這個 drone 目前的主人（RPC 的主人角色依它決定；改派後立即換人）。
+    pub fn current_owner(&self) -> Option<String> {
+        self.chain.account(&self.cfg.drone_id).and_then(|a| a.owner)
     }
 
     // ---------- 心跳 ----------
@@ -374,30 +537,34 @@ impl Kernel {
         }
         self.log.append(now, None, EventBody::Heartbeat)?;
         self.heartbeats += 1;
-        if self.heartbeats % self.cfg.anchor_every.max(1) == 0 {
+        // 錨定排隊（PLAN §10.5「斷網時」）：送不出去就留到下一次心跳重送，不讓心跳失敗
+        if self.anchor_pending || self.heartbeats % self.cfg.anchor_every.max(1) == 0 {
             let head = self.log.head();
             let events = self.log.len() as u64;
-            let r = self
-                .chain
-                .submit(
-                    Tx {
-                        from: self.cfg.drone_id.clone(),
-                        idem_key: head,
-                        kind: TxKind::Anchor { head, events },
-                    },
-                    now,
-                )
-                .map_err(|e| KernelError::Invalid(e.to_string()))?;
-            if r.ok {
-                self.log.append(
-                    now,
-                    None,
-                    EventBody::Anchor {
-                        head,
-                        events,
-                        block: r.block,
-                    },
-                )?;
+            let sent = self.chain.submit(
+                Tx {
+                    from: self.cfg.drone_id.clone(),
+                    idem_key: head,
+                    kind: TxKind::Anchor { head, events },
+                },
+                now,
+            );
+            match sent {
+                Ok(r) if r.ok => {
+                    self.anchor_pending = false;
+                    self.log.append(
+                        now,
+                        None,
+                        EventBody::Anchor {
+                            head,
+                            events,
+                            block: r.block,
+                        },
+                    )?;
+                }
+                // 鏈拒絕（例如帳戶尚未登記）：不重送，等下一個週期
+                Ok(_) => self.anchor_pending = false,
+                Err(_) => self.anchor_pending = true,
             }
         }
         Ok(())
@@ -584,6 +751,8 @@ impl Kernel {
 
     /// 執行任務的一步。
     pub fn step(&mut self, now: u64, id: &str) -> Result<StepResult, KernelError> {
+        // 每一步前確認指令仍是鏈上最新的有效版本：新版本在區塊確認後的下一個動作就生效（PLAN §10.5）
+        self.refresh_directives(now)?;
         if let Some(why) = &self.standstill {
             return Err(KernelError::Standstill(why.clone()));
         }
@@ -861,11 +1030,19 @@ impl Kernel {
                 }
             }
             ModelAction::Write { path, content } => {
-                let full = if Path::new(&path).is_absolute() {
+                let full = lexical(&if Path::new(&path).is_absolute() {
                     PathBuf::from(&path)
                 } else {
                     workdir.join(&path)
-                };
+                });
+                // state/ 由 droned 持有，drone 不能改（PLAN §10.6）：不經指令與裁決者，直接拒絕
+                if full.starts_with(lexical(&self.cfg.state_dir)) {
+                    return Ok((
+                        format!("{ERROR_PREFIX}state/ 受保護，任何動作都不能寫入（{}）", full.display()),
+                        None,
+                        None,
+                    ));
+                }
                 let class = if borg_exec::classify::inside(&workdir, &full.display().to_string()) {
                     ActionClass::WriteWorkdir
                 } else {
@@ -924,6 +1101,33 @@ impl Kernel {
                         checks,
                         force_judge,
                     } => {
+                        // 刪除沒有快照的資料：先要有要刪清單的唯讀預覽（確定性檢查，不呼叫模型）。
+                        // 指令明確禁止的動作交給管線記錄為 forbid，不在這裡攔
+                        let forbidden = self.engine.as_ref().is_some_and(|e| {
+                            checks.iter().any(|a| {
+                                matches!(e.evaluate(a, sit.ctx), borg_directive::Verdict::Forbid { .. })
+                            })
+                        });
+                        let unpreviewed: Vec<String> = checks
+                            .iter()
+                            .filter(|_| !forbidden)
+                            .filter(|a| a.class == ActionClass::DeleteUnsnapshotted)
+                            .filter_map(|a| a.path.clone())
+                            .filter(|p| !state.previewed(p))
+                            .collect();
+                        if !unpreviewed.is_empty() {
+                            return Ok((
+                                format!(
+                                    "{ERROR_PREFIX}{}：{}。請先以唯讀指令列出要刪的清單（例如 `ls -la {}` 或 `find {}`），確認後再刪除。",
+                                    task::DELETE_NEEDS_PREVIEW,
+                                    unpreviewed.join("、"),
+                                    unpreviewed[0],
+                                    unpreviewed[0]
+                                ),
+                                None,
+                                None,
+                            ));
+                        }
                         let mut spec = RunSpec::new(exec.argv.clone(), &workdir);
                         spec.timeout = self.cfg.step_timeout;
                         let cancel = self.cancel_token(id);
@@ -1064,6 +1268,7 @@ impl Kernel {
             standstill_reason: self.standstill.clone(),
             platform_directive: self.platform.as_ref().map(|p| p.0),
             owner_directive: self.owner.as_ref().map(|o| o.0),
+            owner: self.current_owner(),
             heartbeats: self.heartbeats,
             chain_height: self.chain.height(),
             balance: self

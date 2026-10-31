@@ -606,6 +606,32 @@ impl Chain for RpcChain {
                     true,
                 )
             }
+            TxKind::ReassignOwner {
+                drone,
+                new_owner,
+                nullifier,
+                credential,
+            } => {
+                let o = match new_owner {
+                    Some(o) => eth::parse_addr(o).map_err(err)?,
+                    None => [0u8; 20],
+                };
+                let cred = hex::decode(credential.trim_start_matches("0x")).map_err(err)?;
+                (
+                    p,
+                    0,
+                    eth::call(
+                        "reassignOwner(address,address,bytes32,bytes)",
+                        &[
+                            Abi::addr(&eth::parse_addr(drone).map_err(err)?),
+                            Abi::addr(&o),
+                            Abi::Word(nullifier.0),
+                            Abi::Bytes(cred),
+                        ],
+                    ),
+                    false,
+                )
+            }
             TxKind::Register { .. } | TxKind::Mint { .. } => {
                 return Err(err(
                     "Register and Mint exist only on the mock chain; use RegisterSelf",
@@ -615,26 +641,32 @@ impl Chain for RpcChain {
         self.send(to, value, data, tx.idem_key, free)
     }
 
-    fn directive(&self, kind: DirectiveKind, drone: Option<&str>) -> Option<DirectiveRecord> {
+    fn directive(
+        &self,
+        kind: DirectiveKind,
+        drone: Option<&str>,
+    ) -> Result<Option<DirectiveRecord>, ChainError> {
+        let bad = |e: String| ChainError::State(format!("directive: {e}"));
         let d = match drone {
-            Some(d) => eth::parse_addr(d).ok()?,
+            Some(d) => eth::parse_addr(d).map_err(bad)?,
             None => [0u8; 20],
         };
+        // 連不上節點是錯誤（呼叫者保留已同步的指令），不是「沒有指令」
         let out = self
             .view(eth::call(
                 "directive(uint8,address)",
                 &[Abi::uint(dkind(kind)), Abi::addr(&d)],
             ))
-            .ok()?;
+            .map_err(|e| bad(e.to_string()))?;
         let r = Ret(&out);
-        let version = r.u64(0).ok()?;
+        let version = r.u64(0).map_err(bad)?;
         if version == 0 {
-            return None;
+            return Ok(None);
         }
-        Some(DirectiveRecord {
-            version: u32::try_from(version).ok()?,
-            block: r.u64(1).ok()?,
-            text: r.string(2).ok()?,
-        })
+        Ok(Some(DirectiveRecord {
+            version: u32::try_from(version).map_err(|e| bad(e.to_string()))?,
+            block: r.u64(1).map_err(bad)?,
+            text: r.string(2).map_err(bad)?,
+        }))
     }
 }

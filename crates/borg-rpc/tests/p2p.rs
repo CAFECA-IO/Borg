@@ -60,7 +60,10 @@ fn another_borg_calls_by_node_id() {
                 kind: DirectiveKind::Platform,
                 drone: None,
                 version: 1,
-                text: "[meta]\nkind = \"platform\"\nversion = 1\n".into(),
+                text: borg_directive::sig::dev::sign_platform(
+                    "[meta]\nkind = \"platform\"\nversion = 1\n",
+                    1,
+                ),
             },
         ),
     ] {

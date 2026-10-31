@@ -190,6 +190,11 @@ pub const SEED: &[(&str, &str)] = &[
     ),
 ];
 
+/// 開發用的平台指令全文，以開發用的平台金鑰簽署（Kernel 只接受簽章有效的指令）。
+pub fn dev_platform_directive() -> String {
+    borg_directive::sig::dev::sign_platform(DEV_PLATFORM_DIRECTIVE, 1)
+}
+
 /// 開發用的平台指令（`docs/spec/examples/platform.toml`）。
 pub const DEV_PLATFORM_DIRECTIVE: &str = include_str!("../../../docs/spec/examples/platform.toml");
 
@@ -226,7 +231,11 @@ pub fn bootstrap_devnet(url: &str, drone_key_hex: &str, owner: &str) -> Result<S
             Err(format!("{what} failed: {}", r.detail))
         }
     };
-    if platform.directive(DirectiveKind::Platform, None).is_none() {
+    if platform
+        .directive(DirectiveKind::Platform, None)
+        .map_err(s)?
+        .is_none()
+    {
         let r = platform
             .submit(
                 Tx {
@@ -236,7 +245,7 @@ pub fn bootstrap_devnet(url: &str, drone_key_hex: &str, owner: &str) -> Result<S
                         kind: DirectiveKind::Platform,
                         drone: None,
                         version: 1,
-                        text: DEV_PLATFORM_DIRECTIVE.into(),
+                        text: dev_platform_directive(),
                     },
                 },
                 0,
@@ -403,7 +412,7 @@ fn mock_init(o: &InitOptions, chain_path: &Path) -> Result<(), String> {
                 kind: DirectiveKind::Platform,
                 drone: None,
                 version: 1,
-                text: DEV_PLATFORM_DIRECTIVE.into(),
+                text: dev_platform_directive(),
             },
         ),
     ];
@@ -448,7 +457,10 @@ mod tests {
             chain.account("drone-x").unwrap().owner.as_deref(),
             Some("0xabc")
         );
-        assert!(chain.directive(DirectiveKind::Platform, None).is_some());
+        assert!(chain
+            .directive(DirectiveKind::Platform, None)
+            .unwrap()
+            .is_some());
         // 使用者在檔尾加 [[locutus]] 也能讀
         let mut text = std::fs::read_to_string(&p).unwrap();
         text.push_str("\n[[locutus]]\nid = \"dev\"\nkind = \"public\"\nurl = \"http://127.0.0.1:11434/v1\"\nmodel = \"m\"\n");

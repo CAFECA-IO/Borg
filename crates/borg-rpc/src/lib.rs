@@ -156,8 +156,20 @@ impl Server {
 
     /// 以已驗證的呼叫者地址執行一個方法（Unix socket 以簽章驗證；libp2p 由 Noise 驗證節點 ID）。
     pub fn dispatch_as(&self, addr: &str, method: &str, p: &Value) -> Result<Value, RpcError> {
-        let role = self.roles.read().map(|r| r.of(addr)).unwrap_or(Role::User);
         let h = &self.handle;
+        // 主人角色以帳戶登錄上的現任主人為準：改派後舊主人的請求立即被拒（PLAN §10.5）
+        let chain_owner = h.status().and_then(|s| s.owner);
+        let role = self
+            .roles
+            .read()
+            .map(|r| {
+                let mut r = r.clone();
+                if chain_owner.is_some() {
+                    r.owner = chain_owner.clone();
+                }
+                r.of(addr)
+            })
+            .unwrap_or(Role::User);
         use Role::*;
         match method {
             "borg_status" => {

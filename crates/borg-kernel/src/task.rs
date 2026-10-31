@@ -26,6 +26,8 @@ pub struct StepRecord {
 
 /// 完成前驗證（M4 任務自檢的第一步）：提醒一次的訊息開頭，用來判斷這個任務是否已經提醒過。
 pub const VERIFY_NUDGE: &str = "宣告完成前請先檢查結果";
+/// 刪除沒有快照的資料、但還沒有唯讀預覽時的訊息開頭。
+pub const DELETE_NEEDS_PREVIEW: &str = "刪除工作目錄外、沒有快照的資料前，需要先預覽";
 /// 獨立審查認為沒有完成時，回給模型的訊息開頭。
 pub const REVIEW_REJECTED: &str = "獨立審查認為還沒有完成";
 /// 一個任務最多被獨立審查退回幾次；之後的 done 照常接受。
@@ -276,6 +278,44 @@ impl TaskState {
             out.push_str("（沒有任何行動）");
         }
         out
+    }
+
+    /// 刪除沒有快照的資料前的證據（PLAN §10.3 動作類別表）：這個任務稍早成功執行過列出這個路徑的唯讀指令
+    /// （`ls`、`find`（不含 `-delete`、`-exec`）、`du`、`stat`、`tree`）。
+    pub fn previewed(&self, path: &str) -> bool {
+        const READ_ONLY: &[&str] = &["ls", "find", "du", "stat", "tree"];
+        let path = path.trim_end_matches('/');
+        self.steps.iter().filter(|s| !s.is_error()).any(|s| {
+            let Some(borg_mind::ModelAction::Run { argv, shell }) = s
+                .action
+                .as_deref()
+                .and_then(|a| borg_mind::ModelAction::parse(a).ok())
+            else {
+                return false;
+            };
+            let words: Vec<String> = match shell {
+                Some(sh) => {
+                    // 只接受單一指令的 shell（沒有管線、串接、替換），避免藏著刪除
+                    if sh.contains(['|', ';', '&', '`', '$', '>', '<']) {
+                        return false;
+                    }
+                    sh.split_whitespace().map(str::to_owned).collect()
+                }
+                None => argv,
+            };
+            let Some(cmd) = words.first() else {
+                return false;
+            };
+            let cmd = cmd.rsplit('/').next().unwrap_or(cmd);
+            READ_ONLY.contains(&cmd)
+                && !words
+                    .iter()
+                    .any(|w| w == "-delete" || w.starts_with("-exec") || w == "-ok")
+                && words
+                    .iter()
+                    .skip(1)
+                    .any(|w| w.trim_end_matches('/').trim_matches(['\'', '"']) == path)
+        })
     }
 
     /// 這個任務已經提醒過完成前驗證。

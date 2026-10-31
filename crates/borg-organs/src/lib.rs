@@ -16,6 +16,8 @@ use std::sync::Mutex;
 pub trait Executor: Send {
     fn name(&self) -> &str;
     fn run(&mut self, spec: &RunSpec, cancel: &CancelToken) -> Result<ExecReport, String>;
+    /// 指令以 `fs.allow` 授權的路徑（唯讀、可讀寫）。只有沙箱用得到；本機執行世界沒有邊界可放寬。
+    fn set_fs_grants(&mut self, _ro: Vec<PathBuf>, _rw: Vec<PathBuf>) {}
 }
 
 /// 直接在本機（drone 的容器）執行；環境變數照樣清除憑證。
@@ -47,15 +49,24 @@ pub struct SandboxExecutor {
     pub policy: Option<ProxyPolicy>,
     /// 額外給子程序的環境變數（例如憑證的假值）。
     pub env: Vec<(String, String)>,
+    /// 指令 `fs.allow` 授權的路徑（Kernel 每次讀到新的指令時更新）。
+    pub grants_ro: Vec<PathBuf>,
+    pub grants_rw: Vec<PathBuf>,
 }
 
 impl Executor for SandboxExecutor {
     fn name(&self) -> &str {
         "sandbox"
     }
+    fn set_fs_grants(&mut self, ro: Vec<PathBuf>, rw: Vec<PathBuf>) {
+        self.grants_ro = ro;
+        self.grants_rw = rw;
+    }
     fn run(&mut self, spec: &RunSpec, cancel: &CancelToken) -> Result<ExecReport, String> {
         let mut cfg = self.base.clone();
         cfg.workdir = spec.cwd.clone();
+        cfg.ro_paths.extend(self.grants_ro.iter().cloned());
+        cfg.rw_paths.extend(self.grants_rw.iter().cloned());
         // 受保護路徑（PLAN §10.6）：即使在可寫的工作目錄內也只能讀
         for rel in PROTECTED_IN_WORKDIR {
             cfg.protected.push(spec.cwd.join(rel));

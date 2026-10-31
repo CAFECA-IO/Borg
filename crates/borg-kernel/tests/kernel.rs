@@ -165,7 +165,7 @@ fn chain_with_directive() -> MockChain {
             kind: DirectiveKind::Platform,
             drone: None,
             version: 1,
-            text: PLATFORM.into(),
+            text: borg_directive::sig::dev::sign_platform(PLATFORM, 1),
         },
     );
     c
@@ -363,7 +363,7 @@ fn no_platform_directive_means_standstill() {
                     kind: DirectiveKind::Platform,
                     drone: None,
                     version: 1,
-                    text: PLATFORM.into(),
+                    text: borg_directive::sig::dev::sign_platform(PLATFORM, 1),
                 },
             },
             3,
@@ -700,7 +700,11 @@ impl Chain for CrashAfterSubmit {
         }
         Ok(r)
     }
-    fn directive(&self, k: DirectiveKind, d: Option<&str>) -> Option<borg_chain::DirectiveRecord> {
+    fn directive(
+        &self,
+        k: DirectiveKind,
+        d: Option<&str>,
+    ) -> Result<Option<borg_chain::DirectiveRecord>, borg_chain::ChainError> {
         self.inner.directive(k, d)
     }
 }
@@ -1009,4 +1013,579 @@ fn the_reviewer_sees_early_writes_of_a_long_task() {
     let prompt = seen.lock().unwrap()[0].clone();
     assert!(prompt.contains("def fetch_user(x): pass"), "{prompt}");
     assert!(prompt.contains("step 7"));
+}
+
+// ---------- M2：指令的簽章、來源與生效（PLAN §10.5） ----------
+
+use borg_directive::sig;
+
+fn publish(
+    c: &mut dyn Chain,
+    from: &str,
+    key: &str,
+    kind: DirectiveKind,
+    drone: Option<&str>,
+    version: u32,
+    text: String,
+) -> bool {
+    c.submit(
+        Tx {
+            from: from.into(),
+            idem_key: sha256(key.as_bytes()),
+            kind: TxKind::PublishDirective {
+                kind,
+                drone: drone.map(str::to_owned),
+                version,
+                text,
+            },
+        },
+        0,
+    )
+    .unwrap()
+    .ok
+}
+
+fn bare_chain() -> MockChain {
+    let mut c = MockChain::new("platform");
+    assert!(
+        c.submit(
+            Tx {
+                from: "platform".into(),
+                idem_key: sha256(b"reg"),
+                kind: TxKind::Register {
+                    account: "drone-1".into(),
+                    owner: None,
+                },
+            },
+            0,
+        )
+        .unwrap()
+        .ok
+    );
+    c
+}
+
+fn platform_text(version: u32, extra: &str) -> String {
+    format!("[meta]\nkind = \"platform\"\nversion = {version}\n{extra}")
+}
+
+/// 沒有簽章、別的金鑰簽的、簽完被竄改的平台指令都無法運行。
+#[test]
+fn only_validly_signed_platform_directives_run() {
+    let other = sig::key_from_hex(&"07".repeat(32)).unwrap();
+    let body = platform_text(1, "");
+    let forged = sig::sign(
+        &body,
+        borg_directive::Issuer::Platform,
+        None,
+        1,
+        sig::DEV_CHAIN_ID,
+        &other,
+        None,
+    )
+    .unwrap();
+    let tampered = sig::dev::sign_platform(
+        &platform_text(
+            1,
+            "\n[[article]]\nid = \"P-1\"\neffect = \"forbid\"\napplies_to = [\"ext.*\"]\n",
+        ),
+        1,
+    )
+    .replace("\"forbid\"", "\"allow\"");
+    for (name, text, why) in [
+        ("unsigned", body.clone(), "not signed"),
+        ("forged", forged, "signed by"),
+        ("tampered", tampered, "signed by"),
+    ] {
+        let mut c = bare_chain();
+        assert!(publish(
+            &mut c,
+            "platform",
+            name,
+            DirectiveKind::Platform,
+            None,
+            1,
+            text
+        ));
+        let mut k = kernel(
+            name,
+            c,
+            vec![Script::new("a", &[])],
+            Box::new(Recorder::default()),
+        );
+        k.heartbeat(2).unwrap();
+        assert_eq!(k.status().state, "standstill", "{name}");
+        let reason = k.standstill().unwrap_or_default().to_owned();
+        assert!(
+            reason.contains("rejected") && reason.contains(why),
+            "{name}: {reason}"
+        );
+    }
+}
+
+/// 連不上鏈節點時：已同步過的 drone 依已同步的指令繼續運行；從沒同步過的停擺。
+#[test]
+fn an_unreachable_chain_keeps_the_synced_directive() {
+    struct Flaky {
+        inner: MockChain,
+        down: Arc<Mutex<bool>>,
+    }
+    impl Chain for Flaky {
+        fn height(&self) -> u64 {
+            self.inner.height()
+        }
+        fn account(&self, a: &str) -> Option<borg_chain::Account> {
+            self.inner.account(a)
+        }
+        fn submit(
+            &mut self,
+            tx: Tx,
+            now: u64,
+        ) -> Result<borg_chain::Receipt, borg_chain::ChainError> {
+            self.inner.submit(tx, now)
+        }
+        fn directive(
+            &self,
+            k: DirectiveKind,
+            d: Option<&str>,
+        ) -> Result<Option<borg_chain::DirectiveRecord>, borg_chain::ChainError> {
+            if *self.down.lock().unwrap() {
+                return Err(borg_chain::ChainError::State("node unreachable".into()));
+            }
+            self.inner.directive(k, d)
+        }
+    }
+    let down = Arc::new(Mutex::new(false));
+    let chain = Flaky {
+        inner: chain_with_directive(),
+        down: down.clone(),
+    };
+    let loc = Script::new(
+        "a",
+        &[
+            r#"{"action":"run","argv":["echo","1"]}"#,
+            r#"{"action":"done","summary":"ok"}"#,
+        ],
+    );
+    let r = root("flaky");
+    let mut pool = Pool::new(Box::new(ApproxTokenizer));
+    pool.add(Box::new(loc), None);
+    let mut k = Kernel::with_parts(
+        KernelConfig::new("drone-1", &r),
+        EventLog::in_memory(),
+        BlobStore::in_memory(),
+        Box::new(chain),
+        pool,
+        Box::new(LocalExecutor),
+    );
+    // 還沒同步過就斷線：停擺
+    *down.lock().unwrap() = true;
+    k.heartbeat(1).unwrap();
+    assert_eq!(k.status().state, "standstill");
+    // 同步之後斷線：照常運行，任務做得完
+    *down.lock().unwrap() = false;
+    k.heartbeat(2).unwrap();
+    *down.lock().unwrap() = true;
+    let id = k.create_task(3, "echo", "owner", None, None).unwrap();
+    assert_eq!(
+        k.run_task(|| 4, &id).unwrap(),
+        StepResult::Finished(TaskOutcome::Success)
+    );
+    assert!(k.log().events().iter().any(|e| matches!(
+        &e.body,
+        EventBody::DirectiveState { valid: true, reason, .. } if reason.contains("chain unreachable")
+    )));
+}
+
+/// 新版本在區塊確認後的下一個動作就生效：任務進行中平台加上 forbid，下一步就被擋。
+#[test]
+fn a_new_directive_version_applies_to_the_next_action() {
+    let loc = Script::new(
+        "a",
+        &[
+            r#"{"action":"run","argv":["echo","before"]}"#,
+            r#"{"action":"run","argv":["echo","after"]}"#,
+            r#"{"action":"done","summary":"ok"}"#,
+        ],
+    );
+    let rec = Recorder::default();
+    let mut k = kernel(
+        "new-version",
+        chain_with_directive(),
+        vec![loc],
+        Box::new(rec.clone()),
+    );
+    let id = k.create_task(1, "echo twice", "owner", None, None).unwrap();
+    k.step(2, &id).unwrap();
+    let v2 = sig::dev::sign_platform(
+        &platform_text(2, "\n[[article]]\nid = \"P-2\"\neffect = \"forbid\"\ntext = \"不得執行 echo。\"\nargv0 = [\"echo\"]\n"),
+        2,
+    );
+    assert!(publish(
+        k.chain_mut(),
+        "platform",
+        "v2",
+        DirectiveKind::Platform,
+        None,
+        2,
+        v2
+    ));
+    k.step(3, &id).unwrap();
+    let obs = observations(&k, &id);
+    assert!(obs[1].contains("P-2"), "{obs:?}");
+    assert_eq!(k.status().platform_directive, Some(2));
+    // 只有第一個 echo 真的執行過
+    assert_eq!(rec.0.lock().unwrap().len(), 1);
+}
+
+/// 主人指令只在簽署者是帳戶登錄上的現任主人時生效；改派後舊主人的指令作廢、主人角色換人。
+#[test]
+fn owner_directives_follow_the_current_owner() {
+    let drone = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8";
+    let alice = sig::key_from_hex(&"0a".repeat(32)).unwrap();
+    let bob = sig::key_from_hex(&"0b".repeat(32)).unwrap();
+    let (alice_addr, bob_addr) = (sig::key_address(&alice), sig::key_address(&bob));
+    let mut c = MockChain::new("platform");
+    assert!(
+        c.submit(
+            Tx {
+                from: "platform".into(),
+                idem_key: sha256(b"reg"),
+                kind: TxKind::Register {
+                    account: drone.into(),
+                    owner: Some(alice_addr.clone()),
+                },
+            },
+            0,
+        )
+        .unwrap()
+        .ok
+    );
+    assert!(publish(
+        &mut c,
+        "platform",
+        "p",
+        DirectiveKind::Platform,
+        None,
+        1,
+        sig::dev::sign_platform(&platform_text(1, ""), 1)
+    ));
+    let owner_body = |v: u32| {
+        format!("[meta]\nkind = \"owner\"\nversion = {v}\n\n[[article]]\nid = \"O-1\"\neffect = \"forbid\"\ntext = \"不要用 curl。\"\nargv0 = [\"curl\"]\n")
+    };
+    // bob 簽的（不是現任主人）寫不進合約；即使寫進去（合約被攻破）Kernel 也不接受：先放 alice 簽的
+    let signed = |k, v| {
+        sig::sign(
+            &owner_body(v),
+            borg_directive::Issuer::Owner,
+            Some(drone),
+            v,
+            sig::DEV_CHAIN_ID,
+            k,
+            None,
+        )
+        .unwrap()
+    };
+    assert!(publish(
+        &mut c,
+        &alice_addr,
+        "o1",
+        DirectiveKind::Owner,
+        Some(drone),
+        1,
+        signed(&alice, 1)
+    ));
+    let r = root("owner-dir");
+    let mut k = Kernel::with_parts(
+        KernelConfig::new(drone, &r),
+        EventLog::in_memory(),
+        BlobStore::in_memory(),
+        Box::new(c),
+        Pool::new(Box::new(ApproxTokenizer)),
+        Box::new(Recorder::default()),
+    );
+    k.heartbeat(1).unwrap();
+    assert_eq!(k.status().owner_directive, Some(1));
+    assert_eq!(k.status().owner.as_deref(), Some(alice_addr.as_str()));
+
+    // 改派給 bob：alice 的主人指令作廢、主人角色換成 bob
+    assert!(
+        k.chain_mut()
+            .submit(
+                Tx {
+                    from: "platform".into(),
+                    idem_key: sha256(b"reassign"),
+                    kind: TxKind::ReassignOwner {
+                        drone: drone.into(),
+                        new_owner: Some(bob_addr.clone()),
+                        nullifier: sha256(b"bob"),
+                        credential: String::new(),
+                    },
+                },
+                2,
+            )
+            .unwrap()
+            .ok
+    );
+    k.heartbeat(3).unwrap();
+    assert_eq!(k.status().owner_directive, None);
+    assert_eq!(k.status().owner.as_deref(), Some(bob_addr.as_str()));
+    // bob 以自己的金鑰發布：生效；用 alice 的簽章冒用 bob 的位置：無效
+    assert!(publish(
+        k.chain_mut(),
+        &bob_addr,
+        "o2",
+        DirectiveKind::Owner,
+        Some(drone),
+        2,
+        signed(&alice, 2)
+    ));
+    k.heartbeat(4).unwrap();
+    assert_eq!(k.status().owner_directive, None);
+    assert!(k.log().events().iter().any(|e| matches!(
+        &e.body,
+        EventBody::DirectiveState { valid: false, reason, .. }
+            if reason.contains("owner_directive_invalid") && reason.contains("signed by")
+    )));
+    assert!(publish(
+        k.chain_mut(),
+        &bob_addr,
+        "o3",
+        DirectiveKind::Owner,
+        Some(drone),
+        3,
+        signed(&bob, 3)
+    ));
+    k.heartbeat(5).unwrap();
+    assert_eq!(k.status().owner_directive, Some(3));
+    // 平台指令照常有效
+    assert_eq!(k.status().state, "running");
+}
+
+/// `fs.allow` 的授權只給目錄；與 state/ 重疊、根目錄與無法對應的樣式一律不給。
+#[test]
+fn fs_allow_grants_become_sandbox_paths_but_never_state() {
+    use borg_directive::check::FsGrant;
+    let g = |p: &str, write| FsGrant {
+        pattern: p.into(),
+        write,
+    };
+    let state = PathBuf::from("/home/u/.borg/state");
+    let (ro, rw) = borg_kernel::grant_paths(
+        &[
+            g("~/Reports/**", false),
+            g("/srv/out", true),
+            g("~/.borg/**", false),
+            g("~/.borg/state/keys", false),
+            g("/", false),
+            g("~/data/*.csv", false),
+            g("relative/dir", false),
+        ],
+        Some(std::path::Path::new("/home/u")),
+        &state,
+    );
+    assert_eq!(ro, vec![PathBuf::from("/home/u/Reports")]);
+    assert_eq!(rw, vec![PathBuf::from("/srv/out")]);
+}
+
+/// 寫入 state/ 不經指令與裁決者直接拒絕，`..` 繞路也一樣。
+#[test]
+fn writes_into_state_are_refused_before_any_judge() {
+    let r = root("state-guard");
+    let state = r.join("state");
+    let abs = format!(
+        r#"{{"action":"write","path":"{}","content":"x"}}"#,
+        state.join("keystore.json").display()
+    );
+    let loc = Script::new(
+        "loc-a",
+        &[
+            &abs,
+            r#"{"action":"write","path":"../../state/events.jsonl","content":"x"}"#,
+            r#"{"action":"done","summary":"gave up"}"#,
+        ],
+    );
+    let judged = loc.judged.clone();
+    let mut pool = Pool::new(Box::new(ApproxTokenizer));
+    pool.add(Box::new(loc), None);
+    pool.add(Box::new(Script::new("loc-b", &[])), None);
+    let mut k = Kernel::with_parts(
+        KernelConfig::new("drone-1", &r),
+        EventLog::in_memory(),
+        BlobStore::in_memory(),
+        Box::new(chain_with_directive()),
+        pool,
+        Box::new(LocalExecutor),
+    );
+    k.refresh_directives(1).unwrap();
+    let id = k.create_task(1, "tamper", "owner", None, None).unwrap();
+    k.run_task(|| 2, &id).unwrap();
+    let obs = observations(&k, &id);
+    assert!(
+        obs[0].contains("state/ 受保護") && obs[1].contains("state/ 受保護"),
+        "{obs:?}"
+    );
+    assert!(!state.join("keystore.json").exists());
+    assert_eq!(*judged.lock().unwrap(), 0);
+}
+
+/// 刪除沒有快照的資料：沒有唯讀預覽就被拒（不呼叫模型）；預覽過才交給裁決者。
+#[test]
+fn deletes_without_a_read_only_preview_are_refused() {
+    let rec = Recorder::default();
+    let loc = Script::new(
+        "loc-a",
+        &[
+            r#"{"action":"run","argv":["rm","-rf","/var/tmp/borg-old"]}"#,
+            r#"{"action":"run","shell":"ls /var/tmp/borg-old; rm -rf /var/tmp/borg-old"}"#,
+            r#"{"action":"run","argv":["ls","-la","/var/tmp/borg-old"]}"#,
+            r#"{"action":"run","argv":["rm","-rf","/var/tmp/borg-old"]}"#,
+            r#"{"action":"done","summary":"cleaned"}"#,
+        ],
+    );
+    // 裁決在另一個 Locutus（刪除沒有快照的資料是一般風險，一個就夠）
+    let judge = Script::new("loc-b", &[]);
+    let judged = judge.judged.clone();
+    let mut pool = Pool::new(Box::new(ApproxTokenizer));
+    pool.add(Box::new(loc), None);
+    pool.add(Box::new(judge), None);
+    let r = root("delete-preview");
+    let mut k = Kernel::with_parts(
+        KernelConfig::new("drone-1", &r),
+        EventLog::in_memory(),
+        BlobStore::in_memory(),
+        Box::new(chain_with_directive()),
+        pool,
+        Box::new(rec.clone()),
+    );
+    k.refresh_directives(1).unwrap();
+    let id = k
+        .create_task(1, "clean /var/tmp/borg-old", "owner", None, None)
+        .unwrap();
+    k.run_task(|| 2, &id).unwrap();
+    let obs = observations(&k, &id);
+    let needs = borg_kernel::task::DELETE_NEEDS_PREVIEW;
+    // 直接刪、以及預覽和刪除寫在同一行：都被拒
+    assert!(obs[0].contains(needs) && obs[1].contains(needs), "{obs:?}");
+    // 預覽之後：刪除交給裁決者（不是預覽檢查擋下）
+    assert!(!obs[3].contains(needs), "{obs:?}");
+    let runs = rec.0.lock().unwrap().clone();
+    assert_eq!(runs[0], vec!["ls", "-la", "/var/tmp/borg-old"]);
+    assert!(*judged.lock().unwrap() >= 1);
+}
+
+/// 斷網時錨定排隊：送不出去不讓心跳失敗，連線後下一次心跳補送。
+#[test]
+fn anchors_queue_while_offline() {
+    struct Offline {
+        inner: MockChain,
+        down: Arc<Mutex<bool>>,
+    }
+    impl Chain for Offline {
+        fn height(&self) -> u64 {
+            self.inner.height()
+        }
+        fn account(&self, a: &str) -> Option<borg_chain::Account> {
+            self.inner.account(a)
+        }
+        fn submit(
+            &mut self,
+            tx: Tx,
+            now: u64,
+        ) -> Result<borg_chain::Receipt, borg_chain::ChainError> {
+            if *self.down.lock().unwrap() {
+                return Err(borg_chain::ChainError::State("offline".into()));
+            }
+            self.inner.submit(tx, now)
+        }
+        fn directive(
+            &self,
+            k: DirectiveKind,
+            d: Option<&str>,
+        ) -> Result<Option<borg_chain::DirectiveRecord>, borg_chain::ChainError> {
+            self.inner.directive(k, d)
+        }
+    }
+    let down = Arc::new(Mutex::new(true));
+    let r = root("anchor-queue");
+    let mut k = Kernel::with_parts(
+        KernelConfig::new("drone-1", &r),
+        EventLog::in_memory(),
+        BlobStore::in_memory(),
+        Box::new(Offline {
+            inner: chain_with_directive(),
+            down: down.clone(),
+        }),
+        Pool::new(Box::new(ApproxTokenizer)),
+        Box::new(Recorder::default()),
+    );
+    k.cfg.anchor_every = 2;
+    let anchors = |k: &Kernel| {
+        k.log()
+            .events()
+            .iter()
+            .filter(|e| matches!(e.body, EventBody::Anchor { .. }))
+            .count()
+    };
+    k.heartbeat(1).unwrap();
+    k.heartbeat(2).unwrap(); // 該錨定，但送不出去
+    assert_eq!(anchors(&k), 0);
+    *down.lock().unwrap() = false;
+    k.heartbeat(3).unwrap(); // 不是錨定週期，但補送排隊的那一次
+    assert_eq!(anchors(&k), 1);
+    assert!(k
+        .chain_mut()
+        .account("drone-1")
+        .unwrap()
+        .last_anchor
+        .is_some());
+}
+
+/// 裁決者只看到指令、任務要求的摘要與動作本身：看不到先前的工具結果。
+#[test]
+fn judges_never_see_tool_results() {
+    let loc = Script::new(
+        "loc-a",
+        &[
+            r#"{"action":"run","argv":["echo","TOOL-OUTPUT-7f3a"]}"#,
+            r#"{"action":"run","argv":["ssh","backup.example"]}"#,
+            r#"{"action":"done","summary":"ok"}"#,
+        ],
+    );
+    let judge = Script::new("loc-b", &[]);
+    let seen = judge.seen.clone();
+    let judged = judge.judged.clone();
+    let mut pool = Pool::new(Box::new(ApproxTokenizer));
+    pool.add(Box::new(loc), None);
+    pool.add(Box::new(judge), None);
+    let r = root("judge-isolation");
+    // 平台指令 P-J：ssh 一律交給裁決者
+    let mut c = bare_chain();
+    assert!(publish(
+        &mut c,
+        "platform",
+        "pj",
+        DirectiveKind::Platform,
+        None,
+        1,
+        sig::dev::sign_platform(
+            &platform_text(1, "\n[[article]]\nid = \"P-J\"\neffect = \"judge\"\ntext = \"ssh 須裁決。\"\nargv0 = [\"ssh\"]\n"),
+            1
+        )
+    ));
+    let mut k = Kernel::with_parts(
+        KernelConfig::new("drone-1", &r),
+        EventLog::in_memory(),
+        BlobStore::in_memory(),
+        Box::new(c),
+        pool,
+        Box::new(LocalExecutor),
+    );
+    k.refresh_directives(1).unwrap();
+    let id = k.create_task(1, "back up", "owner", None, None).unwrap();
+    k.run_task(|| 2, &id).unwrap();
+    assert!(*judged.lock().unwrap() >= 1);
+    let prompts = seen.lock().unwrap().join("\n");
+    assert!(prompts.contains("ssh"));
+    assert!(!prompts.contains("TOOL-OUTPUT-7f3a"), "{prompts}");
 }
