@@ -805,6 +805,7 @@ impl Kernel {
                         id,
                         now,
                         &self.cfg.model,
+                        self.cfg.max_tokens,
                         route,
                         &[locutus.to_owned()],
                         &state.request,
@@ -944,6 +945,7 @@ impl Kernel {
                                 directive_text: directive_text.clone(),
                                 request_summary: truncate(&state.request, 500),
                                 exclude: vec![locutus.to_owned()],
+                                max_tokens: self.cfg.max_tokens,
                             };
                             let engine = self
                                 .engine
@@ -1006,6 +1008,7 @@ impl Kernel {
             directive_text: directive_text.to_owned(),
             request_summary: truncate(request, 500),
             exclude: vec![locutus.to_owned()],
+            max_tokens: self.cfg.max_tokens,
         };
         let engine = self
             .engine

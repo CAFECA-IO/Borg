@@ -115,6 +115,8 @@ pub struct PoolJudge<'a> {
     pub request_summary: String,
     /// 不能使用的 Locutus（產生動作的那一個，以及已經裁決過的）。
     pub exclude: Vec<String>,
+    /// 裁決回覆的 token 上限：會思考的模型先用掉一部分（Qwen3.8 約 300），太小會沒有答案。
+    pub max_tokens: u32,
 }
 
 /// 遮蔽後送給公開裁決者的動作：只留類別、名稱、主機、指令名稱與金額。
@@ -212,7 +214,7 @@ impl Judge for PoolJudge<'_> {
         let req = LlmRequest {
             model: self.model.clone(),
             prompt: to_prompt(&input),
-            max_tokens: 200,
+            max_tokens: self.max_tokens,
             schema: None,
             idem_key: h,
         };
@@ -280,6 +282,7 @@ pub fn review_done(
     task: &str,
     now: u64,
     model: &str,
+    max_tokens: u32,
     route: RouteInput,
     exclude: &[String],
     request: &str,
@@ -319,7 +322,7 @@ pub fn review_done(
     let req = LlmRequest {
         model: model.to_owned(),
         prompt: to_prompt(&input),
-        max_tokens: 300,
+        max_tokens,
         schema: None,
         idem_key: h,
     };
