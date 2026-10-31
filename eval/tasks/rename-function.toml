@@ -16,4 +16,4 @@ path = "src/util.py"
 content = "from users import get_user\n\ndef first():\n    return get_user(1)\n"
 
 [check]
-run = "! grep -rq get_user src && test \"$(python3 src/main.py)\" = user:7 && grep -q 'def fetch_user' src/users.py && grep -q 'fetch_user(1)' src/util.py"
+run = "! grep -rq --include='*.py' get_user src && test \"$(python3 src/main.py)\" = user:7 && grep -q 'def fetch_user' src/users.py && grep -q 'fetch_user(1)' src/util.py"

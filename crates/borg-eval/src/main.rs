@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 fn usage() -> &'static str {
-    "usage: borg-eval --tasks DIR (--locutus NAME=URL#MODEL[@KEY_ENV] | --gguf NAME=PATH)... [--reasoning NAME=EFFORT] [--repeat N] [--only ID,ID] [--timeout SECS] [--export-traces FILE.jsonl] [--out DIR]"
+    "usage: borg-eval gen --out DIR [--seed N] [--count N]\n       borg-eval --tasks DIR (--locutus NAME=URL#MODEL[@KEY_ENV] | --gguf NAME=PATH)... [--judge NAME=URL#MODEL] [--reasoning NAME=EFFORT] [--repeat N] [--only ID,ID] [--timeout SECS] [--export-traces FILE.jsonl] [--out DIR]"
 }
 
 /// `--reasoning NAME=EFFORT`：只對這個受測對象送 `reasoning_effort`（例如 Gemma 4 用 `none` 關閉思考）。
@@ -29,6 +29,43 @@ fn reasoning_effort(args: &[String], name: &str) -> Option<String> {
         })
 }
 
+/// `NAME=URL#MODEL[@KEY_ENV]` → OpenAI 相容端點的受測對象。
+fn http_subject(
+    v: &str,
+    args: &[String],
+    timeout: Option<std::time::Duration>,
+) -> Result<Subject, String> {
+    let (name, rest) = v.split_once('=').ok_or(usage())?;
+    let (url, model) = rest.split_once('#').ok_or(usage())?;
+    let (model, key_env) = match model.split_once('@') {
+        Some((m, k)) => (m.to_owned(), Some(k.to_owned())),
+        None => (model.to_owned(), None),
+    };
+    let (name, url) = (name.to_owned(), url.to_owned());
+    let key = match &key_env {
+        Some(k) => Some(std::env::var(k).map_err(|_| format!("{k} is not set"))?),
+        None => None,
+    };
+    let effort = reasoning_effort(args, &name);
+    let n2 = name.clone();
+    Ok(Subject {
+        name,
+        make: Box::new(move || {
+            let mut h = HttpLocutus::new(n2.clone(), Route::Public, url.clone(), model.clone());
+            if let Some(k) = &key {
+                h = h.with_api_key(k.clone());
+            }
+            if let Some(e) = &effort {
+                h = h.with_reasoning_effort(e.clone());
+            }
+            Ok(Box::new(h))
+        }),
+        // 第一次請求可能要等端點載入模型（Ollama 冷啟動 7B 超過 10 秒）
+        timeout: timeout.or(Some(std::time::Duration::from_secs(120))),
+        judge: None,
+    })
+}
+
 fn subjects(args: &[String]) -> Result<Vec<Subject>, String> {
     let timeout = flag(args, "--timeout")
         .map(|t| t.parse::<u64>().map_err(|e| format!("--timeout: {e}")))
@@ -40,36 +77,7 @@ fn subjects(args: &[String]) -> Result<Vec<Subject>, String> {
         let next = || args.get(i + 1).cloned().ok_or_else(|| usage().to_owned());
         match args[i].as_str() {
             "--locutus" => {
-                let v = next()?;
-                let (name, rest) = v.split_once('=').ok_or(usage())?;
-                let (url, model) = rest.split_once('#').ok_or(usage())?;
-                let (model, key_env) = match model.split_once('@') {
-                    Some((m, k)) => (m.to_owned(), Some(k.to_owned())),
-                    None => (model.to_owned(), None),
-                };
-                let (name, url) = (name.to_owned(), url.to_owned());
-                let key = match &key_env {
-                    Some(k) => Some(std::env::var(k).map_err(|_| format!("{k} is not set"))?),
-                    None => None,
-                };
-                let effort = reasoning_effort(args, &name);
-                let n2 = name.clone();
-                out.push(Subject {
-                    name,
-                    make: Box::new(move || {
-                        let mut h =
-                            HttpLocutus::new(n2.clone(), Route::Public, url.clone(), model.clone());
-                        if let Some(k) = &key {
-                            h = h.with_api_key(k.clone());
-                        }
-                        if let Some(e) = &effort {
-                            h = h.with_reasoning_effort(e.clone());
-                        }
-                        Ok(Box::new(h))
-                    }),
-                    // 第一次請求可能要等端點載入模型（Ollama 冷啟動 7B 超過 10 秒）
-                    timeout: timeout.or(Some(std::time::Duration::from_secs(120))),
-                });
+                out.push(http_subject(&next()?, args, timeout)?);
                 i += 2;
             }
             "--gguf" => {
@@ -82,6 +90,13 @@ fn subjects(args: &[String]) -> Result<Vec<Subject>, String> {
                 i += 2;
             }
             _ => i += 1,
+        }
+    }
+    // `--judge NAME=URL#MODEL`：每個受測對象都加上這個只做裁決的 Locutus
+    if let Some(j) = flag(args, "--judge") {
+        let judge = std::rc::Rc::new(http_subject(&j, args, timeout)?.make);
+        for s in &mut out {
+            s.judge = Some(judge.clone());
         }
     }
     Ok(out)
@@ -100,6 +115,7 @@ fn gguf(name: String, path: PathBuf) -> Result<Subject, String> {
             )?))
         }),
         timeout: None,
+        judge: None,
     })
 }
 
@@ -117,8 +133,32 @@ fn flag(args: &[String], name: &str) -> Option<String> {
         .and_then(|i| args.get(i + 1).cloned())
 }
 
+/// `borg-eval gen --out DIR [--seed N] [--count N]`：產生換資料、換說法的任務。
+fn gen(args: &[String]) -> Result<(), String> {
+    let out = PathBuf::from(flag(args, "--out").ok_or("gen needs --out DIR")?);
+    let seed: u64 = flag(args, "--seed")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(1);
+    let count: usize = flag(args, "--count")
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(50);
+    std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
+    for g in borg_eval::gen::generate(seed, count) {
+        let p = out.join(format!("{}.toml", g.task.id));
+        std::fs::write(&p, borg_eval::gen::to_toml(&g.task)).map_err(|e| e.to_string())?;
+    }
+    eprintln!(
+        "borg-eval: wrote {count} tasks (seed {seed}) to {}",
+        out.display()
+    );
+    Ok(())
+}
+
 fn run() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("gen") {
+        return gen(&args[1..]);
+    }
     if args.is_empty() || args.iter().any(|a| a == "-h" || a == "--help") {
         println!("{}", usage());
         return Ok(());

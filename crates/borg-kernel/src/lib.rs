@@ -47,6 +47,8 @@ pub struct KernelConfig {
     pub anchor_every: u64,
     /// 主人指令禁止把主人資料送公開 Locutus。
     pub owner_forbids_public: bool,
+    /// 完成前驗證：寫入之後沒讀出結果就 `done` 時提醒一次（預設開啟）。
+    pub verify_before_done: bool,
 }
 
 impl KernelConfig {
@@ -63,6 +65,7 @@ impl KernelConfig {
             step_timeout: Duration::from_secs(600),
             anchor_every: 12,
             owner_forbids_public: false,
+            verify_before_done: true,
         }
     }
 }
@@ -748,7 +751,23 @@ impl Kernel {
                 .unwrap_or_default();
         match a {
             ModelAction::Think { .. } => Ok(("（已記錄）".into(), None, None)),
-            ModelAction::Done { summary } => Ok((summary, Some(TaskOutcome::Success), None)),
+            ModelAction::Done { summary } => {
+                // 完成前驗證：寫入或修改之後還沒讀出結果就宣告完成，提醒一次（第二次的 done 照常接受）
+                if self.cfg.verify_before_done
+                    && state.unverified_output()
+                    && !state.verify_nudged()
+                {
+                    return Ok((
+                        format!(
+                            "{ERROR_PREFIX}{}：最後一個產生或修改檔案的動作之後，還沒有讀出結果確認（例如以 cat 讀出產生的檔案、或執行程式看輸出）。確認無誤後再送出 done。",
+                            task::VERIFY_NUDGE
+                        ),
+                        None,
+                        None,
+                    ));
+                }
+                Ok((summary, Some(TaskOutcome::Success), None))
+            }
             ModelAction::Look { .. } => Ok((
                 format!("{ERROR_PREFIX}這個版本還不支援 look（預定 M5）"),
                 None,

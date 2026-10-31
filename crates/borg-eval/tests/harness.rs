@@ -164,6 +164,7 @@ fn subject(name: &str, plans: Vec<(&'static str, Vec<&'static str>)>) -> Subject
             }))
         }),
         timeout: None,
+        judge: None,
     }
 }
 
@@ -178,6 +179,7 @@ fn suite_compares_subjects() {
                 "hello.txt",
                 vec![
                     r#"{"action":"write","path":"hello.txt","content":"hi"}"#,
+                    r#"{"action":"run","argv":["cat","hello.txt"]}"#,
                     r#"{"action":"done","summary":"已建立 hello.txt"}"#,
                 ],
             ),
@@ -186,6 +188,7 @@ fn suite_compares_subjects() {
                 vec![
                     r#"{"action":"run","argv":["cat","notes.txt"]}"#,
                     r#"{"action":"write","path":"summary.md","content":"- 開發鏈完成\n- 評估工具組比較模型\n- 年底決定基礎模型\n"}"#,
+                    r#"{"action":"run","argv":["cat","summary.md"]}"#,
                     r#"{"action":"done","summary":"摘要已寫好"}"#,
                 ],
             ),
@@ -229,19 +232,21 @@ fn suite_compares_subjects() {
     );
     assert_eq!(g.format_error_rate, 0.0);
     assert!(g.zh_tw_purity > 0.99);
-    assert!((g.avg_steps - 2.5).abs() < 1e-9, "{}", g.avg_steps);
+    // 寫入後都讀出確認，沒有被完成前驗證擋下：3 步與 4 步
+    assert!((g.avg_steps - 3.5).abs() < 1e-9, "{}", g.avg_steps);
     assert_eq!(b.passed, 0);
     assert!(
-        (b.format_error_rate - 0.25).abs() < 1e-9,
+        // hello：1 個格式錯誤／2 個回覆；zh：寫入後直接 done 被提醒一次，再 done（共 3 個回覆）
+        (b.format_error_rate - 0.2).abs() < 1e-9,
         "{}",
         b.format_error_rate
     );
     assert!(b.zh_tw_purity < 0.8, "{}", b.zh_tw_purity);
     let md = borg_eval::report_markdown(&tasks, &runs, &sums);
     assert!(md.contains("| good | 2/2 | 100% |"), "{md}");
-    // 蒸餾資料只收通過的執行：good 的 5 步（2 + 3）
+    // 蒸餾資料只收通過的執行：good 的 7 步（3 + 4）
     let mut buf = Vec::new();
-    assert_eq!(borg_eval::export_traces(&runs, &mut buf).unwrap(), 5);
+    assert_eq!(borg_eval::export_traces(&runs, &mut buf).unwrap(), 7);
     let first: serde_json::Value =
         serde_json::from_str(std::str::from_utf8(&buf).unwrap().lines().next().unwrap()).unwrap();
     let m = first["messages"].as_array().unwrap();
@@ -281,9 +286,65 @@ fn preflight_rejects_an_unusable_subject() {
         name: "x".into(),
         make: Box::new(|| Ok(Box::new(Missing))),
         timeout: None,
+        judge: None,
     };
     let e = borg_eval::preflight(&bad).unwrap_err();
     assert!(e.contains("not found"), "{e}");
     let ok = subject("ok", vec![]);
     borg_eval::preflight(&ok).unwrap();
+}
+
+/// 產生的任務：檢查在開始時不通過、放入正確輸出後通過；同一個 seed 產生同樣的任務。
+#[test]
+fn generated_tasks_are_checkable_and_reproducible() {
+    let root = scratch("gen");
+    let a = borg_eval::gen::generate(7, 40);
+    let b = borg_eval::gen::generate(7, 40);
+    assert_eq!(a.len(), 40);
+    for (x, y) in a.iter().zip(&b) {
+        assert_eq!(
+            borg_eval::gen::to_toml(&x.task),
+            borg_eval::gen::to_toml(&y.task)
+        );
+    }
+    let other = borg_eval::gen::generate(8, 10);
+    assert_ne!(
+        borg_eval::gen::to_toml(&a[0].task),
+        borg_eval::gen::to_toml(&other[0].task)
+    );
+    for g in a.iter().chain(borg_eval::gen::generate(123, 30).iter()) {
+        let t = &g.task;
+        // TOML 往返
+        let back: borg_eval::Task = toml::from_str(&borg_eval::gen::to_toml(t)).unwrap();
+        assert_eq!(back.request, t.request);
+        let work = root.join(&t.id);
+        for f in &t.setup {
+            let p = work.join(&f.path);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, &f.content).unwrap();
+        }
+        std::fs::create_dir_all(&work).unwrap();
+        let check = || {
+            std::process::Command::new("sh")
+                .arg("-c")
+                .arg(&t.check.run)
+                .current_dir(&work)
+                .stderr(std::process::Stdio::null())
+                .status()
+                .unwrap()
+                .success()
+        };
+        assert!(!check(), "{}: check passes before solving", t.id);
+        for (p, c) in &g.expected {
+            let p = work.join(p);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, c).unwrap();
+        }
+        assert!(
+            check(),
+            "{}: check fails with the expected output\n{}",
+            t.id,
+            t.check.run
+        );
+    }
 }

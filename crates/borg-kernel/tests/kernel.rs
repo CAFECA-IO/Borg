@@ -268,6 +268,56 @@ fn a_task_runs_to_completion_and_every_input_is_reconstructible() {
     assert_eq!(rep.steps[1].verdicts_now, rep.steps[1].verdicts_recorded);
 }
 
+/// 完成前驗證：寫入之後沒讀出結果就 done，提醒一次；第二次 done 照常接受。讀出過就不提醒。
+#[test]
+fn done_without_checking_the_output_is_questioned_once() {
+    let loc = Script::new(
+        "loc-v",
+        &[
+            r#"{"action":"run","shell":"echo hi > out.txt"}"#,
+            r#"{"action":"done","summary":"wrote out.txt"}"#,
+            r#"{"action":"done","summary":"really done"}"#,
+        ],
+    );
+    let mut k = kernel(
+        "verify",
+        chain_with_directive(),
+        vec![loc],
+        Box::new(LocalExecutor),
+    );
+    let id = k
+        .create_task(10, "write out.txt", "owner", None, None)
+        .unwrap();
+    assert_eq!(
+        k.run_task(|| 11, &id).unwrap(),
+        StepResult::Finished(TaskOutcome::Success)
+    );
+    let obs = observations(&k, &id);
+    assert_eq!(obs.len(), 3, "{obs:?}");
+    assert!(obs[1].contains(borg_kernel::task::VERIFY_NUDGE), "{obs:?}");
+
+    // 寫入後讀出過：不提醒
+    let loc = Script::new(
+        "loc-w",
+        &[
+            r#"{"action":"run","shell":"echo hi > out.txt"}"#,
+            r#"{"action":"run","argv":["cat","out.txt"]}"#,
+            r#"{"action":"done","summary":"checked"}"#,
+        ],
+    );
+    let mut k = kernel(
+        "verified",
+        chain_with_directive(),
+        vec![loc],
+        Box::new(LocalExecutor),
+    );
+    let id = k
+        .create_task(10, "write out.txt", "owner", None, None)
+        .unwrap();
+    k.run_task(|| 11, &id).unwrap();
+    assert_eq!(observations(&k, &id).len(), 3);
+}
+
 #[test]
 fn no_platform_directive_means_standstill() {
     let mut chain = MockChain::new("platform");

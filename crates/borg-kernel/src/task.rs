@@ -24,6 +24,9 @@ pub struct StepRecord {
     pub locutus: Option<String>,
 }
 
+/// 完成前驗證（M4 任務自檢的第一步）：提醒一次的訊息開頭，用來判斷這個任務是否已經提醒過。
+pub const VERIFY_NUDGE: &str = "宣告完成前請先檢查結果";
+
 impl StepRecord {
     pub fn is_error(&self) -> bool {
         self.observation
@@ -170,6 +173,39 @@ impl TaskState {
 
     /// 這一步的模型輸入。`prefix` 是公開的固定開頭（指令、準則、劇本、格式），其餘依任務狀態產生。
     /// 只依日誌推導出的狀態，不讀時鐘，所以重播時能產生相同的輸入。
+    /// 最後一個寫入或修改的動作之後，是否還沒有讀出任何結果。寫入是 `write`，或沒有輸出的 `run`
+    /// （例如結果重導向到檔案）；讀出是之後任何一個有標準輸出的 `run`。
+    pub fn unverified_output(&self) -> bool {
+        let mut pending = false;
+        for s in &self.steps {
+            let Some(a) = s
+                .action
+                .as_deref()
+                .and_then(|a| borg_mind::ModelAction::parse(a).ok())
+            else {
+                continue;
+            };
+            let obs = s.observation.as_deref().unwrap_or("");
+            match a {
+                borg_mind::ModelAction::Write { .. } if !s.is_error() => pending = true,
+                borg_mind::ModelAction::Run { .. } if !s.is_error() => {
+                    pending = !obs.contains("--- stdout ---");
+                }
+                _ => {}
+            }
+        }
+        pending
+    }
+
+    /// 這個任務已經提醒過完成前驗證。
+    pub fn verify_nudged(&self) -> bool {
+        self.steps.iter().any(|s| {
+            s.observation
+                .as_deref()
+                .is_some_and(|o| o.contains(VERIFY_NUDGE))
+        })
+    }
+
     pub fn build_input(
         &self,
         model: &str,

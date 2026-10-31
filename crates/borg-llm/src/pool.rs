@@ -158,6 +158,8 @@ struct Member {
     l: Box<dyn Locutus>,
     down_until: Option<Instant>,
     channel: Option<Channel>,
+    /// 只做裁決、不產生行動（評估時指定的裁決者）。
+    judge_only: bool,
 }
 
 pub struct Pool {
@@ -191,12 +193,12 @@ impl Pool {
         }
     }
 
-    /// 加入公開或私有 Locutus；`channel` 為推論付款通道（開發用的免費模式為 `None`）。
     /// 沒有任何 Locutus（也沒有離線後備模型）。
     pub fn is_empty(&self) -> bool {
         self.members.is_empty() && self.offline.is_none()
     }
 
+    /// 加入公開或私有 Locutus；`channel` 為推論付款通道（開發用的免費模式為 `None`）。
     pub fn add(&mut self, l: Box<dyn Locutus>, channel: Option<Channel>) {
         if l.kind() == Route::Offline {
             self.offline = Some(l);
@@ -205,8 +207,19 @@ impl Pool {
                 l,
                 down_until: None,
                 channel,
+                judge_only: false,
             });
         }
+    }
+
+    /// 加入只做裁決的 Locutus：行動（`Purpose::Step`）永遠不會送給它。
+    pub fn add_judge(&mut self, l: Box<dyn Locutus>) {
+        self.members.push(Member {
+            l,
+            down_until: None,
+            channel: None,
+            judge_only: true,
+        });
     }
 
     pub fn ids(&self) -> Vec<String> {
@@ -261,7 +274,9 @@ impl Pool {
         let mut order: Vec<usize> = (0..self.members.len())
             .filter(|&i| {
                 let m = &self.members[i];
-                !exclude.iter().any(|e| e == m.l.id()) && (m.l.kind() != Route::Public || public_ok)
+                !exclude.iter().any(|e| e == m.l.id())
+                    && (m.l.kind() != Route::Public || public_ok)
+                    && (purpose == Purpose::Judge || !m.judge_only)
             })
             .collect();
         let est_usage = Usage {
@@ -505,6 +520,24 @@ pub(crate) mod tests {
             .complete(&req("b"), public(), Purpose::Step, &[], 1)
             .unwrap();
         assert!(c.failovers.is_empty());
+    }
+
+    #[test]
+    fn judge_only_members_never_produce_actions() {
+        let mut pool = Pool::new(Box::new(ApproxTokenizer));
+        let mut actor = Fake::new("actor", Route::Public, 900);
+        actor.fail = Some(LocutusError::Unreachable("down".into()));
+        pool.add(Box::new(actor), None);
+        pool.add_judge(Box::new(Fake::new("judge", Route::Public, 1)));
+        // 行動：唯一的行動 Locutus 斷線時不會改用裁決者
+        assert!(pool
+            .complete(&req("a"), public(), Purpose::Step, &[], 0)
+            .is_err());
+        // 裁決：排除產生動作的那一個之後，用裁決者
+        let c = pool
+            .complete(&req("b"), public(), Purpose::Judge, &["actor".into()], 0)
+            .unwrap();
+        assert_eq!(c.locutus, "judge");
     }
 
     #[test]

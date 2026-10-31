@@ -16,6 +16,8 @@
 //!
 //! 任務在乾淨的開發環境（種子基因組、模擬鏈、開發用平台指令）裡由真正的 Kernel 執行，與 `droned` 相同。
 
+pub mod gen;
+
 use borg_bin::{init, InitOptions};
 use borg_chain::MockChain;
 use borg_events::{EventBody, TaskOutcome};
@@ -173,6 +175,8 @@ pub struct Subject {
     pub make: Factory,
     /// 每次推論的逾時（弱 CPU 上的 GGUF 模型需要放寬）；`None` 用 Locutus 池的預設值。
     pub timeout: Option<Duration>,
+    /// 只做裁決的 Locutus（例如以較強的模型裁決受測模型需要裁決的動作）；`None` 時需要裁決的動作會延後。
+    pub judge: Option<std::rc::Rc<Factory>>,
 }
 
 /// 執行世界：預設直接在工作目錄執行；`droned` 的沙箱由呼叫端提供。
@@ -209,6 +213,9 @@ pub fn run_one(
     let log = rec.log.clone();
     let mut pool = Pool::new(Box::new(ApproxTokenizer));
     pool.add(Box::new(rec), None);
+    if let Some(j) = &subject.judge {
+        pool.add_judge(j()?);
+    }
     // 只有一個受測對象：一次逾時之後不冷卻，下一步照常再試（droned 則會等下一次心跳）
     pool.cooldown = Duration::ZERO;
     if let Some(t) = subject.timeout {
