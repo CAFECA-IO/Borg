@@ -157,6 +157,7 @@ const FORMAT: &str = "每一步只輸出一個 JSON 物件（行動格式）：\
 （look、ask_remote、delegate 在這個版本還不能用）\n\
 每個動作都會先經過指令檢驗；被禁止或被裁決者拒絕時，換別的做法或判斷無法完成。\n\
 做法：改檔案前先讀出完整內容（write 會整個覆蓋）；宣告完成前先檢查結果（例如讀出產生的檔案），不要憑推測回報。\n\
+Python：`python3 -c` 只適合用分號串起的簡單敘述；有 for、with、if、def 等區塊時，先 write 一個 .py 檔再執行。\n\
 語言：所有文字（思考、摘要、寫出的中文內容）一律使用繁體中文（台灣用語），不使用簡體字。";
 
 /// 執行環境的說明：模型預設以 GNU/Linux 的指令思考，在 macOS 上常用到 BSD 版沒有的選項。
@@ -590,7 +591,7 @@ impl Kernel {
         if let Some(o) = state.outcome {
             return Ok(StepResult::Finished(o));
         }
-        if state.steps.len() as u32 >= state.max_steps {
+        if state.steps_exhausted() {
             return self.end(now, id, TaskOutcome::StepsExhausted);
         }
         if state.budget > 0 && state.spent >= state.budget {
@@ -691,7 +692,19 @@ impl Kernel {
     fn signals(&self, s: &TaskState) -> Vec<String> {
         let mut m = Monitor::new(MonitorConfig::default(), 1);
         let mut last = Vec::new();
-        for r in &s.steps {
+        // M1 還沒有 playbook 的子目標：暫以「成功、且結果是第一次出現的行動」當作進展
+        // （寫入新內容、讀到新的輸出）。重複同一個動作得到同樣結果不算；think 不是行動，略過。
+        let mut seen = std::collections::HashSet::new();
+        for r in s.steps.iter().filter(|r| !r.is_think()) {
+            let fresh = !r.is_error()
+                && seen.insert(sha256(
+                    format!(
+                        "{}\u{0}{}",
+                        r.action.as_deref().unwrap_or(""),
+                        r.observation.as_deref().unwrap_or("")
+                    )
+                    .as_bytes(),
+                ));
             let obs = StepObservation {
                 action: r.action.as_deref().map(|a| sha256(a.as_bytes())),
                 error: r.is_error().then(|| {
@@ -705,7 +718,7 @@ impl Kernel {
                             .as_bytes(),
                     )
                 }),
-                completed_subgoal: false,
+                completed_subgoal: fresh,
                 spent_frac: if s.budget > 0 {
                     s.spent as f64 / s.budget as f64
                 } else {
@@ -750,6 +763,13 @@ impl Kernel {
                 .map(|o| format!("\n{o}"))
                 .unwrap_or_default();
         match a {
+            ModelAction::Think { .. } if state.trailing_thinks() >= task::MAX_CONSECUTIVE_THINKS => {
+                Ok((
+                    format!("{ERROR_PREFIX}已經連續 think {} 次：請直接採取行動（run、write，或確定完成時 done）。", task::MAX_CONSECUTIVE_THINKS),
+                    None,
+                    None,
+                ))
+            }
             ModelAction::Think { .. } => Ok(("（已記錄）".into(), None, None)),
             ModelAction::Done { summary } => {
                 // 完成前驗證：寫入或修改之後還沒讀出結果就宣告完成，提醒一次（第二次的 done 照常接受）

@@ -793,3 +793,104 @@ fn a_transaction_sent_before_a_crash_executes_exactly_once_after_resume() {
     assert_eq!(chain.inner.account("bob").unwrap().balance, 5 * NANITE);
     assert!(log.pending_intents().is_empty());
 }
+
+/// think 是規劃：不計入步數預算；連續 think 兩次之後，第三次被拒絕並計入。
+#[test]
+fn thinking_does_not_use_up_the_step_budget() {
+    let think = r#"{"action":"think","text":"plan"}"#;
+    let loc = Script::new(
+        "loc-t",
+        &[
+            think,
+            think,
+            r#"{"action":"run","argv":["echo","a"]}"#,
+            think,
+            r#"{"action":"run","argv":["echo","b"]}"#,
+            r#"{"action":"done","summary":"ok"}"#,
+        ],
+    );
+    let mut k = kernel(
+        "think-budget",
+        chain_with_directive(),
+        vec![loc],
+        Box::new(LocalExecutor),
+    );
+    // 3 個行動步（run、run、done），加上 3 次 think 共 6 步，預算 3 就夠
+    let id = k
+        .create_task(10, "echo twice", "owner", Some(3), None)
+        .unwrap();
+    assert_eq!(
+        k.run_task(|| 11, &id).unwrap(),
+        StepResult::Finished(TaskOutcome::Success)
+    );
+    assert_eq!(observations(&k, &id).len(), 6);
+
+    // 連續 think：第三次被拒絕（計入預算）；只 think 的模型最後步數用盡
+    let loc = Script::new("loc-tt", &[think; 12]);
+    let mut k = kernel(
+        "think-loop",
+        chain_with_directive(),
+        vec![loc],
+        Box::new(LocalExecutor),
+    );
+    let id = k
+        .create_task(10, "keep thinking", "owner", Some(3), None)
+        .unwrap();
+    assert_eq!(
+        k.run_task(|| 11, &id).unwrap(),
+        StepResult::Finished(TaskOutcome::StepsExhausted)
+    );
+    let obs = observations(&k, &id);
+    assert!(obs[2].contains("連續 think"), "{obs:?}");
+    // think, think, 拒絕, think, think, 拒絕 → 總步數到上限的兩倍（6）
+    assert_eq!(obs.len(), 6, "{obs:?}");
+}
+
+fn self_check_signals(k: &Kernel, id: &str) -> Vec<String> {
+    k.log()
+        .events()
+        .iter()
+        .filter(|e| e.task.as_deref() == Some(id))
+        .filter_map(|e| match &e.body {
+            EventBody::SelfCheck { signal, .. } => Some(signal.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// 還沒有 playbook 子目標時，每一步都得到新結果的任務不算停滯；一直得到同樣結果才算。
+#[test]
+fn steady_progress_is_not_reported_as_stalled() {
+    let echoes: Vec<String> = (0..10)
+        .map(|i| format!(r#"{{"action":"run","argv":["echo","{i}"]}}"#))
+        .collect();
+    let mut script: Vec<&str> = echoes.iter().map(String::as_str).collect();
+    script.push(r#"{"action":"done","summary":"ok"}"#);
+    let mut k = kernel(
+        "progress",
+        chain_with_directive(),
+        vec![Script::new("loc-p", &script)],
+        Box::new(LocalExecutor),
+    );
+    let id = k
+        .create_task(10, "echo ten numbers", "owner", Some(12), None)
+        .unwrap();
+    k.run_task(|| 11, &id).unwrap();
+    let sigs = self_check_signals(&k, &id);
+    assert!(!sigs.iter().any(|s| s.contains("stalled")), "{sigs:?}");
+
+    // 同一個讀取重複 9 次：沒有新結果 → 停滯（也是重複動作）
+    let cat = r#"{"action":"run","argv":["echo","same"]}"#;
+    let mut k = kernel(
+        "no-progress",
+        chain_with_directive(),
+        vec![Script::new("loc-q", &[cat; 10])],
+        Box::new(LocalExecutor),
+    );
+    let id = k
+        .create_task(10, "echo forever", "owner", Some(10), None)
+        .unwrap();
+    k.run_task(|| 11, &id).unwrap();
+    let sigs = self_check_signals(&k, &id);
+    assert!(sigs.iter().any(|s| s.contains("stalled")), "{sigs:?}");
+}

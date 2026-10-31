@@ -453,6 +453,34 @@ pub fn export_traces(runs: &[RunResult], out: &mut impl std::io::Write) -> std::
     Ok(n)
 }
 
+/// 失敗執行的逐字紀錄：最後一步的請求（使用者訊息含整個任務經過）、模型最後的回覆與檢查輸出。
+pub fn failed_transcripts(runs: &[RunResult]) -> String {
+    let mut m = String::from("# 失敗的執行\n");
+    for r in runs.iter().filter(|r| !r.passed) {
+        m.push_str(&format!(
+            "\n## {} — {}\n\n結果：{}（{} 步）\n",
+            r.subject, r.task, r.outcome, r.steps
+        ));
+        if let Some((messages, reply)) = r.trace.last() {
+            let user = messages
+                .as_array()
+                .and_then(|a| a.iter().rev().find(|x| x["role"] == "user"))
+                .and_then(|x| x["content"].as_str())
+                .unwrap_or("");
+            m.push_str(&format!(
+                "\n### 最後的請求\n\n````text\n{user}\n````\n\n### 最後的回覆\n\n````text\n{reply}\n````\n"
+            ));
+        }
+        if !r.check_output.trim().is_empty() {
+            m.push_str(&format!(
+                "\n### 檢查輸出\n\n````text\n{}\n````\n",
+                r.check_output.trim()
+            ));
+        }
+    }
+    m
+}
+
 /// Markdown 報表。
 pub fn report_markdown(tasks: &[Task], runs: &[RunResult], sums: &[Summary]) -> String {
     let mut m = String::from("# Borg 評估報告\n\n");

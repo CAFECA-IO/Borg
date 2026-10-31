@@ -254,6 +254,11 @@ fn suite_compares_subjects() {
     assert_eq!(m[0]["role"], "system");
     assert_eq!(m[2]["role"], "assistant");
     assert!(md.contains("| bad |"));
+    // 失敗紀錄只列 bad 的兩題，含最後的回覆
+    let failed = borg_eval::failed_transcripts(&runs);
+    assert_eq!(failed.matches("\n## bad — ").count(), 2, "{failed}");
+    assert!(!failed.contains("## good"));
+    assert!(failed.contains("这样就完成了"));
 }
 
 struct Missing;

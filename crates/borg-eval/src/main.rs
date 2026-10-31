@@ -209,6 +209,8 @@ fn run() -> Result<(), String> {
     })?;
     let md = report_markdown(&tasks, &runs, &sums);
     std::fs::write(out.join("report.md"), &md).map_err(|e| e.to_string())?;
+    std::fs::write(out.join("failed.md"), borg_eval::failed_transcripts(&runs))
+        .map_err(|e| e.to_string())?;
     std::fs::write(
         out.join("runs.json"),
         serde_json::to_vec_pretty(&serde_json::json!({"summary": sums, "runs": runs}))

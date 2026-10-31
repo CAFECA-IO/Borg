@@ -27,7 +27,20 @@ pub struct StepRecord {
 /// 完成前驗證（M4 任務自檢的第一步）：提醒一次的訊息開頭，用來判斷這個任務是否已經提醒過。
 pub const VERIFY_NUDGE: &str = "宣告完成前請先檢查結果";
 
+/// 連續幾次 think 之後，下一次 think 會被拒絕、要求採取行動。
+pub const MAX_CONSECUTIVE_THINKS: usize = 2;
+
 impl StepRecord {
+    /// 被接受的 think（規劃）：不計入步數預算。被拒絕的 think 是錯誤，照常計入。
+    pub fn is_think(&self) -> bool {
+        !self.is_error()
+            && self
+                .action
+                .as_deref()
+                .and_then(|a| borg_mind::ModelAction::parse(a).ok())
+                .is_some_and(|a| matches!(a, borg_mind::ModelAction::Think { .. }))
+    }
+
     pub fn is_error(&self) -> bool {
         self.observation
             .as_deref()
@@ -138,6 +151,22 @@ impl TaskState {
         st.ok_or_else(|| TaskError::NotFound(id.to_owned()))
     }
 
+    /// 計入步數預算的步數：think 是規劃不是行動，不算（進度取代步數）。
+    pub fn acting_steps(&self) -> u32 {
+        self.steps.iter().filter(|s| !s.is_think()).count() as u32
+    }
+
+    /// 最後連續幾步是 think。
+    pub fn trailing_thinks(&self) -> usize {
+        self.steps.iter().rev().take_while(|s| s.is_think()).count()
+    }
+
+    /// 步數用盡：行動步數到上限，或連同 think 的總步數到上限的兩倍。
+    pub fn steps_exhausted(&self) -> bool {
+        self.acting_steps() >= self.max_steps
+            || self.steps.len() as u32 >= self.max_steps.saturating_mul(2)
+    }
+
     pub fn next_step(&self) -> u32 {
         self.steps.len() as u32 + 1
     }
@@ -243,10 +272,16 @@ impl TaskState {
                 text: t,
             });
         }
+        let thinks = self.steps.len() as u32 - self.acting_steps();
         let mut status = format!(
-            "預算：步數 {}/{}、推論花費 {}/{}（micro-nanite）",
-            self.steps.len(),
+            "預算：步數 {}/{}{}、推論花費 {}/{}（micro-nanite）",
+            self.acting_steps(),
             self.max_steps,
+            if thinks > 0 {
+                format!("（另有 {thinks} 次 think，不計入）")
+            } else {
+                String::new()
+            },
             self.spent,
             if self.budget == 0 {
                 "不限".to_owned()
