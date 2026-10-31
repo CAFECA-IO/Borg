@@ -99,6 +99,7 @@ fn cmd_init(args: &[String]) -> Result<(), String> {
             gguf: None,
             n_ctx: None,
             gpu_layers: None,
+            reasoning_effort: None,
         }),
         _ => None,
     };
@@ -352,6 +353,9 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
             continue;
         }
         let mut h = HttpLocutus::new(l.id.clone(), kind, l.url.clone(), l.model.clone());
+        if let Some(e) = &l.reasoning_effort {
+            h = h.with_reasoning_effort(e.clone());
+        }
         if let Some(env) = &l.api_key_env {
             if let Ok(k) = std::env::var(env) {
                 pool.vault.add(env.clone(), k.clone());

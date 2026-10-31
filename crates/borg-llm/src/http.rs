@@ -15,6 +15,7 @@ pub struct HttpLocutus {
     model: String,
     api_key: Option<String>,
     price: Price,
+    reasoning_effort: Option<String>,
 }
 
 impl HttpLocutus {
@@ -37,7 +38,15 @@ impl HttpLocutus {
                 output_per_mtok: 0,
                 cache_ttl_s: 300,
             },
+            reasoning_effort: None,
         }
+    }
+
+    /// 送出 `reasoning_effort`（例如 Ollama 的思考模型用 `"none"` 關閉思考）。只對支援的伺服器設定：
+    /// 有些伺服器遇到不認識的欄位會拒絕請求。
+    pub fn with_reasoning_effort(mut self, effort: impl Into<String>) -> HttpLocutus {
+        self.reasoning_effort = Some(effort.into());
+        self
     }
 
     pub fn with_api_key(mut self, key: impl Into<String>) -> HttpLocutus {
@@ -82,15 +91,27 @@ pub fn chat_body(model: &str, req: &LlmRequest) -> serde_json::Value {
 
 /// 解析回覆本文。
 pub fn parse_reply(v: &serde_json::Value) -> Result<LlmReply, LocutusError> {
-    let text = v["choices"][0]["message"]["content"]
-        .as_str()
-        .ok_or_else(|| {
-            LocutusError::Rejected(format!(
-                "unexpected reply: {}",
+    let choice = &v["choices"][0];
+    let msg = &choice["message"];
+    let text = msg["content"].as_str().unwrap_or_default().to_owned();
+    if text.trim().is_empty() {
+        // 思考模型（Gemma 4、Qwen3…）可能把 max_tokens 全花在思考上，答案是空的
+        let thought = ["reasoning", "reasoning_content", "thinking"]
+            .iter()
+            .any(|k| msg[k].as_str().is_some_and(|s| !s.is_empty()));
+        let finish = choice["finish_reason"].as_str().unwrap_or("?");
+        return Err(LocutusError::Rejected(if thought {
+            format!(
+                "empty answer: the model spent its output on reasoning (finish_reason={finish}); \
+                 disable thinking (reasoning_effort = \"none\") or raise max_tokens"
+            )
+        } else {
+            format!(
+                "empty answer (finish_reason={finish}): {}",
                 truncate(&v.to_string(), 200)
-            ))
-        })?
-        .to_owned();
+            )
+        }));
+    }
     let u = &v["usage"];
     Ok(LlmReply {
         text,
@@ -125,7 +146,11 @@ impl Locutus for HttpLocutus {
             .http_status_as_error(false)
             .build()
             .into();
-        let body = chat_body(&self.model, req).to_string();
+        let mut body = chat_body(&self.model, req);
+        if let Some(e) = &self.reasoning_effort {
+            body["reasoning_effort"] = serde_json::json!(e);
+        }
+        let body = body.to_string();
         let mut r = agent
             .post(&format!("{}/chat/completions", self.base_url))
             .header("Content-Type", "application/json")
@@ -260,5 +285,24 @@ mod tests {
             l.complete(&req(), Duration::from_secs(2)),
             Err(LocutusError::Unreachable(_))
         ));
+    }
+
+    #[test]
+    fn empty_answers_explain_reasoning_and_effort_is_sent() {
+        let v: serde_json::Value = serde_json::from_str(
+            r#"{"choices":[{"message":{"content":"","reasoning":"let me think"},"finish_reason":"length"}]}"#,
+        )
+        .unwrap();
+        match parse_reply(&v) {
+            Err(LocutusError::Rejected(m)) => {
+                assert!(m.contains("reasoning") && m.contains("length"), "{m}")
+            }
+            other => panic!("{other:?}"),
+        }
+        let v: serde_json::Value = serde_json::from_str(
+            r#"{"choices":[{"message":{"content":""},"finish_reason":"stop"}]}"#,
+        )
+        .unwrap();
+        assert!(parse_reply(&v).is_err());
     }
 }

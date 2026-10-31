@@ -68,6 +68,9 @@ pub struct LocutusConfig {
     pub gpu_layers: Option<u32>,
     #[serde(default)]
     pub api_key_env: Option<String>,
+    /// 送給端點的 `reasoning_effort`；Ollama 的思考模型（例如 Gemma 4）設 `"none"` 關閉思考。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning_effort: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

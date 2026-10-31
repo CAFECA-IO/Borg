@@ -15,7 +15,18 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 fn usage() -> &'static str {
-    "usage: borg-eval --tasks DIR (--locutus NAME=URL#MODEL[@KEY_ENV] | --gguf NAME=PATH)... [--repeat N] [--only ID,ID] [--timeout SECS] [--out DIR]"
+    "usage: borg-eval --tasks DIR (--locutus NAME=URL#MODEL[@KEY_ENV] | --gguf NAME=PATH)... [--reasoning NAME=EFFORT] [--repeat N] [--only ID,ID] [--timeout SECS] [--out DIR]"
+}
+
+/// `--reasoning NAME=EFFORT`：只對這個受測對象送 `reasoning_effort`（例如 Gemma 4 用 `none` 關閉思考）。
+fn reasoning_effort(args: &[String], name: &str) -> Option<String> {
+    args.windows(2)
+        .filter(|w| w[0] == "--reasoning")
+        .find_map(|w| {
+            w[1].split_once('=')
+                .filter(|(n, _)| *n == name)
+                .map(|(_, e)| e.to_owned())
+        })
 }
 
 fn subjects(args: &[String]) -> Result<Vec<Subject>, String> {
@@ -41,6 +52,7 @@ fn subjects(args: &[String]) -> Result<Vec<Subject>, String> {
                     Some(k) => Some(std::env::var(k).map_err(|_| format!("{k} is not set"))?),
                     None => None,
                 };
+                let effort = reasoning_effort(args, &name);
                 let n2 = name.clone();
                 out.push(Subject {
                     name,
@@ -49,6 +61,9 @@ fn subjects(args: &[String]) -> Result<Vec<Subject>, String> {
                             HttpLocutus::new(n2.clone(), Route::Public, url.clone(), model.clone());
                         if let Some(k) = &key {
                             h = h.with_api_key(k.clone());
+                        }
+                        if let Some(e) = &effort {
+                            h = h.with_reasoning_effort(e.clone());
                         }
                         Ok(Box::new(h))
                     }),
