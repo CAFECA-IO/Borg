@@ -65,10 +65,27 @@ pub enum ActionError {
     DelegateSteps,
 }
 
+/// 去掉包住整個回覆的 Markdown 程式碼框（```json … ```）：有些模型（例如經 Ollama 的 Gemma 4）
+/// 在思考之後不受文法約束，仍會加上程式碼框。只處理整段包住的情況，內容本身不改。
+fn strip_code_fence(s: &str) -> &str {
+    let t = s.trim();
+    let Some(rest) = t.strip_prefix("```") else {
+        return t;
+    };
+    let Some(body) = rest.strip_suffix("```") else {
+        return t;
+    };
+    // 第一行是語言標記（json）或空的
+    match body.split_once('\n') {
+        Some((lang, inner)) if !lang.trim_start().starts_with('{') => inner.trim(),
+        _ => body.trim(),
+    }
+}
+
 impl ModelAction {
     pub fn parse(json: &str) -> Result<ModelAction, ActionError> {
-        let a: ModelAction =
-            serde_json::from_str(json).map_err(|e| ActionError::Parse(e.to_string()))?;
+        let a: ModelAction = serde_json::from_str(strip_code_fence(json))
+            .map_err(|e| ActionError::Parse(e.to_string()))?;
         a.validate()?;
         Ok(a)
     }
@@ -205,7 +222,10 @@ mod tests {
 /// 行動格式的 JSON Schema，交給 Locutus 做文法約束解碼（PLAN §3.1）。
 pub fn action_schema() -> serde_json::Value {
     use serde_json::json;
-    let s = |max: usize| json!({"type": "string", "minLength": 1, "maxLength": max});
+    // 長度上限不放進 schema：llama.cpp 把 `maxLength` 展開成同樣次數的重複規則，上限一大
+    // （8,000、1,000,000）文法就無法建立（Ollama：「failed to parse grammar」，HTTP 400）。
+    // 上限由 `ModelAction::parse` 檢查（MAX_TEXT、MAX_WRITE）。
+    let s = |_max: usize| json!({"type": "string", "minLength": 1});
     let variant = |name: &str, props: serde_json::Value, required: &[&str]| {
         let mut p = props.as_object().cloned().unwrap_or_default();
         p.insert("action".into(), json!({"const": name}));
@@ -218,7 +238,7 @@ pub fn action_schema() -> serde_json::Value {
             variant("think", json!({"text": s(MAX_TEXT)}), &["text"]),
             variant("run", json!({"argv": {"type": "array", "items": {"type": "string"}, "minItems": 1}}), &["argv"]),
             variant("run", json!({"shell": s(MAX_TEXT)}), &["shell"]),
-            variant("write", json!({"path": s(4096), "content": {"type": "string", "maxLength": MAX_WRITE}}), &["path", "content"]),
+            variant("write", json!({"path": s(4096), "content": {"type": "string"}}), &["path", "content"]),
             variant("look", json!({"paths": {"type": "array", "items": {"type": "string"}, "minItems": 1}, "check": s(MAX_TEXT)}), &["paths", "check"]),
             variant("recall", json!({"query": s(MAX_TEXT)}), &["query"]),
             variant("ask_remote", json!({"question": s(MAX_TEXT)}), &["question"]),
@@ -236,6 +256,27 @@ pub fn action_schema() -> serde_json::Value {
 #[cfg(test)]
 mod schema_tests {
     use super::*;
+
+    /// llama.cpp 的文法轉換無法處理大的 `maxLength`：schema 不能帶長度上限。
+    #[test]
+    fn code_fenced_replies_are_accepted() {
+        let done = ModelAction::Done {
+            summary: "ok".into(),
+        };
+        for r in [
+            "```json\n{\"action\":\"done\",\"summary\":\"ok\"}\n```",
+            "```\n{\"action\":\"done\",\"summary\":\"ok\"}\n```",
+            " {\"action\":\"done\",\"summary\":\"ok\"} ",
+        ] {
+            assert_eq!(ModelAction::parse(r).unwrap(), done, "{r}");
+        }
+        assert!(ModelAction::parse("```json\n{\"action\":\"done\"").is_err());
+    }
+
+    #[test]
+    fn schema_has_no_length_bounds() {
+        assert!(!action_schema().to_string().contains("maxLength"));
+    }
 
     #[test]
     fn schema_lists_every_action() {

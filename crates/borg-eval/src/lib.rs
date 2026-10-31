@@ -378,7 +378,8 @@ pub fn preflight(subject: &Subject) -> Result<(), String> {
             )],
         )
         .map_err(|e| e.to_string())?,
-        max_tokens: 32,
+        // 與 Kernel 相同：思考模型在太小的額度內只會產生思考、沒有答案
+        max_tokens: 1024,
         schema: None,
         idem_key: borg_types::sha256(b"borg-eval-preflight"),
     };
