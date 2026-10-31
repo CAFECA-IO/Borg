@@ -32,6 +32,8 @@ pub const REVIEW_REJECTED: &str = "獨立審查認為還沒有完成";
 pub const MAX_REVIEW_REJECTIONS: usize = 2;
 /// 給審查者看的最近步數。
 const REVIEW_STEPS: usize = 6;
+/// 更早的步驟中，動作最多列出的字元數（寫入的內容通常在這裡面）。
+const REVIEW_OLD_ACTION_MAX: usize = 1500;
 
 /// 連續幾次 think 之後，下一次 think 會被拒絕、要求採取行動。
 pub const MAX_CONSECUTIVE_THINKS: usize = 2;
@@ -244,18 +246,31 @@ impl TaskState {
             .count()
     }
 
-    /// 給審查者的最近幾步（略過 think；結果截斷）。
+    /// 給審查者的經過：全部行動步（略過 think）。最近幾步完整列出；更早的列出動作（寫入的內容就在動作裡）
+    /// 與結果的前幾行，讓審查者看得到每個檔案改過什麼，不會因為證據在視窗外而誤判沒完成。
     pub fn review_context(&self) -> String {
         let acting: Vec<&StepRecord> = self.steps.iter().filter(|s| !s.is_think()).collect();
-        let from = acting.len().saturating_sub(REVIEW_STEPS);
+        let full_from = acting.len().saturating_sub(REVIEW_STEPS);
         let mut out = String::new();
-        for r in &acting[from..] {
-            out.push_str(&format!(
-                "### 第 {} 步\n動作：{}\n結果：\n{}\n\n",
-                r.n,
-                r.action.as_deref().unwrap_or("(none)"),
-                truncate(r.observation.as_deref().unwrap_or(""), OBS_MAX)
-            ));
+        for (i, r) in acting.iter().enumerate() {
+            let action = r.action.as_deref().unwrap_or("(none)");
+            let obs = r.observation.as_deref().unwrap_or("");
+            if i < full_from {
+                let head: Vec<&str> = obs.lines().take(4).collect();
+                out.push_str(&format!(
+                    "### 第 {} 步\n動作：{}\n結果（前幾行）：\n{}\n\n",
+                    r.n,
+                    truncate(action, REVIEW_OLD_ACTION_MAX),
+                    head.join("\n")
+                ));
+            } else {
+                out.push_str(&format!(
+                    "### 第 {} 步\n動作：{}\n結果：\n{}\n\n",
+                    r.n,
+                    action,
+                    truncate(obs, OBS_MAX)
+                ));
+            }
         }
         if out.is_empty() {
             out.push_str("（沒有任何行動）");

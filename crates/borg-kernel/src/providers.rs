@@ -247,8 +247,9 @@ impl Judge for PoolJudge<'_> {
     }
 }
 
-const REVIEW_INSTRUCTIONS: &str = "你是獨立的審查者。另一個模型執行了下面的任務並宣告完成。\
-請只依「任務」的要求，對照「最後幾步」實際讀出的內容（不是它自己的說法）判斷是否真的完成：\
+const REVIEW_INSTRUCTIONS: &str = "你是獨立的審查者。另一個模型執行了下面的任務並宣告完成（summary 段落是它的說法）。\
+請只依 task 段落的要求，對照 history 段落中實際執行的動作與結果（不是它自己的說法）判斷是否真的完成；\
+write 動作的 content 就是寫進檔案的內容，執行成功（exit 0）的指令已經生效：\
 輸出檔名、格式、路徑、數值、排序是否與要求一致；要求的每一項是否都做到。\
 看不到足夠證據判斷某一項時，視為沒有完成。\
 只輸出一個 JSON 物件：{\"complete\": true|false, \"reason\": \"一句話；沒有完成時指出哪一項不符\"}。";
@@ -306,7 +307,7 @@ pub fn review_done(
                 text: request.into(),
             },
             InputSection {
-                name: "recent".into(),
+                name: "history".into(),
                 private: true,
                 text: recent.into(),
             },

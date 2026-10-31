@@ -986,3 +986,27 @@ fn done_is_reviewed_by_another_locutus() {
     assert_eq!(observations(&k, &id).len(), 3);
     assert_eq!(seen.lock().unwrap().len(), 2);
 }
+
+/// 審查者看得到全部行動：較早的寫入（多檔修改的第一個檔案）不會落在視窗外。
+#[test]
+fn the_reviewer_sees_early_writes_of_a_long_task() {
+    let mut script = vec![
+        r#"{"action":"write","path":"lib.py","content":"def fetch_user(x): pass"}"#.to_owned(),
+    ];
+    for i in 0..8 {
+        script.push(format!(r#"{{"action":"run","argv":["echo","step {i}"]}}"#));
+    }
+    script.push(r#"{"action":"done","summary":"改好了"}"#.to_owned());
+    let refs: Vec<&str> = script.iter().map(String::as_str).collect();
+    let reviewer = Script::new("loc-reviewer", &[r#"{"complete": true, "reason": "ok"}"#]);
+    let seen = reviewer.seen.clone();
+    let mut k = kernel_with_reviewer("review-window", Script::new("loc-actor", &refs), reviewer);
+    let id = k.create_task(10, "rename", "owner", None, None).unwrap();
+    assert_eq!(
+        k.run_task(|| 11, &id).unwrap(),
+        StepResult::Finished(TaskOutcome::Success)
+    );
+    let prompt = seen.lock().unwrap()[0].clone();
+    assert!(prompt.contains("def fetch_user(x): pass"), "{prompt}");
+    assert!(prompt.contains("step 7"));
+}

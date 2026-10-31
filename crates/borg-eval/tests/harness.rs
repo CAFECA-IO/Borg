@@ -259,6 +259,7 @@ fn suite_compares_subjects() {
     assert_eq!(failed.matches("\n## bad — ").count(), 2, "{failed}");
     assert!(!failed.contains("## good"));
     assert!(failed.contains("这样就完成了"));
+    assert!(failed.contains("### 最後的結果"), "{failed}");
 }
 
 struct Missing;

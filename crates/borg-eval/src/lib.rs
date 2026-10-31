@@ -165,6 +165,9 @@ pub struct RunResult {
     /// 宣告完成後被獨立審查退回的次數（有 `--judge` 時）。
     #[serde(default)]
     pub review_rejections: usize,
+    /// 最後一步的結果（例如獨立審查退回的理由）。
+    #[serde(default)]
+    pub last_observation: String,
     /// 這次執行的每一步：請求的 messages 與模型的回覆（不寫進 runs.json）。
     #[serde(skip)]
     pub trace: Vec<(serde_json::Value, String)>,
@@ -312,6 +315,12 @@ pub fn run_one(
         wall_ms,
         check_output,
         review_rejections: st.review_rejections(),
+        last_observation: st
+            .steps
+            .last()
+            .and_then(|s| s.observation.clone())
+            .map(|o| borg_kernel::task::truncate(&o, 1000))
+            .unwrap_or_default(),
         trace: rec
             .requests
             .iter()
@@ -481,6 +490,12 @@ pub fn failed_transcripts(runs: &[RunResult]) -> String {
                 .unwrap_or("");
             m.push_str(&format!(
                 "\n### 最後的請求\n\n````text\n{user}\n````\n\n### 最後的回覆\n\n````text\n{reply}\n````\n"
+            ));
+        }
+        if !r.last_observation.is_empty() {
+            m.push_str(&format!(
+                "\n### 最後的結果\n\n````text\n{}\n````\n",
+                r.last_observation
             ));
         }
         if !r.check_output.trim().is_empty() {
