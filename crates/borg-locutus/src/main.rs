@@ -1,0 +1,246 @@
+//! `locutusd`：Locutus 節點。
+//!
+//! ```text
+//! locutusd init --config locutus.toml           # 產生節點金鑰（帳戶金鑰），印出地址與節點 ID
+//! locutusd register --config locutus.toml       # 在開發鏈的 LocutusRegistry 登記端點與模型價格
+//! locutusd run --config locutus.toml            # 提供 /borg/locutus/1
+//! ```
+//!
+//! 設定（TOML）：
+//!
+//! ```toml
+//! key_file     = "locutus.key"                     # hex 私鑰，init 產生（權限 600）
+//! listen       = ["/ip4/0.0.0.0/tcp/4710"]
+//! announce     = "/ip4/211.22.118.147/tcp/4710"     # 登記到鏈上的位址（會加上 /p2p/<節點 ID>）
+//! model        = "qwen3.8-flash-next-iq3_s"          # 服務的模型 id
+//! model_sha256 = "…"                                # 模型檔的 sha256，簽進每個回覆
+//! backend_url  = "http://127.0.0.1:8080/v1"          # OpenAI 相容的推論伺服器（Strata、llama.cpp…）
+//! backend_model = "qwen3.8-flash-next-iq3_s"
+//! # reasoning_effort = "none"
+//! # private_owner = "0x…"                           # 私有模式：只服務這個主人的 drone
+//! # chain_url = "http://127.0.0.1:8545"              # register 與私有模式查主人用
+//! meter_file   = "meter.json"
+//! timeout_s    = 300
+//! [price]                                           # 每百萬 token 的 micro-nanite
+//! input_per_mtok = 0
+//! cached_per_mtok = 0
+//! output_per_mtok = 0
+//! cache_ttl_s = 300
+//! ```
+
+use borg_chain::rpc::{key_from_hex, ModelEntry, RpcChain};
+use borg_chain::Chain;
+use borg_llm::http::HttpLocutus;
+use borg_llm::{Price, Route};
+use borg_locutus::server::{Config, LocutusServer, OwnerOf};
+use borg_rpc::auth::Key;
+use libp2p::Multiaddr;
+use serde::Deserialize;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+#[derive(Deserialize)]
+struct Cfg {
+    key_file: PathBuf,
+    listen: Vec<String>,
+    #[serde(default)]
+    announce: Option<String>,
+    model: String,
+    model_sha256: String,
+    backend_url: String,
+    backend_model: String,
+    #[serde(default)]
+    reasoning_effort: Option<String>,
+    #[serde(default)]
+    private_owner: Option<String>,
+    #[serde(default)]
+    chain_url: Option<String>,
+    #[serde(default)]
+    meter_file: Option<PathBuf>,
+    #[serde(default = "default_timeout")]
+    timeout_s: u64,
+    #[serde(default)]
+    price: Option<Price>,
+}
+
+fn default_timeout() -> u64 {
+    300
+}
+
+fn flag(args: &[String], name: &str) -> Option<String> {
+    args.iter()
+        .position(|a| a == name)
+        .and_then(|i| args.get(i + 1).cloned())
+}
+
+fn load(args: &[String]) -> Result<(Cfg, PathBuf), String> {
+    let p = PathBuf::from(flag(args, "--config").unwrap_or_else(|| "locutus.toml".into()));
+    let text = std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+    let cfg: Cfg = toml::from_str(&text).map_err(|e| format!("{}: {e}", p.display()))?;
+    let base = p.parent().map(Path::to_path_buf).unwrap_or_default();
+    Ok((cfg, base))
+}
+
+fn rel(base: &Path, p: &Path) -> PathBuf {
+    if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        base.join(p)
+    }
+}
+
+fn key(cfg: &Cfg, base: &Path) -> Result<Key, String> {
+    let p = rel(base, &cfg.key_file);
+    let text = std::fs::read_to_string(&p)
+        .map_err(|e| format!("{}: {e} (run locutusd init)", p.display()))?;
+    Key::from_hex(text.trim()).map_err(|e| e.to_string())
+}
+
+fn init(args: &[String]) -> Result<(), String> {
+    let (cfg, base) = load(args)?;
+    let p = rel(&base, &cfg.key_file);
+    if !p.exists() {
+        let k = Key::generate().map_err(|e| e.to_string())?;
+        std::fs::write(&p, k.to_hex()).map_err(|e| e.to_string())?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600))
+                .map_err(|e| e.to_string())?;
+        }
+    }
+    let k = key(&cfg, &base)?;
+    println!("address {}", k.address());
+    println!("node id {}", borg_rpc::p2p::peer_id(&k)?);
+    Ok(())
+}
+
+fn endpoint(cfg: &Cfg, k: &Key) -> Result<String, String> {
+    let a = cfg
+        .announce
+        .as_deref()
+        .ok_or("announce is required to register")?;
+    let ma: Multiaddr = a.parse().map_err(|e| format!("announce {a}: {e}"))?;
+    Ok(ma
+        .with_p2p(borg_rpc::p2p::peer_id(k)?)
+        .map_err(|a| format!("{a} already has /p2p"))?
+        .to_string())
+}
+
+fn register(args: &[String]) -> Result<(), String> {
+    let (cfg, base) = load(args)?;
+    let k = key(&cfg, &base)?;
+    let url = cfg
+        .chain_url
+        .as_deref()
+        .ok_or("chain_url is required to register")?;
+    let chain = RpcChain::connect(url, key_from_hex(&k.to_hex())?).map_err(|e| e.to_string())?;
+    let ep = endpoint(&cfg, &k)?;
+    let p = cfg.price.unwrap_or(Price {
+        input_per_mtok: 0,
+        cached_per_mtok: 0,
+        output_per_mtok: 0,
+        cache_ttl_s: 300,
+    });
+    chain
+        .register_locutus(
+            &ep,
+            cfg.private_owner.is_some(),
+            &ModelEntry {
+                model: cfg.model.clone(),
+                input_price: u128::from(p.input_per_mtok),
+                cached_price: u128::from(p.cached_per_mtok),
+                output_price: u128::from(p.output_per_mtok),
+                cache_ttl: p.cache_ttl_s,
+            },
+        )
+        .map_err(|e| e.to_string())?;
+    println!("registered {} serving {} at {ep}", k.address(), cfg.model);
+    Ok(())
+}
+
+fn run(args: &[String]) -> Result<(), String> {
+    let (cfg, base) = load(args)?;
+    let k = key(&cfg, &base)?;
+    let mut backend = HttpLocutus::new(
+        "backend",
+        Route::Public,
+        cfg.backend_url.clone(),
+        cfg.backend_model.clone(),
+    );
+    if let Some(e) = &cfg.reasoning_effort {
+        backend = backend.with_reasoning_effort(e.clone());
+    }
+    let owner_of: Option<OwnerOf> = match (&cfg.private_owner, &cfg.chain_url) {
+        (Some(_), Some(url)) => {
+            let chain =
+                RpcChain::connect(url, key_from_hex(&k.to_hex())?).map_err(|e| e.to_string())?;
+            let chain = Mutex::new(chain);
+            Some(Box::new(move |a: &str| {
+                chain
+                    .lock()
+                    .ok()
+                    .and_then(|c| c.account(a))
+                    .and_then(|acct| acct.owner)
+            }))
+        }
+        (Some(_), None) => return Err("private_owner needs chain_url to look up owners".into()),
+        _ => None,
+    };
+    let server = LocutusServer::new(
+        Config {
+            model: cfg.model.clone(),
+            model_sha256: cfg.model_sha256.clone(),
+            private_owner: cfg.private_owner.clone(),
+            timeout: Duration::from_secs(cfg.timeout_s),
+            meter_file: cfg.meter_file.as_ref().map(|p| rel(&base, p)),
+        },
+        k256::ecdsa::SigningKey::from_slice(&k.secret_bytes()).map_err(|e| e.to_string())?,
+        Box::new(backend),
+        owner_of,
+    );
+    let listen: Vec<Multiaddr> = cfg
+        .listen
+        .iter()
+        .map(|a| a.parse().map_err(|e| format!("listen {a}: {e}")))
+        .collect::<Result<_, String>>()?;
+    let l = borg_locutus::p2p::serve(Arc::new(Mutex::new(server)), &k, &listen)?;
+    println!(
+        "locutusd {} serving {} ({})",
+        k.address(),
+        cfg.model,
+        if cfg.private_owner.is_some() {
+            "private"
+        } else {
+            "public"
+        }
+    );
+    for a in &l.addrs {
+        println!("  listening {a}");
+    }
+    if cfg.announce.is_some() {
+        println!("  endpoint  {}", endpoint(&cfg, &k)?);
+    }
+    loop {
+        std::thread::park();
+    }
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let r = match args.first().map(String::as_str) {
+        Some("init") => init(&args[1..]),
+        Some("register") => register(&args[1..]),
+        Some("run") => run(&args[1..]),
+        _ => Err("usage: locutusd (init|register|run) [--config locutus.toml]".into()),
+    };
+    match r {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("locutusd: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}

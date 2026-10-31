@@ -108,6 +108,14 @@ pub enum EventBody {
         source: String,
         content: Hash32,
     },
+    /// 交叉比對（LOCUTUS §6）：同一個請求（`input_hash`）另送 `other`，輸出是否和 `locutus` 相同。
+    /// 不一致時，這個請求（可由日誌重建）連同兩份回覆是送稽核的證據。
+    CrossCheck {
+        input_hash: Hash32,
+        locutus: String,
+        other: String,
+        agreed: bool,
+    },
     /// Locutus 推論的計費紀錄。
     Infer {
         locutus: String,

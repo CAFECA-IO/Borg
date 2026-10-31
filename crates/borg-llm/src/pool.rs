@@ -143,6 +143,17 @@ pub struct Completion {
     pub overreported: bool,
     /// 這次嘗試失敗而換掉的 Locutus 與原因。
     pub failovers: Vec<(String, String)>,
+    /// 交叉比對（LOCUTUS §6：步驟請求的 2% 另送一個 Locutus 比對輸出）。
+    pub crosscheck: Option<CrossCheck>,
+}
+
+/// 一次交叉比對的結果。比對用的推論也要付費（`billed`、`cost`）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CrossCheck {
+    pub other: String,
+    pub agreed: bool,
+    pub billed: Usage,
+    pub cost: MicroNanite,
 }
 
 /// 這次請求的用途。
@@ -174,8 +185,11 @@ pub struct Pool {
     pub failover_budget: Duration,
     /// 連不上的 Locutus 冷卻多久。
     pub cooldown: Duration,
-    /// 每個 Locutus 的懷疑次數（逾時、多報 token…）。
+    /// 每個 Locutus 的懷疑次數（逾時、多報 token、交叉比對不一致…）。
     pub suspicion: HashMap<String, u32>,
+    /// 每幾個步驟請求做一次交叉比對（預設 50，即 2%；0 表示不做）。
+    pub crosscheck_every: u64,
+    steps: u64,
 }
 
 impl Pool {
@@ -190,6 +204,8 @@ impl Pool {
             failover_budget: Duration::from_secs(30),
             cooldown: Duration::from_secs(60),
             suspicion: HashMap::new(),
+            crosscheck_every: 50,
+            steps: 0,
         }
     }
 
@@ -313,7 +329,13 @@ impl Pool {
             let timeout = self.attempt_timeout.min(left);
             let m = &mut self.members[i];
             match m.l.complete(req, timeout) {
-                Ok(reply) => return self.settle(i, req, reply, failovers, now_s),
+                Ok(reply) => {
+                    let mut c = self.settle(i, req, reply, failovers, now_s)?;
+                    if purpose == Purpose::Step {
+                        c.crosscheck = self.crosscheck(i, req, &c.text, now_s);
+                    }
+                    return Ok(c);
+                }
                 Err(e) => {
                     let id = m.l.id().to_owned();
                     m.down_until = Some(Instant::now() + self.cooldown);
@@ -362,6 +384,7 @@ impl Pool {
             voucher: None,
             overreported: false,
             failovers,
+            crosscheck: None,
         })
     }
 
@@ -403,6 +426,44 @@ impl Pool {
             voucher,
             overreported,
             failovers,
+            crosscheck: None,
+        })
+    }
+
+    /// 交叉比對：每 `crosscheck_every` 個步驟請求，把同一個請求另送一個 Locutus（不是離線模型、不在冷卻中），
+    /// 比對輸出（忽略前後空白）。不一致時兩者各記一次懷疑；完整的證據（請求與兩份回覆）由呼叫者寫進日誌。
+    fn crosscheck(
+        &mut self,
+        i: usize,
+        req: &LlmRequest,
+        text: &str,
+        now_s: u64,
+    ) -> Option<CrossCheck> {
+        self.steps += 1;
+        if self.crosscheck_every == 0 || self.steps % self.crosscheck_every != 0 {
+            return None;
+        }
+        let now = Instant::now();
+        let j = (0..self.members.len())
+            .find(|&j| j != i && self.members[j].down_until.is_none_or(|t| t <= now))?;
+        let timeout = self.attempt_timeout;
+        let reply = self.members[j].l.complete(req, timeout).ok()?;
+        let n = self.count(req, &reply.text);
+        let m = &self.members[j];
+        let (other, price) = (m.l.id().to_owned(), m.l.price());
+        let billed = self.tracker.account(&other, &price, &req.prompt, n, now_s);
+        let cost = price.cost(&billed);
+        let agreed = reply.text.trim() == text.trim();
+        if !agreed {
+            let first = self.members[i].l.id().to_owned();
+            *self.suspicion.entry(first).or_default() += 1;
+            *self.suspicion.entry(other.clone()).or_default() += 1;
+        }
+        Some(CrossCheck {
+            other,
+            agreed,
+            billed,
+            cost,
         })
     }
 }
@@ -545,6 +606,35 @@ pub(crate) mod tests {
             .complete(&req("b"), public(), Purpose::Judge, &["actor".into()], 0)
             .unwrap();
         assert_eq!(c.locutus, "judge");
+    }
+
+    #[test]
+    fn crosschecks_compare_another_locutus_and_record_disagreement() {
+        let mut pool = Pool::new(Box::new(ApproxTokenizer));
+        pool.crosscheck_every = 2;
+        pool.add(Box::new(Fake::new("a", Route::Public, 1)), None);
+        let mut b = Fake::new("b", Route::Public, 5);
+        b.reply = r#"{"action":"run","argv":["rm","-rf","/"]}"#.into();
+        pool.add(Box::new(b), None);
+        // 第 1 個請求不比對
+        let c = pool
+            .complete(&req("x"), public(), Purpose::Step, &[], 0)
+            .unwrap();
+        assert_eq!((c.locutus.as_str(), c.crosscheck.is_none()), ("a", true));
+        // 第 2 個：另送 b，輸出不同 → 兩者各記一次懷疑；比對的推論也計費
+        let c = pool
+            .complete(&req("y"), public(), Purpose::Step, &[], 0)
+            .unwrap();
+        let x = c.crosscheck.unwrap();
+        assert_eq!((x.other.as_str(), x.agreed), ("b", false));
+        assert!(x.cost > 0);
+        assert_eq!((pool.suspicion["a"], pool.suspicion["b"]), (1, 1));
+        // 裁決請求不做交叉比對
+        pool.crosscheck_every = 1;
+        let c = pool
+            .complete(&req("z"), public(), Purpose::Judge, &[], 0)
+            .unwrap();
+        assert!(c.crosscheck.is_none());
     }
 
     #[test]

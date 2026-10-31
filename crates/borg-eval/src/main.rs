@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 fn usage() -> &'static str {
-    "usage: borg-eval gen --out DIR [--seed N] [--count N]\n       borg-eval --tasks DIR (--locutus NAME=URL#MODEL[@KEY_ENV] | --gguf NAME=PATH)... [--judge NAME=URL#MODEL] [--reasoning NAME=EFFORT] [--repeat N] [--only ID,ID] [--timeout SECS] [--export-traces FILE.jsonl] [--out DIR]"
+    "usage: borg-eval gen --out DIR [--seed N] [--count N]\n       borg-eval --tasks DIR (--locutus NAME=URL#MODEL[@KEY_ENV] | --p2p NAME=MULTIADDR@OPERATOR#MODEL | --gguf NAME=PATH)... [--judge NAME=URL#MODEL] [--reasoning NAME=EFFORT] [--repeat N] [--only ID,ID] [--timeout SECS] [--export-traces FILE.jsonl] [--out DIR]"
 }
 
 /// `--reasoning NAME=EFFORT`：只對這個受測對象送 `reasoning_effort`（例如 Gemma 4 用 `none` 關閉思考）。
@@ -66,6 +66,41 @@ fn http_subject(
     })
 }
 
+/// `NAME=MULTIADDR@OPERATOR#MODEL`：經 `/borg/locutus/1` 使用 Locutus 節點（L1），回覆必須由 OPERATOR 簽署。
+fn p2p_subject(v: &str, timeout: Option<std::time::Duration>) -> Result<Subject, String> {
+    let (name, rest) = v.split_once('=').ok_or(usage())?;
+    let (rest, model) = rest.split_once('#').ok_or(usage())?;
+    let (addr, operator) = rest.rsplit_once('@').ok_or(usage())?;
+    let addr: libp2p::Multiaddr = addr.parse().map_err(|e| format!("{addr}: {e}"))?;
+    // 評估用的 drone 金鑰（每次執行新產生）
+    let key = borg_rpc::auth::Key::generate().map_err(|e| e.to_string())?;
+    let (n2, op, model) = (name.to_owned(), operator.to_owned(), model.to_owned());
+    Ok(Subject {
+        name: name.to_owned(),
+        make: Box::new(move || {
+            let free = borg_llm::Price {
+                input_per_mtok: 0,
+                cached_per_mtok: 0,
+                output_per_mtok: 0,
+                cache_ttl_s: 300,
+            };
+            Ok(Box::new(
+                borg_locutus::P2pLocutus::new(
+                    n2.clone(),
+                    Route::Public,
+                    addr.clone(),
+                    op.clone(),
+                    &key,
+                    free,
+                )?
+                .with_model(model.clone()),
+            ))
+        }),
+        timeout: timeout.or(Some(std::time::Duration::from_secs(300))),
+        judge: None,
+    })
+}
+
 fn subjects(args: &[String]) -> Result<Vec<Subject>, String> {
     let timeout = flag(args, "--timeout")
         .map(|t| t.parse::<u64>().map_err(|e| format!("--timeout: {e}")))
@@ -78,6 +113,10 @@ fn subjects(args: &[String]) -> Result<Vec<Subject>, String> {
         match args[i].as_str() {
             "--locutus" => {
                 out.push(http_subject(&next()?, args, timeout)?);
+                i += 2;
+            }
+            "--p2p" => {
+                out.push(p2p_subject(&next()?, timeout)?);
                 i += 2;
             }
             "--gguf" => {

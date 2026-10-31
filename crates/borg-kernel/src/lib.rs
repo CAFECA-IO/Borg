@@ -829,6 +829,29 @@ impl Kernel {
                 cost: c.cost,
             },
         )?;
+        if let Some(x) = &c.crosscheck {
+            self.log.append(
+                now,
+                Some(id),
+                EventBody::Infer {
+                    locutus: x.other.clone(),
+                    tokens_in: x.billed.tokens_in,
+                    tokens_cached: x.billed.tokens_cached,
+                    tokens_out: x.billed.tokens_out,
+                    cost: x.cost,
+                },
+            )?;
+            self.log.append(
+                now,
+                Some(id),
+                EventBody::CrossCheck {
+                    input_hash: h,
+                    locutus: c.locutus.clone(),
+                    other: x.other.clone(),
+                    agreed: x.agreed,
+                },
+            )?;
+        }
         self.log.append(now, Some(id), EventBody::Step { n })?;
 
         // 3. 解析並執行行動

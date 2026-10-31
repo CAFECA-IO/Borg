@@ -18,6 +18,7 @@ members = [
     "crates/borg-vinculum",
     "crates/borg-bin",
     "crates/borg-eval",
+    "crates/borg-locutus",
 ]
 exclude = ["chain"]
 
@@ -51,6 +52,7 @@ toml = "1.1.8"
 borg-types = { path = "crates/borg-types" }
 borg-events = { path = "crates/borg-events" }
 borg-directive = { path = "crates/borg-directive" }
+borg-locutus = { path = "crates/borg-locutus" }
 borg-mind = { path = "crates/borg-mind" }
 borg-llm = { path = "crates/borg-llm" }
 borg-exec = { path = "crates/borg-exec" }

@@ -1,0 +1,34 @@
+[package]
+name = "borg-locutus"
+description = "Locutus node L1: /borg/locutus/1 over libp2p, signed replies, metering, private mode, and the client used by droned"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "locutusd"
+path = "src/main.rs"
+
+[dependencies]
+borg-types.workspace = true
+borg-llm.workspace = true
+borg-rpc.workspace = true
+borg-chain.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+thiserror.workspace = true
+hex.workspace = true
+k256.workspace = true
+sha3.workspace = true
+libp2p.workspace = true
+tokio.workspace = true
+futures.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+borg-types.workspace = true
+k256.workspace = true

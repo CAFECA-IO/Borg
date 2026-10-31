@@ -310,6 +310,7 @@ dependencies = [
  "borg-exec",
  "borg-kernel",
  "borg-llm",
+ "borg-locutus",
  "borg-organs",
  "borg-rpc",
  "borg-types",
@@ -356,9 +357,12 @@ dependencies = [
  "borg-events",
  "borg-kernel",
  "borg-llm",
+ "borg-locutus",
  "borg-mind",
  "borg-organs",
+ "borg-rpc",
  "borg-types",
+ "libp2p",
  "serde",
  "serde_json",
  "toml",
@@ -427,6 +431,26 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "ureq",
+]
+
+[[package]]
+name = "borg-locutus"
+version = "0.1.0"
+dependencies = [
+ "borg-chain",
+ "borg-llm",
+ "borg-rpc",
+ "borg-types",
+ "futures",
+ "hex",
+ "k256 0.13.4",
+ "libp2p",
+ "serde",
+ "serde_json",
+ "sha3",
+ "thiserror 2.0.21",
+ "tokio",
+ "toml",
 ]
 
 [[package]]

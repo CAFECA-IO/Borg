@@ -294,8 +294,18 @@ fn cmd_sandbox_check(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// 開發鏈的 Locutus 免費模式：`LocutusRegistry` 上公開、HTTP 端點的 Locutus（id、URL、第一個模型）。
-fn discover_locutus(cfg: &DronedConfig) -> Result<Vec<(String, String, String)>, String> {
+/// 從 `LocutusRegistry` 找到的 Locutus。
+struct Discovered {
+    id: String,
+    endpoint: String,
+    model: String,
+    operator: String,
+    price: borg_llm::Price,
+}
+
+/// 開發鏈的 Locutus 免費模式：`LocutusRegistry` 上公開的 Locutus。端點是 libp2p 位址（`/ip4/…/p2p/…`，L1）
+/// 或開發用的 HTTP 端點。
+fn discover_locutus(cfg: &DronedConfig) -> Result<Vec<Discovered>, String> {
     let url = cfg.chain.url.as_deref().unwrap_or_default();
     let key = borg_chain::rpc::key_from_hex(&drone_key(&cfg.root)?.to_hex())?;
     let c = RpcChain::connect(url, key).map_err(|e| e.to_string())?;
@@ -305,13 +315,23 @@ fn discover_locutus(cfg: &DronedConfig) -> Result<Vec<(String, String, String)>,
     Ok(c.locutus_registry()
         .map_err(|e| e.to_string())?
         .into_iter()
-        .filter(|l| !l.private && l.endpoint.starts_with("http") && !l.models.is_empty())
+        .filter(|l| !l.private && !l.models.is_empty())
+        .filter(|l| l.endpoint.starts_with("http") || l.endpoint.contains("/p2p/"))
         .map(|l| {
-            (
-                format!("chain:{}", &borg_chain::eth::addr_hex(&l.operator)[..10]),
-                l.endpoint,
-                l.models[0].model.clone(),
-            )
+            let m = &l.models[0];
+            let op = borg_chain::eth::addr_hex(&l.operator);
+            Discovered {
+                id: format!("chain:{}", &op[..10]),
+                endpoint: l.endpoint,
+                model: m.model.clone(),
+                operator: op,
+                price: borg_llm::Price {
+                    input_per_mtok: u64::try_from(m.input_price).unwrap_or(u64::MAX),
+                    cached_per_mtok: u64::try_from(m.cached_price).unwrap_or(u64::MAX),
+                    output_per_mtok: u64::try_from(m.output_price).unwrap_or(u64::MAX),
+                    cache_ttl_s: m.cache_ttl,
+                },
+            }
         })
         .collect())
 }
@@ -365,15 +385,44 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
         pool.add(Box::new(h), None);
     }
     if cfg.chain.mode == "devnet" && cfg.chain.discover_locutus {
-        for (id, url, model) in discover_locutus(&cfg)? {
-            if cfg.locutus.iter().any(|l| l.url == url) {
+        for d in discover_locutus(&cfg)? {
+            if cfg.locutus.iter().any(|l| l.url == d.endpoint) {
                 continue;
             }
-            eprintln!("droned: Locutus {id} from the chain registry: {url} ({model})");
-            pool.add(
-                Box::new(HttpLocutus::new(id, Route::Public, url, model)),
-                None,
+            eprintln!(
+                "droned: Locutus {} from the chain registry: {} ({})",
+                d.id, d.endpoint, d.model
             );
+            if d.endpoint.contains("/p2p/") {
+                // L1：/borg/locutus/1，回覆必須由登記的營運者簽署
+                let addr = d
+                    .endpoint
+                    .parse()
+                    .map_err(|e| format!("Locutus endpoint {}: {e}", d.endpoint))?;
+                let key = drone_key(&cfg.root)?;
+                pool.add(
+                    Box::new(
+                        borg_locutus::P2pLocutus::new(
+                            d.id,
+                            Route::Public,
+                            addr,
+                            d.operator,
+                            &key,
+                            d.price,
+                        )?
+                        .with_model(d.model),
+                    ),
+                    None,
+                );
+            } else {
+                pool.add(
+                    Box::new(
+                        HttpLocutus::new(d.id, Route::Public, d.endpoint, d.model)
+                            .with_price(d.price),
+                    ),
+                    None,
+                );
+            }
         }
     }
     for name in &cfg.secret_env {
