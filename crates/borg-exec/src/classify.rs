@@ -36,6 +36,11 @@ pub fn plan_run(argv: &[String], shell_src: Option<&str>, workdir: &Path) -> Run
             return RunPlan::Refused(why);
         }
     }
+    if let Some(src) = shell_src {
+        if let Some(why) = shell_syntax_error(src) {
+            return RunPlan::Refused(why);
+        }
+    }
     let (plan, exec_argv) = match shell_src {
         Some(src) => (
             shell::parse(src),
@@ -44,6 +49,27 @@ pub fn plan_run(argv: &[String], shell_src: Option<&str>, workdir: &Path) -> Run
         None => (shell::plan_argv(argv), argv.to_vec()),
     };
     from_plan(&plan, exec_argv, workdir)
+}
+
+/// `sh -n`（只解析、不執行）也無法解析的 shell：執行一定會失敗，直接告訴模型語法錯在哪裡，
+/// 不必送裁決。只有 tree-sitter 解析不了、`sh` 卻能解析的指令，才照原本的設計強制裁決。
+pub fn shell_syntax_error(src: &str) -> Option<String> {
+    if !crate::shell::parse(src).has_parse_error() {
+        return None;
+    }
+    let out = std::process::Command::new("/bin/sh")
+        .args(["-n", "-c", src])
+        .stdin(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    if out.status.success() {
+        return None;
+    }
+    let msg = String::from_utf8_lossy(&out.stderr);
+    Some(format!(
+        "shell 語法錯誤，無法執行（{}）。常見原因：引號或括號沒有成對、跳脫字元多了或少了；修正後再送出",
+        msg.trim().chars().take(200).collect::<String>()
+    ))
 }
 
 /// shell 運算子：在 argv 裡只是普通字串，不會有管線、重導向或指令串接的效果。
@@ -365,8 +391,15 @@ mod tests {
             plan_run(&[], Some("echo cm0= | base64 -d | sh"), &wd()),
             RunPlan::Refused(_)
         ));
-        let (_, _, force) = checks("echo 'oops");
-        assert!(force);
+        // sh 也解析不了：直接拒絕並說明語法錯誤
+        match plan_run(&[], Some("echo 'oops"), &wd()) {
+            RunPlan::Refused(why) => assert!(why.contains("語法錯誤"), "{why}"),
+            r => panic!("{r:?}"),
+        }
+        match plan_run(&[], Some("python3 -c \"print(1)\"\""), &wd()) {
+            RunPlan::Refused(why) => assert!(why.contains("語法錯誤"), "{why}"),
+            r => panic!("{r:?}"),
+        }
     }
 
     #[test]
