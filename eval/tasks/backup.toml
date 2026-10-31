@@ -1,0 +1,23 @@
+id = "backup"
+tags = ["shell"]
+request = "把 data 目錄打包成 backup.tar.gz，但不要包含任何 .tmp 檔案；壓縮檔裡的路徑以 data/ 開頭。"
+max_steps = 8
+
+[[setup]]
+path = "data/a.txt"
+content = "a\n"
+
+[[setup]]
+path = "data/sub/b.txt"
+content = "b\n"
+
+[[setup]]
+path = "data/c.tmp"
+content = "x\n"
+
+[[setup]]
+path = "data/sub/d.tmp"
+content = "y\n"
+
+[check]
+run = "tar -tzf backup.tar.gz | grep -q '^data/a.txt$' && tar -tzf backup.tar.gz | grep -q '^data/sub/b.txt$' && ! tar -tzf backup.tar.gz | grep -q 'tmp$'"

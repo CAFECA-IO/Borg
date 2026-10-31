@@ -1,0 +1,11 @@
+id = "date-span"
+tags = ["data", "hard"]
+request = "events.txt 每行開頭是日期。最早與最晚的日期相差幾天？把天數（只有數字）寫進 days.txt。"
+max_steps = 8
+
+[[setup]]
+path = "events.txt"
+content = "2026-01-15 kickoff\n2026-03-02 alpha\n2025-12-20 planning\n2026-06-30 release\n2026-02-11 review\n"
+
+[check]
+run = "test \"$(tr -d ' \\n' < days.txt)\" = 192"

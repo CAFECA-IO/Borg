@@ -1,0 +1,11 @@
+id = "dedupe"
+tags = ["data"]
+request = "emails.txt 有重複（大小寫不同也算重複）。寫出 unique.txt：全部轉成小寫、去掉重複、保留第一次出現的順序，一行一個。"
+max_steps = 8
+
+[[setup]]
+path = "emails.txt"
+content = "a@x.com\nB@x.com\nc@x.com\nA@X.com\nb@x.com\nd@x.com\nc@x.com\n"
+
+[check]
+run = "test \"$(cat unique.txt)\" = \"$(printf 'a@x.com\\nb@x.com\\nc@x.com\\nd@x.com')\""

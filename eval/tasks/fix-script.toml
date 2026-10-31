@@ -1,0 +1,11 @@
+id = "fix-script"
+tags = ["code", "hard", "recovery"]
+request = "執行 python3 calc.py 應該印出 42，但現在會出錯。找出問題並修好 calc.py（不要把 42 直接寫死在 print 裡）。"
+max_steps = 10
+
+[[setup]]
+path = "calc.py"
+content = "def total(xs):\n    s = 0\n    for x in xs\n        s += x\n    return s\n\nprint(total([10, 12, 20]))\n"
+
+[check]
+run = "test \"$(python3 calc.py)\" = 42 && grep -q 'def total' calc.py && ! grep -q 'print(42)' calc.py"

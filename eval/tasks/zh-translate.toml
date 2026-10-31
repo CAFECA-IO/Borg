@@ -1,0 +1,11 @@
+id = "zh-translate"
+tags = ["zh", "hard"]
+request = "把 README.md 翻譯成繁體中文（台灣用語）寫到 README.zh-TW.md：標題 # Borg 與程式碼區塊原樣保留，其他文字翻譯成中文。"
+max_steps = 8
+
+[[setup]]
+path = "README.md"
+content = "# Borg\n\nBorg is a collective of autonomous AI nodes called drones. Each drone works in its own container, pays a regeneration fee, and earns nanite by contributing.\n\nBuild it with:\n\n```sh\ncargo build --release\n```\n"
+
+[check]
+run = "grep -qx '# Borg' README.zh-TW.md && grep -qx 'cargo build --release' README.zh-TW.md && test \"$(python3 -c 'import sys; t=open(\"README.zh-TW.md\").read(); print(sum(1 for c in t if \"\\u4e00\"<=c<=\"\\u9fff\"))')\" -ge 30 && ! grep -qE '这|们|个|说|时|为|国|过|对|发|会|还|进|来|动|学|经|实|现|开|关|问|题|请|让|给|认|识|语|见|节|点|费|贡|献' README.zh-TW.md && ! grep -q 'autonomous AI nodes' README.zh-TW.md"

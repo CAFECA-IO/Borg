@@ -99,6 +99,8 @@ pub fn cjk_counts(text: &str) -> (usize, usize) {
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct Recorded {
     pub replies: Vec<(String, u128)>,
+    /// 每個回覆對應的請求（OpenAI 格式的 messages），供匯出蒸餾資料。
+    pub requests: Vec<serde_json::Value>,
 }
 
 /// 包住受測的 Locutus：錄下每個行動回覆（文字、毫秒）；裁決請求（`judge:` 模型）不計。
@@ -130,11 +132,10 @@ impl Locutus for Recorder {
         let t0 = Instant::now();
         let r = self.inner.complete(req, timeout)?;
         if !req.model.starts_with("judge:") {
-            self.log
-                .lock()
-                .expect("recorder lock")
-                .replies
-                .push((r.text.clone(), t0.elapsed().as_millis()));
+            let mut log = self.log.lock().expect("recorder lock");
+            log.replies.push((r.text.clone(), t0.elapsed().as_millis()));
+            log.requests
+                .push(borg_llm::http::chat_body("", req)["messages"].clone());
         }
         Ok(r)
     }
@@ -159,6 +160,9 @@ pub struct RunResult {
     pub tokens_out: u64,
     pub wall_ms: u128,
     pub check_output: String,
+    /// 這次執行的每一步：請求的 messages 與模型的回覆（不寫進 runs.json）。
+    #[serde(skip)]
+    pub trace: Vec<(serde_json::Value, String)>,
 }
 
 /// 產生受測 Locutus 的工廠（每個任務一個新的實例）。
@@ -297,6 +301,12 @@ pub fn run_one(
         tokens_out,
         wall_ms,
         check_output,
+        trace: rec
+            .requests
+            .iter()
+            .cloned()
+            .zip(rec.replies.iter().map(|r| r.0.clone()))
+            .collect(),
     })
 }
 
@@ -413,6 +423,27 @@ pub fn run_suite(
     }
     let sums = subjects.iter().map(|s| summarize(&s.name, &runs)).collect();
     Ok((runs, sums))
+}
+
+/// 蒸餾資料（JSONL）：通過的執行中，每一步一行
+/// `{"subject","task","step","messages":[system, user, assistant]}`。回覆無法解析為行動格式的步驟不收。
+pub fn export_traces(runs: &[RunResult], out: &mut impl std::io::Write) -> std::io::Result<usize> {
+    let mut n = 0;
+    for r in runs.iter().filter(|r| r.passed) {
+        for (i, (messages, reply)) in r.trace.iter().enumerate() {
+            if borg_mind::ModelAction::parse(reply).is_err() {
+                continue;
+            }
+            let mut m = messages.as_array().cloned().unwrap_or_default();
+            m.push(serde_json::json!({"role": "assistant", "content": reply}));
+            let line = serde_json::json!({
+                "subject": r.subject, "task": r.task, "step": i + 1, "messages": m
+            });
+            writeln!(out, "{line}")?;
+            n += 1;
+        }
+    }
+    Ok(n)
 }
 
 /// Markdown 報表。

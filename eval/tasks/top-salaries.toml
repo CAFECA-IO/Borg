@@ -1,0 +1,11 @@
+id = "top-salaries"
+tags = ["data", "hard"]
+request = "employees.csv 中 dept 為 eng 的員工，取薪水最高的 3 位，寫成 top3.csv（含表頭 name,salary，依薪水由高到低）。"
+max_steps = 10
+
+[[setup]]
+path = "employees.csv"
+content = "name,dept,salary\nAmy,eng,120\nBob,ops,90\nCyd,eng,150\nDan,eng,110\nEve,eng,130\nFay,ops,200\n"
+
+[check]
+run = "test \"$(cat top3.csv)\" = \"$(printf 'name,salary\\nCyd,150\\nEve,130\\nAmy,120')\""

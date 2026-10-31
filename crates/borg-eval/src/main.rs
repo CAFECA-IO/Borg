@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 fn usage() -> &'static str {
-    "usage: borg-eval --tasks DIR (--locutus NAME=URL#MODEL[@KEY_ENV] | --gguf NAME=PATH)... [--reasoning NAME=EFFORT] [--repeat N] [--only ID,ID] [--timeout SECS] [--out DIR]"
+    "usage: borg-eval --tasks DIR (--locutus NAME=URL#MODEL[@KEY_ENV] | --gguf NAME=PATH)... [--reasoning NAME=EFFORT] [--repeat N] [--only ID,ID] [--timeout SECS] [--export-traces FILE.jsonl] [--out DIR]"
 }
 
 /// `--reasoning NAME=EFFORT`：只對這個受測對象送 `reasoning_effort`（例如 Gemma 4 用 `none` 關閉思考）。
@@ -175,6 +175,11 @@ fn run() -> Result<(), String> {
             .map_err(|e| e.to_string())?,
     )
     .map_err(|e| e.to_string())?;
+    if let Some(path) = flag(&args, "--export-traces") {
+        let mut f = std::fs::File::create(&path).map_err(|e| format!("{path}: {e}"))?;
+        let n = borg_eval::export_traces(&runs, &mut f).map_err(|e| e.to_string())?;
+        eprintln!("exported {n} steps from passed runs to {path}");
+    }
     println!("{md}");
     eprintln!("written {}/report.md and runs.json", out.display());
     Ok(())

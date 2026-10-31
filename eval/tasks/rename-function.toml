@@ -1,0 +1,19 @@
+id = "rename-function"
+tags = ["code", "hard"]
+request = "把 src 目錄下 Python 程式中的函式 get_user 全部改名為 fetch_user（定義與所有呼叫都要改），改完後程式要能執行：python3 src/main.py 印出 user:7。"
+max_steps = 10
+
+[[setup]]
+path = "src/users.py"
+content = "def get_user(uid):\n    return f\"user:{uid}\"\n"
+
+[[setup]]
+path = "src/main.py"
+content = "import sys, os\nsys.path.insert(0, os.path.dirname(__file__))\nfrom users import get_user\n\nprint(get_user(7))\n"
+
+[[setup]]
+path = "src/util.py"
+content = "from users import get_user\n\ndef first():\n    return get_user(1)\n"
+
+[check]
+run = "! grep -rq get_user src && test \"$(python3 src/main.py)\" = user:7 && grep -q 'def fetch_user' src/users.py && grep -q 'fetch_user(1)' src/util.py"

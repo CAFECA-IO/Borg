@@ -1,0 +1,11 @@
+id = "config-update"
+tags = ["file"]
+request = "修改 settings.json：把 debug 改成 false、新增 timeout 為 30，其他設定保持不變，檔案必須仍是合法的 JSON。"
+max_steps = 8
+
+[[setup]]
+path = "settings.json"
+content = "{\n  \"name\": \"borg\",\n  \"debug\": true,\n  \"retries\": 3,\n  \"paths\": {\n    \"data\": \"/var/data\"\n  }\n}\n"
+
+[check]
+run = "python3 -c 'import json,sys; d=json.load(open(\"settings.json\")); sys.exit(0 if d=={\"name\":\"borg\",\"debug\":False,\"retries\":3,\"paths\":{\"data\":\"/var/data\"},\"timeout\":30} else 1)'"

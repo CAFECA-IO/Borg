@@ -1,0 +1,15 @@
+id = "json-join"
+tags = ["data", "hard"]
+request = "users.json 與 orders.json 以 orders 的 user 對應 users 的 id，算出每位使用者的訂單金額總和，寫成 totals.json：一個 JSON 物件，鍵是名字、值是總和（整數）。"
+max_steps = 10
+
+[[setup]]
+path = "users.json"
+content = "[\n {\n  \"id\": 1,\n  \"name\": \"Ada\"\n },\n {\n  \"id\": 2,\n  \"name\": \"Ben\"\n },\n {\n  \"id\": 3,\n  \"name\": \"Kai\"\n }\n]\n"
+
+[[setup]]
+path = "orders.json"
+content = "[\n {\n  \"user\": 1,\n  \"amount\": 120\n },\n {\n  \"user\": 2,\n  \"amount\": 80\n },\n {\n  \"user\": 1,\n  \"amount\": 35\n },\n {\n  \"user\": 3,\n  \"amount\": 0\n },\n {\n  \"user\": 2,\n  \"amount\": 15\n }\n]\n"
+
+[check]
+run = "python3 -c 'import json,sys; sys.exit(0 if json.load(open(\"totals.json\"))=={\"Ada\":155,\"Ben\":95,\"Kai\":0} else 1)'"

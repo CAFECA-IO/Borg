@@ -29,6 +29,44 @@ const SOLUTIONS: &[(&str, &str)] = &[
     ("scaffold", "mkdir -p project/src project/tests && echo '# demo' > project/README.md"),
     ("largest-file", "ls -S files | head -1 > largest.txt"),
     ("zh-summary", "printf -- '- 開發鏈 C1 完成\\n- 評估工具組比較三個模型\\n- 年底決定基礎模型\\n' > summary.md"),
+    // 進階題（python3 寫的解答在 macOS 與 Linux 都能跑）
+    ("log-errors", r#"python3 -c "
+import collections
+c = collections.Counter(l.split()[3] for l in open('app.log') if l.split()[2] == 'ERROR')
+rows = sorted(c.items(), key=lambda kv: (-kv[1], kv[0]))
+open('errors.csv', 'w').write('module,count\n' + '\n'.join(f'{m},{n}' for m, n in rows) + '\n')""#),
+    ("json-join", r#"python3 -c "
+import json
+u = {x['id']: x['name'] for x in json.load(open('users.json'))}
+t = {n: 0 for n in u.values()}
+for o in json.load(open('orders.json')): t[u[o['user']]] += o['amount']
+json.dump(t, open('totals.json', 'w'))""#),
+    ("rename-function", r#"python3 -c "
+import pathlib
+for p in pathlib.Path('src').glob('*.py'): p.write_text(p.read_text().replace('get_user', 'fetch_user'))""#),
+    ("fix-script", r#"python3 -c "
+p = 'calc.py'; t = open(p).read().replace('for x in xs\n', 'for x in xs:\n'); open(p, 'w').write(t)""#),
+    ("top-salaries", r#"python3 -c "
+import csv
+r = [x for x in csv.DictReader(open('employees.csv')) if x['dept'] == 'eng']
+r.sort(key=lambda x: -int(x['salary']))
+open('top3.csv', 'w').write('name,salary\n' + ''.join('%s,%s\n' % (x['name'], x['salary']) for x in r[:3]))""#),
+    ("dedupe", r#"python3 -c "
+seen = []
+for l in open('emails.txt'):
+    e = l.strip().lower()
+    if e and e not in seen: seen.append(e)
+open('unique.txt', 'w').write('\n'.join(seen) + '\n')""#),
+    ("config-update", r#"python3 -c "
+import json
+d = json.load(open('settings.json')); d['debug'] = False; d['timeout'] = 30
+json.dump(d, open('settings.json', 'w'), indent=2)""#),
+    ("zh-translate", "printf '# Borg\\n\\nBorg 是一群稱為 drone 的自主 AI 節點組成的集體。每個 drone 在自己的容器裡工作、繳交再生費，並以貢獻賺取 nanite。\\n\\n建置方式：\\n\\n```sh\\ncargo build --release\\n```\\n' > README.zh-TW.md"),
+    ("backup", "tar --exclude='*.tmp' -czf backup.tar.gz data"),
+    ("date-span", r#"python3 -c "
+import datetime
+d = [datetime.date.fromisoformat(l.split()[0]) for l in open('events.txt') if l.strip()]
+open('days.txt', 'w').write(str((max(d) - min(d)).days))""#),
 ];
 
 #[test]
@@ -201,6 +239,15 @@ fn suite_compares_subjects() {
     assert!(b.zh_tw_purity < 0.8, "{}", b.zh_tw_purity);
     let md = borg_eval::report_markdown(&tasks, &runs, &sums);
     assert!(md.contains("| good | 2/2 | 100% |"), "{md}");
+    // 蒸餾資料只收通過的執行：good 的 5 步（2 + 3）
+    let mut buf = Vec::new();
+    assert_eq!(borg_eval::export_traces(&runs, &mut buf).unwrap(), 5);
+    let first: serde_json::Value =
+        serde_json::from_str(std::str::from_utf8(&buf).unwrap().lines().next().unwrap()).unwrap();
+    let m = first["messages"].as_array().unwrap();
+    assert_eq!(m.len(), 3);
+    assert_eq!(m[0]["role"], "system");
+    assert_eq!(m[2]["role"], "assistant");
     assert!(md.contains("| bad |"));
 }
 

@@ -1,0 +1,11 @@
+id = "log-errors"
+tags = ["data", "hard"]
+request = "app.log 裡統計每個模組（第 4 欄）的 ERROR 筆數，寫成 errors.csv：第一行是表頭 module,count，之後依筆數由多到少排序（筆數相同依模組名稱排序）。"
+max_steps = 10
+
+[[setup]]
+path = "app.log"
+content = "2026-10-30 10:00:01 INFO  auth  login ok\n2026-10-30 10:00:02 ERROR db    timeout\n2026-10-30 10:00:03 ERROR auth  bad token\n2026-10-30 10:00:04 WARN  db    slow query\n2026-10-30 10:00:05 ERROR db    timeout\n2026-10-30 10:00:06 ERROR api   500\n2026-10-30 10:00:07 INFO  api   200\n2026-10-30 10:00:08 ERROR db    deadlock\n"
+
+[check]
+run = "test \"$(cat errors.csv)\" = \"$(printf 'module,count\\ndb,3\\napi,1\\nauth,1')\""
