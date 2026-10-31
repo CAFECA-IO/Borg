@@ -353,3 +353,69 @@ fn generated_tasks_are_checkable_and_reproducible() {
         );
     }
 }
+
+/// 只做審查的 Locutus：依序回覆。
+struct Reviewer(std::collections::VecDeque<&'static str>);
+
+impl Locutus for Reviewer {
+    fn id(&self) -> &str {
+        "reviewer"
+    }
+    fn kind(&self) -> Route {
+        Route::Public
+    }
+    fn price(&self) -> Price {
+        Price {
+            input_per_mtok: 0,
+            cached_per_mtok: 0,
+            output_per_mtok: 0,
+            cache_ttl_s: 300,
+        }
+    }
+    fn complete(&mut self, _r: &LlmRequest, _t: Duration) -> Result<LlmReply, LocutusError> {
+        Ok(LlmReply {
+            text: self
+                .0
+                .pop_front()
+                .unwrap_or(r#"{"complete": true, "reason": "ok"}"#)
+                .into(),
+            reported: Usage::default(),
+        })
+    }
+}
+
+/// `--judge` 的 Locutus 也審查 done：被退回後修正而通過的執行記為「審查救回」。
+#[test]
+fn the_judge_reviews_done_and_rescues_a_wrong_answer() {
+    let mut tasks = load_tasks(&tasks_dir()).unwrap();
+    tasks.retain(|t| t.id == "hello-file");
+    let mut s = subject(
+        "fixer",
+        vec![(
+            "hello.txt",
+            vec![
+                r#"{"action":"write","path":"hello.txt","content":"hello"}"#,
+                r#"{"action":"run","argv":["cat","hello.txt"]}"#,
+                r#"{"action":"done","summary":"已建立"}"#,
+                r#"{"action":"write","path":"hello.txt","content":"hi"}"#,
+                r#"{"action":"run","argv":["cat","hello.txt"]}"#,
+                r#"{"action":"done","summary":"改成 hi"}"#,
+            ],
+        )],
+    );
+    s.judge = Some(std::rc::Rc::new(Box::new(|| {
+        Ok(Box::new(Reviewer(
+            [r#"{"complete": false, "reason": "內容應只有 hi"}"#].into(),
+        )) as Box<dyn Locutus>)
+    })));
+    let (runs, sums) =
+        run_suite(&tasks, &[s], &local_exec(), &scratch("review"), 1, |_| {}).unwrap();
+    assert!(runs[0].passed, "{runs:#?}");
+    assert_eq!(runs[0].review_rejections, 1);
+    assert_eq!(
+        (sums[0].review_rejections, sums[0].rescued_by_review),
+        (1, 1)
+    );
+    let md = borg_eval::report_markdown(&tasks, &runs, &sums);
+    assert!(md.contains("| 1（1） |"), "{md}");
+}

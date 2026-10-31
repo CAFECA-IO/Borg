@@ -49,6 +49,8 @@ pub struct KernelConfig {
     pub owner_forbids_public: bool,
     /// 完成前驗證：寫入之後沒讀出結果就 `done` 時提醒一次（預設開啟）。
     pub verify_before_done: bool,
+    /// 完成時的獨立審查：另一個 Locutus 對照要求與實際結果判斷是否完成（預設開啟；沒有其他 Locutus 時略過）。
+    pub review_done: bool,
 }
 
 impl KernelConfig {
@@ -66,6 +68,7 @@ impl KernelConfig {
             anchor_every: 12,
             owner_forbids_public: false,
             verify_before_done: true,
+            review_done: true,
         }
     }
 }
@@ -785,6 +788,40 @@ impl Kernel {
                         None,
                         None,
                     ));
+                }
+                if self.cfg.review_done
+                    && state.review_rejections() < task::MAX_REVIEW_REJECTIONS
+                {
+                    let route = RouteInput {
+                        has_private_data: true,
+                        private_locutus_available: self.pool_has_private(),
+                        owner_forbids_public: self.cfg.owner_forbids_public,
+                        public_reachable: true,
+                    };
+                    let review = providers::review_done(
+                        &mut self.pool,
+                        &mut self.log,
+                        &mut self.blobs,
+                        id,
+                        now,
+                        &self.cfg.model,
+                        route,
+                        &[locutus.to_owned()],
+                        &state.request,
+                        &state.review_context(),
+                        &summary,
+                    )?;
+                    if let Some(r) = review.filter(|r| !r.complete) {
+                        return Ok((
+                            format!(
+                                "{ERROR_PREFIX}{}：{}。請對照任務要求修正並讀出結果確認後，再送出 done。",
+                                task::REVIEW_REJECTED,
+                                r.reason
+                            ),
+                            None,
+                            None,
+                        ));
+                    }
                 }
                 Ok((summary, Some(TaskOutcome::Success), None))
             }

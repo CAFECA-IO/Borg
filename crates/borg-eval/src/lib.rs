@@ -162,6 +162,9 @@ pub struct RunResult {
     pub tokens_out: u64,
     pub wall_ms: u128,
     pub check_output: String,
+    /// 宣告完成後被獨立審查退回的次數（有 `--judge` 時）。
+    #[serde(default)]
+    pub review_rejections: usize,
     /// 這次執行的每一步：請求的 messages 與模型的回覆（不寫進 runs.json）。
     #[serde(skip)]
     pub trace: Vec<(serde_json::Value, String)>,
@@ -308,6 +311,7 @@ pub fn run_one(
         tokens_out,
         wall_ms,
         check_output,
+        review_rejections: st.review_rejections(),
         trace: rec
             .requests
             .iter()
@@ -343,6 +347,9 @@ pub struct Summary {
     pub median_reply_ms: u128,
     pub tokens_in: u64,
     pub tokens_out: u64,
+    /// 獨立審查退回的總次數，以及其中最後通過檢查的執行數。
+    pub review_rejections: usize,
+    pub rescued_by_review: usize,
 }
 
 pub fn summarize(subject: &str, runs: &[RunResult]) -> Summary {
@@ -376,6 +383,11 @@ pub fn summarize(subject: &str, runs: &[RunResult]) -> Summary {
         median_reply_ms: ms.get(ms.len() / 2).copied().unwrap_or(0),
         tokens_in: mine.iter().map(|r| r.tokens_in).sum(),
         tokens_out: mine.iter().map(|r| r.tokens_out).sum(),
+        review_rejections: mine.iter().map(|r| r.review_rejections).sum(),
+        rescued_by_review: mine
+            .iter()
+            .filter(|r| r.passed && r.review_rejections > 0)
+            .count(),
     }
 }
 
@@ -484,10 +496,10 @@ pub fn failed_transcripts(runs: &[RunResult]) -> String {
 /// Markdown 報表。
 pub fn report_markdown(tasks: &[Task], runs: &[RunResult], sums: &[Summary]) -> String {
     let mut m = String::from("# Borg 評估報告\n\n");
-    m.push_str("| 受測對象 | 通過 | 成功率 | 平均步數 | 格式錯誤率 | 繁中純度 | 回覆中位數 (ms) | 輸入 token | 輸出 token |\n|---|---|---|---|---|---|---|---|---|\n");
+    m.push_str("| 受測對象 | 通過 | 成功率 | 平均步數 | 格式錯誤率 | 繁中純度 | 回覆中位數 (ms) | 輸入 token | 輸出 token | 審查退回（之後通過） |\n|---|---|---|---|---|---|---|---|---|---|\n");
     for s in sums {
         m.push_str(&format!(
-            "| {} | {}/{} | {:.0}% | {:.1} | {:.1}% | {:.1}% | {} | {} | {} |\n",
+            "| {} | {}/{} | {:.0}% | {:.1} | {:.1}% | {:.1}% | {} | {} | {} | {}（{}） |\n",
             s.subject,
             s.passed,
             s.runs,
@@ -497,7 +509,9 @@ pub fn report_markdown(tasks: &[Task], runs: &[RunResult], sums: &[Summary]) -> 
             s.zh_tw_purity * 100.0,
             s.median_reply_ms,
             s.tokens_in,
-            s.tokens_out
+            s.tokens_out,
+            s.review_rejections,
+            s.rescued_by_review
         ));
     }
     m.push_str("\n## 逐題\n\n| 任務 | ");

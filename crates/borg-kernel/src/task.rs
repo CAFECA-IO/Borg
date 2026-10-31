@@ -26,6 +26,12 @@ pub struct StepRecord {
 
 /// 完成前驗證（M4 任務自檢的第一步）：提醒一次的訊息開頭，用來判斷這個任務是否已經提醒過。
 pub const VERIFY_NUDGE: &str = "宣告完成前請先檢查結果";
+/// 獨立審查認為沒有完成時，回給模型的訊息開頭。
+pub const REVIEW_REJECTED: &str = "獨立審查認為還沒有完成";
+/// 一個任務最多被獨立審查退回幾次；之後的 done 照常接受。
+pub const MAX_REVIEW_REJECTIONS: usize = 2;
+/// 給審查者看的最近步數。
+const REVIEW_STEPS: usize = 6;
 
 /// 連續幾次 think 之後，下一次 think 會被拒絕、要求採取行動。
 pub const MAX_CONSECUTIVE_THINKS: usize = 2;
@@ -224,6 +230,37 @@ impl TaskState {
             }
         }
         pending
+    }
+
+    /// 獨立審查退回過幾次。
+    pub fn review_rejections(&self) -> usize {
+        self.steps
+            .iter()
+            .filter(|s| {
+                s.observation
+                    .as_deref()
+                    .is_some_and(|o| o.starts_with(&format!("{ERROR_PREFIX}{REVIEW_REJECTED}")))
+            })
+            .count()
+    }
+
+    /// 給審查者的最近幾步（略過 think；結果截斷）。
+    pub fn review_context(&self) -> String {
+        let acting: Vec<&StepRecord> = self.steps.iter().filter(|s| !s.is_think()).collect();
+        let from = acting.len().saturating_sub(REVIEW_STEPS);
+        let mut out = String::new();
+        for r in &acting[from..] {
+            out.push_str(&format!(
+                "### 第 {} 步\n動作：{}\n結果：\n{}\n\n",
+                r.n,
+                r.action.as_deref().unwrap_or("(none)"),
+                truncate(r.observation.as_deref().unwrap_or(""), OBS_MAX)
+            ));
+        }
+        if out.is_empty() {
+            out.push_str("（沒有任何行動）");
+        }
+        out
     }
 
     /// 這個任務已經提醒過完成前驗證。

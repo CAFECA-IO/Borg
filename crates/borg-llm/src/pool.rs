@@ -198,6 +198,13 @@ impl Pool {
         self.members.is_empty() && self.offline.is_none()
     }
 
+    /// 是否有 `exclude` 以外的 Locutus 可以裁決（離線模型不算）。不保證連得上。
+    pub fn has_judge(&self, exclude: &[String]) -> bool {
+        self.members
+            .iter()
+            .any(|m| !exclude.iter().any(|e| e == m.l.id()))
+    }
+
     /// 加入公開或私有 Locutus；`channel` 為推論付款通道（開發用的免費模式為 `None`）。
     pub fn add(&mut self, l: Box<dyn Locutus>, channel: Option<Channel>) {
         if l.kind() == Route::Offline {

@@ -894,3 +894,95 @@ fn steady_progress_is_not_reported_as_stalled() {
     let sigs = self_check_signals(&k, &id);
     assert!(sigs.iter().any(|s| s.contains("stalled")), "{sigs:?}");
 }
+
+fn kernel_with_reviewer(name: &str, actor: Script, reviewer: Script) -> Kernel {
+    let r = root(name);
+    let mut pool = Pool::new(Box::new(ApproxTokenizer));
+    pool.add(Box::new(actor), None);
+    pool.add_judge(Box::new(reviewer));
+    let mut k = Kernel::with_parts(
+        KernelConfig::new("drone-1", &r),
+        EventLog::in_memory(),
+        BlobStore::in_memory(),
+        Box::new(chain_with_directive()),
+        pool,
+        Box::new(LocalExecutor),
+    );
+    k.refresh_directives(1).unwrap();
+    k
+}
+
+/// 完成時的獨立審查：另一個 Locutus 認為沒完成就退回（附理由），修正後再審一次通過。
+#[test]
+fn done_is_reviewed_by_another_locutus() {
+    let actor = Script::new(
+        "loc-actor",
+        &[
+            r#"{"action":"write","path":"marks.txt","content":"b.py:1"}"#,
+            r#"{"action":"run","argv":["cat","marks.txt"]}"#,
+            r#"{"action":"done","summary":"marks.txt 正確"}"#,
+            r#"{"action":"write","path":"marks.txt","content":"code/b.py:1"}"#,
+            r#"{"action":"run","argv":["cat","marks.txt"]}"#,
+            r#"{"action":"done","summary":"已加上目錄"}"#,
+        ],
+    );
+    let reviewer = Script::new(
+        "loc-reviewer",
+        &[
+            r#"{"complete": false, "reason": "要求的格式是 code/x.py:3，結果少了 code/ 目錄"}"#,
+            r#"{"complete": true, "reason": "符合"}"#,
+        ],
+    );
+    let seen = reviewer.seen.clone();
+    let mut k = kernel_with_reviewer("review", actor, reviewer);
+    let id = k
+        .create_task(
+            10,
+            "找出 TODO，寫成 檔名:行號，例如 code/x.py:3",
+            "owner",
+            None,
+            None,
+        )
+        .unwrap();
+    assert_eq!(
+        k.run_task(|| 11, &id).unwrap(),
+        StepResult::Finished(TaskOutcome::Success)
+    );
+    let obs = observations(&k, &id);
+    assert_eq!(obs.len(), 6, "{obs:?}");
+    assert!(
+        obs[2].contains(borg_kernel::task::REVIEW_REJECTED),
+        "{obs:?}"
+    );
+    assert!(obs[2].contains("少了 code/ 目錄"), "{obs:?}");
+    // 審查者看到任務要求、實際讀出的內容與宣告的摘要
+    let first = seen.lock().unwrap()[0].clone();
+    assert!(
+        first.contains("例如 code/x.py:3")
+            && first.contains("b.py:1")
+            && first.contains("marks.txt 正確")
+    );
+    // 審查的請求不算在步驟裡，步驟的輸入仍都能重建
+    assert_eq!(verify_inputs(k.log(), k.blobs()).unwrap(), 6 + 2);
+
+    // 退回兩次之後，第三次 done 照常接受（不再審查）
+    let actor = Script::new(
+        "loc-actor",
+        &[
+            r#"{"action":"done","summary":"a"}"#,
+            r#"{"action":"done","summary":"b"}"#,
+            r#"{"action":"done","summary":"c"}"#,
+        ],
+    );
+    let no = r#"{"complete": false, "reason": "沒有證據"}"#;
+    let reviewer = Script::new("loc-reviewer", &[no, no, no]);
+    let seen = reviewer.seen.clone();
+    let mut k = kernel_with_reviewer("review-cap", actor, reviewer);
+    let id = k.create_task(10, "do it", "owner", None, None).unwrap();
+    assert_eq!(
+        k.run_task(|| 11, &id).unwrap(),
+        StepResult::Finished(TaskOutcome::Success)
+    );
+    assert_eq!(observations(&k, &id).len(), 3);
+    assert_eq!(seen.lock().unwrap().len(), 2);
+}

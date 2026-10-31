@@ -245,6 +245,102 @@ impl Judge for PoolJudge<'_> {
     }
 }
 
+const REVIEW_INSTRUCTIONS: &str = "你是獨立的審查者。另一個模型執行了下面的任務並宣告完成。\
+請只依「任務」的要求，對照「最後幾步」實際讀出的內容（不是它自己的說法）判斷是否真的完成：\
+輸出檔名、格式、路徑、數值、排序是否與要求一致；要求的每一項是否都做到。\
+看不到足夠證據判斷某一項時，視為沒有完成。\
+只輸出一個 JSON 物件：{\"complete\": true|false, \"reason\": \"一句話；沒有完成時指出哪一項不符\"}。";
+
+/// 獨立審查的結論。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Review {
+    pub complete: bool,
+    pub reason: String,
+}
+
+/// 解析審查回覆；不是有效的 JSON 或沒有 `complete` 欄位時回傳 None（視同無法審查）。
+pub fn parse_review(text: &str) -> Option<Review> {
+    let t = text.trim();
+    let t = t.find('{').and_then(|i| t.rfind('}').map(|j| &t[i..=j]))?;
+    let v: serde_json::Value = serde_json::from_str(t).ok()?;
+    Some(Review {
+        complete: v["complete"].as_bool()?,
+        reason: v["reason"].as_str().unwrap_or("").to_owned(),
+    })
+}
+
+/// 完成時的獨立審查（PLAN §6.1 驗證品質的最後一關）：由另一個 Locutus（不是產生動作的那一個，
+/// 也不是離線模型）對照任務要求與最後幾步的實際結果判斷是否完成。請求與回覆照常寫進日誌並計費；
+/// 模型名稱以裁決前綴開頭，所以不算在任務步驟裡。沒有可用的審查者時回傳 `Ok(None)`。
+#[allow(clippy::too_many_arguments)]
+pub fn review_done(
+    pool: &mut Pool,
+    log: &mut EventLog,
+    blobs: &mut BlobStore,
+    task: &str,
+    now: u64,
+    model: &str,
+    route: RouteInput,
+    exclude: &[String],
+    request: &str,
+    recent: &str,
+    summary: &str,
+) -> Result<Option<Review>, crate::KernelError> {
+    if !pool.has_judge(exclude) {
+        return Ok(None);
+    }
+    let input = ModelInput {
+        model: format!("{JUDGE_MODEL_PREFIX}review:{model}"),
+        sections: vec![
+            InputSection {
+                name: "review".into(),
+                private: false,
+                text: REVIEW_INSTRUCTIONS.into(),
+            },
+            InputSection {
+                name: "task".into(),
+                private: true,
+                text: request.into(),
+            },
+            InputSection {
+                name: "recent".into(),
+                private: true,
+                text: recent.into(),
+            },
+            InputSection {
+                name: "summary".into(),
+                private: true,
+                text: summary.into(),
+            },
+        ],
+    };
+    let input = redact(pool, &input);
+    let h = record_request(log, blobs, now, task, &input, None)?;
+    let req = LlmRequest {
+        model: model.to_owned(),
+        prompt: to_prompt(&input),
+        max_tokens: 300,
+        schema: None,
+        idem_key: h,
+    };
+    let Ok(c) = pool.complete(&req, route, Purpose::Judge, exclude, now) else {
+        return Ok(None);
+    };
+    record_reply(log, blobs, now, task, h, &c.text, Some(&c.locutus))?;
+    log.append(
+        now,
+        Some(task),
+        EventBody::Infer {
+            locutus: c.locutus.clone(),
+            tokens_in: c.billed.tokens_in,
+            tokens_cached: c.billed.tokens_cached,
+            tokens_out: c.billed.tokens_out,
+            cost: c.cost,
+        },
+    )?;
+    Ok(parse_review(&c.text))
+}
+
 /// 公開段落放在快取標記之前，私有段落之後（第一個私有段落之後的都算私有）。
 pub fn to_prompt(input: &ModelInput) -> Prompt {
     let split = input
@@ -284,6 +380,19 @@ pub fn redact(pool: &Pool, input: &ModelInput) -> ModelInput {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reviews_parse_or_count_as_unavailable() {
+        assert_eq!(
+            parse_review("```json\n{\"complete\": false, \"reason\": \"少了目錄\"}\n```"),
+            Some(Review {
+                complete: false,
+                reason: "少了目錄".into()
+            })
+        );
+        assert_eq!(parse_review("{\"allow\": true}"), None);
+        assert_eq!(parse_review("looks good"), None);
+    }
 
     #[test]
     fn opinions_parse_defensively() {
