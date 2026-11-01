@@ -100,6 +100,7 @@ fn cmd_init(args: &[String]) -> Result<(), String> {
             n_ctx: None,
             gpu_layers: None,
             reasoning_effort: None,
+            vision: false,
         }),
         _ => None,
     };
@@ -301,6 +302,7 @@ struct Discovered {
     model: String,
     operator: String,
     price: borg_llm::Price,
+    vision: bool,
 }
 
 /// 開發鏈的 Locutus 免費模式：`LocutusRegistry` 上公開的 Locutus。端點是 libp2p 位址（`/ip4/…/p2p/…`，L1）
@@ -325,6 +327,7 @@ fn discover_locutus(cfg: &DronedConfig) -> Result<Vec<Discovered>, String> {
                 endpoint: l.endpoint,
                 model: m.model.clone(),
                 operator: op,
+                vision: l.vision,
                 price: borg_llm::Price {
                     input_per_mtok: u64::try_from(m.input_price).unwrap_or(u64::MAX),
                     cached_per_mtok: u64::try_from(m.cached_price).unwrap_or(u64::MAX),
@@ -372,7 +375,8 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
             );
             continue;
         }
-        let mut h = HttpLocutus::new(l.id.clone(), kind, l.url.clone(), l.model.clone());
+        let mut h = HttpLocutus::new(l.id.clone(), kind, l.url.clone(), l.model.clone())
+            .with_vision(l.vision);
         if let Some(e) = &l.reasoning_effort {
             h = h.with_reasoning_effort(e.clone());
         }
@@ -418,7 +422,8 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
                 pool.add(
                     Box::new(
                         HttpLocutus::new(d.id, Route::Public, d.endpoint, d.model)
-                            .with_price(d.price),
+                            .with_price(d.price)
+                            .with_vision(d.vision),
                     ),
                     None,
                 );

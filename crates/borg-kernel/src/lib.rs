@@ -165,8 +165,9 @@ const FORMAT: &str = "每一步只輸出一個 JSON 物件（行動格式）：\
 - {\"action\":\"run\",\"shell\":\"ls logs/*.log | sort > list.txt\"}：需要管線、重導向、萬用字元、迴圈或多個指令時用 shell\n\
 - {\"action\":\"write\",\"path\":…,\"content\":…}：寫檔\n\
 - {\"action\":\"recall\",\"query\":…}：查記憶與知識\n\
+- {\"action\":\"look\",\"paths\":[\"shot.png\"],\"check\":\"圖表的座標軸有沒有單位\"}：看工作目錄內的圖片（png、jpg、webp、gif，最多 4 張）並依 check 審核；網頁或文件要先轉成圖片\n\
 - {\"action\":\"done\",\"summary\":…}：完成，附上結果摘要\n\
-（look、ask_remote、delegate 在這個版本還不能用）\n\
+（ask_remote、delegate 在這個版本還不能用）\n\
 每個動作都會先經過指令檢驗；被禁止或被裁決者拒絕時，換別的做法或判斷無法完成。\n\
 做法：改檔案前先讀出完整內容（write 會整個覆蓋）；宣告完成前先檢查結果（例如讀出產生的檔案），不要憑推測回報。\n\
 Python：`python3 -c` 只適合用分號串起的簡單敘述；有 for、with、if、def 等區塊時，先 write 一個 .py 檔再執行。\n\
@@ -205,6 +206,19 @@ pub struct Kernel {
     paused: bool,
     cancels: Cancels,
 }
+
+/// `look` 一次最多幾張圖片、每張最大位元組數。
+const LOOK_MAX_IMAGES: usize = 4;
+const LOOK_MAX_BYTES: usize = 5 << 20;
+
+/// `look` 的固定審核準則（PLAN §3.3）。
+const LOOK_INSTRUCTIONS: &str = "你是視覺審核者。依「check」的要點與下列準則逐張檢查圖片，只報告會讓成果不合格的「阻擋性」問題，風格偏好不算：\n\
+- 空白、被裁切、只顯示一部分；\n\
+- 文字重疊、被遮住、無法閱讀；\n\
+- 與圖說、標題或任務需求不符；\n\
+- 數字或單位前後矛盾、明顯錯誤（例如方向相反、座標軸沒有單位）；\n\
+- 殘留範本或佔位文字（lorem ipsum、TODO、待填）、語言不是繁體中文或英文。\n\
+第一行只寫「結論：通過」「結論：有問題」或「結論：無法判斷」之一；有問題時逐條寫出第幾張、哪裡、為什麼。看不清楚就寫「無法判斷」，不要猜。";
 
 /// 已接受的平台輪替金鑰序號（`state/` 由 droned 持有，drone 改不到）。
 fn key_serial_path(cfg: &KernelConfig) -> PathBuf {
@@ -804,6 +818,7 @@ impl Kernel {
             max_tokens: self.cfg.max_tokens,
             schema: Some(action_schema()),
             idem_key: h,
+            images: vec![],
         };
         let has_private = self.pool_has_private();
         let route = RouteInput {
@@ -945,6 +960,143 @@ impl Kernel {
             .collect()
     }
 
+    /// `look`（PLAN §3.3）：把工作目錄內的圖片交給支援視覺的 Locutus，依固定的審核準則與這次的檢查要點判讀。
+    /// 唯讀；圖片存進 blob，請求寫進日誌（模型名稱以裁決前綴開頭，不算任務步驟）。沒有視覺 Locutus 時記為「未檢查」。
+    fn look(
+        &mut self,
+        now: u64,
+        id: &str,
+        workdir: &Path,
+        request: &str,
+        paths: &[String],
+        check: &str,
+    ) -> Result<String, KernelError> {
+        if paths.len() > LOOK_MAX_IMAGES {
+            return Ok(format!(
+                "{ERROR_PREFIX}look 一次最多 {LOOK_MAX_IMAGES} 張圖片"
+            ));
+        }
+        let mut images = Vec::new();
+        let mut listing = String::new();
+        for p in paths {
+            let full = lexical(&workdir.join(p));
+            if !full.starts_with(lexical(workdir)) {
+                return Ok(format!("{ERROR_PREFIX}look 只能看工作目錄內的圖片（{p}）"));
+            }
+            let ext = full
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(str::to_ascii_lowercase)
+                .unwrap_or_default();
+            let mime = match ext.as_str() {
+                "png" => "image/png",
+                "jpg" | "jpeg" => "image/jpeg",
+                "webp" => "image/webp",
+                "gif" => "image/gif",
+                _ => {
+                    return Ok(format!(
+                        "{ERROR_PREFIX}look 只接受 png、jpg、webp、gif（{p}）；網頁、PDF 或 SVG 請先轉成圖片"
+                    ))
+                }
+            };
+            let data = match std::fs::read(&full) {
+                Ok(d) => d,
+                Err(e) => return Ok(format!("{ERROR_PREFIX}讀不到 {p}：{e}")),
+            };
+            if data.len() > LOOK_MAX_BYTES {
+                return Ok(format!(
+                    "{ERROR_PREFIX}{p} 超過 {} MB，請先縮小",
+                    LOOK_MAX_BYTES / (1 << 20)
+                ));
+            }
+            let h = self.blobs.put(&data)?;
+            listing.push_str(&format!(
+                "- 第 {} 張：{p}（{mime}，sha256 {h}）\n",
+                images.len() + 1
+            ));
+            images.push(borg_llm::Image {
+                mime: mime.into(),
+                data,
+            });
+        }
+        let input = model::ModelInput {
+            model: format!("{}look:{}", task::JUDGE_MODEL_PREFIX, self.cfg.model),
+            sections: vec![
+                InputSection {
+                    name: "look".into(),
+                    private: false,
+                    text: LOOK_INSTRUCTIONS.into(),
+                },
+                InputSection {
+                    name: "task".into(),
+                    private: true,
+                    text: truncate(request, 1000),
+                },
+                InputSection {
+                    name: "check".into(),
+                    private: true,
+                    text: check.into(),
+                },
+                InputSection {
+                    name: "images".into(),
+                    private: true,
+                    text: listing,
+                },
+            ],
+        };
+        let input = redact(&self.pool, &input);
+        let h = record_request(&mut self.log, &mut self.blobs, now, id, &input, None)?;
+        let req = LlmRequest {
+            model: self.cfg.model.clone(),
+            prompt: to_prompt(&input),
+            max_tokens: self.cfg.max_tokens,
+            schema: None,
+            idem_key: h,
+            images,
+        };
+        let route = RouteInput {
+            has_private_data: true,
+            private_locutus_available: self.pool_has_private(),
+            owner_forbids_public: self.cfg.owner_forbids_public,
+            public_reachable: true,
+        };
+        let c = match self.pool.complete(&req, route, Purpose::Look, &[], now) {
+            Ok(c) => c,
+            Err(e) => {
+                return Ok(format!(
+                    "{ERROR_PREFIX}{}：{e}。這些畫面記為「未檢查」，不能當作通過。",
+                    task::LOOK_UNAVAILABLE
+                ))
+            }
+        };
+        record_reply(
+            &mut self.log,
+            &mut self.blobs,
+            now,
+            id,
+            h,
+            &c.text,
+            Some(&c.locutus),
+        )?;
+        self.log.append(
+            now,
+            Some(id),
+            EventBody::Infer {
+                locutus: c.locutus.clone(),
+                tokens_in: c.billed.tokens_in,
+                tokens_cached: c.billed.tokens_cached,
+                tokens_out: c.billed.tokens_out,
+                cost: c.cost,
+            },
+        )?;
+        Ok(format!(
+            "（look，{} 張，{}）\n{}",
+            paths.len(),
+            c.locutus,
+            c.text.trim()
+        ))
+    }
+
     /// 回傳（觀察, 結果類型, 等待原因）。
     fn dispatch(
         &mut self,
@@ -1035,8 +1187,8 @@ impl Kernel {
                 }
                 Ok((summary, Some(TaskOutcome::Success), None))
             }
-            ModelAction::Look { .. } => Ok((
-                format!("{ERROR_PREFIX}這個版本還不支援 look（預定 M5）"),
+            ModelAction::Look { paths, check } => Ok((
+                self.look(now, id, &workdir, &state.request, &paths, &check)?,
                 None,
                 None,
             )),

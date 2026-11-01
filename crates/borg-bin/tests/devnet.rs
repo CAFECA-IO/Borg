@@ -167,6 +167,7 @@ fn drone_lives_on_the_devnet() {
     op.register_locutus(
         &loc_url,
         false,
+        false,
         &ModelEntry {
             model: "fake".into(),
             input_price: 0,

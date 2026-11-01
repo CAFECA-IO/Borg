@@ -24,6 +24,9 @@ pub struct LocutusRequest {
     pub schema: Option<String>,
     /// 冪等鍵（hex）：24 小時內重送同一個鍵，回傳第一次的回覆與簽章。
     pub idem_key: String,
+    /// 圖片（`look`）；包含在請求雜湊裡，所以回覆的簽章也涵蓋它們。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<borg_llm::Image>,
 }
 
 impl LocutusRequest {
@@ -35,6 +38,7 @@ impl LocutusRequest {
             max_tokens: r.max_tokens,
             schema: r.schema.as_ref().map(|s| s.to_string()),
             idem_key: hex::encode(r.idem_key.0),
+            images: r.images.clone(),
         }
     }
 
@@ -51,6 +55,7 @@ impl LocutusRequest {
                 None => None,
             },
             idem_key: borg_types::Hash32(key),
+            images: self.images.clone(),
         })
     }
 
@@ -185,6 +190,7 @@ mod tests {
             max_tokens: 64,
             schema: None,
             idem_key: hex::encode([7u8; 32]),
+            images: vec![],
         }
     }
 
@@ -238,6 +244,22 @@ mod tests {
             rep.verify(&r, &op, Some("def")),
             Err(ReplyError::WrongModel { .. })
         ));
+    }
+
+    #[test]
+    fn images_are_part_of_the_signed_request() {
+        let mut a = req();
+        a.images = vec![borg_llm::Image {
+            mime: "image/png".into(),
+            data: vec![1, 2, 3],
+        }];
+        let mut b = a.clone();
+        b.images[0].data = vec![1, 2, 4];
+        assert_ne!(a.hash(), b.hash());
+        assert_eq!(a.to_llm().unwrap().images, a.images);
+        let back: LocutusRequest =
+            serde_json::from_str(&serde_json::to_string(&a).unwrap()).unwrap();
+        assert_eq!(back, a);
     }
 
     #[test]

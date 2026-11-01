@@ -47,6 +47,7 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 sha2 = "0.11.1"
 hex = "0.4.3"
+base64 = "0.22"
 thiserror = "2.0.21"
 toml = "1.1.8"
 borg-types = { path = "crates/borg-types" }

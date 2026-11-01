@@ -433,6 +433,7 @@ pub fn preflight(subject: &Subject) -> Result<(), String> {
         max_tokens: 1024,
         schema: None,
         idem_key: borg_types::sha256(b"borg-eval-preflight"),
+        images: vec![],
     };
     let t = subject.timeout.unwrap_or(Duration::from_secs(120));
     l.complete(&req, t)

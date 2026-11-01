@@ -433,6 +433,7 @@ impl RpcChain {
         &self,
         endpoint: &str,
         private: bool,
+        vision: bool,
         model: &ModelEntry,
     ) -> Result<(), ChainError> {
         let r = self.send(
@@ -440,7 +441,7 @@ impl RpcChain {
             0,
             eth::call(
                 "registerLocutus(string,bool,bool)",
-                &[Abi::str(endpoint), Abi::bool(private), Abi::bool(false)],
+                &[Abi::str(endpoint), Abi::bool(private), Abi::bool(vision)],
             ),
             borg_types::sha256_parts(&[b"locutus", &self.address, endpoint.as_bytes()]),
             false,

@@ -129,6 +129,49 @@ impl Prompt {
     }
 }
 
+/// 一張圖片（`look` 用，PLAN §3.3）。序列化時資料以 base64 表示。
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Image {
+    /// `image/png`、`image/jpeg`、`image/webp`、`image/gif`。
+    pub mime: String,
+    #[serde(with = "b64")]
+    pub data: Vec<u8>,
+}
+
+impl std::fmt::Debug for Image {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Image({}, {} bytes)", self.mime, self.data.len())
+    }
+}
+
+impl Image {
+    pub fn data_url(&self) -> String {
+        use base64::Engine;
+        format!(
+            "data:{};base64,{}",
+            self.mime,
+            base64::engine::general_purpose::STANDARD.encode(&self.data)
+        )
+    }
+}
+
+mod b64 {
+    use base64::Engine;
+    use serde::{Deserialize, Deserializer, Serializer};
+    pub fn serialize<S: Serializer>(v: &[u8], s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&base64::engine::general_purpose::STANDARD.encode(v))
+    }
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<u8>, D::Error> {
+        let t = String::deserialize(d)?;
+        base64::engine::general_purpose::STANDARD
+            .decode(t)
+            .map_err(serde::de::Error::custom)
+    }
+}
+
+/// Kernel 對一張圖片計的輸入 token 數（視覺模型的圖片 token 約數百；正式值由 `ModelRegistry` 登記）。
+pub const IMAGE_TOKENS: u64 = 280;
+
 /// Locutus 的報價，單位是每百萬 token 的 micro-nanite。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Price {

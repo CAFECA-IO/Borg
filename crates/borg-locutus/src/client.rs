@@ -22,6 +22,8 @@ pub struct P2pLocutus {
     model_sha256: Option<String>,
     /// 送出的模型 id（登記的名稱）；沒有就用 Kernel 請求中的名稱。
     model: Option<String>,
+    /// 登記為視覺 Locutus。
+    vision: bool,
 }
 
 impl P2pLocutus {
@@ -42,7 +44,14 @@ impl P2pLocutus {
             price,
             model_sha256: None,
             model: None,
+            vision: false,
         })
+    }
+
+    /// 登記為視覺 Locutus（`LocutusRegistry` 的 `vision`）。
+    pub fn with_vision(mut self, v: bool) -> P2pLocutus {
+        self.vision = v;
+        self
     }
 
     /// 以登記的模型 id 送出（和 `HttpLocutus` 一樣，由 Locutus 端的設定決定模型）。
@@ -67,6 +76,9 @@ impl Locutus for P2pLocutus {
     }
     fn price(&self) -> Price {
         self.price
+    }
+    fn vision(&self) -> bool {
+        self.vision
     }
     fn complete(&mut self, req: &LlmRequest, timeout: Duration) -> Result<LlmReply, LocutusError> {
         let mut wire = LocutusRequest::from_llm(req);

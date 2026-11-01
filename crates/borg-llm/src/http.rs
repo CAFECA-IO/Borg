@@ -16,6 +16,7 @@ pub struct HttpLocutus {
     api_key: Option<String>,
     price: Price,
     reasoning_effort: Option<String>,
+    vision: bool,
 }
 
 impl HttpLocutus {
@@ -39,7 +40,14 @@ impl HttpLocutus {
                 cache_ttl_s: 300,
             },
             reasoning_effort: None,
+            vision: false,
         }
+    }
+
+    /// 這個端點的模型能看圖片。
+    pub fn with_vision(mut self, v: bool) -> HttpLocutus {
+        self.vision = v;
+        self
     }
 
     /// 送出 `reasoning_effort`（例如 Ollama 的思考模型用 `"none"` 關閉思考）。只對支援的伺服器設定：
@@ -70,11 +78,23 @@ fn join(sections: &[Section]) -> String {
 
 /// 組成 OpenAI 相容的請求本文：快取標記之前的段落放 system，之後放 user，讓伺服器的前綴快取生效。
 pub fn chat_body(model: &str, req: &LlmRequest) -> serde_json::Value {
+    // 有圖片時，使用者訊息改成 OpenAI 的多段內容：文字之後依序是圖片（data URL）
+    let user = if req.images.is_empty() {
+        serde_json::Value::String(join(req.prompt.rest()))
+    } else {
+        let mut parts = vec![serde_json::json!({"type": "text", "text": join(req.prompt.rest())})];
+        for im in &req.images {
+            parts.push(
+                serde_json::json!({"type": "image_url", "image_url": {"url": im.data_url()}}),
+            );
+        }
+        serde_json::Value::Array(parts)
+    };
     let mut body = serde_json::json!({
         "model": model,
         "messages": [
             {"role": "system", "content": join(req.prompt.prefix())},
-            {"role": "user", "content": join(req.prompt.rest())},
+            {"role": "user", "content": user},
         ],
         "max_tokens": req.max_tokens,
         "temperature": 0,
@@ -139,6 +159,9 @@ impl Locutus for HttpLocutus {
     fn price(&self) -> Price {
         self.price
     }
+    fn vision(&self) -> bool {
+        self.vision
+    }
 
     fn complete(&mut self, req: &LlmRequest, timeout: Duration) -> Result<LlmReply, LocutusError> {
         let agent: ureq::Agent = ureq::Agent::config_builder()
@@ -201,7 +224,25 @@ mod tests {
             max_tokens: 64,
             schema: Some(serde_json::json!({"type": "object"})),
             idem_key: sha256(b"k"),
+            images: vec![],
         }
+    }
+
+    #[test]
+    fn images_become_content_parts() {
+        let mut r = req();
+        r.images = vec![crate::Image {
+            mime: "image/png".into(),
+            data: vec![0x89, b'P', b'N', b'G'],
+        }];
+        let b = chat_body("m", &r);
+        let parts = b["messages"][1]["content"].as_array().unwrap();
+        assert_eq!(parts[0]["type"], "text");
+        assert_eq!(parts[1]["type"], "image_url");
+        assert_eq!(
+            parts[1]["image_url"]["url"],
+            "data:image/png;base64,iVBORw=="
+        );
     }
 
     #[test]

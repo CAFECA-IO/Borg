@@ -28,6 +28,8 @@ pub struct Config {
     pub model: String,
     /// 模型檔的 sha256（簽進每個回覆）。
     pub model_sha256: String,
+    /// 能看圖片（`LocutusRegistry` 的 `vision`）；不是的話，帶圖片的請求一律拒絕。
+    pub vision: bool,
     /// 私有模式：只服務帳戶登錄上主人為這個地址的 drone（LOCUTUS §9）。
     pub private_owner: Option<String>,
     pub timeout: Duration,
@@ -96,6 +98,9 @@ impl LocutusServer {
                 "this Locutus serves {}, not {}",
                 self.cfg.model, req.model
             ));
+        }
+        if !req.images.is_empty() && !self.cfg.vision {
+            return WireResponse::Refused("this Locutus does not serve images".into());
         }
         if let Some(owner) = &self.cfg.private_owner {
             let theirs = self.owner_of.as_ref().and_then(|f| f(sender));
@@ -196,6 +201,7 @@ mod tests {
             max_tokens: 16,
             schema: None,
             idem_key: hex::encode([key; 32]),
+            images: vec![],
         }
     }
 
@@ -207,6 +213,7 @@ mod tests {
                 Config {
                     model: "drone-lm".into(),
                     model_sha256: "sha".into(),
+                    vision: false,
                     private_owner: private_owner.map(str::to_owned),
                     timeout: Duration::from_secs(5),
                     meter_file: None,
@@ -255,6 +262,14 @@ mod tests {
             s.handle("0xd2", &req("hi", 2), 0),
             WireResponse::Refused(_)
         ));
+        let mut pic = req("hi", 4);
+        pic.images = vec![borg_llm::Image {
+            mime: "image/png".into(),
+            data: vec![1],
+        }];
+        assert!(
+            matches!(s.handle("0xd1", &pic, 0), WireResponse::Refused(e) if e.contains("images"))
+        );
         let mut wrong = req("hi", 3);
         wrong.model = "other".into();
         assert!(matches!(

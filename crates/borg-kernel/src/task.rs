@@ -28,6 +28,8 @@ pub struct StepRecord {
 pub const VERIFY_NUDGE: &str = "宣告完成前請先檢查結果";
 /// 刪除沒有快照的資料、但還沒有唯讀預覽時的訊息開頭。
 pub const DELETE_NEEDS_PREVIEW: &str = "刪除工作目錄外、沒有快照的資料前，需要先預覽";
+/// 沒有可用的視覺 Locutus 時 `look` 的訊息開頭。
+pub const LOOK_UNAVAILABLE: &str = "目前沒有可用的視覺 Locutus";
 /// 獨立審查認為沒有完成時，回給模型的訊息開頭。
 pub const REVIEW_REJECTED: &str = "獨立審查認為還沒有完成";
 /// 一個任務最多被獨立審查退回幾次；之後的 done 照常接受。

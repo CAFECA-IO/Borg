@@ -60,6 +60,7 @@ fn request(key: u8) -> LlmRequest {
         max_tokens: 64,
         schema: None,
         idem_key: Hash32([key; 32]),
+        images: vec![],
     }
 }
 
@@ -71,6 +72,7 @@ fn a_drone_thinks_through_a_locutus_node_over_libp2p() {
         Config {
             model: "drone-lm".into(),
             model_sha256: "sha-of-gguf".into(),
+            vision: false,
             private_owner: None,
             timeout: Duration::from_secs(10),
             meter_file: None,

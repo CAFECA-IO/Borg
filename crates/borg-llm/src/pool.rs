@@ -23,6 +23,8 @@ pub struct LlmRequest {
     pub schema: Option<serde_json::Value>,
     /// 冪等鍵：重送時 Locutus 回傳原本的回覆、不另計費。
     pub idem_key: Hash32,
+    /// 圖片（`look`）。有圖片的請求只送支援視覺的 Locutus。
+    pub images: Vec<crate::Image>,
 }
 
 /// Locutus 的回覆與它自己回報的用量。
@@ -48,6 +50,10 @@ pub trait Locutus: Send {
     fn kind(&self) -> Route;
     fn price(&self) -> Price;
     fn complete(&mut self, req: &LlmRequest, timeout: Duration) -> Result<LlmReply, LocutusError>;
+    /// 能看圖片（登記時宣告 `vision`）。
+    fn vision(&self) -> bool {
+        false
+    }
 }
 
 /// 重算 token 數。正式版用 `ModelRegistry` 登記的 tokenizer；開發模式以近似值代替。
@@ -163,6 +169,8 @@ pub enum Purpose {
     Step,
     /// 裁決：不能用離線模型，也不能用 `exclude` 中的 Locutus（產生動作的那一個）。
     Judge,
+    /// `look`：只用支援視覺的 Locutus，不用離線模型，不做交叉比對（PLAN §3.3）。
+    Look,
 }
 
 struct Member {
@@ -269,7 +277,8 @@ impl Pool {
                 .join("\n")
         };
         let prefix = self.tokenizer.count(&join(req.prompt.prefix()));
-        let rest = self.tokenizer.count(&join(req.prompt.rest()));
+        let rest = self.tokenizer.count(&join(req.prompt.rest()))
+            + crate::IMAGE_TOKENS * req.images.len() as u64;
         TokenCount {
             prefix,
             total_in: prefix + rest,
@@ -300,6 +309,7 @@ impl Pool {
                 !exclude.iter().any(|e| e == m.l.id())
                     && (m.l.kind() != Route::Public || public_ok)
                     && (purpose == Purpose::Judge || !m.judge_only)
+                    && (req.images.is_empty() || m.l.vision())
             })
             .collect();
         let est_usage = Usage {
@@ -349,6 +359,13 @@ impl Pool {
         // 公開與私有都不行
         if purpose == Purpose::Judge {
             return Err(PoolError::JudgeDeferred);
+        }
+        // 離線後備模型不看圖（PLAN §3.3）：沒有視覺 Locutus 時 look 延後
+        if purpose == Purpose::Look || !req.images.is_empty() {
+            return Err(PoolError::NoneAvailable(
+                preferred,
+                " (no vision-capable Locutus reachable; look is deferred)".into(),
+            ));
         }
         let why = if failovers.is_empty() {
             " (all Locutus cooling down after earlier failures)".to_owned()
@@ -561,6 +578,7 @@ pub(crate) mod tests {
             max_tokens: 256,
             schema: None,
             idem_key: sha256(task.as_bytes()),
+            images: vec![],
         }
     }
 
@@ -606,6 +624,54 @@ pub(crate) mod tests {
             .complete(&req("b"), public(), Purpose::Judge, &["actor".into()], 0)
             .unwrap();
         assert_eq!(c.locutus, "judge");
+    }
+
+    /// 帶圖片的請求只送支援視覺的 Locutus；沒有的話不改用離線模型。
+    #[test]
+    fn images_go_only_to_vision_locutus() {
+        struct Eye(Fake);
+        impl Locutus for Eye {
+            fn id(&self) -> &str {
+                self.0.id()
+            }
+            fn kind(&self) -> Route {
+                self.0.kind()
+            }
+            fn price(&self) -> Price {
+                self.0.price()
+            }
+            fn vision(&self) -> bool {
+                true
+            }
+            fn complete(&mut self, r: &LlmRequest, t: Duration) -> Result<LlmReply, LocutusError> {
+                self.0.complete(r, t)
+            }
+        }
+        let img = |r: LlmRequest| LlmRequest {
+            images: vec![crate::Image {
+                mime: "image/png".into(),
+                data: vec![1, 2, 3],
+            }],
+            ..r
+        };
+        let mut pool = Pool::new(Box::new(ApproxTokenizer));
+        pool.add(Box::new(Fake::new("cheap-blind", Route::Public, 1)), None);
+        pool.add(Box::new(Fake::new("offline", Route::Offline, 0)), None);
+        assert!(pool
+            .complete(&img(req("a")), public(), Purpose::Look, &[], 0)
+            .is_err());
+        pool.add(Box::new(Eye(Fake::new("eye", Route::Public, 900))), None);
+        let c = pool
+            .complete(&img(req("b")), public(), Purpose::Look, &[], 0)
+            .unwrap();
+        assert_eq!(c.locutus, "eye");
+        // 圖片也計入輸入 token
+        assert!(c.billed.tokens_in >= crate::IMAGE_TOKENS);
+        // 不帶圖片時照常選最便宜的
+        let c = pool
+            .complete(&req("c"), public(), Purpose::Step, &[], 0)
+            .unwrap();
+        assert_eq!(c.locutus, "cheap-blind");
     }
 
     #[test]

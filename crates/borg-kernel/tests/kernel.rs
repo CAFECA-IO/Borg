@@ -39,6 +39,8 @@ struct Script {
     seen: Arc<Mutex<Vec<String>>>,
     judged: Arc<Mutex<u32>>,
     down: bool,
+    vision: bool,
+    images_seen: Arc<Mutex<usize>>,
 }
 
 impl Script {
@@ -51,6 +53,8 @@ impl Script {
             seen: Arc::new(Mutex::new(Vec::new())),
             judged: Arc::new(Mutex::new(0)),
             down: false,
+            vision: false,
+            images_seen: Arc::new(Mutex::new(0)),
         }
     }
 }
@@ -70,7 +74,11 @@ impl Locutus for Script {
             cache_ttl_s: 600,
         }
     }
+    fn vision(&self) -> bool {
+        self.vision
+    }
     fn complete(&mut self, req: &LlmRequest, _t: Duration) -> Result<LlmReply, LocutusError> {
+        *self.images_seen.lock().unwrap() += req.images.len();
         if self.down {
             return Err(LocutusError::Unreachable("down".into()));
         }
@@ -1653,4 +1661,67 @@ fn accepted_rotation_serials_survive_a_restart() {
         .standstill()
         .unwrap()
         .contains("older than the accepted serial 2"));
+}
+
+/// `look`：圖片只送支援視覺的 Locutus，判讀結果成為觀察；沒有視覺 Locutus 時記為「未檢查」（不改用離線模型）。
+#[test]
+fn look_sends_images_to_a_vision_locutus_only() {
+    // 1×1 的 PNG
+    const PNG: &[u8] = &[
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D, 0x49, 0x48, 0x44, 0x52, 0,
+        0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 0x1F, 0x15, 0xC4, 0x89, 0, 0, 0, 0x0A, 0x49, 0x44,
+        0x41, 0x54, 0x78, 0x9C, 0x63, 0, 1, 0, 0, 5, 0, 1, 0x0D, 0x0A, 0x2D, 0xB4, 0, 0, 0, 0,
+        0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+    ];
+    let steps = [
+        r#"{"action":"look","paths":["chart.png"],"check":"座標軸有沒有單位"}"#,
+        r#"{"action":"look","paths":["../outside.png"],"check":"x"}"#,
+        r#"{"action":"look","paths":["page.html"],"check":"x"}"#,
+        r#"{"action":"done","summary":"ok"}"#,
+    ];
+    let run = |name: &str, with_vision: bool| {
+        let actor = Script::new("loc-actor", &steps);
+        let actor_images = actor.images_seen.clone();
+        let mut eye = Script::new("loc-eye", &["結論：有問題\n- 第 1 張：Y 軸沒有單位"]);
+        eye.vision = true;
+        let eye_images = eye.images_seen.clone();
+        let mut pool = Pool::new(Box::new(ApproxTokenizer));
+        pool.add(Box::new(actor), None);
+        if with_vision {
+            pool.add(Box::new(eye), None);
+        }
+        let r = root(name);
+        let mut k = Kernel::with_parts(
+            KernelConfig::new("drone-1", &r),
+            EventLog::in_memory(),
+            BlobStore::in_memory(),
+            Box::new(chain_with_directive()),
+            pool,
+            Box::new(Recorder::default()),
+        );
+        k.refresh_directives(1).unwrap();
+        let id = k.create_task(1, "畫一張圖表", "owner", None, None).unwrap();
+        std::fs::create_dir_all(k.workdir(&id)).unwrap();
+        std::fs::write(k.workdir(&id).join("chart.png"), PNG).unwrap();
+        std::fs::write(k.workdir(&id).join("page.html"), "<p>x</p>").unwrap();
+        k.run_task(|| 2, &id).unwrap();
+        let obs = observations(&k, &id);
+        let (a, e) = (*actor_images.lock().unwrap(), *eye_images.lock().unwrap());
+        (obs, a, e, verify_inputs(k.log(), k.blobs()).unwrap())
+    };
+    let (obs, actor_imgs, eye_imgs, _) = run("look-vision", true);
+    assert!(
+        obs[0].contains("結論：有問題") && obs[0].contains("loc-eye"),
+        "{obs:?}"
+    );
+    assert_eq!((actor_imgs, eye_imgs), (0, 1));
+    assert!(obs[1].contains("只能看工作目錄內"), "{obs:?}");
+    assert!(obs[2].contains("png、jpg、webp、gif"), "{obs:?}");
+    // 沒有視覺 Locutus：記為未檢查，行動用的 Locutus 不會收到圖片
+    let (obs, actor_imgs, _, _) = run("look-blind", false);
+    assert!(
+        obs[0].contains(borg_kernel::task::LOOK_UNAVAILABLE) && obs[0].contains("未檢查"),
+        "{obs:?}"
+    );
+    assert_eq!(actor_imgs, 0);
 }

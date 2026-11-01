@@ -17,6 +17,7 @@
 //! backend_url  = "http://127.0.0.1:8080/v1"          # OpenAI 相容的推論伺服器（Strata、llama.cpp…）
 //! backend_model = "qwen3.8-flash-next-iq3_s"
 //! # reasoning_effort = "none"
+//! # vision      = true                              # 模型能看圖片（look）
 //! # private_owner = "0x…"                           # 私有模式：只服務這個主人的 drone
 //! # chain_url = "http://127.0.0.1:8545"              # register 與私有模式查主人用
 //! meter_file   = "meter.json"
@@ -53,6 +54,9 @@ struct Cfg {
     backend_model: String,
     #[serde(default)]
     reasoning_effort: Option<String>,
+    /// 模型能看圖片（登記時宣告；帶圖片的請求只有這種 Locutus 接受）。
+    #[serde(default)]
+    vision: bool,
     #[serde(default)]
     private_owner: Option<String>,
     #[serde(default)]
@@ -148,6 +152,7 @@ fn register(args: &[String]) -> Result<(), String> {
         .register_locutus(
             &ep,
             cfg.private_owner.is_some(),
+            cfg.vision,
             &ModelEntry {
                 model: cfg.model.clone(),
                 input_price: u128::from(p.input_per_mtok),
@@ -193,6 +198,7 @@ fn run(args: &[String]) -> Result<(), String> {
         Config {
             model: cfg.model.clone(),
             model_sha256: cfg.model_sha256.clone(),
+            vision: cfg.vision,
             private_owner: cfg.private_owner.clone(),
             timeout: Duration::from_secs(cfg.timeout_s),
             meter_file: cfg.meter_file.as_ref().map(|p| rel(&base, p)),

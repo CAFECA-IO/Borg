@@ -217,6 +217,7 @@ impl Judge for PoolJudge<'_> {
             max_tokens: self.max_tokens,
             schema: None,
             idem_key: h,
+            images: vec![],
         };
         let c = self
             .pool
@@ -326,6 +327,7 @@ pub fn review_done(
         max_tokens,
         schema: None,
         idem_key: h,
+        images: vec![],
     };
     let Ok(c) = pool.complete(&req, route, Purpose::Judge, exclude, now) else {
         return Ok(None);

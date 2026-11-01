@@ -350,6 +350,7 @@ mod tests {
             max_tokens: 96,
             schema: Some(serde_json::json!({})),
             idem_key: sha256(b"x"),
+            images: vec![],
         };
         let r = l.complete(&req, Duration::from_secs(300)).unwrap();
         let v: serde_json::Value =
