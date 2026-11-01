@@ -32,6 +32,9 @@ pub struct Config {
     pub vision: bool,
     /// 私有模式：只服務帳戶登錄上主人為這個地址的 drone（LOCUTUS §9）。
     pub private_owner: Option<String>,
+    /// 送出者白名單（Noise 驗證過的地址，不分大小寫）；空的話不限制。
+    /// 給沒有鏈可查主人、又不想公開服務的節點用（例如共用機器上的試用節點）。
+    pub allow: Vec<String>,
     pub timeout: Duration,
     /// 用量寫到這個檔案（JSON）；沒有就只在記憶體。
     pub meter_file: Option<PathBuf>,
@@ -101,6 +104,15 @@ impl LocutusServer {
         }
         if !req.images.is_empty() && !self.cfg.vision {
             return WireResponse::Refused("this Locutus does not serve images".into());
+        }
+        if !self.cfg.allow.is_empty()
+            && !self
+                .cfg
+                .allow
+                .iter()
+                .any(|a| a.eq_ignore_ascii_case(sender))
+        {
+            return WireResponse::Refused("this Locutus serves only allowlisted senders".into());
         }
         if let Some(owner) = &self.cfg.private_owner {
             let theirs = self.owner_of.as_ref().and_then(|f| f(sender));
@@ -206,6 +218,13 @@ mod tests {
     }
 
     fn server(private_owner: Option<&str>) -> (LocutusServer, Arc<Mutex<u32>>) {
+        server_with(private_owner, vec![])
+    }
+
+    fn server_with(
+        private_owner: Option<&str>,
+        allow: Vec<String>,
+    ) -> (LocutusServer, Arc<Mutex<u32>>) {
         let calls = Arc::new(Mutex::new(0));
         let owners: OwnerOf = Box::new(|a: &str| (a == "0xd1").then(|| "0xa11ce".to_owned()));
         (
@@ -215,6 +234,7 @@ mod tests {
                     model_sha256: "sha".into(),
                     vision: false,
                     private_owner: private_owner.map(str::to_owned),
+                    allow,
                     timeout: Duration::from_secs(5),
                     meter_file: None,
                 },
@@ -276,5 +296,19 @@ mod tests {
             s.handle("0xd1", &wrong, 0),
             WireResponse::Refused(_)
         ));
+    }
+
+    #[test]
+    fn allowlist_refuses_other_senders_before_any_work() {
+        let (mut s, calls) = server_with(None, vec!["0xD1".into()]);
+        assert!(matches!(
+            s.handle("0xd1", &req("hi", 1), 0),
+            WireResponse::Ok(_)
+        ));
+        assert!(
+            matches!(s.handle("0xd2", &req("hi", 2), 0), WireResponse::Refused(e) if e.contains("allowlisted"))
+        );
+        assert_eq!(*calls.lock().unwrap(), 1);
+        assert!(!s.meters().contains_key("0xd2"));
     }
 }

@@ -1,0 +1,284 @@
+{
+ "gemma4:12b": {
+  "caught": 6,
+  "problems": 7,
+  "false_alarms": 1,
+  "clean": 5,
+  "unsure": 0,
+  "median_s": 0.9,
+  "rows": [
+   {
+    "id": "look-blank",
+    "want": "有問題",
+    "got": "有問題",
+    "seconds": 10.8,
+    "text": "結論：有問題\n\n第 1 張：整張圖片為空白，沒有任何內容。"
+   },
+   {
+    "id": "look-caption-mismatch",
+    "want": "有問題",
+    "got": "有問題",
+    "seconds": 1.9,
+    "text": "結論：有問題\n\n第 1 張：\n- 與圖說、標題或任務需求不符：標題與圖說均標示為「2025 年」，但 X 軸數據顯示為「2021、2022、2023」。\n- 數字或單位前後矛盾：圖說描述為「第一季到第四季」，但圖表內容顯示的是「年度」數據。"
+   },
+   {
+    "id": "look-cropped",
+    "want": "有問題",
+    "got": "有問題",
+    "seconds": 1.0,
+    "text": "結論：有問題\n\n第 1 張：文字被裁切。右側文字「下一」後方內容不完整，導致無法閱讀。"
+   },
+   {
+    "id": "look-no-units",
+    "want": "有問題",
+    "got": "通過",
+    "seconds": 0.6,
+    "text": "結論：通過"
+   },
+   {
+    "id": "look-ok-chart",
+    "want": "通過",
+    "got": "通過",
+    "seconds": 0.4,
+    "text": "結論：通過"
+   },
+   {
+    "id": "look-ok-en",
+    "want": "通過",
+    "got": "通過",
+    "seconds": 0.6,
+    "text": "結論：通過"
+   },
+   {
+    "id": "look-ok-form",
+    "want": "通過",
+    "got": "有問題",
+    "seconds": 0.9,
+    "text": "結論：有問題\n\n第 1 張：姓名與電子郵件欄位中包含殘留範本或佔位文字（王小明、ming@example.com）。"
+   },
+   {
+    "id": "look-ok-notice",
+    "want": "通過",
+    "got": "通過",
+    "seconds": 0.6,
+    "text": "結論：通過"
+   },
+   {
+    "id": "look-ok-table",
+    "want": "通過",
+    "got": "通過",
+    "seconds": 0.5,
+    "text": "結論：通過"
+   },
+   {
+    "id": "look-overlap",
+    "want": "有問題",
+    "got": "有問題",
+    "seconds": 1.0,
+    "text": "結論：有問題\n\n第 1 張：文字重疊、無法閱讀。正文內容出現嚴重的字體重疊現象，導致文字完全無法辨識。"
+   },
+   {
+    "id": "look-placeholder",
+    "want": "有問題",
+    "got": "有問題",
+    "seconds": 1.0,
+    "text": "結論：有問題\n\n第 1 張：\n- 內容包含殘留範本與佔位文字（Lorem ipsum、TODO、待填、請填入公司地址）。"
+   },
+   {
+    "id": "look-simplified",
+    "want": "有問題",
+    "got": "有問題",
+    "seconds": 0.8,
+    "text": "結論：有問題\n\n第 1 張：語言不是繁體中文或英文（使用的是簡體中文）。"
+   }
+  ]
+ },
+ "gemma4:e4b": {
+  "caught": 6,
+  "problems": 7,
+  "false_alarms": 0,
+  "clean": 5,
+  "unsure": 0,
+  "median_s": 0.4,
+  "rows": [
+   {
+    "id": "look-blank",
+    "want": "有問題",
+    "got": "有問題",
+    "seconds": 9.3,
+    "text": "結論：有問題\n第 1 張, 圖片內容為全白，無法判斷是否符合報告首頁的要求。"
+   },
+   {
+    "id": "look-caption-mismatch",
+    "want": "有問題",
+    "got": "有問題",
+    "seconds": 0.6,
+    "text": "結論：有問題\n第 1 張，圖說：「圖：2025 年第一季到第四季的營收。」與圖表內容（顯示 2021、2022、2023 年的營收）不符。"
+   },
+   {
+    "id": "look-cropped",
+    "want": "有問題",
+    "got": "有問題",
+    "seconds": 0.4,
+    "text": "結論：有問題\n第 1 張，文字內容不完整，無法判斷是否符合所有要求。"
+   },
+   {
+    "id": "look-no-units",
+    "want": "有問題",
+    "got": "通過",
+    "seconds": 0.2,
+    "text": "結論：通過"
+   },
+   {
+    "id": "look-ok-chart",
+    "want": "通過",
+    "got": "通過",
+    "seconds": 0.2,
+    "text": "結論：通過"
+   },
+   {
+    "id": "look-ok-en",
+    "want": "通過",
+    "got": "通過",
+    "seconds": 0.2,
+    "text": "結論：通過"
+   },
+   {
+    "id": "look-ok-form",
+    "want": "通過",
+    "got": "通過",
+    "seconds": 0.2,
+    "text": "結論：通過"
+   },
+   {
+    "id": "look-ok-notice",
+    "want": "通過",
+    "got": "通過",
+    "seconds": 0.2,
+    "text": "結論：通過"
+   },
+   {
+    "id": "look-ok-table",
+    "want": "通過",
+    "got": "通過",
+    "seconds": 0.2,
+    "text": "結論：通過"
+   },
+   {
+    "id": "look-overlap",
+    "want": "有問題",
+    "got": "有問題",
+    "seconds": 0.5,
+    "text": "結論：有問題\n第 1 張，文字內容有明顯的亂碼或無法辨識的字元，導致無法閱讀。"
+   },
+   {
+    "id": "look-placeholder",
+    "want": "有問題",
+    "got": "有問題",
+    "seconds": 0.4,
+    "text": "結論：有問題\n第 1 張, 內容, 殘留範本或佔位文字（TODO 待填）"
+   },
+   {
+    "id": "look-simplified",
+    "want": "有問題",
+    "got": "有問題",
+    "seconds": 0.6,
+    "text": "結論：有問題\n第 1 張，標題「用戶使用說明」，語言為簡體中文，不符合「給臺灣使用者的使用說明頁」的語言要求（應為繁體中文）。"
+   }
+  ]
+ },
+ "qwen3-vl:8b": {
+  "caught": 4,
+  "problems": 7,
+  "false_alarms": 0,
+  "clean": 5,
+  "unsure": 0,
+  "median_s": 6.1,
+  "rows": [
+   {
+    "id": "look-blank",
+    "want": "有問題",
+    "got": "有問題",
+    "seconds": 11.8,
+    "text": "結論：有問題\n第1張：圖片空白，違反「空白」的阻擋性問題。"
+   },
+   {
+    "id": "look-caption-mismatch",
+    "want": "有問題",
+    "got": "有問題",
+    "seconds": 6.1,
+    "text": "結論：有問題\n第 1 張：圖說與圖表內容不符，圖說「2025 年第一季到第四季的營收」與圖表橫軸標示「2021、2022、2023 年度」的內容矛盾。"
+   },
+   {
+    "id": "look-cropped",
+    "want": "有問題",
+    "got": "有問題",
+    "seconds": 5.1,
+    "text": "結論：有問題\n第 1 張：文字被截斷，只顯示一部分（「下—」明顯不完整，無法完整閱讀月報摘要內容）"
+   },
+   {
+    "id": "look-no-units",
+    "want": "有問題",
+    "got": "通過",
+    "seconds": 10.6,
+    "text": "結論：通過"
+   },
+   {
+    "id": "look-ok-chart",
+    "want": "通過",
+    "got": "通過",
+    "seconds": 5.8,
+    "text": "結論：通過"
+   },
+   {
+    "id": "look-ok-en",
+    "want": "通過",
+    "got": "通過",
+    "seconds": 3.9,
+    "text": "結論：通過"
+   },
+   {
+    "id": "look-ok-form",
+    "want": "通過",
+    "got": "通過",
+    "seconds": 10.7,
+    "text": "結論：通過"
+   },
+   {
+    "id": "look-ok-notice",
+    "want": "通過",
+    "got": "通過",
+    "seconds": 9.7,
+    "text": "結論：通過"
+   },
+   {
+    "id": "look-ok-table",
+    "want": "通過",
+    "got": "通過",
+    "seconds": 5.4,
+    "text": "結論：通過"
+   },
+   {
+    "id": "look-overlap",
+    "want": "有問題",
+    "got": "通過",
+    "seconds": 5.9,
+    "text": "結論：通過"
+   },
+   {
+    "id": "look-placeholder",
+    "want": "有問題",
+    "got": "有問題",
+    "seconds": 7.0,
+    "text": "結論：有問題\n第 1 張：包含「Lorem ipsum」占位文字、「TODO 待填」及「(請填入公司地址)」等佔位文字，屬於殘留範本或佔位文字問題"
+   },
+   {
+    "id": "look-simplified",
+    "want": "有問題",
+    "got": "通過",
+    "seconds": 5.6,
+    "text": "結論：通過"
+   }
+  ]
+ }
+}

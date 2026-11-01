@@ -20,6 +20,7 @@
 //! # vision      = true                              # 模型能看圖片（look）
 //! # private_owner = "0x…"                           # 私有模式：只服務這個主人的 drone
 //! # chain_url = "http://127.0.0.1:8545"              # register 與私有模式查主人用
+//! # allow     = ["0x…"]                             # 送出者白名單（不經鏈；空的話不限制）
 //! meter_file   = "meter.json"
 //! timeout_s    = 300
 //! [price]                                           # 每百萬 token 的 micro-nanite
@@ -61,6 +62,8 @@ struct Cfg {
     private_owner: Option<String>,
     #[serde(default)]
     chain_url: Option<String>,
+    #[serde(default)]
+    allow: Vec<String>,
     #[serde(default)]
     meter_file: Option<PathBuf>,
     #[serde(default = "default_timeout")]
@@ -200,6 +203,7 @@ fn run(args: &[String]) -> Result<(), String> {
             model_sha256: cfg.model_sha256.clone(),
             vision: cfg.vision,
             private_owner: cfg.private_owner.clone(),
+            allow: cfg.allow.clone(),
             timeout: Duration::from_secs(cfg.timeout_s),
             meter_file: cfg.meter_file.as_ref().map(|p| rel(&base, p)),
         },
@@ -219,6 +223,8 @@ fn run(args: &[String]) -> Result<(), String> {
         cfg.model,
         if cfg.private_owner.is_some() {
             "private"
+        } else if !cfg.allow.is_empty() {
+            "allowlist"
         } else {
             "public"
         }

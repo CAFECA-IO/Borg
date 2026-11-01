@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 fn usage() -> &'static str {
-    "usage: borg-eval gen --out DIR [--seed N] [--count N]\n       borg-eval --tasks DIR (--locutus NAME=URL#MODEL[@KEY_ENV] | --p2p NAME=MULTIADDR@OPERATOR#MODEL | --gguf NAME=PATH)... [--judge NAME=URL#MODEL] [--vision NAME=URL#MODEL] [--reasoning NAME=EFFORT] [--repeat N] [--only ID,ID] [--timeout SECS] [--export-traces FILE.jsonl] [--out DIR]"
+    "usage: borg-eval gen --out DIR [--seed N] [--count N]\n       borg-eval --tasks DIR (--locutus NAME=URL#MODEL[@KEY_ENV] | --p2p NAME=MULTIADDR@OPERATOR#MODEL | --gguf NAME=PATH)... [--judge NAME=URL#MODEL] [--vision NAME=URL#MODEL | --vision NAME=MULTIADDR@OPERATOR#MODEL] [--reasoning NAME=EFFORT] [--repeat N] [--only ID,ID] [--timeout SECS] [--export-traces FILE.jsonl] [--out DIR]"
 }
 
 /// `--reasoning NAME=EFFORT`：只對這個受測對象送 `reasoning_effort`（例如 Gemma 4 用 `none` 關閉思考）。
@@ -73,8 +73,13 @@ fn p2p_subject(v: &str, timeout: Option<std::time::Duration>) -> Result<Subject,
     let (rest, model) = rest.split_once('#').ok_or(usage())?;
     let (addr, operator) = rest.rsplit_once('@').ok_or(usage())?;
     let addr: libp2p::Multiaddr = addr.parse().map_err(|e| format!("{addr}: {e}"))?;
-    // 評估用的 drone 金鑰（每次執行新產生）
-    let key = borg_rpc::auth::Key::generate().map_err(|e| e.to_string())?;
+    // 評估用的 drone 金鑰：`BORG_EVAL_KEY`（十六進位私鑰；節點有白名單時用），否則每次執行新產生
+    let key = match std::env::var("BORG_EVAL_KEY") {
+        Ok(h) => {
+            borg_rpc::auth::Key::from_hex(h.trim()).map_err(|e| format!("BORG_EVAL_KEY: {e}"))?
+        }
+        Err(_) => borg_rpc::auth::Key::generate().map_err(|e| e.to_string())?,
+    };
     let (n2, op, model) = (name.to_owned(), operator.to_owned(), model.to_owned());
     Ok(Subject {
         name: name.to_owned(),
@@ -158,9 +163,15 @@ fn subjects(args: &[String]) -> Result<Vec<Subject>, String> {
             _ => i += 1,
         }
     }
-    // `--vision NAME=URL#MODEL`：每個受測對象都加上這個只做 look 的視覺 Locutus
+    // `--vision NAME=URL#MODEL` 或 `NAME=MULTIADDR@OPERATOR#MODEL`（經 L1）：
+    // 每個受測對象都加上這個只做 look 的視覺 Locutus
     if let Some(v) = flag(args, "--vision") {
-        let make = http_subject(&v, args, timeout)?.make;
+        let p2p = v.split_once('=').is_some_and(|(_, r)| r.starts_with('/'));
+        let make = if p2p {
+            p2p_subject(&v, timeout)?.make
+        } else {
+            http_subject(&v, args, timeout)?.make
+        };
         let eye: borg_eval::Factory = Box::new(move || {
             let inner = make()?;
             Ok(Box::new(Vision(inner)) as Box<dyn borg_llm::pool::Locutus>)

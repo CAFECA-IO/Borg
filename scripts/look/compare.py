@@ -5,7 +5,16 @@
 
     python3 compare.py http://127.0.0.1:11434/v1 gemma4:12b qwen3-vl:8b ...
 """
-import base64, json, pathlib, re, sys, time, tomllib, urllib.request
+import base64, json, pathlib, re, sys, time, urllib.request
+
+try:
+    from tomllib import loads as load_task
+except ImportError:  # Python 3.10（Ubuntu 22.04）：只讀這個腳本需要的欄位
+    def load_task(text):
+        def one(k):
+            return json.loads(re.search(rf'^{k} = ("(?:[^"\\]|\\.)*")', text, re.M).group(1))
+        b64 = re.search(r'content_base64 = """(.*?)"""', text, re.S).group(1)
+        return {"id": one("id"), "request": one("request"), "setup": [{"content_base64": b64}]}
 
 # 與 crates/borg-kernel/src/lib.rs 的 LOOK_INSTRUCTIONS 相同
 LOOK = ("你是視覺審核者。依「check」的要點與下列準則逐張檢查圖片，只報告會讓成果不合格的「阻擋性」問題，風格偏好不算：\n"
@@ -33,7 +42,7 @@ def main():
     for m in models:
         rows = []
         for f in tasks:
-            t = tomllib.loads(f.read_text(encoding="utf-8"))
+            t = load_task(f.read_text(encoding="utf-8"))
             img = base64.b64decode("".join(t["setup"][0]["content_base64"].split()))
             context = re.sub(r"^shot\.png 是成果的截圖：|。用 look.*$", "", t["request"])
             want = "通過" if t["id"].startswith("look-ok-") else "有問題"

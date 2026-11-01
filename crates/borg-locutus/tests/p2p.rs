@@ -74,6 +74,7 @@ fn a_drone_thinks_through_a_locutus_node_over_libp2p() {
             model_sha256: "sha-of-gguf".into(),
             vision: false,
             private_owner: None,
+            allow: vec![],
             timeout: Duration::from_secs(10),
             meter_file: None,
         },
