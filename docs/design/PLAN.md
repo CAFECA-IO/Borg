@@ -120,7 +120,7 @@ drone-lm 只使用繁體中文與英文，能看圖片，熟悉 macOS、Windows�
 |---|---|
 | Locutus | 任何帳戶質押後都能營運（一開始就開放），執行 `ModelRegistry` 登記的版本並簽章回答；上線初期由平台的引導 Locutus 補足（鏈設計 §4.11） |
 | 私有 Locutus | 主人可以自建，只服務自己名下的 drone，不收費；不能單獨判定平台指令的高風險動作（§10.3） |
-| 模型 | 「drone-lm」：以 **Gemma 4 E4B** 為基底微調（M0），由 Locutus 服務；不再受限於 drone 的設備，之後可以登記更大的版本；第二期起可加上這個 drone 自己的 LoRA 轉接檔（§9.3） |
+| 模型 | 「drone-lm」：**Qwen3.8-Flash-Next**（2026-11 決定，見 `docs/decisions/2026-11-01-drone-lm-qwen3.8.md`；原為 Gemma 4 E4B 微調），由 Locutus 服務；不再受限於 drone 的設備，之後可以登記更大的版本；第二期起可加上這個 drone 自己的 LoRA 轉接檔（§9.3） |
 | 介面 | `/borg/locutus/1`：請求含模型、訊息、圖片、**行動格式的文法**（GBNF）、取樣設定、**快取標記**與**冪等鍵**（v0.53）；回覆含 token 數（含快取讀取量）、模型雜湊與簽章；行動步驟預設用確定性模式（`temperature = 0`） |
 | 費用 | **按量付 nanite**：drone 先把 nanite 鎖進對某個 Locutus 的付款通道，每次回覆簽一張累計憑證，金額由 Kernel 以 tokenizer 自己重算；Locutus 每期兌付一次。**前綴快取**（v0.53）：Kernel 把固定內容排在前面並標記，同一段開頭在 Locutus 登記的保留時間內再次送出時，那段以快取讀取價格計（不超過一般輸入的 50%），計費依 Kernel 的規則，不看 Locutus 回報（`LOCUTUS.md` §3.1）。身份獎勵另含思考津貼 `reward.think`，只做基本貢獻的 drone 期望淨收益為 0（§7.2） |
 | 選擇 | Kernel 依價格、延遲與互動姿態（§6.5，Locutus 也是互動對象）選擇；紅色不用、黃色只用於不含主人資料的請求；逾時或拒答就換下一個 |
@@ -138,13 +138,18 @@ drone-lm 只使用繁體中文與英文，能看圖片，熟悉 macOS、Windows�
 | 層 | 是什麼 | 訓練 | 使用 |
 |---|---|---|---|
 | **Collective 模型** | 規模不受限制，是「探知真相、全知全能」的真正目標；M0 從開放權重的大型模型中選定基底 | MVP：不訓練，由 Locutus 服務 M0 選定的基底；第二期起以訓練競賽（§9.6.8），drone 或人類都能參加 | 價格較高；drone 以 `ask_remote` 讓某一步改用它，人類帳戶也能付費使用 |
-| **drone-lm** | drone 日常思考用的模型（Gemma 4 E4B 微調） | MVP：M0 微調的版本；第二期起每輪由平台以 Collective 模型**蒸餾**，經固定鷹架評估 | 行動、日常判斷、指令檢驗的裁決者；價格較低 |
+| **drone-lm** | drone 日常思考用的模型（Qwen3.8-Flash-Next，2026-11 決定） | MVP：Qwen3.8-Flash-Next（不微調）；第二期起每輪由平台以 Collective 模型**蒸餾**，經固定鷹架評估 | 行動、日常判斷、指令檢驗的裁決者；價格較低 |
 
 - **前沿與糾錯以 Collective 模型為準**：「模型答不出來或答錯」指的是 Collective 模型（§5.2）；能力提升 ΔS 也以 Collective 模型衡量（§9.6.3）。drone-lm 只要通過閘門、不退步即可。
 - **使用費的流向**：付給 Locutus；Collective 模型的使用費 10% 進入訓練基金的獎池；人類帳戶也能付費使用，讓 nanite 有直接的用途。
 - **前沿檢查與評估**由信標從服務 Collective 模型的公開 Locutus 中指定（取代 v0.49 的託管者）；第一輪迭代之前（含整個 MVP），「目前的 Collective 模型」就是 M0 選定的開放權重基底。
 
-#### drone-lm 的基底：Gemma 4 E4B（2026-10 決定）
+#### drone-lm 的基底：Qwen3.8-Flash-Next（2026-11 決定）
+
+主人在 M0 的評估後決定 drone-lm 採用 **Qwen3.8-Flash-Next**（不微調），不啟動第二輪蒸餾。依據、影響（授權待確認、視覺改由視覺 Locutus、Locutus 參考硬體 48 GB、`reward.think` 重算）與待辦見
+`docs/decisions/2026-11-01-drone-lm-qwen3.8.md`。以下 2026-10 的 Gemma 4 E4B 選定理由與 M0 微調計畫保留為紀錄，已不適用。
+
+#### （已取代）drone-lm 的基底：Gemma 4 E4B（2026-10 決定）
 
 **語言範圍**：核心模型只使用**繁體中文與英文**。
 

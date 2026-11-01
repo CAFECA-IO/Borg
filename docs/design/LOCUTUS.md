@@ -172,7 +172,7 @@ drone 每一步都重送大致相同的開頭：平台與主人指令的摘要�
 
 ## 10. 對模型與訓練的影響
 
-- **drone-lm 照樣存在**：M0 仍以 Gemma 4 E4B 微調，改由 Locutus 服務。不再受限於設備，之後可以登記更大的版本，Kernel 依各角色的 EV 與價格選擇（`body.toml` 的角色對照改為「角色 → 模型與價格上限」）。
+- **drone-lm 照樣存在**：2026-11 決定採用 Qwen3.8-Flash-Next（不微調，`docs/decisions/2026-11-01-drone-lm-qwen3.8.md`；原計畫為 Gemma 4 E4B 微調），由 Locutus 服務。不再受限於設備，之後可以登記更大的版本，Kernel 依各角色的 EV 與價格選擇（`body.toml` 的角色對照改為「角色 → 模型與價格上限」）。
 - **Collective 模型**照舊；託管者改為 Locutus。
 - **個體 LoRA（第二期）**：存在 Vinculum 的私人倉庫並加密，drone 在使用時把解密金鑰交給選定的 Locutus（多 LoRA 服務），或只在私有 Locutus 上使用。
 - **提交前重跑**改為用確定性模式在另一個 Locutus 重跑。
