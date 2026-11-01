@@ -28,10 +28,10 @@
   沒有任何回覆被驗證拒收；節點計量 76 個請求，等於 20 題 × 3.8 步。
 
 - **視覺節點（.146）**：`/srv/locutus-vision`，systemd `borg-locutus-vision`。
-  - 後端是 Ollama gemma4:e4b，`vision = true`。
+  - 後端是 Ollama gemma4:12b（第一輪是 e4b），`vision = true`。
   - 地址 `0x5f3d9278f9d3cc62b7f418707b9304ef144d712d`，端點 `/ip4/211.22.118.146/tcp/4711/p2p/16Uiu2HAmRJ6SV2EyHt2pbuNJByrki4FCUmsTopJrrP1dSqWk5Viz`。
   - 對外監聽，但只服務白名單上的 .147 評估 drone。
-  - 選型與端對端結果（look 12 題 × 3：31/36）見 `docs/eval/2026-11-02-look-models.md`。
+  - 選型與端對端結果（look 18 題 × 3：54/54）見 `docs/eval/2026-11-02-look-models.md`。
 
 ## 尚未完成
 

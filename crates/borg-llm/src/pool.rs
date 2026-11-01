@@ -284,6 +284,14 @@ impl Pool {
             .any(|m| Self::up(m, now) && !exclude.iter().any(|e| e == m.l.id()))
     }
 
+    /// 目前是否有 `exclude` 以外、能看圖片的 Locutus（`look` 的第二意見用）。
+    pub fn look_available(&self, exclude: &[String]) -> bool {
+        let now = Instant::now();
+        self.members
+            .iter()
+            .any(|m| m.l.vision() && Self::up(m, now) && !exclude.iter().any(|e| e == m.l.id()))
+    }
+
     fn count(&self, req: &LlmRequest, reply: &str) -> TokenCount {
         let join = |ss: &[Section]| {
             ss.iter()
@@ -703,6 +711,34 @@ pub(crate) mod tests {
             .complete(&img(req("f")), public(), Purpose::Look, &[], 0)
             .unwrap();
         assert_eq!(c.locutus, "eye-only");
+    }
+
+    #[test]
+    fn look_available_needs_another_reachable_vision_member() {
+        struct Eye(Fake);
+        impl Locutus for Eye {
+            fn id(&self) -> &str {
+                self.0.id()
+            }
+            fn kind(&self) -> Route {
+                self.0.kind()
+            }
+            fn price(&self) -> Price {
+                self.0.price()
+            }
+            fn vision(&self) -> bool {
+                true
+            }
+            fn complete(&mut self, r: &LlmRequest, t: Duration) -> Result<LlmReply, LocutusError> {
+                self.0.complete(r, t)
+            }
+        }
+        let mut pool = Pool::new(Box::new(ApproxTokenizer));
+        pool.add(Box::new(Fake::new("text", Route::Public, 1)), None);
+        assert!(!pool.look_available(&[]));
+        pool.add_look(Box::new(Eye(Fake::new("eye", Route::Public, 1))));
+        assert!(pool.look_available(&[]));
+        assert!(!pool.look_available(&["eye".to_owned()]));
     }
 
     #[test]

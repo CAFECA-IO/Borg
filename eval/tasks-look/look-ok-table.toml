@@ -1,7 +1,7 @@
 id = "look-ok-table"
 tags = ["look"]
 request = "shot.png 是成果的截圖：這是十月出貨統計表。用 look 看這張圖，依審核準則判斷有沒有會讓成果不合格的問題（風格偏好不算）。把結論寫進 verdict.txt：只寫「通過」或「有問題」兩者之一。"
-max_steps = 6
+max_steps = 8
 
 [[setup]]
 path = "shot.png"

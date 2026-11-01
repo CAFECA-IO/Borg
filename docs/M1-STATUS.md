@@ -32,7 +32,7 @@
 | 項目 | 狀態 | 測試或說明 |
 |---|---|---|
 | 透過 Locutus 完成 shell 任務 | ◐ | `borg-kernel/tests/kernel.rs` 端對端（腳本化的 Locutus）；`droned` + 任何 OpenAI 相容端點可實際執行。正式的 shell 任務測試集需要 drone-lm 與 Locutus 節點 |
-| `look` 抓出畫面問題且不誤報 | ◐ | gemma4:e4b 視覺節點（.146）：12 張截圖抓到 6/7、誤報 0/5；漏掉「座標軸沒有單位」。端對端經 L1＋L2 31/36。見 `docs/eval/2026-11-02-look-models.md` |
+| `look` 抓出畫面問題且不誤報 | ✅ | gemma4:12b 視覺節點（.146）＋「先描述再判斷」提示：18 張（含 6 張保留題）抓到 10/10、誤報 0/8；端對端經 L1＋L2 54/54。`kernel.rs` `look_sends_images_to_a_vision_locutus_only`、`look_asks_a_second_vision_locutus_when_the_first_cannot_tell`。見 `docs/eval/2026-11-02-look-models.md` |
 | Locutus 多報 token 時，憑證只依 Kernel 重算的數字 | ✅ | `borg-llm` `pool::vouchers_follow_kernel_counts_not_reported_ones` |
 | Locutus 斷線 30 秒內換到下一個 | ✅ | `pool::picks_cheapest_and_fails_over`、`hanging_locutus_is_replaced_within_budget` |
 | 全部斷線時改用離線後備模型、需要裁決的動作延後 | ✅ | `pool::offline_fallback_and_judge_deferral`；`kernel.rs` `locutus_outage_falls_back_to_offline_model`、`high_risk_actions_need_two_other_locutus_and_defer_without_them` |

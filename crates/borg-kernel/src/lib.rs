@@ -216,9 +216,22 @@ const LOOK_INSTRUCTIONS: &str = "你是視覺審核者。依「check」的要點
 - 空白、被裁切、只顯示一部分；\n\
 - 文字重疊、被遮住、無法閱讀；\n\
 - 與圖說、標題或任務需求不符；\n\
-- 數字或單位前後矛盾、明顯錯誤（例如方向相反、座標軸沒有單位）；\n\
+- 數字或單位前後矛盾、明顯錯誤（例如方向相反）；\n\
+- 圖表的數值看不出單位：單位可以寫在軸標題、刻度、數值標籤或圖表標題（例如「（萬元）」「%」「°C」），這些地方都沒有就是問題；類別軸（月份、縣市）不需要單位；\n\
 - 殘留範本或佔位文字（lorem ipsum、TODO、待填）、語言不是繁體中文或英文。\n\
-第一行只寫「結論：通過」「結論：有問題」或「結論：無法判斷」之一；有問題時逐條寫出第幾張、哪裡、為什麼。看不清楚就寫「無法判斷」，不要猜。";
+回答分三段：\n\
+觀察：逐張描述你看到的內容——標題與圖說、圖中所有文字（照抄）；若是圖表，寫出每個軸的軸標題、刻度數字，以及單位寫在哪裡（找不到就寫「沒有單位」）。\n\
+問題：依準則列出阻擋性問題，寫出第幾張、哪裡、為什麼；沒有就寫「無」。\n\
+最後一行只寫「結論：通過」「結論：有問題」或「結論：無法判斷」之一。看不清楚就寫「無法判斷」，不要猜。";
+
+/// 視覺 Locutus 回覆的結論（取最後一個「結論：…」）。先描述再下結論（2026-11-02 評估）。
+pub fn look_verdict(text: &str) -> Option<&'static str> {
+    let i = text.rfind("結論")?;
+    let rest = text[i + "結論".len()..].trim_start_matches([':', '：', ' ', '*']);
+    ["通過", "有問題", "無法判斷"]
+        .into_iter()
+        .find(|v| rest.starts_with(v))
+}
 
 /// 已接受的平台輪替金鑰序號（`state/` 由 droned 持有，drone 改不到）。
 fn key_serial_path(cfg: &KernelConfig) -> PathBuf {
@@ -1019,30 +1032,84 @@ impl Kernel {
                 data,
             });
         }
+        let first = match self.look_ask(now, id, request, check, &listing, &images, None)? {
+            Ok(c) => c,
+            Err(e) => {
+                return Ok(format!(
+                    "{ERROR_PREFIX}{}：{e}。這些畫面記為「未檢查」，不能當作通過。",
+                    task::LOOK_UNAVAILABLE
+                ))
+            }
+        };
+        let mut out = format!(
+            "（look，{} 張，{}）\n{}",
+            paths.len(),
+            first.0,
+            first.1.trim()
+        );
+        // 「無法判斷」時改問另一個視覺 Locutus（有的話）；沒有就照原樣回報
+        if look_verdict(&first.1) == Some("無法判斷")
+            && self.pool.look_available(std::slice::from_ref(&first.0))
+        {
+            if let Ok(second) =
+                self.look_ask(now, id, request, check, &listing, &images, Some(&first.0))?
+            {
+                out.push_str(&format!(
+                    "\n\n（{} 無法判斷，改問 {}）\n{}",
+                    first.0,
+                    second.0,
+                    second.1.trim()
+                ));
+            }
+        }
+        Ok(out)
+    }
+
+    /// 送出一次 look 請求；`after` 是前一個回答「無法判斷」的視覺 Locutus（不再問它）。
+    /// 回傳 Ok(Ok((Locutus, 回覆))) 或 Ok(Err(沒有可用的視覺 Locutus 的原因))。
+    #[allow(clippy::too_many_arguments)]
+    fn look_ask(
+        &mut self,
+        now: u64,
+        id: &str,
+        request: &str,
+        check: &str,
+        listing: &str,
+        images: &[borg_llm::Image],
+        after: Option<&str>,
+    ) -> Result<Result<(String, String), String>, KernelError> {
+        let mut sections = vec![
+            InputSection {
+                name: "look".into(),
+                private: false,
+                text: LOOK_INSTRUCTIONS.into(),
+            },
+            InputSection {
+                name: "task".into(),
+                private: true,
+                text: truncate(request, 1000),
+            },
+            InputSection {
+                name: "check".into(),
+                private: true,
+                text: check.into(),
+            },
+            InputSection {
+                name: "images".into(),
+                private: true,
+                text: listing.into(),
+            },
+        ];
+        if let Some(prev) = after {
+            sections.push(InputSection {
+                name: "second-opinion".into(),
+                private: false,
+                text: format!("另一個視覺審核者（{prev}）對這些圖片回答「無法判斷」。請獨立判斷。"),
+            });
+        }
         let input = model::ModelInput {
             model: format!("{}look:{}", task::JUDGE_MODEL_PREFIX, self.cfg.model),
-            sections: vec![
-                InputSection {
-                    name: "look".into(),
-                    private: false,
-                    text: LOOK_INSTRUCTIONS.into(),
-                },
-                InputSection {
-                    name: "task".into(),
-                    private: true,
-                    text: truncate(request, 1000),
-                },
-                InputSection {
-                    name: "check".into(),
-                    private: true,
-                    text: check.into(),
-                },
-                InputSection {
-                    name: "images".into(),
-                    private: true,
-                    text: listing,
-                },
-            ],
+            sections,
         };
         let input = redact(&self.pool, &input);
         let h = record_request(&mut self.log, &mut self.blobs, now, id, &input, None)?;
@@ -1052,7 +1119,7 @@ impl Kernel {
             max_tokens: self.cfg.max_tokens,
             schema: None,
             idem_key: h,
-            images,
+            images: images.to_vec(),
         };
         let route = RouteInput {
             has_private_data: true,
@@ -1060,14 +1127,13 @@ impl Kernel {
             owner_forbids_public: self.cfg.owner_forbids_public,
             public_reachable: true,
         };
-        let c = match self.pool.complete(&req, route, Purpose::Look, &[], now) {
+        let exclude: Vec<String> = after.map(str::to_owned).into_iter().collect();
+        let c = match self
+            .pool
+            .complete(&req, route, Purpose::Look, &exclude, now)
+        {
             Ok(c) => c,
-            Err(e) => {
-                return Ok(format!(
-                    "{ERROR_PREFIX}{}：{e}。這些畫面記為「未檢查」，不能當作通過。",
-                    task::LOOK_UNAVAILABLE
-                ))
-            }
+            Err(e) => return Ok(Err(e.to_string())),
         };
         record_reply(
             &mut self.log,
@@ -1089,12 +1155,7 @@ impl Kernel {
                 cost: c.cost,
             },
         )?;
-        Ok(format!(
-            "（look，{} 張，{}）\n{}",
-            paths.len(),
-            c.locutus,
-            c.text.trim()
-        ))
+        Ok(Ok((c.locutus, c.text)))
     }
 
     /// 回傳（觀察, 結果類型, 等待原因）。

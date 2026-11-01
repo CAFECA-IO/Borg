@@ -1725,3 +1725,79 @@ fn look_sends_images_to_a_vision_locutus_only() {
     );
     assert_eq!(actor_imgs, 0);
 }
+
+/// 視覺 Locutus 回答「無法判斷」時改問另一個（有的話）；只有一個時照原樣回報、不留下沒送出的請求。
+#[test]
+fn look_asks_a_second_vision_locutus_when_the_first_cannot_tell() {
+    const PNG: &[u8] = &[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0];
+    let run = |name: &str, second: bool| {
+        let actor = Script::new(
+            "loc-actor",
+            &[
+                r#"{"action":"look","paths":["chart.png"],"check":"圖表"}"#,
+                r#"{"action":"done","summary":"ok"}"#,
+            ],
+        );
+        let mut eye1 = Script::new("loc-eye1", &["觀察：太模糊\n問題：無\n結論：無法判斷"]);
+        eye1.vision = true;
+        let mut eye2 = Script::new(
+            "loc-eye2",
+            &["觀察：Y 軸刻度 0–800，沒有單位\n問題：第 1 張數值沒有單位\n結論：有問題"],
+        );
+        eye2.vision = true;
+        let (seen1, seen2) = (eye1.seen.clone(), eye2.seen.clone());
+        let mut pool = Pool::new(Box::new(ApproxTokenizer));
+        pool.add(Box::new(actor), None);
+        pool.add_look(Box::new(eye1));
+        if second {
+            pool.add_look(Box::new(eye2));
+        }
+        let r = root(name);
+        let mut k = Kernel::with_parts(
+            KernelConfig::new("drone-1", &r),
+            EventLog::in_memory(),
+            BlobStore::in_memory(),
+            Box::new(chain_with_directive()),
+            pool,
+            Box::new(Recorder::default()),
+        );
+        k.refresh_directives(1).unwrap();
+        let id = k
+            .create_task(1, "畫一張用電量圖表", "owner", None, None)
+            .unwrap();
+        std::fs::create_dir_all(k.workdir(&id)).unwrap();
+        std::fs::write(k.workdir(&id).join("chart.png"), PNG).unwrap();
+        k.run_task(|| 2, &id).unwrap();
+        verify_inputs(k.log(), k.blobs()).unwrap();
+        let (n1, n2) = (seen1.lock().unwrap().len(), seen2.lock().unwrap().len());
+        (observations(&k, &id), n1, n2)
+    };
+    let (obs, n1, n2) = run("look-second", true);
+    assert!(
+        obs[0].contains("結論：無法判斷")
+            && obs[0].contains("loc-eye1 無法判斷，改問 loc-eye2")
+            && obs[0].ends_with("結論：有問題"),
+        "{obs:?}"
+    );
+    assert_eq!((n1, n2), (1, 1));
+    assert!(borg_kernel::look_verdict(&obs[0]) == Some("有問題"));
+    let (obs, n1, _) = run("look-alone", false);
+    assert!(
+        obs[0].ends_with("結論：無法判斷") && !obs[0].contains("改問"),
+        "{obs:?}"
+    );
+    assert_eq!(n1, 1);
+}
+
+#[test]
+fn look_verdict_reads_the_last_conclusion() {
+    use borg_kernel::look_verdict;
+    assert_eq!(look_verdict("觀察：…\n問題：無\n結論：通過"), Some("通過"));
+    assert_eq!(look_verdict("結論: **有問題**"), Some("有問題"));
+    // 觀察裡提到「結論」不算，取最後一個
+    assert_eq!(
+        look_verdict("觀察：圖說寫「結論：通過」\n結論：無法判斷"),
+        Some("無法判斷")
+    );
+    assert_eq!(look_verdict("看起來不錯"), None);
+}
