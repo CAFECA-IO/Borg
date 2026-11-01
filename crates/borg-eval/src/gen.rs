@@ -77,7 +77,11 @@ fn task(
         max_steps: 10,
         setup: setup
             .into_iter()
-            .map(|(path, content)| SetupFile { path, content })
+            .map(|(path, content)| SetupFile {
+                path,
+                content,
+                content_base64: None,
+            })
             .collect(),
         check: Check { run: check },
         tags: tags.iter().map(|t| t.to_string()).collect(),

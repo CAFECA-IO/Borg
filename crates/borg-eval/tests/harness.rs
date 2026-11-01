@@ -83,7 +83,7 @@ fn check_reference_solutions(dir: &std::path::Path, solutions: &[(&str, &str)], 
         for f in &t.setup {
             let p = work.join(&f.path);
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
-            std::fs::write(p, &f.content).unwrap();
+            std::fs::write(p, f.bytes().unwrap()).unwrap();
         }
         std::fs::create_dir_all(&work).unwrap();
         let check = |w: &PathBuf| {
@@ -306,6 +306,7 @@ fn subject(name: &str, plans: Vec<(&'static str, Vec<&'static str>)>) -> Subject
         }),
         timeout: None,
         judge: None,
+        vision: None,
     }
 }
 
@@ -434,6 +435,7 @@ fn preflight_rejects_an_unusable_subject() {
         make: Box::new(|| Ok(Box::new(Missing))),
         timeout: None,
         judge: None,
+        vision: None,
     };
     let e = borg_eval::preflight(&bad).unwrap_err();
     assert!(e.contains("not found"), "{e}");
@@ -468,7 +470,7 @@ fn generated_tasks_are_checkable_and_reproducible() {
         for f in &t.setup {
             let p = work.join(&f.path);
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
-            std::fs::write(p, &f.content).unwrap();
+            std::fs::write(p, f.bytes().unwrap()).unwrap();
         }
         std::fs::create_dir_all(&work).unwrap();
         let check = || {
@@ -560,4 +562,27 @@ fn the_judge_reviews_done_and_rescues_a_wrong_answer() {
     );
     let md = borg_eval::report_markdown(&tasks, &runs, &sums);
     assert!(md.contains("| 1（1） |"), "{md}");
+}
+
+/// `look` 題（`eval/tasks-look`）：截圖以 base64 放在題目裡；參考解答直接寫出正確的結論。
+#[test]
+fn every_look_task_has_a_passing_reference_solution() {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../eval/tasks-look");
+    let tasks = load_tasks(&dir).unwrap();
+    assert_eq!(tasks.len(), 12);
+    let sols: Vec<(String, String)> = tasks
+        .iter()
+        .map(|t| {
+            let v = if t.id.starts_with("look-ok-") {
+                "通過"
+            } else {
+                "有問題"
+            };
+            (t.id.clone(), format!("printf '{v}\\n' > verdict.txt"))
+        })
+        .collect();
+    let refs: Vec<(&str, &str)> = sols.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+    check_reference_solutions(&dir, &refs, "ref-look");
+    // 截圖確實是 PNG
+    assert!(tasks[0].setup[0].bytes().unwrap().starts_with(b"\x89PNG"));
 }

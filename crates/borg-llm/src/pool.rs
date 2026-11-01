@@ -179,6 +179,8 @@ struct Member {
     channel: Option<Channel>,
     /// 只做裁決、不產生行動（評估時指定的裁決者）。
     judge_only: bool,
+    /// 只做 `look`（評估或設備上指定的視覺 Locutus）。
+    look_only: bool,
 }
 
 pub struct Pool {
@@ -239,6 +241,7 @@ impl Pool {
                 down_until: None,
                 channel,
                 judge_only: false,
+                look_only: false,
             });
         }
     }
@@ -250,6 +253,18 @@ impl Pool {
             down_until: None,
             channel: None,
             judge_only: true,
+            look_only: false,
+        });
+    }
+
+    /// 加入只做 `look` 的視覺 Locutus：不產生行動、不當裁決者。
+    pub fn add_look(&mut self, l: Box<dyn Locutus>) {
+        self.members.push(Member {
+            l,
+            down_until: None,
+            channel: None,
+            judge_only: false,
+            look_only: true,
         });
     }
 
@@ -309,6 +324,7 @@ impl Pool {
                 !exclude.iter().any(|e| e == m.l.id())
                     && (m.l.kind() != Route::Public || public_ok)
                     && (purpose == Purpose::Judge || !m.judge_only)
+                    && (purpose == Purpose::Look || !m.look_only)
                     && (req.images.is_empty() || m.l.vision())
             })
             .collect();
@@ -672,6 +688,21 @@ pub(crate) mod tests {
             .complete(&req("c"), public(), Purpose::Step, &[], 0)
             .unwrap();
         assert_eq!(c.locutus, "cheap-blind");
+        // 只做 look 的視覺 Locutus：即使最便宜也不產生行動、不當裁決者
+        let mut pool = Pool::new(Box::new(ApproxTokenizer));
+        pool.add(Box::new(Fake::new("actor", Route::Public, 900)), None);
+        pool.add_look(Box::new(Eye(Fake::new("eye-only", Route::Public, 0))));
+        let c = pool
+            .complete(&req("d"), public(), Purpose::Step, &[], 0)
+            .unwrap();
+        assert_eq!(c.locutus, "actor");
+        assert!(pool
+            .complete(&req("e"), public(), Purpose::Judge, &["actor".into()], 0)
+            .is_err());
+        let c = pool
+            .complete(&img(req("f")), public(), Purpose::Look, &[], 0)
+            .unwrap();
+        assert_eq!(c.locutus, "eye-only");
     }
 
     #[test]

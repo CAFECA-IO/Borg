@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 fn usage() -> &'static str {
-    "usage: borg-eval gen --out DIR [--seed N] [--count N]\n       borg-eval --tasks DIR (--locutus NAME=URL#MODEL[@KEY_ENV] | --p2p NAME=MULTIADDR@OPERATOR#MODEL | --gguf NAME=PATH)... [--judge NAME=URL#MODEL] [--reasoning NAME=EFFORT] [--repeat N] [--only ID,ID] [--timeout SECS] [--export-traces FILE.jsonl] [--out DIR]"
+    "usage: borg-eval gen --out DIR [--seed N] [--count N]\n       borg-eval --tasks DIR (--locutus NAME=URL#MODEL[@KEY_ENV] | --p2p NAME=MULTIADDR@OPERATOR#MODEL | --gguf NAME=PATH)... [--judge NAME=URL#MODEL] [--vision NAME=URL#MODEL] [--reasoning NAME=EFFORT] [--repeat N] [--only ID,ID] [--timeout SECS] [--export-traces FILE.jsonl] [--out DIR]"
 }
 
 /// `--reasoning NAME=EFFORT`：只對這個受測對象送 `reasoning_effort`（例如 Gemma 4 用 `none` 關閉思考）。
@@ -63,6 +63,7 @@ fn http_subject(
         // 第一次請求可能要等端點載入模型（Ollama 冷啟動 7B 超過 10 秒）
         timeout: timeout.or(Some(std::time::Duration::from_secs(120))),
         judge: None,
+        vision: None,
     })
 }
 
@@ -98,7 +99,33 @@ fn p2p_subject(v: &str, timeout: Option<std::time::Duration>) -> Result<Subject,
         }),
         timeout: timeout.or(Some(std::time::Duration::from_secs(300))),
         judge: None,
+        vision: None,
     })
+}
+
+/// 把任何 Locutus 標為支援視覺（`--vision` 指定的端點）。
+struct Vision(Box<dyn borg_llm::pool::Locutus>);
+
+impl borg_llm::pool::Locutus for Vision {
+    fn id(&self) -> &str {
+        self.0.id()
+    }
+    fn kind(&self) -> Route {
+        self.0.kind()
+    }
+    fn price(&self) -> borg_llm::Price {
+        self.0.price()
+    }
+    fn vision(&self) -> bool {
+        true
+    }
+    fn complete(
+        &mut self,
+        r: &borg_llm::pool::LlmRequest,
+        t: std::time::Duration,
+    ) -> Result<borg_llm::pool::LlmReply, borg_llm::pool::LocutusError> {
+        self.0.complete(r, t)
+    }
 }
 
 fn subjects(args: &[String]) -> Result<Vec<Subject>, String> {
@@ -131,6 +158,18 @@ fn subjects(args: &[String]) -> Result<Vec<Subject>, String> {
             _ => i += 1,
         }
     }
+    // `--vision NAME=URL#MODEL`：每個受測對象都加上這個只做 look 的視覺 Locutus
+    if let Some(v) = flag(args, "--vision") {
+        let make = http_subject(&v, args, timeout)?.make;
+        let eye: borg_eval::Factory = Box::new(move || {
+            let inner = make()?;
+            Ok(Box::new(Vision(inner)) as Box<dyn borg_llm::pool::Locutus>)
+        });
+        let eye = std::rc::Rc::new(eye);
+        for s in &mut out {
+            s.vision = Some(eye.clone());
+        }
+    }
     // `--judge NAME=URL#MODEL`：每個受測對象都加上這個只做裁決的 Locutus
     if let Some(j) = flag(args, "--judge") {
         let judge = std::rc::Rc::new(http_subject(&j, args, timeout)?.make);
@@ -155,6 +194,7 @@ fn gguf(name: String, path: PathBuf) -> Result<Subject, String> {
         }),
         timeout: None,
         judge: None,
+        vision: None,
     })
 }
 

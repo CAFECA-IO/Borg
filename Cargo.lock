@@ -352,6 +352,7 @@ dependencies = [
 name = "borg-eval"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "borg-bin",
  "borg-chain",
  "borg-events",

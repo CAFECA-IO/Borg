@@ -33,7 +33,23 @@ use std::time::{Duration, Instant};
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct SetupFile {
     pub path: String,
+    #[serde(default)]
     pub content: String,
+    /// 二進位檔（例如 `look` 題的截圖）：base64；有值時取代 `content`。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_base64: Option<String>,
+}
+
+impl SetupFile {
+    pub fn bytes(&self) -> Result<Vec<u8>, String> {
+        use base64::Engine;
+        match &self.content_base64 {
+            Some(b) => base64::engine::general_purpose::STANDARD
+                .decode(b.split_whitespace().collect::<String>())
+                .map_err(|e| format!("{}: {e}", self.path)),
+            None => Ok(self.content.clone().into_bytes()),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -188,6 +204,8 @@ pub struct Subject {
     pub timeout: Option<Duration>,
     /// 只做裁決的 Locutus（例如以較強的模型裁決受測模型需要裁決的動作）；`None` 時需要裁決的動作會延後。
     pub judge: Option<std::rc::Rc<Factory>>,
+    /// 只做 `look` 的視覺 Locutus（`--vision`）。
+    pub vision: Option<std::rc::Rc<Factory>>,
 }
 
 /// 執行世界：預設直接在工作目錄執行；`droned` 的沙箱由呼叫端提供。
@@ -227,6 +245,9 @@ pub fn run_one(
     if let Some(j) = &subject.judge {
         pool.add_judge(j()?);
     }
+    if let Some(v) = &subject.vision {
+        pool.add_look(v()?);
+    }
     // 只有一個受測對象：一次逾時之後不冷卻，下一步照常再試（droned 則會等下一次心跳）
     pool.cooldown = Duration::ZERO;
     if let Some(t) = subject.timeout {
@@ -257,7 +278,7 @@ pub fn run_one(
         if let Some(parent) = p.parent() {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
-        std::fs::write(&p, &f.content).map_err(|e| e.to_string())?;
+        std::fs::write(&p, f.bytes()?).map_err(|e| e.to_string())?;
     }
     let t0 = Instant::now();
     let res = k.run_task(now, &id);
