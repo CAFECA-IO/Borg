@@ -29,6 +29,7 @@
 - **`fs.allow`**：授權成為沙箱的唯讀／可讀寫目錄（`Executor::set_fs_grants`），與 `state/` 重疊的一律不給。
 - **`state/` 保護**：Kernel 的 `write` 不經指令與裁決者直接拒絕寫入 `state/`（含 `..`）；沙箱一律以 tmpfs 蓋掉 `state/`。
 - **改派**：`TxKind::ReassignOwner`（開發鏈 `reassignOwner`），模擬鏈同時作廢舊主人的指令。
+- **輪替序號跨重啟保存**：已接受的最大序號寫進 `state/platform-key-serial`（`accepted_rotation_serials_survive_a_restart`）。
 - **錨定排隊**：送不出去的錨定留到下一次心跳重送，心跳不失敗。
 
 ## 尚未完成
@@ -36,6 +37,5 @@
 | 項目 | 原因 |
 |---|---|
 | 「提交 Vinculum 前」的確定性掛鉤 | 需要 Vinculum（鏈 C1.5、M3）；指令與管線的介面已可擴充 |
-| 已接受的輪替序號跨重啟保存 | 目前只在記憶體；重啟後由鏈上的平台指令重新建立。要防止重啟後接受較舊的輪替金鑰，需要把序號寫進 `state/`（排在 C1.5 前） |
 | `check` 的 `Params` 變數 | 求值器支援外部數值（`Engine::with_vars`）；接上鏈的 `Params` 讀取在 M6（鏈 C2 的參數） |
 | 正式的平台根金鑰 | 主網前以離線保存的根金鑰取代開發金鑰（PLAN §14） |

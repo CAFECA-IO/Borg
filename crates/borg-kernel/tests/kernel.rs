@@ -1589,3 +1589,68 @@ fn judges_never_see_tool_results() {
     assert!(prompts.contains("ssh"));
     assert!(!prompts.contains("TOOL-OUTPUT-7f3a"), "{prompts}");
 }
+
+/// 接受過序號 2 的輪替金鑰之後，重啟的 Kernel 也不接受序號 1 的舊金鑰。
+#[test]
+fn accepted_rotation_serials_survive_a_restart() {
+    let root_key = sig::key_from_hex(sig::dev::PLATFORM_KEY).unwrap();
+    let k1 = sig::key_from_hex(&"11".repeat(32)).unwrap();
+    let k2 = sig::key_from_hex(&"22".repeat(32)).unwrap();
+    let signed = |k: &k256::ecdsa::SigningKey, serial: u32, v: u32| {
+        let cert =
+            sig::certify_rotation(&root_key, &sig::key_address(k), serial, sig::DEV_CHAIN_ID)
+                .unwrap();
+        sig::sign(
+            &platform_text(v, ""),
+            borg_directive::Issuer::Platform,
+            None,
+            v,
+            sig::DEV_CHAIN_ID,
+            k,
+            Some((&cert, serial)),
+        )
+        .unwrap()
+    };
+    let r = root("rotation-restart");
+    let open = |c: MockChain| {
+        let mut k = Kernel::with_parts(
+            KernelConfig::new("drone-1", &r),
+            EventLog::in_memory(),
+            BlobStore::in_memory(),
+            Box::new(c),
+            Pool::new(Box::new(ApproxTokenizer)),
+            Box::new(Recorder::default()),
+        );
+        std::fs::create_dir_all(&k.cfg.state_dir).unwrap();
+        k.heartbeat(1).unwrap();
+        k
+    };
+    let mut c = bare_chain();
+    assert!(publish(
+        &mut c,
+        "platform",
+        "v1",
+        DirectiveKind::Platform,
+        None,
+        1,
+        signed(&k2, 2, 1)
+    ));
+    assert_eq!(open(c).status().state, "running");
+    // 重啟後（新的 Kernel，同一個 state/）：序號 1 的金鑰簽的指令被拒
+    let mut c = bare_chain();
+    assert!(publish(
+        &mut c,
+        "platform",
+        "v1",
+        DirectiveKind::Platform,
+        None,
+        1,
+        signed(&k1, 1, 1)
+    ));
+    let k = open(c);
+    assert_eq!(k.status().state, "standstill");
+    assert!(k
+        .standstill()
+        .unwrap()
+        .contains("older than the accepted serial 2"));
+}

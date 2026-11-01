@@ -206,6 +206,11 @@ pub struct Kernel {
     cancels: Cancels,
 }
 
+/// 已接受的平台輪替金鑰序號（`state/` 由 droned 持有，drone 改不到）。
+fn key_serial_path(cfg: &KernelConfig) -> PathBuf {
+    cfg.state_dir.join("platform-key-serial")
+}
+
 /// 只依文字處理 `.` 與 `..`（不讀檔案系統），讓 `work/../state/x` 也被認出在 `state/` 內。
 fn lexical(p: &Path) -> PathBuf {
     use std::path::Component;
@@ -307,6 +312,10 @@ impl Kernel {
         pool: Pool,
         exec: Box<dyn Executor>,
     ) -> Kernel {
+        let key_serial = std::fs::read_to_string(key_serial_path(&cfg))
+            .ok()
+            .and_then(|t| t.trim().parse().ok())
+            .unwrap_or(0);
         Kernel {
             cfg,
             log,
@@ -319,7 +328,7 @@ impl Kernel {
             owner: None,
             standstill: Some("directives not loaded yet".into()),
             directive_key: None,
-            key_serial: 0,
+            key_serial,
             chain_unreachable: false,
             anchor_pending: false,
             heartbeats: 0,
@@ -434,7 +443,15 @@ impl Kernel {
             &self.cfg.platform_root,
             self.key_serial,
         ) {
-            Ok(signer) => self.key_serial = self.key_serial.max(signer.serial),
+            Ok(signer) if signer.serial > self.key_serial => {
+                // 序號不能倒退：寫進 state/，重啟後也不再接受較舊的輪替金鑰
+                self.key_serial = signer.serial;
+                let p = key_serial_path(&self.cfg);
+                let tmp = p.with_extension("tmp");
+                std::fs::write(&tmp, signer.serial.to_string())
+                    .and_then(|_| std::fs::rename(&tmp, &p))?;
+            }
+            Ok(_) => {}
             Err(e) => {
                 return self.enter_standstill(
                     now,
