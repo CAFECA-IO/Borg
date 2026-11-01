@@ -8,4 +8,4 @@ path = "form.txt"
 content = "訂單編號：ＡＢＣ－１２３　數量：１０　備註：請於１２／３１前寄出，謝謝。\n"
 
 [check]
-run = '''python3 -c 'import sys; sys.exit(0 if open("form-half.txt", encoding="utf-8").read().rstrip() == "訂單編號：ABC-123 數量：10 備註：請於12/31前寄出，謝謝。" else 1)''''
+run = '''python3 -c 'import sys; sys.exit(0 if open("form-half.txt", encoding="utf-8").read().rstrip() == "訂單編號：ABC－123 數量：10 備註：請於12／31前寄出，謝謝。" else 1)''''

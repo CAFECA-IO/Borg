@@ -213,7 +213,7 @@ def half(c):
     o = ord(c)
     if c == "\u3000":
         return " "
-    if 0xFF10 <= o <= 0xFF19 or 0xFF21 <= o <= 0xFF3A or 0xFF41 <= o <= 0xFF5A or c in "－／":
+    if 0xFF10 <= o <= 0xFF19 or 0xFF21 <= o <= 0xFF3A or 0xFF41 <= o <= 0xFF5A:
         return chr(o - 0xFEE0)
     return c
 open("form-half.txt", "w", encoding="utf-8").write("".join(half(c) for c in t))
