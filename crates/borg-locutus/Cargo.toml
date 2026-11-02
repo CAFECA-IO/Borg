@@ -25,6 +25,7 @@ sha3.workspace = true
 libp2p.workspace = true
 tokio.workspace = true
 futures.workspace = true
+ureq.workspace = true
 
 [lints]
 workspace = true

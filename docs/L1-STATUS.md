@@ -17,12 +17,17 @@
 | 鏈上登記 | `locutusd register`：`registerLocutus` ＋ `setModel`（端點是含 `/p2p/<節點 ID>` 的 multiaddr） | 開發鏈既有的 Registry 測試 |
 | droned 自動發現 | Registry 上的 libp2p 端點 → `P2pLocutus`（以登記的營運者地址驗證）；HTTP 端點照舊 | 編譯與既有的 devnet 測試 |
 | 交叉比對 2% | 池每 50 個步驟請求另送一個 Locutus 比對；不一致時兩者各記一次懷疑；Kernel 記錄 `CrossCheck` 事件與比對的推論費用 | `pool::crosschecks_compare_another_locutus_and_record_disagreement` |
-| 評估 | `borg-eval --p2p NAME=MULTIADDR@OPERATOR#MODEL`；`--vision` 也接受 p2p 端點；`BORG_EVAL_KEY` 指定 drone 金鑰（白名單用） | — |
+| 按需載入 | `[on_demand]`：有請求才以 `start` 啟動後端、等 `GET /models` 就緒；閒置 `idle_s` 秒（沒有進行中的請求，`activity_file` 也沒被寫）就以 `stop` 停止，釋出顯示記憶體 | `ondemand::tests`（啟動一次、閒置停止、再請求重啟；節點外的使用延後停止；一直不就緒是錯誤） |
+| 評估 | `borg-eval --p2p NAME=MULTIADDR@OPERATOR#MODEL`；`--vision` 也接受 p2p 端點；每次重複一把 drone 金鑰（冪等重送以送出者區分）；`BORG_EVAL_KEY` 可列多把（白名單用） | `harness.rs` `factories_see_which_repeat_they_run_in` |
 
 ## 實驗伺服器上的節點
 
 - `/srv/locutus`：`locutusd` 在 Strata（Qwen3.8-Flash-Next IQ3_S）前面，地址 `0xb0afd75f592612c6fcfb261cd60f382550fee9d7`，
   節點 ID `16Uiu2HAm5enG1FEDqujPcVqG26YYwBAc3PjDndVNja5had1DTsJw`。模型 sha256 是兩個 GGUF 分檔的 sha256 以 `+` 連接。
+- **按需載入（2026-11-02，主人要求 GPU 未使用時釋出顯示記憶體）**：Strata 只在有請求時啟動（冷啟動約 1 分鐘），
+  閒置 10 分鐘後停止，顯示記憶體由 48 GB 降到 0.4 GB（剩下的是別的帳號的 ComfyUI）。`serve.log` 的修改時間算作使用，
+  評估腳本直接呼叫 Strata（例如 `--judge`）時不會被停；但這類腳本要自己先啟動 Strata（`sudo /srv/strata/start.sh`）。
+  節點仍以 `/srv/locutus/start.sh` 啟動（建立 systemd 服務被安全檢查擋下，需要的話請主人設定）。
 - 目前只聽 `127.0.0.1:4710`：伺服器沒有防火牆，免費模式公開監聽等於讓任何人使用 GPU。要從外部使用時以 SSH 通道，或等推論通道（C2）的付費模式。
 - 端對端：`borg-eval` 經 L1 跑固定 20 題：19/20（csv-sum 宣告完成但結果不對；這次沒有審查者），平均 3.8 步，
   沒有任何回覆被驗證拒收；節點計量 76 個請求，等於 20 題 × 3.8 步。
@@ -30,8 +35,10 @@
 - **視覺節點（.146）**：`/srv/locutus-vision`，systemd `borg-locutus-vision`。
   - 後端是 Ollama gemma4:12b（第一輪是 e4b），`vision = true`。
   - 地址 `0x5f3d9278f9d3cc62b7f418707b9304ef144d712d`，端點 `/ip4/211.22.118.146/tcp/4711/p2p/16Uiu2HAmRJ6SV2EyHt2pbuNJByrki4FCUmsTopJrrP1dSqWk5Viz`。
-  - 對外監聽，但只服務白名單上的 .147 評估 drone。
-  - 選型與端對端結果（look 18 題 × 3：54/54）見 `docs/eval/2026-11-02-look-models.md`。
+  - 對外監聽，但只服務白名單上的 .147 評估 drone（3 把金鑰，每次重複一把）。
+  - Ollama 預設閒置 5 分鐘卸載模型，所以不需要按需設定；.149 同樣。
+- **第二個視覺節點（.149）**：等 Ollama 升級（目前 0.5.7，跑不了 gemma4 與新版 llama3.2-vision）。
+  - 選型與端對端結果（look 29 題 × 3，獨立重複：83/87）見 `docs/eval/2026-11-02-look-models.md`。
 
 ## 尚未完成
 

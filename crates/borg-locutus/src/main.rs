@@ -21,6 +21,12 @@
 //! # private_owner = "0x…"                           # 私有模式：只服務這個主人的 drone
 //! # chain_url = "http://127.0.0.1:8545"              # register 與私有模式查主人用
 //! # allow     = ["0x…"]                             # 送出者白名單（不經鏈；空的話不限制）
+//! # [on_demand]                                     # 有請求才啟動後端、閒置後停止（釋出顯示記憶體）
+//! # start = "sudo /srv/strata/start.sh"
+//! # stop  = "sudo /srv/strata/stop.sh"
+//! # idle_s = 600                                    # 閒置多久停止
+//! # ready_match = "loaded"                          # GET {backend_url}/models 含這段文字才算就緒
+//! # activity_file = "/srv/strata/serve.log"         # 後端被直接使用時也算使用中
 //! meter_file   = "meter.json"
 //! timeout_s    = 300
 //! [price]                                           # 每百萬 token 的 micro-nanite
@@ -70,6 +76,9 @@ struct Cfg {
     timeout_s: u64,
     #[serde(default)]
     price: Option<Price>,
+    /// 按需載入：有請求才啟動後端，閒置後停止（釋出顯示記憶體）。
+    #[serde(default)]
+    on_demand: Option<borg_locutus::ondemand::OnDemandConfig>,
 }
 
 fn default_timeout() -> u64 {
@@ -181,6 +190,39 @@ fn run(args: &[String]) -> Result<(), String> {
     if let Some(e) = &cfg.reasoning_effort {
         backend = backend.with_reasoning_effort(e.clone());
     }
+    let backend: Box<dyn borg_llm::pool::Locutus> = match &cfg.on_demand {
+        None => Box::new(backend),
+        Some(od) => {
+            let url = format!("{}/models", cfg.backend_url.trim_end_matches('/'));
+            let want = od.ready_match.clone();
+            let agent: ureq::Agent = ureq::Agent::config_builder()
+                .timeout_global(Some(Duration::from_secs(5)))
+                .build()
+                .into();
+            let probe: borg_locutus::ondemand::Probe = Box::new(move || {
+                let Ok(mut r) = agent.get(&url).call() else {
+                    return false;
+                };
+                let body = r.body_mut().read_to_string().unwrap_or_default();
+                want.as_deref().is_none_or(|w| body.contains(w))
+            });
+            let ctl = borg_locutus::ondemand::Control::new(
+                od.clone(),
+                probe,
+                borg_locutus::ondemand::shell(),
+            );
+            println!(
+                "  on demand: backend {} now; stops after {} s idle",
+                if ctl.is_up() { "running" } else { "stopped" },
+                od.idle_s
+            );
+            ctl.watch(Duration::from_secs(30));
+            Box::new(borg_locutus::ondemand::OnDemand::new(
+                Box::new(backend),
+                ctl,
+            ))
+        }
+    };
     let owner_of: Option<OwnerOf> = match (&cfg.private_owner, &cfg.chain_url) {
         (Some(_), Some(url)) => {
             let chain =
@@ -208,7 +250,7 @@ fn run(args: &[String]) -> Result<(), String> {
             meter_file: cfg.meter_file.as_ref().map(|p| rel(&base, p)),
         },
         k256::ecdsa::SigningKey::from_slice(&k.secret_bytes()).map_err(|e| e.to_string())?,
-        Box::new(backend),
+        backend,
         owner_of,
     );
     let listen: Vec<Multiaddr> = cfg

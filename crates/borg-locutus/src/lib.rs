@@ -8,6 +8,7 @@
 //! - `locutusd`：節點執行檔（`init`、`register`、`run`）。
 
 pub mod client;
+pub mod ondemand;
 pub mod p2p;
 pub mod proto;
 pub mod server;

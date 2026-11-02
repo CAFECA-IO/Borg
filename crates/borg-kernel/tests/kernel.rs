@@ -669,7 +669,8 @@ fn daemon_runs_tasks_and_serves_events_from_disk() {
     let h = borg_kernel::daemon::spawn(k, Duration::from_millis(200), events.clone());
     let id = h.create_task("say hi", "owner", None, None).unwrap();
     let mut done = false;
-    for _ in 0..100 {
+    // 最多等 10 秒（整組測試平行跑、機器忙時 2 秒不夠）
+    for _ in 0..500 {
         if h.task(&id).and_then(|v| v.outcome).is_some() {
             done = true;
             break;
