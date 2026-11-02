@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 fn usage() -> &'static str {
-    "usage: borg-eval gen --out DIR [--seed N] [--count N]\n       borg-eval --tasks DIR (--locutus NAME=URL#MODEL[@KEY_ENV] | --p2p NAME=MULTIADDR@OPERATOR#MODEL | --gguf NAME=PATH)... [--judge NAME=URL#MODEL] [--vision NAME=URL#MODEL | --vision NAME=MULTIADDR@OPERATOR#MODEL] [--reasoning NAME=EFFORT] [--repeat N] [--only ID,ID] [--timeout SECS] [--export-traces FILE.jsonl] [--out DIR]"
+    "usage: borg-eval gen --out DIR [--seed N] [--count N]\n       borg-eval --tasks DIR (--locutus NAME=URL#MODEL[@KEY_ENV] | --p2p NAME=MULTIADDR@OPERATOR#MODEL | --gguf NAME=PATH)... [--judge NAME=URL#MODEL] [--vision NAME=URL#MODEL | --vision NAME=MULTIADDR@OPERATOR#MODEL]... [--reasoning NAME=EFFORT] [--repeat N] [--only ID,ID] [--timeout SECS] [--export-traces FILE.jsonl] [--out DIR]"
 }
 
 /// `--reasoning NAME=EFFORT`：只對這個受測對象送 `reasoning_effort`（例如 Gemma 4 用 `none` 關閉思考）。
@@ -63,7 +63,7 @@ fn http_subject(
         // 第一次請求可能要等端點載入模型（Ollama 冷啟動 7B 超過 10 秒）
         timeout: timeout.or(Some(std::time::Duration::from_secs(120))),
         judge: None,
-        vision: None,
+        vision: vec![],
     })
 }
 
@@ -125,7 +125,7 @@ fn p2p_subject(v: &str, timeout: Option<std::time::Duration>) -> Result<Subject,
         }),
         timeout: timeout.or(Some(std::time::Duration::from_secs(300))),
         judge: None,
-        vision: None,
+        vision: vec![],
     })
 }
 
@@ -185,8 +185,8 @@ fn subjects(args: &[String]) -> Result<Vec<Subject>, String> {
         }
     }
     // `--vision NAME=URL#MODEL` 或 `NAME=MULTIADDR@OPERATOR#MODEL`（經 L1）：
-    // 每個受測對象都加上這個只做 look 的視覺 Locutus
-    if let Some(v) = flag(args, "--vision") {
+    // 每個受測對象都加上這些只做 look 的視覺 Locutus（可以多個，依序）
+    for v in flags(args, "--vision") {
         let p2p = v.split_once('=').is_some_and(|(_, r)| r.starts_with('/'));
         let make = if p2p {
             p2p_subject(&v, timeout)?.make
@@ -199,7 +199,7 @@ fn subjects(args: &[String]) -> Result<Vec<Subject>, String> {
         });
         let eye = std::rc::Rc::new(eye);
         for s in &mut out {
-            s.vision = Some(eye.clone());
+            s.vision.push(eye.clone());
         }
     }
     // `--judge NAME=URL#MODEL`：每個受測對象都加上這個只做裁決的 Locutus
@@ -226,7 +226,7 @@ fn gguf(name: String, path: PathBuf) -> Result<Subject, String> {
         }),
         timeout: None,
         judge: None,
-        vision: None,
+        vision: vec![],
     })
 }
 
@@ -236,6 +236,14 @@ fn gguf(_name: String, _path: PathBuf) -> Result<Subject, String> {
         "--gguf needs borg-eval built with --features offline-llama (macOS: --features metal)"
             .into(),
     )
+}
+
+/// 同一個旗標出現多次時的所有值。
+fn flags(args: &[String], name: &str) -> Vec<String> {
+    args.windows(2)
+        .filter(|w| w[0] == name)
+        .map(|w| w[1].clone())
+        .collect()
 }
 
 fn flag(args: &[String], name: &str) -> Option<String> {

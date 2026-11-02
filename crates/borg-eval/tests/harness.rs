@@ -306,7 +306,7 @@ fn subject(name: &str, plans: Vec<(&'static str, Vec<&'static str>)>) -> Subject
         }),
         timeout: None,
         judge: None,
-        vision: None,
+        vision: vec![],
     }
 }
 
@@ -435,7 +435,7 @@ fn preflight_rejects_an_unusable_subject() {
         make: Box::new(|| Ok(Box::new(Missing))),
         timeout: None,
         judge: None,
-        vision: None,
+        vision: vec![],
     };
     let e = borg_eval::preflight(&bad).unwrap_err();
     assert!(e.contains("not found"), "{e}");
@@ -622,7 +622,7 @@ fn factories_see_which_repeat_they_run_in() {
         }),
         timeout: None,
         judge: None,
-        vision: None,
+        vision: vec![],
     };
     let dir = scratch("repeat-index");
     run_suite(&tasks, &[s], &local_exec(), &dir, 3, |_| {}).unwrap();

@@ -18,7 +18,7 @@
 | droned 自動發現 | Registry 上的 libp2p 端點 → `P2pLocutus`（以登記的營運者地址驗證）；HTTP 端點照舊 | 編譯與既有的 devnet 測試 |
 | 交叉比對 2% | 池每 50 個步驟請求另送一個 Locutus 比對；不一致時兩者各記一次懷疑；Kernel 記錄 `CrossCheck` 事件與比對的推論費用 | `pool::crosschecks_compare_another_locutus_and_record_disagreement` |
 | 按需載入 | `[on_demand]`：有請求才以 `start` 啟動後端、等 `GET /models` 就緒；閒置 `idle_s` 秒（沒有進行中的請求，`activity_file` 也沒被寫）就以 `stop` 停止，釋出顯示記憶體 | `ondemand::tests`（啟動一次、閒置停止、再請求重啟；節點外的使用延後停止；一直不就緒是錯誤） |
-| 評估 | `borg-eval --p2p NAME=MULTIADDR@OPERATOR#MODEL`；`--vision` 也接受 p2p 端點；每次重複一把 drone 金鑰（冪等重送以送出者區分）；`BORG_EVAL_KEY` 可列多把（白名單用） | `harness.rs` `factories_see_which_repeat_they_run_in` |
+| 評估 | `borg-eval --p2p NAME=MULTIADDR@OPERATOR#MODEL`；`--vision` 也接受 p2p 端點；`--vision` 可以多個（依序）；每次重複一把 drone 金鑰（冪等重送以送出者區分）；`BORG_EVAL_KEY` 可列多把（白名單用） | `harness.rs` `factories_see_which_repeat_they_run_in` |
 
 ## 實驗伺服器上的節點
 
@@ -37,7 +37,9 @@
   - 地址 `0x5f3d9278f9d3cc62b7f418707b9304ef144d712d`，端點 `/ip4/211.22.118.146/tcp/4711/p2p/16Uiu2HAmRJ6SV2EyHt2pbuNJByrki4FCUmsTopJrrP1dSqWk5Viz`。
   - 對外監聽，但只服務白名單上的 .147 評估 drone（3 把金鑰，每次重複一把）。
   - Ollama 預設閒置 5 分鐘卸載模型，所以不需要按需設定；.149 同樣。
-- **第二個視覺節點（.149）**：等 Ollama 升級（目前 0.5.7，跑不了 gemma4 與新版 llama3.2-vision）。
+- **第二個視覺節點（.149）**：`/srv/locutus-vision`，以 `start.sh` 啟動，後端是 Ollama gemma4:31b（部分在 CPU 上跑，中位數 17 s）。
+  - 地址 `0x11d1e2175bbd48f60802071fd87e5839b6d76c2f`，端點 `/ip4/211.22.118.149/tcp/4711/p2p/16Uiu2HAmGev5s2Ye8sPmteSJHwHykbT4ufKcZmGy8gxPDUR8AedA`，白名單同 .146。
+  - 第一個視覺節點斷線時由它接手（實測 6 題全由它回答）；「無法判斷」時的第二意見也會問它。見 `docs/eval/2026-11-02-look-models.md` §7。
   - 選型與端對端結果（look 29 題 × 3，獨立重複：83/87）見 `docs/eval/2026-11-02-look-models.md`。
 
 ## 尚未完成

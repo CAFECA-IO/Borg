@@ -204,8 +204,8 @@ pub struct Subject {
     pub timeout: Option<Duration>,
     /// 只做裁決的 Locutus（例如以較強的模型裁決受測模型需要裁決的動作）；`None` 時需要裁決的動作會延後。
     pub judge: Option<std::rc::Rc<Factory>>,
-    /// 只做 `look` 的視覺 Locutus（`--vision`）。
-    pub vision: Option<std::rc::Rc<Factory>>,
+    /// 只做 `look` 的視覺 Locutus（`--vision`，可以多個：第一個先問，「無法判斷」時改問下一個）。
+    pub vision: Vec<std::rc::Rc<Factory>>,
 }
 
 /// 執行世界：預設直接在工作目錄執行；`droned` 的沙箱由呼叫端提供。
@@ -245,7 +245,7 @@ pub fn run_one(
     if let Some(j) = &subject.judge {
         pool.add_judge(j()?);
     }
-    if let Some(v) = &subject.vision {
+    for v in &subject.vision {
         pool.add_look(v()?);
     }
     // 只有一個受測對象：一次逾時之後不冷卻，下一步照常再試（droned 則會等下一次心跳）
