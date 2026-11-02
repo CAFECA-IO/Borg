@@ -73,12 +73,33 @@ fn p2p_subject(v: &str, timeout: Option<std::time::Duration>) -> Result<Subject,
     let (rest, model) = rest.split_once('#').ok_or(usage())?;
     let (addr, operator) = rest.rsplit_once('@').ok_or(usage())?;
     let addr: libp2p::Multiaddr = addr.parse().map_err(|e| format!("{addr}: {e}"))?;
-    // 評估用的 drone 金鑰：`BORG_EVAL_KEY`（十六進位私鑰；節點有白名單時用），否則每次執行新產生
-    let key = match std::env::var("BORG_EVAL_KEY") {
-        Ok(h) => {
-            borg_rpc::auth::Key::from_hex(h.trim()).map_err(|e| format!("BORG_EVAL_KEY: {e}"))?
+    // 評估用的 drone 金鑰，每次重複一把（節點的冪等重送以送出者區分，同一把金鑰的重複不獨立）：
+    // `BORG_EVAL_KEY` 可列多把十六進位私鑰（逗號或空白分隔；節點有白名單時用），第 i 次重複用第 i 把；
+    // 沒有設定就每次重複產生一把新的。
+    let given: Vec<borg_rpc::auth::Key> = match std::env::var("BORG_EVAL_KEY") {
+        Ok(h) => h
+            .split(|c: char| c == ',' || c.is_whitespace())
+            .filter(|k| !k.is_empty())
+            .map(|k| borg_rpc::auth::Key::from_hex(k).map_err(|e| format!("BORG_EVAL_KEY: {e}")))
+            .collect::<Result<_, _>>()?,
+        Err(_) => vec![],
+    };
+    let generated = std::cell::RefCell::new(std::collections::HashMap::new());
+    let copy = |k: &borg_rpc::auth::Key| {
+        borg_rpc::auth::Key::from_bytes(&k.secret_bytes()).map_err(|e| e.to_string())
+    };
+    let key_for = move |rep: u32| -> Result<borg_rpc::auth::Key, String> {
+        if !given.is_empty() {
+            return copy(&given[rep as usize % given.len()]);
         }
-        Err(_) => borg_rpc::auth::Key::generate().map_err(|e| e.to_string())?,
+        let mut g = generated.borrow_mut();
+        if let Some(k) = g.get(&rep) {
+            return copy(k);
+        }
+        let k = borg_rpc::auth::Key::generate().map_err(|e| e.to_string())?;
+        let out = copy(&k);
+        g.insert(rep, k);
+        out
     };
     let (n2, op, model) = (name.to_owned(), operator.to_owned(), model.to_owned());
     Ok(Subject {
@@ -96,7 +117,7 @@ fn p2p_subject(v: &str, timeout: Option<std::time::Duration>) -> Result<Subject,
                     Route::Public,
                     addr.clone(),
                     op.clone(),
-                    &key,
+                    &key_for(borg_eval::current_repeat())?,
                     free,
                 )?
                 .with_model(model.clone()),

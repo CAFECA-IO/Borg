@@ -567,22 +567,64 @@ fn the_judge_reviews_done_and_rescues_a_wrong_answer() {
 /// `look` 題（`eval/tasks-look`）：截圖以 base64 放在題目裡；參考解答直接寫出正確的結論。
 #[test]
 fn every_look_task_has_a_passing_reference_solution() {
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../eval/tasks-look");
-    let tasks = load_tasks(&dir).unwrap();
-    assert_eq!(tasks.len(), 12);
-    let sols: Vec<(String, String)> = tasks
-        .iter()
-        .map(|t| {
-            let v = if t.id.starts_with("look-ok-") {
-                "通過"
-            } else {
-                "有問題"
-            };
-            (t.id.clone(), format!("printf '{v}\\n' > verdict.txt"))
-        })
-        .collect();
-    let refs: Vec<(&str, &str)> = sols.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
-    check_reference_solutions(&dir, &refs, "ref-look");
-    // 截圖確實是 PNG
-    assert!(tasks[0].setup[0].bytes().unwrap().starts_with(b"\x89PNG"));
+    // 合成 12 題、保留題 6 題（座標軸單位）、接近實際成果的 11 題（手機、儀表板、文章、PDF 轉圖）
+    for (sub, n) in [
+        ("tasks-look", 12),
+        ("tasks-look-holdout", 6),
+        ("tasks-look-real", 11),
+    ] {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../eval")
+            .join(sub);
+        let tasks = load_tasks(&dir).unwrap();
+        assert_eq!(tasks.len(), n, "{sub}");
+        let sols: Vec<(String, String)> = tasks
+            .iter()
+            .map(|t| {
+                let v = if t.id.contains("-ok-") {
+                    "通過"
+                } else {
+                    "有問題"
+                };
+                (t.id.clone(), format!("printf '{v}\\n' > verdict.txt"))
+            })
+            .collect();
+        let refs: Vec<(&str, &str)> = sols.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+        check_reference_solutions(&dir, &refs, &format!("ref-{sub}"));
+        // 截圖確實是 PNG，大小在 look 的上限內
+        for t in &tasks {
+            let png = t.setup[0].bytes().unwrap();
+            assert!(
+                png.starts_with(b"\x89PNG") && png.len() < 5 << 20,
+                "{}",
+                t.id
+            );
+        }
+    }
+}
+
+/// 每次重複時 `current_repeat()` 是那次的序號（經 Locutus 節點評估時以它換 drone 金鑰）。
+#[test]
+fn factories_see_which_repeat_they_run_in() {
+    let mut tasks = load_tasks(&tasks_dir()).unwrap();
+    tasks.retain(|t| t.id == "hello-file");
+    let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let inner = subject(
+        "s",
+        vec![("hello.txt", vec![r#"{"action":"done","summary":"x"}"#])],
+    );
+    let s2 = seen.clone();
+    let s = Subject {
+        name: "s".into(),
+        make: Box::new(move || {
+            s2.borrow_mut().push(borg_eval::current_repeat());
+            (inner.make)()
+        }),
+        timeout: None,
+        judge: None,
+        vision: None,
+    };
+    let dir = scratch("repeat-index");
+    run_suite(&tasks, &[s], &local_exec(), &dir, 3, |_| {}).unwrap();
+    assert_eq!(*seen.borrow(), vec![0, 1, 2]);
 }

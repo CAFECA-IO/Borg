@@ -462,6 +462,14 @@ pub fn preflight(subject: &Subject) -> Result<(), String> {
         .map_err(|e| format!("{}: {e}", subject.name))
 }
 
+/// 目前是第幾次重複（`run_suite` 設定）。經 Locutus 節點評估時，每次重複用不同的 drone 金鑰：
+/// 節點以「送出者＋冪等鍵」在 24 小時內回傳同一個回覆，同一把金鑰的重複執行不是獨立樣本。
+static REPEAT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+pub fn current_repeat() -> u32 {
+    REPEAT.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// 跑完整組：每個受測對象 × 每個任務 × `repeat` 次。
 pub fn run_suite(
     tasks: &[Task],
@@ -475,6 +483,7 @@ pub fn run_suite(
     for s in subjects {
         for t in tasks {
             for i in 0..repeat.max(1) {
+                REPEAT.store(i, std::sync::atomic::Ordering::Relaxed);
                 let mut r = run_one(t, s, exec, &scratch.join(format!("r{i}")))?;
                 if repeat > 1 {
                     r.task = format!("{}#{i}", r.task);
