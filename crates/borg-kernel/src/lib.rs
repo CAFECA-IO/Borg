@@ -55,6 +55,9 @@ pub struct KernelConfig {
     pub platform_root: String,
     /// 完成時的獨立審查：另一個 Locutus 對照要求與實際結果判斷是否完成（預設開啟；沒有其他 Locutus 時略過）。
     pub review_done: bool,
+    /// 每次 `look` 獨立詢問幾個視覺 Locutus（預設 2；不夠時有幾個問幾個）。
+    /// 任一個說「有問題」就算有問題（主人決定，2026-11-03：兩個模型漏看的畫面不同，合起來才抓得齊）。
+    pub look_reviewers: usize,
 }
 
 impl KernelConfig {
@@ -73,6 +76,7 @@ impl KernelConfig {
             owner_forbids_public: false,
             verify_before_done: true,
             review_done: true,
+            look_reviewers: 2,
             chain_id: sig::DEV_CHAIN_ID,
             platform_root: sig::PLATFORM_ROOT.into(),
         }
@@ -231,6 +235,38 @@ pub fn look_verdict(text: &str) -> Option<&'static str> {
     ["通過", "有問題", "無法判斷"]
         .into_iter()
         .find(|v| rest.starts_with(v))
+}
+
+/// 這次 look 請求在審核者中的角色。
+enum LookRole {
+    First,
+    /// 第 n 位獨立審核者（n ≥ 2）
+    Independent(usize),
+    /// 前面的審核者都回答「無法判斷」
+    AfterUnsure(String),
+}
+
+/// 多位審核者的綜合結論：任一個說「有問題」就是有問題；沒有人說有問題、有人通過就是通過；其餘是無法判斷。
+fn combine_looks(replies: &[(String, String)]) -> String {
+    let by = |v: &str| -> Vec<&str> {
+        replies
+            .iter()
+            .filter(|(_, t)| look_verdict(t) == Some(v))
+            .map(|(w, _)| w.as_str())
+            .collect()
+    };
+    let (bad, ok) = (by("有問題"), by("通過"));
+    let verdict = if !bad.is_empty() {
+        format!(
+            "結論：有問題（{} 指出；任一審核者說有問題就算有問題）",
+            bad.join("、")
+        )
+    } else if !ok.is_empty() {
+        format!("結論：通過（{} 都沒有指出問題）", ok.join("、"))
+    } else {
+        "結論：無法判斷（審核者都無法判斷）".to_owned()
+    };
+    format!("綜合 {} 位審核者：\n{verdict}", replies.len())
 }
 
 /// 已接受的平台輪替金鑰序號（`state/` 由 droned 持有，drone 改不到）。
@@ -1032,40 +1068,61 @@ impl Kernel {
                 data,
             });
         }
-        let first = match self.look_ask(now, id, request, check, &listing, &images, None)? {
-            Ok(c) => c,
-            Err(e) => {
-                return Ok(format!(
-                    "{ERROR_PREFIX}{}：{e}。這些畫面記為「未檢查」，不能當作通過。",
-                    task::LOOK_UNAVAILABLE
-                ))
+        // 依序獨立詢問最多 `look_reviewers` 個視覺 Locutus；全部「無法判斷」時再多問一個（有的話）
+        let want = self.cfg.look_reviewers.max(1);
+        let mut asked: Vec<String> = Vec::new();
+        let mut replies: Vec<(String, String)> = Vec::new();
+        loop {
+            let unsure_so_far = !replies.is_empty()
+                && replies
+                    .iter()
+                    .all(|(_, t)| look_verdict(t).is_none_or(|v| v == "無法判斷"));
+            let more = replies.len() < want || (unsure_so_far && replies.len() < want + 1);
+            if !more || (!replies.is_empty() && !self.pool.look_available(&asked)) {
+                break;
             }
-        };
-        let mut out = format!(
-            "（look，{} 張，{}）\n{}",
-            paths.len(),
-            first.0,
-            first.1.trim()
-        );
-        // 「無法判斷」時改問另一個視覺 Locutus（有的話）；沒有就照原樣回報
-        if look_verdict(&first.1) == Some("無法判斷")
-            && self.pool.look_available(std::slice::from_ref(&first.0))
-        {
-            if let Ok(second) =
-                self.look_ask(now, id, request, check, &listing, &images, Some(&first.0))?
-            {
-                out.push_str(&format!(
-                    "\n\n（{} 無法判斷，改問 {}）\n{}",
-                    first.0,
-                    second.0,
-                    second.1.trim()
-                ));
+            let role = match replies.len() {
+                0 => LookRole::First,
+                _ if unsure_so_far && replies.len() >= want => {
+                    LookRole::AfterUnsure(asked.join("、"))
+                }
+                n => LookRole::Independent(n + 1),
+            };
+            match self.look_ask(now, id, request, check, &listing, &images, &asked, role)? {
+                Ok((who, text)) => {
+                    asked.push(who.clone());
+                    replies.push((who, text));
+                }
+                Err(e) if replies.is_empty() => {
+                    return Ok(format!(
+                        "{ERROR_PREFIX}{}：{e}。這些畫面記為「未檢查」，不能當作通過。",
+                        task::LOOK_UNAVAILABLE
+                    ))
+                }
+                Err(_) => break,
             }
         }
+        if replies.len() == 1 {
+            let (who, text) = &replies[0];
+            return Ok(format!(
+                "（look，{} 張，{who}）\n{}",
+                paths.len(),
+                text.trim()
+            ));
+        }
+        let mut out = String::new();
+        for (who, text) in &replies {
+            out.push_str(&format!(
+                "（look，{} 張，{who}）\n{}\n\n",
+                paths.len(),
+                text.trim()
+            ));
+        }
+        out.push_str(&combine_looks(&replies));
         Ok(out)
     }
 
-    /// 送出一次 look 請求；`after` 是前一個回答「無法判斷」的視覺 Locutus（不再問它）。
+    /// 送出一次 look 請求；`exclude` 是這次已經問過的視覺 Locutus（不再問它們）。
     /// 回傳 Ok(Ok((Locutus, 回覆))) 或 Ok(Err(沒有可用的視覺 Locutus 的原因))。
     #[allow(clippy::too_many_arguments)]
     fn look_ask(
@@ -1076,7 +1133,8 @@ impl Kernel {
         check: &str,
         listing: &str,
         images: &[borg_llm::Image],
-        after: Option<&str>,
+        exclude: &[String],
+        role: LookRole,
     ) -> Result<Result<(String, String), String>, KernelError> {
         let mut sections = vec![
             InputSection {
@@ -1100,12 +1158,19 @@ impl Kernel {
                 text: listing.into(),
             },
         ];
-        if let Some(prev) = after {
-            sections.push(InputSection {
+        // 第 2 位以後的審核者：請求內容不同（日誌裡的輸入雜湊不重複），但不透露別人的答案
+        match &role {
+            LookRole::First => {}
+            LookRole::Independent(n) => sections.push(InputSection {
+                name: "reviewer".into(),
+                private: false,
+                text: format!("你是第 {n} 位視覺審核者，請獨立判斷。"),
+            }),
+            LookRole::AfterUnsure(prev) => sections.push(InputSection {
                 name: "second-opinion".into(),
                 private: false,
-                text: format!("另一個視覺審核者（{prev}）對這些圖片回答「無法判斷」。請獨立判斷。"),
-            });
+                text: format!("其他視覺審核者（{prev}）對這些圖片回答「無法判斷」。請獨立判斷。"),
+            }),
         }
         let input = model::ModelInput {
             model: format!("{}look:{}", task::JUDGE_MODEL_PREFIX, self.cfg.model),
@@ -1127,11 +1192,7 @@ impl Kernel {
             owner_forbids_public: self.cfg.owner_forbids_public,
             public_reachable: true,
         };
-        let exclude: Vec<String> = after.map(str::to_owned).into_iter().collect();
-        let c = match self
-            .pool
-            .complete(&req, route, Purpose::Look, &exclude, now)
-        {
+        let c = match self.pool.complete(&req, route, Purpose::Look, exclude, now) {
             Ok(c) => c,
             Err(e) => return Ok(Err(e.to_string())),
         };

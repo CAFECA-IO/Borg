@@ -1727,67 +1727,120 @@ fn look_sends_images_to_a_vision_locutus_only() {
     assert_eq!(actor_imgs, 0);
 }
 
-/// 視覺 Locutus 回答「無法判斷」時改問另一個（有的話）；只有一個時照原樣回報、不留下沒送出的請求。
-#[test]
-fn look_asks_a_second_vision_locutus_when_the_first_cannot_tell() {
+/// look 的審核者：`eyes` 依序是各視覺 Locutus 的回覆，`reviewers` 是 `look_reviewers`。
+/// 回傳（觀察, 每個視覺 Locutus 收到的請求）。
+fn run_look(name: &str, eyes: &[&str], reviewers: usize) -> (Vec<String>, Vec<Vec<String>>) {
     const PNG: &[u8] = &[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0];
-    let run = |name: &str, second: bool| {
-        let actor = Script::new(
-            "loc-actor",
-            &[
-                r#"{"action":"look","paths":["chart.png"],"check":"圖表"}"#,
-                r#"{"action":"done","summary":"ok"}"#,
-            ],
-        );
-        let mut eye1 = Script::new("loc-eye1", &["觀察：太模糊\n問題：無\n結論：無法判斷"]);
-        eye1.vision = true;
-        let mut eye2 = Script::new(
-            "loc-eye2",
-            &["觀察：Y 軸刻度 0–800，沒有單位\n問題：第 1 張數值沒有單位\n結論：有問題"],
-        );
-        eye2.vision = true;
-        let (seen1, seen2) = (eye1.seen.clone(), eye2.seen.clone());
-        let mut pool = Pool::new(Box::new(ApproxTokenizer));
-        pool.add(Box::new(actor), None);
-        pool.add_look(Box::new(eye1));
-        if second {
-            pool.add_look(Box::new(eye2));
-        }
-        let r = root(name);
-        let mut k = Kernel::with_parts(
-            KernelConfig::new("drone-1", &r),
-            EventLog::in_memory(),
-            BlobStore::in_memory(),
-            Box::new(chain_with_directive()),
-            pool,
-            Box::new(Recorder::default()),
-        );
-        k.refresh_directives(1).unwrap();
-        let id = k
-            .create_task(1, "畫一張用電量圖表", "owner", None, None)
-            .unwrap();
-        std::fs::create_dir_all(k.workdir(&id)).unwrap();
-        std::fs::write(k.workdir(&id).join("chart.png"), PNG).unwrap();
-        k.run_task(|| 2, &id).unwrap();
-        verify_inputs(k.log(), k.blobs()).unwrap();
-        let (n1, n2) = (seen1.lock().unwrap().len(), seen2.lock().unwrap().len());
-        (observations(&k, &id), n1, n2)
-    };
-    let (obs, n1, n2) = run("look-second", true);
+    let actor = Script::new(
+        "loc-actor",
+        &[
+            r#"{"action":"look","paths":["chart.png"],"check":"圖表"}"#,
+            r#"{"action":"done","summary":"ok"}"#,
+        ],
+    );
+    let mut pool = Pool::new(Box::new(ApproxTokenizer));
+    pool.add(Box::new(actor), None);
+    let mut seen = Vec::new();
+    for (i, reply) in eyes.iter().enumerate() {
+        let mut eye = Script::new(&format!("loc-eye{}", i + 1), &[reply]);
+        eye.vision = true;
+        seen.push(eye.seen.clone());
+        pool.add_look(Box::new(eye));
+    }
+    let r = root(name);
+    let mut cfg = KernelConfig::new("drone-1", &r);
+    cfg.look_reviewers = reviewers;
+    let mut k = Kernel::with_parts(
+        cfg,
+        EventLog::in_memory(),
+        BlobStore::in_memory(),
+        Box::new(chain_with_directive()),
+        pool,
+        Box::new(Recorder::default()),
+    );
+    k.refresh_directives(1).unwrap();
+    let id = k
+        .create_task(1, "畫一張用電量圖表", "owner", None, None)
+        .unwrap();
+    std::fs::create_dir_all(k.workdir(&id)).unwrap();
+    std::fs::write(k.workdir(&id).join("chart.png"), PNG).unwrap();
+    k.run_task(|| 2, &id).unwrap();
+    // 沒有送出的請求不會留在日誌裡，每個請求都能由日誌重建
+    verify_inputs(k.log(), k.blobs()).unwrap();
+    let seen = seen.iter().map(|s| s.lock().unwrap().clone()).collect();
+    (observations(&k, &id), seen)
+}
+
+/// 主人決定（2026-11-03）：每次 look 同時問兩個視覺 Locutus，任一個說有問題就算有問題。
+#[test]
+fn look_asks_two_vision_locutus_and_any_problem_counts() {
+    const PASS: &str = "觀察：Y 軸 0–800\n問題：無\n結論：通過";
+    const BAD: &str = "觀察：Y 軸刻度 0–800，沒有單位\n問題：第 1 張數值沒有單位\n結論：有問題";
+    // 一個通過、一個有問題 → 有問題，並指出是誰
+    let (obs, seen) = run_look("look-two-bad", &[PASS, BAD], 2);
     assert!(
-        obs[0].contains("結論：無法判斷")
-            && obs[0].contains("loc-eye1 無法判斷，改問 loc-eye2")
-            && obs[0].ends_with("結論：有問題"),
+        obs[0].contains("（look，1 張，loc-eye1）")
+            && obs[0].contains("（look，1 張，loc-eye2）")
+            && obs[0].ends_with("結論：有問題（loc-eye2 指出；任一審核者說有問題就算有問題）"),
         "{obs:?}"
     );
-    assert_eq!((n1, n2), (1, 1));
-    assert!(borg_kernel::look_verdict(&obs[0]) == Some("有問題"));
-    let (obs, n1, _) = run("look-alone", false);
+    assert_eq!(borg_kernel::look_verdict(&obs[0]), Some("有問題"));
+    assert_eq!((seen[0].len(), seen[1].len()), (1, 1));
+    // 第二位是獨立判斷：看不到第一位的答案
+    assert!(seen[1][0].contains("第 2 位視覺審核者") && !seen[1][0].contains("Y 軸 0–800"));
+    assert!(!seen[0][0].contains("第 2 位"));
+    // 兩個都通過 → 通過
+    let (obs, _) = run_look("look-two-ok", &[PASS, PASS], 2);
     assert!(
-        obs[0].ends_with("結論：無法判斷") && !obs[0].contains("改問"),
+        obs[0].ends_with("結論：通過（loc-eye1、loc-eye2 都沒有指出問題）"),
         "{obs:?}"
     );
-    assert_eq!(n1, 1);
+    // 第一個有問題、第二個通過 → 仍然有問題
+    let (obs, _) = run_look("look-two-first-bad", &[BAD, PASS], 2);
+    assert_eq!(
+        borg_kernel::look_verdict(&obs[0]),
+        Some("有問題"),
+        "{obs:?}"
+    );
+    // 只有一個視覺 Locutus：照原樣回報，不加綜合
+    let (obs, seen) = run_look("look-one", &[PASS], 2);
+    assert!(
+        obs[0].ends_with("結論：通過") && !obs[0].contains("綜合"),
+        "{obs:?}"
+    );
+    assert_eq!(seen[0].len(), 1);
+}
+
+/// 兩位都「無法判斷」時再問第三位；只問一位（`look_reviewers = 1`）時，「無法判斷」改問下一位。
+#[test]
+fn look_asks_one_more_when_every_reviewer_cannot_tell() {
+    const UNSURE: &str = "觀察：太模糊\n問題：無\n結論：無法判斷";
+    const BAD: &str = "觀察：文字重疊\n問題：第 1 張按鈕重疊\n結論：有問題";
+    let (obs, seen) = run_look("look-unsure-3", &[UNSURE, UNSURE, BAD], 2);
+    assert_eq!(
+        borg_kernel::look_verdict(&obs[0]),
+        Some("有問題"),
+        "{obs:?}"
+    );
+    assert_eq!(seen.iter().map(Vec::len).collect::<Vec<_>>(), vec![1, 1, 1]);
+    assert!(seen[2][0].contains("loc-eye1、loc-eye2）對這些圖片回答「無法判斷」"));
+    // 沒有第三位：綜合為無法判斷
+    let (obs, _) = run_look("look-unsure-2", &[UNSURE, UNSURE], 2);
+    assert!(
+        obs[0].ends_with("結論：無法判斷（審核者都無法判斷）"),
+        "{obs:?}"
+    );
+    // 只問一位
+    let (obs, seen) = run_look("look-single", &[UNSURE, BAD], 1);
+    assert_eq!(
+        borg_kernel::look_verdict(&obs[0]),
+        Some("有問題"),
+        "{obs:?}"
+    );
+    assert!(seen[1][0].contains("loc-eye1）對這些圖片回答「無法判斷」"));
+    // 只問一位、回答通過：不再問別人
+    let (_, seen) = run_look("look-single-ok", &["結論：通過", BAD], 1);
+    assert_eq!((seen[0].len(), seen[1].len()), (1, 0));
 }
 
 #[test]

@@ -39,7 +39,7 @@
   - Ollama 預設閒置 5 分鐘卸載模型，所以不需要按需設定；.149 同樣。
 - **第二個視覺節點（.149）**：`/srv/locutus-vision`，以 `start.sh` 啟動，後端是 Ollama gemma4:31b（部分在 CPU 上跑，中位數 17 s）。
   - 地址 `0x11d1e2175bbd48f60802071fd87e5839b6d76c2f`，端點 `/ip4/211.22.118.149/tcp/4711/p2p/16Uiu2HAmGev5s2Ye8sPmteSJHwHykbT4ufKcZmGy8gxPDUR8AedA`，白名單同 .146。
-  - 第一個視覺節點斷線時由它接手（實測 6 題全由它回答）；「無法判斷」時的第二意見也會問它。見 `docs/eval/2026-11-02-look-models.md` §7。
+  - 每次 look 都會問它（`look_reviewers = 2`，任一個說有問題就算有問題）；第一個視覺節點斷線時也由它接手。見 `docs/eval/2026-11-02-look-models.md` §7。
   - 選型與端對端結果（look 29 題 × 3，獨立重複：83/87）見 `docs/eval/2026-11-02-look-models.md`。
 
 ## 尚未完成
