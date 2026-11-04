@@ -50,7 +50,11 @@
     - OpenAI 非串流：1.1 s；
     - Anthropic 串流：0.6 s；
     - 收據簽章與用量都正確。
-  - 正式上線要在 .150 部署 SinoBee.ai、設定反向代理與登錄節點（SinoBee.ai README「Locutus nodes supplying models」）。
+  - **已上線（2026-11-04）**：
+    - 路徑：Cloudflare → .150 的 Nginx Proxy Manager（Docker，proxy host #15 sinobee.ai，Advanced 加上 `location /locutus/link`）→ 集線器（只聽 Docker 閘道 172.18.0.1:10026；`.env` 設 `LOCUTUS_HUB_HOST`／`LOCUTUS_HUB_URL`）。
+    - .147 的 L1 節點加上 `[platform] url = "wss://sinobee.ai/locutus/link"`，以 `147-strata` 連上，跨過 Cloudflare 的閒置逾時仍穩定。
+    - 換下的檔案留在 `/srv/locutus/*.prev-*`。
+    - 剩下：在後台同步模型目錄，為 `locutus/qwen3.8-flash-next-iq3_s` 定價並開放。
 
 ## 尚未完成
 
