@@ -83,6 +83,15 @@ impl LocutusServer {
         &self.meters
     }
 
+    /// 記下經平台連線服務的請求（計量的鍵是 `platform:<集線器位址>`）。
+    pub fn meter_platform(&mut self, hub: &str, tokens_in: u64, tokens_out: u64) {
+        let m = self.meters.entry(format!("platform:{hub}")).or_default();
+        m.requests += 1;
+        m.tokens_in += tokens_in;
+        m.tokens_out += tokens_out;
+        self.save_meters();
+    }
+
     fn save_meters(&self) {
         if let Some(p) = &self.cfg.meter_file {
             if let Ok(b) = serde_json::to_vec_pretty(&self.meters) {

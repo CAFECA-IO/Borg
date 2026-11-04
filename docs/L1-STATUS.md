@@ -17,6 +17,7 @@
 | 鏈上登記 | `locutusd register`：`registerLocutus` ＋ `setModel`（端點是含 `/p2p/<節點 ID>` 的 multiaddr） | 開發鏈既有的 Registry 測試 |
 | droned 自動發現 | Registry 上的 libp2p 端點 → `P2pLocutus`（以登記的營運者地址驗證）；HTTP 端點照舊 | 編譯與既有的 devnet 測試 |
 | 交叉比對 2% | 池每 50 個步驟請求另送一個 Locutus 比對；不一致時兩者各記一次懷疑；Kernel 記錄 `CrossCheck` 事件與比對的推論費用 | `pool::crosschecks_compare_another_locutus_and_record_disagreement` |
+| 平台供應節點 | `[platform]`：節點以 WebSocket 主動連到平台（sinobee.ai）的 Locutus 集線器，以 EIP-191 簽 challenge 證明地址（平台只接受後台登錄的地址）；派來的 OpenAI／Anthropic 請求原樣交給後端、串流原樣送回，結束時送簽章收據（請求雜湊、模型、token）；可取消、自動重連；`listen = []` 時只供應平台。規格 `docs/spec/locutus-platform-link.md` | `tests/link.rs`（握手與 viem 產生的簽章相同、串流與 UTF-8 邊界、收據、取消、拒絕後重連、後端不通）；與 SinoBee.ai 的集線器實測（見下） |
 | 按需載入 | `[on_demand]`：有請求才以 `start` 啟動後端、等 `GET /models` 就緒；閒置 `idle_s` 秒（沒有進行中的請求，`activity_file` 也沒被寫）就以 `stop` 停止，釋出顯示記憶體 | `ondemand::tests`（啟動一次、閒置停止、再請求重啟；節點外的使用延後停止；一直不就緒是錯誤） |
 | 評估 | `borg-eval --p2p NAME=MULTIADDR@OPERATOR#MODEL`；`--vision` 也接受 p2p 端點；`--vision` 可以多個（依序）；每次重複一把 drone 金鑰（冪等重送以送出者區分）；`BORG_EVAL_KEY` 可列多把（白名單用） | `harness.rs` `factories_see_which_repeat_they_run_in` |
 
@@ -41,6 +42,15 @@
   - 地址 `0x11d1e2175bbd48f60802071fd87e5839b6d76c2f`，端點 `/ip4/211.22.118.149/tcp/4711/p2p/16Uiu2HAmGev5s2Ye8sPmteSJHwHykbT4ufKcZmGy8gxPDUR8AedA`，白名單同 .146。
   - 每次 look 都會問它（`look_reviewers = 2`，任一個說有問題就算有問題）；第一個視覺節點斷線時也由它接手。見 `docs/eval/2026-11-02-look-models.md` §7。
   - 選型與端對端結果（look 29 題 × 3，獨立重複：83/87）見 `docs/eval/2026-11-02-look-models.md`。
+
+- **平台供應節點（2026-11-04）**：
+  - 跨語言實測：Rust 的 `locutusd` 連上 SinoBee.ai 的 `scripts/locutus-hub.ts`。串流、收據（viem 驗證）、模型改名、計量、集線器重啟後自動重連都正常。
+  - 在 .147 對真的 Strata 測試（`examples/link_probe.rs` 扮演集線器）：
+    - OpenAI 串流：冷啟動 Strata，第一個位元組 30 s；
+    - OpenAI 非串流：1.1 s；
+    - Anthropic 串流：0.6 s；
+    - 收據簽章與用量都正確。
+  - 正式上線要在 .150 部署 SinoBee.ai、設定反向代理與登錄節點（SinoBee.ai README「Locutus nodes supplying models」）。
 
 ## 尚未完成
 

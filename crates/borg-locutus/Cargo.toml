@@ -23,13 +23,16 @@ hex.workspace = true
 k256.workspace = true
 sha3.workspace = true
 libp2p.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["rt", "time", "net", "macros", "sync"] }
 futures.workspace = true
 ureq.workspace = true
+tokio-tungstenite.workspace = true
+sha2.workspace = true
 
 [lints]
 workspace = true
 
 [dev-dependencies]
+hex.workspace = true
 borg-types.workspace = true
 k256.workspace = true

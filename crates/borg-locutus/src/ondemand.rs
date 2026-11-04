@@ -80,8 +80,8 @@ impl Control {
         self.st.lock().map(|s| s.up).unwrap_or(false)
     }
 
-    /// 確保後端就緒；需要時啟動並等待。
-    fn ensure_up(&self) -> Result<(), LocutusError> {
+    /// 開始使用：確保後端就緒（需要時啟動並等待）。結束時呼叫 [`Control::done`]。
+    pub fn begin(&self) -> Result<(), LocutusError> {
         let mut st = self.st.lock().map_err(|_| unreachable_err("lock"))?;
         if st.up && (self.probe)() {
             st.busy += 1;
@@ -104,7 +104,8 @@ impl Control {
         Ok(())
     }
 
-    fn done(&self) {
+    /// 結束使用：記下使用時間。
+    pub fn done(&self) {
         if let Ok(mut st) = self.st.lock() {
             st.busy = st.busy.saturating_sub(1);
             st.last = Instant::now();
@@ -185,7 +186,7 @@ impl Locutus for OnDemand {
         self.inner.vision()
     }
     fn complete(&mut self, r: &LlmRequest, t: Duration) -> Result<LlmReply, LocutusError> {
-        self.ctl.ensure_up()?;
+        self.ctl.begin()?;
         let out = self.inner.complete(r, t);
         self.ctl.done();
         out

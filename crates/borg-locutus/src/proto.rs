@@ -108,6 +108,39 @@ pub fn address_of(vk: &VerifyingKey) -> String {
     format!("0x{}", hex::encode(&keccak(&p.as_bytes()[1..])[12..]))
 }
 
+/// EIP-191（`personal_sign`）的訊息摘要：keccak256("\x19Ethereum Signed Message:\n" ‖ 長度 ‖ 訊息)。
+/// 平台（viem `verifyMessage`）以同樣的方式驗證平台連線的 hello 與收據（spec/locutus-platform-link.md）。
+pub fn personal_digest(msg: &str) -> [u8; 32] {
+    let mut b = format!("\x19Ethereum Signed Message:\n{}", msg.len()).into_bytes();
+    b.extend_from_slice(msg.as_bytes());
+    keccak(&b)
+}
+
+/// 以節點金鑰對 `msg` 做 EIP-191 簽章：`0x` ‖ r ‖ s ‖ v（v 為 27 或 28，與以太坊錢包相同）。
+pub fn personal_sign(key: &SigningKey, msg: &str) -> String {
+    let (sig, rec) = key
+        .sign_prehash_recoverable(&personal_digest(msg))
+        .expect("signing a 32-byte digest");
+    let mut out = sig.to_bytes().to_vec();
+    out.push(rec.to_byte() + 27);
+    format!("0x{}", hex::encode(out))
+}
+
+/// [`personal_sign`] 簽章者的地址（小寫）。
+pub fn personal_recover(msg: &str, sig: &str) -> Result<String, ReplyError> {
+    let b = hex::decode(sig.trim_start_matches("0x"))
+        .map_err(|e| ReplyError::Malformed(e.to_string()))?;
+    if b.len() != 65 {
+        return Err(ReplyError::Malformed("signature must be 65 bytes".into()));
+    }
+    let sig = Signature::from_slice(&b[..64]).map_err(|e| ReplyError::Malformed(e.to_string()))?;
+    let v = if b[64] >= 27 { b[64] - 27 } else { b[64] };
+    let rec = RecoveryId::from_byte(v).ok_or(ReplyError::Malformed("recovery id".into()))?;
+    let vk = VerifyingKey::recover_from_prehash(&personal_digest(msg), &sig, rec)
+        .map_err(|e| ReplyError::Malformed(e.to_string()))?;
+    Ok(address_of(&vk))
+}
+
 impl LocutusReply {
     /// 簽署的摘要：網域字串、請求雜湊、輸出雜湊、三個 token 數、模型雜湊、冪等鍵。
     pub fn digest(&self) -> [u8; 32] {

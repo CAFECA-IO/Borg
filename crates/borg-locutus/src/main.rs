@@ -21,6 +21,11 @@
 //! # private_owner = "0x…"                           # 私有模式：只服務這個主人的 drone
 //! # chain_url = "http://127.0.0.1:8545"              # register 與私有模式查主人用
 //! # allow     = ["0x…"]                             # 送出者白名單（不經鏈；空的話不限制）
+//! # [platform]                                      # 成為平台（sinobee.ai）的模型供應節點（spec/locutus-platform-link.md）
+//! # url     = "wss://sinobee.ai/locutus/link"       # 節點主動連到平台；平台後台登錄這個節點的地址後才派單
+//! # slots   = 1                                     # 後端同時處理幾個請求
+//! # formats = ["openai", "anthropic"]               # 後端支援的格式（Strata 兩種都有；Ollama 只有 openai）
+//! # context = 65536
 //! # [on_demand]                                     # 有請求才啟動後端、閒置後停止（釋出顯示記憶體）
 //! # start = "sudo /srv/strata/start.sh"
 //! # stop  = "sudo /srv/strata/stop.sh"
@@ -79,6 +84,35 @@ struct Cfg {
     /// 按需載入：有請求才啟動後端，閒置後停止（釋出顯示記憶體）。
     #[serde(default)]
     on_demand: Option<borg_locutus::ondemand::OnDemandConfig>,
+    /// 平台連線：成為平台（sinobee.ai）模型轉接的供應節點（spec/locutus-platform-link.md）。
+    #[serde(default)]
+    platform: Option<PlatformCfg>,
+}
+
+#[derive(Deserialize)]
+struct PlatformCfg {
+    /// 集線器位址，例如 `wss://sinobee.ai/locutus/link`。
+    url: String,
+    /// 同時處理幾個請求（後端的並行數；Strata 預設 1）。
+    #[serde(default = "one")]
+    slots: usize,
+    /// 後端支援的格式：`openai`（`chat/completions`）、`anthropic`（`messages`）。
+    #[serde(default = "openai_only")]
+    formats: Vec<String>,
+    /// 模型的上下文長度（顯示給平台）。
+    #[serde(default)]
+    context: Option<u64>,
+    /// 後端需要的金鑰（Strata `--api-key`）；也可以用環境變數 `LOCUTUS_BACKEND_KEY`。
+    #[serde(default)]
+    backend_key: Option<String>,
+}
+
+fn one() -> usize {
+    1
+}
+
+fn openai_only() -> Vec<String> {
+    vec!["openai".into()]
 }
 
 fn default_timeout() -> u64 {
@@ -190,6 +224,7 @@ fn run(args: &[String]) -> Result<(), String> {
     if let Some(e) = &cfg.reasoning_effort {
         backend = backend.with_reasoning_effort(e.clone());
     }
+    let mut on_demand_ctl: Option<Arc<borg_locutus::ondemand::Control>> = None;
     let backend: Box<dyn borg_llm::pool::Locutus> = match &cfg.on_demand {
         None => Box::new(backend),
         Some(od) => {
@@ -217,6 +252,7 @@ fn run(args: &[String]) -> Result<(), String> {
                 od.idle_s
             );
             ctl.watch(Duration::from_secs(30));
+            on_demand_ctl = Some(ctl.clone());
             Box::new(borg_locutus::ondemand::OnDemand::new(
                 Box::new(backend),
                 ctl,
@@ -258,7 +294,16 @@ fn run(args: &[String]) -> Result<(), String> {
         .iter()
         .map(|a| a.parse().map_err(|e| format!("listen {a}: {e}")))
         .collect::<Result<_, String>>()?;
-    let l = borg_locutus::p2p::serve(Arc::new(Mutex::new(server)), &k, &listen)?;
+    let server = Arc::new(Mutex::new(server));
+    // 只供應平台的節點可以不聽任何 libp2p 位址（listen = []）
+    let addrs = if listen.is_empty() {
+        if cfg.platform.is_none() {
+            return Err("nothing to serve: listen is empty and there is no [platform]".into());
+        }
+        Vec::new()
+    } else {
+        borg_locutus::p2p::serve(server.clone(), &k, &listen)?.addrs
+    };
     println!(
         "locutusd {} serving {} ({})",
         k.address(),
@@ -271,11 +316,45 @@ fn run(args: &[String]) -> Result<(), String> {
             "public"
         }
     );
-    for a in &l.addrs {
+    for a in &addrs {
         println!("  listening {a}");
     }
     if cfg.announce.is_some() {
         println!("  endpoint  {}", endpoint(&cfg, &k)?);
+    }
+    if let Some(p) = &cfg.platform {
+        let link = borg_locutus::link::LinkConfig {
+            url: p.url.clone(),
+            models: vec![borg_locutus::link::ModelInfo {
+                id: cfg.model.clone(),
+                sha256: cfg.model_sha256.clone(),
+                vision: cfg.vision,
+                formats: p.formats.clone(),
+                context: p.context,
+                backend: cfg.backend_model.clone(),
+            }],
+            slots: p.slots.max(1),
+            backend_url: cfg.backend_url.clone(),
+            backend_key: p
+                .backend_key
+                .clone()
+                .or_else(|| std::env::var("LOCUTUS_BACKEND_KEY").ok()),
+            timeout: Duration::from_secs(cfg.timeout_s.max(600)),
+            agent: format!("locutusd/{}", env!("CARGO_PKG_VERSION")),
+        };
+        let (srv, hub) = (server.clone(), p.url.clone());
+        let on_usage: borg_locutus::link::OnUsage = Arc::new(move |i, o| {
+            if let Ok(mut s) = srv.lock() {
+                s.meter_platform(&hub, i, o);
+            }
+        });
+        borg_locutus::link::spawn(
+            link,
+            k256::ecdsa::SigningKey::from_slice(&k.secret_bytes()).map_err(|e| e.to_string())?,
+            on_demand_ctl.clone(),
+            Some(on_usage),
+        );
+        println!("  platform  {} ({} slot(s))", p.url, p.slots.max(1));
     }
     loop {
         std::thread::park();
