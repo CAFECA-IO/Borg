@@ -4,7 +4,8 @@
 （直接從 crates/borg-kernel/src/lib.rs 讀出）問每個模型，解析第一行的「結論：…」。用法（在有 Ollama 的視覺 Locutus 上）：
 
     python3 compare.py http://127.0.0.1:11434/v1 gemma4:e4b gemma4:12b \\
-        [--tasks eval/tasks-look --tasks eval/tasks-look-holdout] [--look 舊提示.txt] [--out FILE.json]
+        [--tasks eval/tasks-look --tasks eval/tasks-look-holdout] [--look 舊提示.txt] [--out FILE.json] \\
+        [--check-extra "另外請檢查…"]   # 在每題的檢查要點後面加上額外要求（模擬 drone 寫得太寬的要點）
 """
 import base64, json, pathlib, re, sys, time, urllib.request
 
@@ -28,11 +29,11 @@ def kernel_look(src=ROOT / "crates" / "borg-kernel" / "src" / "lib.rs"):
 
 LOOK = None
 
-def ask(url, model, img, context):
+def ask(url, model, img, context, task=""):
     body = {"model": model, "temperature": 0, "max_tokens": 1200, "reasoning_effort": "none",
             "messages": [{"role": "system", "content": "## look\n" + LOOK},
                          {"role": "user", "content": [
-                             {"type": "text", "text": f"## check\n{context}；依審核準則判斷。\n\n## images\n- 第 1 張：shot.png"},
+                             {"type": "text", "text": (f"## task\n{task}\n\n" if task else "") + f"## check\n{context}；依審核準則判斷。\n\n## images\n- 第 1 張：shot.png"},
                              {"type": "image_url", "image_url": {"url": "data:image/png;base64," + base64.b64encode(img).decode()}}]}]}
     req = urllib.request.Request(url.rstrip("/") + "/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json"})
     t = time.time()
@@ -41,9 +42,12 @@ def ask(url, model, img, context):
 
 def main():
     global LOOK
-    args, dirs, look, out_file = sys.argv[1:], [], None, "look-compare.json"
-    while "--tasks" in args or "--look" in args or "--out" in args:
-        for flag in ("--tasks", "--look", "--out"):
+    args, dirs, look, out_file, extra = sys.argv[1:], [], None, "look-compare.json", ""
+    # 和 Kernel 一樣附上任務原文（`## task`）；舊的比較沒有附，`--no-task` 重現舊的作法
+    with_task = "--no-task" not in args
+    args = [a for a in args if a != "--no-task"]
+    while any(f in args for f in ("--tasks", "--look", "--out", "--check-extra")):
+        for flag in ("--tasks", "--look", "--out", "--check-extra"):
             if flag in args:
                 i = args.index(flag)
                 v = args[i + 1]
@@ -52,6 +56,8 @@ def main():
                     dirs.append(pathlib.Path(v))
                 elif flag == "--look":
                     look = v
+                elif flag == "--check-extra":
+                    extra = v
                 else:
                     out_file = v
     url, models = args[0], args[1:]
@@ -64,9 +70,11 @@ def main():
             t = load_task(f.read_text(encoding="utf-8"))
             img = base64.b64decode("".join(t["setup"][0]["content_base64"].split()))
             context = re.sub(r"^shot\.png 是成果的截圖：|。用 look.*$", "", t["request"])
+            if extra:  # 模擬 drone 自己寫得太寬的檢查要點
+                context = f"{context}。{extra}"
             want = "通過" if "-ok-" in t["id"] else "有問題"
             try:
-                text, dt = ask(url, m, img, context)
+                text, dt = ask(url, m, img, context, t["request"] if with_task else "")
             except Exception as e:
                 text, dt = f"ERROR {e}", 0.0
             got = re.findall(r"結論[:：]\s*\**\s*(通過|有問題|無法判斷)", text)

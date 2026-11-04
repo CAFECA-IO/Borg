@@ -216,7 +216,7 @@ const LOOK_MAX_IMAGES: usize = 4;
 const LOOK_MAX_BYTES: usize = 5 << 20;
 
 /// `look` 的固定審核準則（PLAN §3.3）。
-const LOOK_INSTRUCTIONS: &str = "你是視覺審核者。依「check」的要點與下列準則逐張檢查圖片，只報告會讓成果不合格的「阻擋性」問題，風格偏好不算：\n\
+const LOOK_INSTRUCTIONS: &str = "你是視覺審核者。依下列準則逐張檢查圖片，只報告會讓成果不合格的「阻擋性」問題：違反下列準則，或不符合任務（task）的需求。「check」是交辦者請你特別留意的地方，只是提示：check 提到、但準則與任務都沒有要求的（例如資料來源、配色、字型、版面美感），不算問題；風格偏好也不算。準則：\n\
 - 空白、被裁切、只顯示一部分；\n\
 - 文字重疊、被遮住、無法閱讀；\n\
 - 與圖說、標題或任務需求不符；\n\
@@ -1068,10 +1068,42 @@ impl Kernel {
                 data,
             });
         }
-        // 依序獨立詢問最多 `look_reviewers` 個視覺 Locutus；全部「無法判斷」時再多問一個（有的話）
+        // 獨立詢問最多 `look_reviewers` 個視覺 Locutus：有兩個以上時同時送出（並行），
+        // 失敗的改問下一個；全部「無法判斷」時再多問一個（有的話）
         let want = self.cfg.look_reviewers.max(1);
         let mut asked: Vec<String> = Vec::new();
         let mut replies: Vec<(String, String)> = Vec::new();
+        // 已經組出的請求數（審核者編號依它遞增，日誌裡的輸入雜湊不會重複）
+        let mut built = 0usize;
+        let k = want.min(self.pool.look_count(&[]));
+        if k >= 2 {
+            built = k;
+            let roles: Vec<LookRole> = (0..k)
+                .map(|i| {
+                    if i == 0 {
+                        LookRole::First
+                    } else {
+                        LookRole::Independent(i + 1)
+                    }
+                })
+                .collect();
+            let mut pending = Vec::new();
+            for role in &roles {
+                pending.push(self.look_request(now, id, request, check, &listing, &images, role)?);
+            }
+            let reqs: Vec<LlmRequest> = pending.iter().map(|(_, r)| r.clone()).collect();
+            let route = self.look_route();
+            let results = self
+                .pool
+                .complete_parallel(&reqs, route, Purpose::Look, &[], now);
+            for ((h, _), res) in pending.iter().zip(results) {
+                if let Ok(c) = res {
+                    self.look_record(now, id, *h, &c)?;
+                    asked.push(c.locutus.clone());
+                    replies.push((c.locutus, c.text));
+                }
+            }
+        }
         loop {
             let unsure_so_far = !replies.is_empty()
                 && replies
@@ -1081,13 +1113,14 @@ impl Kernel {
             if !more || (!replies.is_empty() && !self.pool.look_available(&asked)) {
                 break;
             }
-            let role = match replies.len() {
-                0 => LookRole::First,
-                _ if unsure_so_far && replies.len() >= want => {
-                    LookRole::AfterUnsure(asked.join("、"))
-                }
-                n => LookRole::Independent(n + 1),
+            let role = if built == 0 {
+                LookRole::First
+            } else if unsure_so_far && replies.len() >= want {
+                LookRole::AfterUnsure(asked.join("、"))
+            } else {
+                LookRole::Independent(built + 1)
             };
+            built += 1;
             match self.look_ask(now, id, request, check, &listing, &images, &asked, role)? {
                 Ok((who, text)) => {
                     asked.push(who.clone());
@@ -1122,10 +1155,19 @@ impl Kernel {
         Ok(out)
     }
 
-    /// 送出一次 look 請求；`exclude` 是這次已經問過的視覺 Locutus（不再問它們）。
-    /// 回傳 Ok(Ok((Locutus, 回覆))) 或 Ok(Err(沒有可用的視覺 Locutus 的原因))。
+    /// look 的路由：圖片與檢查要點屬於主人資料。
+    fn look_route(&self) -> RouteInput {
+        RouteInput {
+            has_private_data: true,
+            private_locutus_available: self.pool_has_private(),
+            owner_forbids_public: self.cfg.owner_forbids_public,
+            public_reachable: true,
+        }
+    }
+
+    /// 組出一位審核者的 look 請求並寫進日誌（還沒送出）。
     #[allow(clippy::too_many_arguments)]
-    fn look_ask(
+    fn look_request(
         &mut self,
         now: u64,
         id: &str,
@@ -1133,9 +1175,8 @@ impl Kernel {
         check: &str,
         listing: &str,
         images: &[borg_llm::Image],
-        exclude: &[String],
-        role: LookRole,
-    ) -> Result<Result<(String, String), String>, KernelError> {
+        role: &LookRole,
+    ) -> Result<(Hash32, LlmRequest), KernelError> {
         let mut sections = vec![
             InputSection {
                 name: "look".into(),
@@ -1159,7 +1200,7 @@ impl Kernel {
             },
         ];
         // 第 2 位以後的審核者：請求內容不同（日誌裡的輸入雜湊不重複），但不透露別人的答案
-        match &role {
+        match role {
             LookRole::First => {}
             LookRole::Independent(n) => sections.push(InputSection {
                 name: "reviewer".into(),
@@ -1186,16 +1227,17 @@ impl Kernel {
             idem_key: h,
             images: images.to_vec(),
         };
-        let route = RouteInput {
-            has_private_data: true,
-            private_locutus_available: self.pool_has_private(),
-            owner_forbids_public: self.cfg.owner_forbids_public,
-            public_reachable: true,
-        };
-        let c = match self.pool.complete(&req, route, Purpose::Look, exclude, now) {
-            Ok(c) => c,
-            Err(e) => return Ok(Err(e.to_string())),
-        };
+        Ok((h, req))
+    }
+
+    /// 記下一位審核者的回覆與推論用量。
+    fn look_record(
+        &mut self,
+        now: u64,
+        id: &str,
+        h: Hash32,
+        c: &borg_llm::pool::Completion,
+    ) -> Result<(), KernelError> {
         record_reply(
             &mut self.log,
             &mut self.blobs,
@@ -1216,6 +1258,30 @@ impl Kernel {
                 cost: c.cost,
             },
         )?;
+        Ok(())
+    }
+
+    /// 送出一次 look 請求（依池的順序，失敗會換下一個）；`exclude` 是這次已經問過的視覺 Locutus。
+    /// 回傳 Ok(Ok((Locutus, 回覆))) 或 Ok(Err(沒有可用的視覺 Locutus 的原因))。
+    #[allow(clippy::too_many_arguments)]
+    fn look_ask(
+        &mut self,
+        now: u64,
+        id: &str,
+        request: &str,
+        check: &str,
+        listing: &str,
+        images: &[borg_llm::Image],
+        exclude: &[String],
+        role: LookRole,
+    ) -> Result<Result<(String, String), String>, KernelError> {
+        let (h, req) = self.look_request(now, id, request, check, listing, images, &role)?;
+        let route = self.look_route();
+        let c = match self.pool.complete(&req, route, Purpose::Look, exclude, now) {
+            Ok(c) => c,
+            Err(e) => return Ok(Err(e.to_string())),
+        };
+        self.look_record(now, id, h, &c)?;
         Ok(Ok((c.locutus, c.text)))
     }
 

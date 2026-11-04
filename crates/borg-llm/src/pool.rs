@@ -284,6 +284,15 @@ impl Pool {
             .any(|m| Self::up(m, now) && !exclude.iter().any(|e| e == m.l.id()))
     }
 
+    /// 目前有幾個 `exclude` 以外、沒在冷卻中、能看圖片的 Locutus。
+    pub fn look_count(&self, exclude: &[String]) -> usize {
+        let now = Instant::now();
+        self.members
+            .iter()
+            .filter(|m| m.l.vision() && Self::up(m, now) && !exclude.iter().any(|e| e == m.l.id()))
+            .count()
+    }
+
     /// 目前是否有 `exclude` 以外、能看圖片的 Locutus（`look` 的第二意見用）。
     pub fn look_available(&self, exclude: &[String]) -> bool {
         let now = Instant::now();
@@ -309,18 +318,14 @@ impl Pool {
         }
     }
 
-    /// 送出一個請求。`route` 決定候選類別；`exclude` 是不能使用的 Locutus（裁決時為產生動作的那一個）。
-    pub fn complete(
-        &mut self,
+    /// 候選成員（依偏好的類別、再依估計價格排序；不檢查是否在冷卻中）。
+    fn candidates(
+        &self,
         req: &LlmRequest,
         route: RouteInput,
         purpose: Purpose,
         exclude: &[String],
-        now_s: u64,
-    ) -> Result<Completion, PoolError> {
-        if let Some(name) = self.vault.find_in(&req.prompt) {
-            return Err(PoolError::SecretInRequest(name));
-        }
+    ) -> Result<(Route, Vec<usize>), PoolError> {
         let preferred = crate::route(route)
             .map_err(|_| PoolError::NoneAvailable(Route::Public, String::new()))?;
         // 候選順序：偏好的類別在前；主人資料且主人禁止公開時，公開 Locutus 不列入。
@@ -348,6 +353,120 @@ impl Pool {
                 m.l.price().cost(&est_usage),
             )
         });
+
+        Ok((preferred, order))
+    }
+
+    /// 把各自的請求同時送給不同的 Locutus（`look` 的多位審核者並行判讀）。
+    ///
+    /// 依 [`Pool::complete`] 的候選順序，選出前 `reqs.len()` 個沒在冷卻中的成員（排除 `exclude`），
+    /// 第 i 個請求給第 i 個成員，各自在一條執行緒上執行。不做故障轉移：失敗的成員進入冷卻，
+    /// 那個請求回傳錯誤，由呼叫端決定要不要改用 [`Pool::complete`] 再問別人。選不到成員的請求也回傳錯誤。
+    pub fn complete_parallel(
+        &mut self,
+        reqs: &[LlmRequest],
+        route: RouteInput,
+        purpose: Purpose,
+        exclude: &[String],
+        now_s: u64,
+    ) -> Vec<Result<Completion, PoolError>> {
+        let Some(first) = reqs.first() else {
+            return vec![];
+        };
+        for r in reqs {
+            if let Some(name) = self.vault.find_in(&r.prompt) {
+                return reqs
+                    .iter()
+                    .map(|_| Err(PoolError::SecretInRequest(name.clone())))
+                    .collect();
+            }
+        }
+        let (preferred, order) = match self.candidates(first, route, purpose, exclude) {
+            Ok(x) => x,
+            Err(e) => return reqs.iter().map(|_| Err(e.clone())).collect(),
+        };
+        let now = Instant::now();
+        let chosen: Vec<usize> = order
+            .into_iter()
+            .filter(|&i| Self::up(&self.members[i], now))
+            .take(reqs.len())
+            .collect();
+        let timeout = self.attempt_timeout;
+        // 每個被選到的成員各借出一個 &mut，平行呼叫
+        let mut slots: Vec<(usize, &mut Member)> = self
+            .members
+            .iter_mut()
+            .enumerate()
+            .filter(|(i, _)| chosen.contains(i))
+            .collect();
+        slots.sort_by_key(|(i, _)| chosen.iter().position(|c| c == i));
+        let raw: Vec<(usize, Result<LlmReply, LocutusError>)> = std::thread::scope(|sc| {
+            let handles: Vec<_> = slots
+                .iter_mut()
+                .zip(reqs)
+                .map(|((i, m), r)| {
+                    let i = *i;
+                    let l = &mut m.l;
+                    sc.spawn(move || (i, l.complete(r, timeout)))
+                })
+                .collect();
+            handles
+                .into_iter()
+                .map(|h| {
+                    h.join().unwrap_or_else(|_| {
+                        (
+                            usize::MAX,
+                            Err(LocutusError::Unreachable("panicked".into())),
+                        )
+                    })
+                })
+                .collect()
+        });
+        let mut out = Vec::with_capacity(reqs.len());
+        for (k, req) in reqs.iter().enumerate() {
+            let Some((i, res)) = raw.get(k) else {
+                out.push(Err(PoolError::NoneAvailable(
+                    preferred,
+                    " (no other Locutus for this request)".into(),
+                )));
+                continue;
+            };
+            let i = *i;
+            match res {
+                Ok(reply) if i != usize::MAX => {
+                    out.push(self.settle(i, req, reply.clone(), vec![], now_s));
+                }
+                Ok(_) => out.push(Err(PoolError::NoneAvailable(preferred, String::new()))),
+                Err(e) => {
+                    let m = &mut self.members[i];
+                    let id = m.l.id().to_owned();
+                    m.down_until = Some(Instant::now() + self.cooldown);
+                    if *e == LocutusError::Timeout {
+                        *self.suspicion.entry(id.clone()).or_default() += 1;
+                    }
+                    out.push(Err(PoolError::NoneAvailable(
+                        preferred,
+                        format!(" ({id}: {e})"),
+                    )));
+                }
+            }
+        }
+        out
+    }
+
+    /// 送出一個請求。`route` 決定候選類別；`exclude` 是不能使用的 Locutus（裁決時為產生動作的那一個）。
+    pub fn complete(
+        &mut self,
+        req: &LlmRequest,
+        route: RouteInput,
+        purpose: Purpose,
+        exclude: &[String],
+        now_s: u64,
+    ) -> Result<Completion, PoolError> {
+        if let Some(name) = self.vault.find_in(&req.prompt) {
+            return Err(PoolError::SecretInRequest(name));
+        }
+        let (preferred, order) = self.candidates(req, route, purpose, exclude)?;
 
         let start = Instant::now();
         let mut failovers = Vec::new();
@@ -630,6 +749,46 @@ pub(crate) mod tests {
             .complete(&req("b"), public(), Purpose::Step, &[], 1)
             .unwrap();
         assert!(c.failovers.is_empty());
+    }
+
+    #[test]
+    fn complete_parallel_runs_members_at_the_same_time() {
+        let mut pool = Pool::new(Box::new(ApproxTokenizer));
+        for (id, price) in [("a", 100), ("b", 200)] {
+            let mut f = Fake::new(id, Route::Public, price);
+            f.delay = Duration::from_millis(400);
+            pool.add(Box::new(f), None);
+        }
+        let reqs = [req("one"), req("two"), req("three")];
+        let t = Instant::now();
+        let out = pool.complete_parallel(&reqs, public(), Purpose::Step, &[], 0);
+        let took = t.elapsed();
+        assert!(
+            took < Duration::from_millis(750),
+            "ran one after another: {took:?}"
+        );
+        // 依候選順序（便宜的先）各處理一個；第三個請求沒有成員
+        assert_eq!(out[0].as_ref().unwrap().locutus, "a");
+        assert_eq!(out[1].as_ref().unwrap().locutus, "b");
+        assert!(matches!(out[2], Err(PoolError::NoneAvailable(..))));
+        // 排除的成員不會被選
+        let out = pool.complete_parallel(&reqs[..1], public(), Purpose::Step, &["a".into()], 1);
+        assert_eq!(out[0].as_ref().unwrap().locutus, "b");
+    }
+
+    #[test]
+    fn complete_parallel_reports_a_failed_member_and_cools_it_down() {
+        let mut pool = Pool::new(Box::new(ApproxTokenizer));
+        let mut bad = Fake::new("bad", Route::Public, 100);
+        bad.fail = Some(LocutusError::Unreachable("connection refused".into()));
+        pool.add(Box::new(bad), None);
+        pool.add(Box::new(Fake::new("good", Route::Public, 200)), None);
+        let out = pool.complete_parallel(&[req("x"), req("y")], public(), Purpose::Step, &[], 0);
+        assert!(matches!(&out[0], Err(PoolError::NoneAvailable(_, w)) if w.contains("bad")));
+        assert_eq!(out[1].as_ref().unwrap().locutus, "good");
+        // 冷卻中：下次只選得到 good
+        let out = pool.complete_parallel(&[req("z")], public(), Purpose::Step, &[], 1);
+        assert_eq!(out[0].as_ref().unwrap().locutus, "good");
     }
 
     #[test]

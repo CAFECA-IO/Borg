@@ -41,6 +41,7 @@ struct Script {
     down: bool,
     vision: bool,
     images_seen: Arc<Mutex<usize>>,
+    delay: Duration,
 }
 
 impl Script {
@@ -55,6 +56,7 @@ impl Script {
             down: false,
             vision: false,
             images_seen: Arc::new(Mutex::new(0)),
+            delay: Duration::ZERO,
         }
     }
 }
@@ -79,6 +81,7 @@ impl Locutus for Script {
     }
     fn complete(&mut self, req: &LlmRequest, _t: Duration) -> Result<LlmReply, LocutusError> {
         *self.images_seen.lock().unwrap() += req.images.len();
+        std::thread::sleep(self.delay);
         if self.down {
             return Err(LocutusError::Unreachable("down".into()));
         }
@@ -1730,6 +1733,15 @@ fn look_sends_images_to_a_vision_locutus_only() {
 /// look 的審核者：`eyes` 依序是各視覺 Locutus 的回覆，`reviewers` 是 `look_reviewers`。
 /// 回傳（觀察, 每個視覺 Locutus 收到的請求）。
 fn run_look(name: &str, eyes: &[&str], reviewers: usize) -> (Vec<String>, Vec<Vec<String>>) {
+    run_look_with(name, eyes, reviewers, |_, _| {})
+}
+
+fn run_look_with(
+    name: &str,
+    eyes: &[&str],
+    reviewers: usize,
+    tweak: impl Fn(usize, &mut Script),
+) -> (Vec<String>, Vec<Vec<String>>) {
     const PNG: &[u8] = &[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0];
     let actor = Script::new(
         "loc-actor",
@@ -1744,6 +1756,7 @@ fn run_look(name: &str, eyes: &[&str], reviewers: usize) -> (Vec<String>, Vec<Ve
     for (i, reply) in eyes.iter().enumerate() {
         let mut eye = Script::new(&format!("loc-eye{}", i + 1), &[reply]);
         eye.vision = true;
+        tweak(i, &mut eye);
         seen.push(eye.seen.clone());
         pool.add_look(Box::new(eye));
     }
@@ -1809,6 +1822,42 @@ fn look_asks_two_vision_locutus_and_any_problem_counts() {
         "{obs:?}"
     );
     assert_eq!(seen[0].len(), 1);
+}
+
+/// 兩位審核者同時送出：總時間約等於最慢的一位，不是相加。
+#[test]
+fn look_reviewers_run_in_parallel() {
+    const PASS: &str = "結論：通過";
+    let t = std::time::Instant::now();
+    let (obs, seen) = run_look_with("look-parallel", &[PASS, PASS], 2, |_, e| {
+        e.delay = Duration::from_millis(600);
+    });
+    let took = t.elapsed();
+    assert!(
+        took < Duration::from_millis(1100),
+        "reviewers ran one after another: {took:?}"
+    );
+    assert_eq!((seen[0].len(), seen[1].len()), (1, 1));
+    assert_eq!(borg_kernel::look_verdict(&obs[0]), Some("通過"));
+}
+
+/// 並行的一位斷線：改問下一個視覺 Locutus，仍然湊滿兩位；日誌可以重建。
+#[test]
+fn a_reviewer_that_is_down_is_replaced_by_the_next() {
+    const PASS: &str = "結論：通過";
+    const BAD: &str = "觀察：按鈕重疊\n結論：有問題";
+    let (obs, seen) = run_look_with("look-down", &[PASS, PASS, BAD], 2, |i, e| {
+        e.down = i == 0;
+    });
+    assert!(
+        obs[0].contains("（look，1 張，loc-eye2）")
+            && obs[0].contains("（look，1 張，loc-eye3）")
+            && !obs[0].contains("（look，1 張，loc-eye1）"),
+        "{obs:?}"
+    );
+    assert_eq!(borg_kernel::look_verdict(&obs[0]), Some("有問題"));
+    // eye1 收到請求但斷線；eye3 是第 3 位（編號不和失敗的那一位重複）
+    assert!(seen[2][0].contains("第 3 位視覺審核者"), "{:?}", seen[2]);
 }
 
 /// 兩位都「無法判斷」時再問第三位；只問一位（`look_reviewers = 1`）時，「無法判斷」改問下一位。
