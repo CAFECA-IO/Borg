@@ -161,7 +161,7 @@ def render(browser, html, how):
         with tempfile.TemporaryDirectory() as d:
             pdf = pathlib.Path(d) / "doc.pdf"
             page.pdf(path=str(pdf), format="A4", margin={"top": "20mm", "bottom": "20mm", "left": "18mm", "right": "18mm"})
-            subprocess.run(["pdftoppm", "-png", "-r", "80", "-f", "1", "-l", "1", "-singlefile", str(pdf), str(pathlib.Path(d) / "p")], check=True)
+            subprocess.run(["pdftoppm", "-png", "-r", "150", "-f", "1", "-l", "1", "-singlefile", str(pdf), str(pathlib.Path(d) / "p")], check=True)
             png = (pathlib.Path(d) / "p.png").read_bytes()
         page.close()
         return png

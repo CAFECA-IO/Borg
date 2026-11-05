@@ -70,7 +70,8 @@ impl KernelConfig {
             model: "drone-lm".into(),
             default_max_steps: 30,
             default_budget: 0,
-            max_tokens: 1024,
+            // 長任務常一次寫出整個腳本：1024 時 Qwen3.8 的答案被截斷，Strata 以 HTTP 502 回應（2026-11-05 長任務題組）
+            max_tokens: 4096,
             step_timeout: Duration::from_secs(600),
             anchor_every: 12,
             owner_forbids_public: false,
@@ -169,7 +170,7 @@ const FORMAT: &str = "每一步只輸出一個 JSON 物件（行動格式）：\
 - {\"action\":\"run\",\"shell\":\"ls logs/*.log | sort > list.txt\"}：需要管線、重導向、萬用字元、迴圈或多個指令時用 shell\n\
 - {\"action\":\"write\",\"path\":…,\"content\":…}：寫檔\n\
 - {\"action\":\"recall\",\"query\":…}：查記憶與知識\n\
-- {\"action\":\"look\",\"paths\":[\"shot.png\"],\"check\":\"圖表的座標軸有沒有單位\"}：看工作目錄內的圖片（png、jpg、webp、gif，最多 4 張）並依 check 審核；網頁或文件要先轉成圖片\n\
+- {\"action\":\"look\",\"paths\":[\"shot.png\"],\"check\":\"圖表的座標軸有沒有單位\"}：看工作目錄內的圖片（png、jpg、webp、gif，最多 4 張）並依 check 審核；網頁或文件要先轉成圖片（PDF 用 150 dpi 以上）\n\
 - {\"action\":\"done\",\"summary\":…}：完成，附上結果摘要\n\
 （ask_remote、delegate 在這個版本還不能用）\n\
 每個動作都會先經過指令檢驗；被禁止或被裁決者拒絕時，換別的做法或判斷無法完成。\n\
@@ -1044,7 +1045,7 @@ impl Kernel {
                 "gif" => "image/gif",
                 _ => {
                     return Ok(format!(
-                        "{ERROR_PREFIX}look 只接受 png、jpg、webp、gif（{p}）；網頁、PDF 或 SVG 請先轉成圖片"
+                        "{ERROR_PREFIX}look 只接受 png、jpg、webp、gif（{p}）；網頁、PDF 或 SVG 請先轉成圖片（PDF 至少 150 dpi，例如 pdftoppm -png -r 150；解析度太低時小字看不清，審核會猜錯）"
                     ))
                 }
             };
