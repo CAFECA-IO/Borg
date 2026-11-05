@@ -12,4 +12,5 @@
 | `crates/rpc/src/call.rs` | `eth_call`／`eth_estimateGas` 的 EVM 使用 `BoltPrecompiles` | 以 `eth_call` 讀取協定狀態 |
 | `crates/rpc/src/lib.rs` | `HeadState` 實作 `protocol_check`（對最新狀態執行 `validate_tx`） | 交易池收單時就套用帳戶規則 |
 | `crates/txpool/src/lib.rs` | `AccountState::protocol_check`（預設不檢查）、`AddError::Protocol`、`PooledTx::free`（免費交易的 tip 視為 0、成本只有 value） | 收單時拒絕違規交易；免費系統交易能排進區塊 |
+| `crates/node/src/devnet.rs` | `DevnetArgs.host`（`#[arg(skip)]`），交給 RPC 的 `bolt_hostBlocks`／`bolt_getBlocks` | Vinculum 物件（C1.5）：`borg-chain devnet` 以 `<datadir>/objects/` 保存 git 物件區塊 |
 | `Cargo.lock` | 加入 `borg-protocol`、`borg-node` | 新 crate |

@@ -49,6 +49,9 @@ pub struct DevnetArgs {
     /// P2P options.
     #[command(flatten)]
     pub p2p: P2pArgs,
+    /// Borg patch: block hosting for `bolt_hostBlocks` / `bolt_getBlocks` (Vinculum objects).
+    #[arg(skip)]
+    pub host: Option<Arc<dyn bolt_rpc::BlockHost>>,
 }
 
 fn now() -> u64 {
@@ -77,7 +80,7 @@ pub async fn run(args: DevnetArgs) -> Result<()> {
         chain: chain.clone(),
         pool: pool.clone(),
         client_version: crate::CLIENT_VERSION.to_string(),
-        host: None,
+        host: args.host.clone(), // Borg patch
         relay: None,
         forwarder: None,
     };

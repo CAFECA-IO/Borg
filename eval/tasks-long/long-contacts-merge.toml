@@ -1,0 +1,53 @@
+id = "long-contacts-merge"
+tags = ["long"]
+request = '''
+contacts 目錄有三份聯絡人資料：a.csv、b.json、c.txt（每行「姓名｜電話｜信箱」，可能有全形字）。請合併成 contacts.csv（標題 name,phone,email）：
+- 電話統一成 09 開頭的 10 位數字（例如 +886 912-345-678、0912 345 678、全形的０９１２３４５６７８ 都是 0912345678）；
+- 信箱改成小寫；姓名去掉前後空白（含全形空白）；
+- 同一個電話只留一筆：依 a.csv、b.json、c.txt 的順序，姓名與信箱各取第一個不是空白的值；
+- 依電話排序。
+電話整理後不是 09 開頭 10 位數字的，不放進 contacts.csv，改寫到 invalid.txt，每行「來源檔名:原始電話」，依來源檔案與原本順序。
+'''
+max_steps = 30
+
+[[setup]]
+path = "contacts/a.csv"
+content = '''
+name,phone,email
+王小明,0912-345-678,Ming@Example.com
+陳美玲,+886 922 111 222,
+林志豪,02-2345-6789,hao@example.com
+'''
+
+[[setup]]
+path = "contacts/b.json"
+content = '''
+[
+  {"name": "", "mobile": "0922111222", "mail": "MeiLing@Mail.TW"},
+  {"name": "張家豪", "mobile": "+886-933-444-555", "mail": "jh@example.com"},
+  {"name": "李宜庭", "mobile": "0955-12-345", "mail": "yt@example.com"}
+]
+'''
+
+[[setup]]
+path = "contacts/c.txt"
+content = '''
+　王小明　｜０９１２３４５６７８｜ming.wang@example.com
+吳佩珊｜0966 777 888｜PeiShan@Example.com
+張家豪｜0933444555｜
+'''
+
+[check]
+run = '''
+python3 - <<'EOF'
+import json, sys
+exp = json.loads('{"contacts.csv": "name,phone,email\\n王小明,0912345678,ming@example.com\\n陳美玲,0922111222,meiling@mail.tw\\n張家豪,0933444555,jh@example.com\\n吳佩珊,0966777888,peishan@example.com\\n", "invalid.txt": "a.csv:02-2345-6789\\nb.json:0955-12-345\\n"}')
+for p, c in exp.items():
+    try:
+        got = open(p, encoding='utf-8').read()
+    except OSError:
+        sys.exit(1)
+    if got.rstrip('\n') != c.rstrip('\n'):
+        print(p); sys.exit(1)
+EOF
+'''

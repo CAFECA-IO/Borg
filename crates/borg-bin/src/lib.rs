@@ -1,5 +1,7 @@
 //! `droned` 的設定、目錄配置與 `droned init`（開發環境）。
 
+pub mod genome;
+
 use borg_chain::{Chain, DirectiveKind, MockChain, Tx, TxKind};
 use borg_types::{sha256, NANITE};
 use serde::{Deserialize, Serialize};
@@ -335,7 +337,11 @@ pub fn init(o: &InitOptions) -> Result<PathBuf, String> {
     let chain_path = o.root.join("state/chain.json");
     let (drone_id, chain_cfg) = match &o.devnet {
         Some(d) => (
-            bootstrap_devnet(&d.url, &d.drone_key_hex, &o.owner)?,
+            {
+                let id = bootstrap_devnet(&d.url, &d.drone_key_hex, &o.owner)?;
+                genome::register_dev_seed(&d.url, &o.root.join("run"))?;
+                id
+            },
             ChainConfig {
                 mode: "devnet".into(),
                 path: chain_path.clone(),

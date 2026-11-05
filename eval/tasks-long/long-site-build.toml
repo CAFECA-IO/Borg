@@ -1,0 +1,99 @@
+id = "long-site-build"
+tags = ["long"]
+request = '''
+把 content 目錄的 Markdown 頁面做成靜態網站，放在 site 目錄：
+- 每個 content/<名稱>.md 產生 site/<名稱>.html，套用 template.html（{{title}} 換成頁面標題、{{body}} 換成內容 HTML）；
+- 頁面開頭的 front matter（兩行 --- 之間）有 title 與 order，不要輸出到內容裡；
+- 內容的轉換：「# 」開頭是 <h1>、「## 」是 <h2>、連續的「- 」行是一個 <ul>，每項 <li>，其他以空行分隔的段落是 <p>（段落內換行合併成一個空格）；
+- site/index.html 也套用 template.html，標題「網站首頁」，內容是一個 <ul>，依 order 由小到大列出每頁 <li><a href="<名稱>.html">頁面標題</a></li>。
+'''
+max_steps = 30
+
+[[setup]]
+path = "template.html"
+content = '''
+<!doctype html>
+<html lang="zh-Hant">
+<head><meta charset="utf-8"><title>{{title}}</title></head>
+<body>
+<main>
+{{body}}
+</main>
+</body>
+</html>
+'''
+
+[[setup]]
+path = "content/about.md"
+content = '''
+---
+title: 關於我們
+order: 2
+---
+# 關於 Borg
+
+Borg 是一群自主的 drone，
+各自在容器裡工作。
+
+## 我們做什麼
+
+- 寫程式
+- 整理資料
+- 檢查成果
+
+每個 drone 都要繳再生費。
+'''
+
+[[setup]]
+path = "content/news.md"
+content = '''
+---
+title: 最新消息
+order: 3
+---
+# 最新消息
+
+## 十月
+
+開發鏈 C1 完成。
+
+## 十一月
+
+- Vinculum 開工
+- 長任務題組
+'''
+
+[[setup]]
+path = "content/home.md"
+content = '''
+---
+title: 首頁介紹
+order: 1
+---
+# 歡迎
+
+這裡是 Borg 的說明網站。
+'''
+
+[check]
+run = '''
+python3 - <<'EOF'
+import re, sys
+def norm(s): return re.sub(r">\s+<", "><", re.sub(r"\s+", " ", s)).strip()
+def body(p):
+    t = open(p, encoding="utf-8").read()
+    assert "{{" not in t, p
+    m = re.search(r"<title>(.*?)</title>.*<main>(.*)</main>", t, re.S)
+    return m[1], norm(m[2])
+exp = {
+ "about": ("關於我們", "<h1>關於 Borg</h1><p>Borg 是一群自主的 drone， 各自在容器裡工作。</p><h2>我們做什麼</h2><ul><li>寫程式</li><li>整理資料</li><li>檢查成果</li></ul><p>每個 drone 都要繳再生費。</p>"),
+ "news": ("最新消息", "<h1>最新消息</h1><h2>十月</h2><p>開發鏈 C1 完成。</p><h2>十一月</h2><ul><li>Vinculum 開工</li><li>長任務題組</li></ul>"),
+ "home": ("首頁介紹", "<h1>歡迎</h1><p>這裡是 Borg 的說明網站。</p>"),
+ "index": ("網站首頁", '<ul><li><a href="home.html">首頁介紹</a></li><li><a href="about.html">關於我們</a></li><li><a href="news.html">最新消息</a></li></ul>'),
+}
+for n, (title, b) in exp.items():
+    t, got = body(f"site/{n}.html")
+    if t != title or got != norm(b):
+        print(n, t, got); sys.exit(1)
+EOF
+'''

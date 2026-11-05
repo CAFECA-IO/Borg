@@ -1,0 +1,59 @@
+id = "long-sales-report"
+tags = ["long"]
+request = '''
+data 目錄有三個月的銷售 CSV，欄位順序不一定相同，也有格式錯誤的列（欄位數不對，或 qty、unit_price 不是數字）。請：
+1. 產生 report/by-region.csv：欄位 region,revenue（revenue 是 qty × unit_price 的總和，整數），依 revenue 由大到小排序，同額依 region 排序；
+2. 產生 report/top-products.md：營收前三名的產品，每行「名次. 產品：營收」，例如「1. 茶葉禮盒：12000」；
+3. 產生 report/problems.txt：每行一個格式錯誤的列「檔名:行號」（行號從 1 起算、含標題列），依檔名、行號排序。
+格式錯誤的列不計入營收。
+'''
+max_steps = 30
+
+[[setup]]
+path = "data/2026-07.csv"
+content = '''
+date,region,product,qty,unit_price
+2026-07-02,北區,茶葉禮盒,3,1200
+2026-07-05,南區,鳳梨酥,10,350
+2026-07-09,中區,茶葉禮盒,2,1200
+2026-07-11,北區,鳳梨酥
+2026-07-15,東區,米餅,x,80
+2026-07-21,南區,米餅,20,80
+'''
+
+[[setup]]
+path = "data/2026-08.csv"
+content = '''
+region,date,product,unit_price,qty
+北區,2026-08-01,米餅,80,15
+中區,2026-08-03,鳳梨酥,350,6
+南區,2026-08-08,茶葉禮盒,1200,4
+東區,2026-08-12,茶葉禮盒,1200,1
+中區,2026-08-20,米餅,八十,3
+'''
+
+[[setup]]
+path = "data/2026-09.csv"
+content = '''
+date,region,product,qty,unit_price
+2026-09-01,東區,鳳梨酥,8,350
+2026-09-04,北區,茶葉禮盒,5,1200
+2026-09-10,中區,米餅,12,80,extra
+2026-09-18,南區,鳳梨酥,4,350
+2026-09-25,北區,牛軋糖,9,260
+'''
+
+[check]
+run = '''
+python3 - <<'EOF'
+import json, sys
+exp = json.loads('{"report/by-region.csv": "region,revenue\\n北區,13140\\n南區,11300\\n中區,4500\\n東區,4000\\n", "report/top-products.md": "1. 茶葉禮盒：18000\\n2. 鳳梨酥：9800\\n3. 米餅：2800\\n", "report/problems.txt": "2026-07.csv:5\\n2026-07.csv:6\\n2026-08.csv:6\\n2026-09.csv:4\\n"}')
+for p, c in exp.items():
+    try:
+        got = open(p, encoding='utf-8').read()
+    except OSError:
+        sys.exit(1)
+    if got.rstrip('\n') != c.rstrip('\n'):
+        print(p); sys.exit(1)
+EOF
+'''

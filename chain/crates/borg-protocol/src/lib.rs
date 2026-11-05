@@ -16,6 +16,7 @@
 
 pub mod abi;
 pub mod store;
+pub mod vinculum;
 
 use abi::IBorgProtocol::{self as I, IBorgProtocolCalls as Call};
 use alloy_primitives::{Address, B256, Bytes, Log, Signature, U256, address, keccak256};
@@ -76,9 +77,9 @@ pub const PARAMS: &[&str] = &[
 
 // Gas of precompile calls (provisional schedule, C0 §5.4).
 const G_VIEW: u64 = 2_000;
-const G_WRITE: u64 = 25_000;
+pub(crate) const G_WRITE: u64 = 25_000;
 const G_REGISTER: u64 = 60_000;
-const G_PER_WORD: u64 = 5_000;
+pub(crate) const G_PER_WORD: u64 = 5_000;
 
 /// The Borg protocol.
 #[derive(Debug, Default)]
@@ -188,7 +189,7 @@ fn set_param(st: &mut Store<'_>, name: &str, value: U256) -> Result<(), String> 
 
 // ---------------------------------------------------------------- roles, epoch
 
-fn platform(st: &mut Store<'_>) -> Result<Address, String> {
+pub(crate) fn platform(st: &mut Store<'_>) -> Result<Address, String> {
     st.get_addr(slot("role", &[b"platform"]))
 }
 
@@ -395,16 +396,19 @@ fn revert(msg: impl Into<String>, gas: u64) -> CallResult {
     CallResult::Revert { output, gas }
 }
 
-fn words(n: usize) -> u64 {
+pub(crate) fn words(n: usize) -> u64 {
     n.div_ceil(32) as u64
 }
 
-fn log(st: &mut Store<'_>, ev: &impl SolEvent) {
+pub(crate) fn log(st: &mut Store<'_>, ev: &impl SolEvent) {
     st.state().log(Log { address: PROTOCOL, data: ev.encode_log_data() });
 }
 
 impl BorgProtocol {
     fn view(&self, st: &mut Store<'_>, call: Call) -> Result<Option<Vec<u8>>, String> {
+        if let Some(out) = vinculum::view(st, &call)? {
+            return Ok(Some(out));
+        }
         Ok(Some(match call {
             Call::accountOf(c) => {
                 let a = c.account;
@@ -519,6 +523,9 @@ impl BorgProtocol {
             Ok(st.acct_u64(me, Field::Kind)? == KIND_DRONE as u64)
         };
         let status = |st: &mut Store<'_>, a: Address| st.acct_u64(a, Field::Status);
+        if let Some(g) = vinculum::write(st, me, &call)? {
+            return Ok(g);
+        }
         match call {
             Call::register(r) => {
                 if st.acct_u64(me, Field::Kind)? != 0 {
@@ -808,6 +815,7 @@ impl ProtocolHooks for BorgProtocol {
             Some(s) if s == I::activateCall::SELECTOR || s == I::anchorCall::SELECTOR => {
                 kind == KIND_DRONE as u64
             }
+            Some(s) if vinculum::free_for_drones(s) => kind == KIND_DRONE as u64,
             _ => false,
         };
         let free = tx.max_fee_per_gas == 0

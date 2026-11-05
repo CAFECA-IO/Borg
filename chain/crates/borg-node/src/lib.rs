@@ -1,5 +1,7 @@
 //! Borg chain node library: development genesis and keys (`docs/design/CHAIN-C0.md`).
 
+pub mod objects;
+
 use alloy_primitives::{Address, U256};
 use anyhow::{Context, Result, bail};
 use std::path::PathBuf;

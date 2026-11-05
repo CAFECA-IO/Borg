@@ -31,6 +31,8 @@ usage:
   droned run [--config FILE]
   droned sandbox-check [--config FILE]
   droned id [--config FILE]
+  droned genome push [--config FILE]
+  droned genome clone --root DIR --chain-url URL --genome-key-file FILE   (rebirth; the drone key goes in DIR/state/keys/drone.key first)
   droned --version";
 
 fn flag(args: &[String], name: &str) -> Option<String> {
@@ -50,6 +52,7 @@ fn main() -> ExitCode {
         Some("id") => cmd_id(&args[1..]),
         Some("run") => cmd_run(&args[1..]),
         Some("sandbox-check") => cmd_sandbox_check(&args[1..]),
+        Some("genome") => cmd_genome(&args[1..]),
         _ => Err(USAGE.to_owned()),
     };
     match r {
@@ -129,6 +132,48 @@ fn cmd_init(args: &[String]) -> Result<(), String> {
     println!("config: {}", path.display());
     println!("next: droned run --config {}", path.display());
     Ok(())
+}
+
+/// 基因組倉庫（Vinculum，CHAIN §4.5）：`push` 把 `<root>/drone` 的快照推到 `borg://<drone>/genome`（私人、加密）；
+/// `clone` 在另一台機器上以 drone 金鑰與基因組金鑰轉生。
+fn cmd_genome(args: &[String]) -> Result<(), String> {
+    match args.first().map(String::as_str) {
+        Some("push") => {
+            let cfg = DronedConfig::load(&config_path(args))?;
+            let url = cfg
+                .chain
+                .url
+                .clone()
+                .ok_or("genome push needs a chain (droned init --chain devnet)")?;
+            let head = borg_bin::genome::push(&cfg.root, &url, &drone_key(&cfg.root)?.to_hex())?;
+            println!(
+                "genome {head} pushed to borg://{}/genome",
+                drone_key(&cfg.root)?.address()
+            );
+            Ok(())
+        }
+        Some("clone") => {
+            let root = PathBuf::from(flag(args, "--root").ok_or("--root DIR")?);
+            let url = flag(args, "--chain-url").ok_or("--chain-url URL")?;
+            let kf = flag(args, "--genome-key-file").ok_or("--genome-key-file FILE")?;
+            let k = std::fs::read_to_string(&kf).map_err(|e| format!("{kf}: {e}"))?;
+            let k: [u8; 32] = hex::decode(k.trim())
+                .ok()
+                .and_then(|v| v.try_into().ok())
+                .ok_or("genome key: 64 hex")?;
+            let p = borg_bin::drone_key_path(&root);
+            if !p.exists() {
+                return Err(format!("put the drone key in {} first", p.display()));
+            }
+            let head = borg_bin::genome::clone(&root, &url, &drone_key(&root)?.to_hex(), k)?;
+            println!(
+                "reborn from genome {head} in {}",
+                root.join("drone").display()
+            );
+            Ok(())
+        }
+        _ => Err(USAGE.to_owned()),
+    }
 }
 
 /// drone 的金鑰：不存在就產生（0600）。

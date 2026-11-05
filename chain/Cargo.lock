@@ -1770,6 +1770,7 @@ dependencies = [
  "alloy-sol-types",
  "anyhow",
  "bolt-chain",
+ "bolt-ipld",
  "bolt-primitives",
  "bolt-rpc",
  "bolt-txpool",

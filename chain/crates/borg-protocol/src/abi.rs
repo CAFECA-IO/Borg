@@ -23,6 +23,15 @@ alloy_sol_types::sol! {
         function registerLocutus(string endpoint, bool isPrivate, bool vision) external;
         function setModel(string model, uint256 inputPrice, uint256 cachedPrice, uint256 outputPrice, uint64 cacheTtl) external;
 
+        // Vinculum (CHAIN.md §4.5, C1.5). `refs` is packed `(u16 name length ‖ name ‖ bytes32 oid)*`;
+        // `commits` is packed `bytes32*`. Object ids are git SHA-256 object ids.
+        function createRepo(string name, uint8 kind, bool isPrivate, string license, bytes32 root, bytes32 rootTree) external;
+        function setMaintainer(bytes32 repo, address who, bool allowed) external;
+        function setRefs(bytes32 repo, bytes32 expected, bytes32 manifest, bytes refs, bytes commits) external;
+        function promise(bytes32 commitment) external;
+        function claim(bytes32 repo, bytes32 unit, bytes32 commit) external;
+        function addSeed(bytes32 tree) external;
+
         // Views.
         function accountOf(address account) external view returns (uint8 kind, uint8 status, uint64 ownerId, address owner, address controller, uint64 activatedEpoch, uint256 debt, uint256 floor, bytes32 anchorHead, uint64 anchorEvents);
         function limitsOf(address drone) external view returns (uint256 perTx, uint256 daily, uint256 spentThisEpoch);
@@ -36,10 +45,21 @@ alloy_sol_types::sol! {
         function locutusAt(uint256 index) external view returns (address operator, string endpoint, bool isPrivate, bool vision, uint256 models);
         function modelAt(address operator, uint256 index) external view returns (string model, uint256 inputPrice, uint256 cachedPrice, uint256 outputPrice, uint64 cacheTtl);
         function burned() external view returns (uint256);
+        function repo(bytes32 id) external view returns (address owner, uint8 kind, bool isPrivate, string name, string license, bytes32 manifest, uint64 updated, bytes32 root);
+        function repoRef(bytes32 id, string name) external view returns (bytes32 oid);
+        function isMaintainer(bytes32 id, address who) external view returns (bool);
+        function rootOwner(bytes32 root) external view returns (address account, bytes32 repo);
+        function commitMeta(bytes32 oid) external view returns (bytes32 repo, address author, uint64 blockNumber);
+        function unitClaim(bytes32 unit) external view returns (address contributor, bytes32 repo, bytes32 commit, uint64 promisedAt);
+        function promisedAt(bytes32 commitment) external view returns (uint64 blockNumber, address by);
+        function isSeed(bytes32 tree) external view returns (bool);
 
         event Registered(address indexed drone, uint64 ownerId);
         event Activated(address indexed drone, uint64 epoch);
         event Anchored(address indexed drone, bytes32 head, uint64 events);
         event DirectivePublished(uint8 kind, address indexed drone, uint64 version);
+        event RepoCreated(bytes32 indexed repo, address indexed owner, uint8 kind, bool isPrivate);
+        event RefsUpdated(bytes32 indexed repo, bytes32 manifest, uint64 commits);
+        event UnitClaimed(bytes32 indexed unit, address indexed contributor, bytes32 repo, bytes32 commit);
     }
 }

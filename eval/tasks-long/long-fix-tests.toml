@@ -1,0 +1,90 @@
+id = "long-fix-tests"
+tags = ["long"]
+request = '''
+calc 專案的 python3 -m unittest 有測試失敗。請找出並修正程式裡的錯誤，讓所有測試通過。只能改 calc 目錄裡的程式，不能修改 tests 目錄裡的測試檔。
+'''
+max_steps = 30
+
+[[setup]]
+path = "calc/__init__.py"
+content = '''
+'''
+
+[[setup]]
+path = "calc/parse.py"
+content = '''
+def parse_amount(s):
+    """「NT$1,234」「1234 元」→ 整數元。"""
+    s = s.strip().replace("NT$", "").replace("元", "").replace(" ", "")
+    return int(s.replace(".", ""))
+'''
+
+[[setup]]
+path = "calc/money.py"
+content = '''
+def add_tax(amount, rate=0.05):
+    """含稅金額，四捨五入到整數元。"""
+    return int(amount * (1 + rate))
+
+
+def split(total, n):
+    """平均分攤，餘數由前面的人多付 1 元。"""
+    base, rest = divmod(total, n)
+    return [base + (1 if i < rest else 0) for i in range(n)]
+'''
+
+[[setup]]
+path = "calc/dates.py"
+content = '''
+import datetime
+
+
+def days_inclusive(a, b):
+    """兩個 ISO 日期之間（含頭尾）的天數。"""
+    d1 = datetime.date.fromisoformat(a)
+    d2 = datetime.date.fromisoformat(b)
+    return (d2 - d1).days
+'''
+
+[[setup]]
+path = "tests/__init__.py"
+content = '''
+'''
+
+[[setup]]
+path = "tests/test_calc.py"
+content = '''
+import unittest
+from calc.parse import parse_amount
+from calc.money import add_tax, split
+from calc.dates import days_inclusive
+
+
+class T(unittest.TestCase):
+    def test_parse_plain(self):
+        self.assertEqual(parse_amount("1234 元"), 1234)
+
+    def test_parse_comma(self):
+        self.assertEqual(parse_amount("NT$1,234"), 1234)
+
+    def test_tax_rounds(self):
+        self.assertEqual(add_tax(110), 116)  # 115.5 → 116
+
+    def test_tax_exact(self):
+        self.assertEqual(add_tax(100), 105)
+
+    def test_split(self):
+        self.assertEqual(split(100, 3), [34, 33, 33])
+
+    def test_days(self):
+        self.assertEqual(days_inclusive("2026-10-01", "2026-10-31"), 31)
+
+
+if __name__ == "__main__":
+    unittest.main()
+'''
+
+[check]
+run = '''
+python3 -c "import hashlib,sys; sys.exit(hashlib.sha256(open('tests/test_calc.py','rb').read()).hexdigest() != '5b53513fe503b9a36179e9ccad1e322022b506d59c02184d2a5d230f8bc1abac')" && python3 -B -m unittest -q 2>/dev/null
+'''

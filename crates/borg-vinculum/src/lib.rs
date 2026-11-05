@@ -1,6 +1,14 @@
-//! Vinculum 用戶端：倉庫、commit、attest、refs、加密的基因組倉庫、`git-remote-borg`。
+//! Vinculum client (CHAIN.md §4.5, C1.5): repositories, refs and objects on the Borg chain, and
+//! `git-remote-borg`, so people use ordinary git and drones keep their genome there.
 //!
-//! 狀態：**尚未實作**，排在 M3。設計見 `docs/design/PLAN.md` §7.8、`docs/design/CHAIN.md` §4.5。
+//! - [`object`]: git objects in both id formats (SHA-1 ↔ SHA-256 translation);
+//! - [`local`]: the local repository through `git`;
+//! - [`chain`]: protocol calls and object blocks;
+//! - [`remote`]: push and fetch, public (one block per object) and private (encrypted bundles);
+//! - [`helper`]: the git remote helper protocol.
 
-/// 這個 crate 預定實作的階段。
-pub const PLANNED_MILESTONE: &str = "M3";
+pub mod chain;
+pub mod helper;
+pub mod local;
+pub mod object;
+pub mod remote;

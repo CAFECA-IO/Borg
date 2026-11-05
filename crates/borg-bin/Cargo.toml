@@ -29,6 +29,7 @@ borg-chain.workspace = true
 borg-kernel.workspace = true
 borg-rpc.workspace = true
 borg-locutus.workspace = true
+borg-vinculum.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 hex.workspace = true

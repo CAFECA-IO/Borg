@@ -63,8 +63,11 @@ fn main() -> Result<()> {
             std::fs::write(&a.out, json + "\n")?;
             println!("{}", a.out.display());
         }
-        Command::Devnet(args) => {
+        Command::Devnet(mut args) => {
             borg_protocol::install();
+            // Vinculum objects (C1.5): `bolt_hostBlocks` / `bolt_getBlocks` on this node.
+            let objects = borg_node::objects::ObjectStore::open(&args.datadir.join("objects"))?;
+            args.host = Some(std::sync::Arc::new(objects));
             boltchain::raise_open_file_limit();
             tokio::runtime::Builder::new_multi_thread()
                 .enable_all()

@@ -1,0 +1,42 @@
+id = "long-invoice-check"
+tags = ["long"]
+request = '''
+invoices.csv 是一批發票紀錄（欄位 invoice_no,buyer_tax_id,amount_excl,tax,total）。請逐列檢查，依序套用以下規則，第一個不符合的規則就是該列的錯誤原因：
+1. 發票號碼是 2 個大寫英文字母加 8 位數字，否則原因「發票號碼格式錯誤」；
+2. buyer_tax_id 可以是空白（個人）；不是空白時必須是有效的統一編號（8 位數字，依財政部的檢查碼規則，2023 年起以 5 整除，含第七碼為 7 的特例），否則「統一編號錯誤」；
+3. tax 必須等於 amount_excl × 5% 四捨五入到整數，否則「稅額錯誤」；
+4. total 必須等於 amount_excl + tax，否則「總額錯誤」。
+輸出 valid.csv（原標題列，合格的列依原順序）、invalid.csv（標題 invoice_no,reason，依原順序），以及 tax-total.txt（合格列的 tax 總和，只有數字）。
+'''
+max_steps = 30
+
+[[setup]]
+path = "invoices.csv"
+content = '''
+invoice_no,buyer_tax_id,amount_excl,tax,total
+AB12345678,,1000,50,1050
+CD23456789,04595257,2310,116,2426
+ef34567890,,500,25,525
+GH45678901,12345678,800,40,840
+JK56789012,22099131,1990,100,2090
+LM67890123,,333,16,349
+NP7890123,,100,5,105
+QR89012345,10458575,4500,225,4725
+ST90123456,,120,6,127
+UV01234567,10458574,100,5,105
+'''
+
+[check]
+run = '''
+python3 - <<'EOF'
+import json, sys
+exp = json.loads('{"valid.csv": "invoice_no,buyer_tax_id,amount_excl,tax,total\\nAB12345678,,1000,50,1050\\nCD23456789,04595257,2310,116,2426\\nJK56789012,22099131,1990,100,2090\\nQR89012345,10458575,4500,225,4725\\nUV01234567,10458574,100,5,105\\n", "invalid.csv": "invoice_no,reason\\nef34567890,發票號碼格式錯誤\\nGH45678901,統一編號錯誤\\nLM67890123,稅額錯誤\\nNP7890123,發票號碼格式錯誤\\nST90123456,總額錯誤\\n", "tax-total.txt": "496\\n"}')
+for p, c in exp.items():
+    try:
+        got = open(p, encoding='utf-8').read()
+    except OSError:
+        sys.exit(1)
+    if got.rstrip('\n') != c.rstrip('\n'):
+        print(p); sys.exit(1)
+EOF
+'''

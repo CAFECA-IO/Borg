@@ -254,6 +254,161 @@ fn every_taiwan_task_has_a_passing_reference_solution() {
     check_reference_solutions(&dir, TW_SOLUTIONS, "ref-tw");
 }
 
+/// 長任務（`eval/tasks-long`，M4 的 playbook 與子目標依據）的參考解答。
+const LONG_SOLUTIONS: &[(&str, &str)] = &[
+    (
+        "long-sales-report",
+        r###"python3 - <<'EOF'
+import csv, glob, os, collections
+reg, prod, bad = collections.Counter(), collections.Counter(), []
+for f in sorted(glob.glob("data/*.csv")):
+    rows = list(csv.reader(open(f, encoding="utf-8")))
+    h = rows[0]
+    for i, r in enumerate(rows[1:], start=2):
+        if len(r) != len(h):
+            bad.append((os.path.basename(f), i)); continue
+        d = dict(zip(h, r))
+        try:
+            q, p = int(d["qty"]), int(d["unit_price"])
+        except ValueError:
+            bad.append((os.path.basename(f), i)); continue
+        reg[d["region"]] += q * p; prod[d["product"]] += q * p
+os.makedirs("report", exist_ok=True)
+with open("report/by-region.csv", "w", encoding="utf-8") as o:
+    o.write("region,revenue\n")
+    for k, v in sorted(reg.items(), key=lambda kv: (-kv[1], kv[0])):
+        o.write(f"{k},{v}\n")
+top = sorted(prod.items(), key=lambda kv: (-kv[1], kv[0]))[:3]
+open("report/top-products.md", "w", encoding="utf-8").write("".join(f"{i}. {k}：{v}\n" for i, (k, v) in enumerate(top, 1)))
+open("report/problems.txt", "w").write("".join(f"{f}:{n}\n" for f, n in sorted(bad)))
+EOF"###,
+    ),
+    (
+        "long-refactor-module",
+        r###"python3 - <<'EOF'
+import re
+src = open("project/utils.py").read()
+head, *funcs = re.split(r"\n\n\n(?=def )", src)
+by = {re.match(r"def (\w+)", f)[1]: f.rstrip() + "\n" for f in funcs}
+text = ["slugify", "word_count", "truncate"]; num = ["mean", "median", "clamp"]
+open("project/textkit.py", "w").write("import re\n\n\n" + "\n\n".join(by[n] for n in text))
+open("project/numkit.py", "w").write("\n\n".join(by[n] for n in num))
+import os; os.remove("project/utils.py")
+a = open("project/app.py").read()
+a = a.replace("import utils\nfrom utils import slugify, mean, clamp\n", "from textkit import slugify, word_count, truncate\nfrom numkit import mean, median, clamp\n")
+a = a.replace("utils.", "")
+open("project/app.py", "w").write(a)
+t = open("project/test_utils.py").read()
+t = t.replace("from utils import slugify, word_count, truncate, mean, median, clamp", "from textkit import slugify, word_count, truncate\nfrom numkit import mean, median, clamp")
+open("project/test_utils.py", "w").write(t)
+EOF"###,
+    ),
+    (
+        "long-fix-tests",
+        r###"python3 - <<'EOF'
+p = "calc/parse.py"; t = open(p).read().replace('return int(s.replace(".", ""))', 'return int(s.replace(",", ""))'); open(p, "w").write(t)
+p = "calc/money.py"; t = open(p).read().replace("return int(amount * (1 + rate))", "from decimal import Decimal, ROUND_HALF_UP\n    return int((Decimal(amount) * (1 + Decimal(str(rate)))).quantize(Decimal(1), rounding=ROUND_HALF_UP))"); open(p, "w").write(t)
+p = "calc/dates.py"; t = open(p).read().replace("return (d2 - d1).days", "return (d2 - d1).days + 1"); open(p, "w").write(t)
+EOF"###,
+    ),
+    (
+        "long-invoice-check",
+        r###"python3 - <<'EOF'
+import csv, re
+W = [1, 2, 1, 2, 1, 2, 4, 1]
+def ok_id(s):
+    if not re.fullmatch(r"\d{8}", s): return False
+    t = sum(sum(divmod(int(c) * w, 10)) for c, w in zip(s, W))
+    return t % 5 == 0 or (s[6] == "7" and (t + 1) % 5 == 0)
+def tax_of(a):
+    return int(a * 5 / 100 + 0.5)
+rows = list(csv.reader(open("invoices.csv", encoding="utf-8")))
+v, bad, tt = [rows[0]], [], 0
+for r in rows[1:]:
+    no, tid, a, t, tot = r
+    a, t, tot = int(a), int(t), int(tot)
+    why = None
+    if not re.fullmatch(r"[A-Z]{2}\d{8}", no): why = "發票號碼格式錯誤"
+    elif tid and not ok_id(tid): why = "統一編號錯誤"
+    elif t != tax_of(a): why = "稅額錯誤"
+    elif tot != a + t: why = "總額錯誤"
+    if why: bad.append((no, why))
+    else: v.append(r); tt += t
+csv.writer(open("valid.csv", "w", encoding="utf-8", newline=""), lineterminator="\n").writerows(v)
+open("invalid.csv", "w", encoding="utf-8").write("invoice_no,reason\n" + "".join(f"{a},{b}\n" for a, b in bad))
+open("tax-total.txt", "w").write(f"{tt}\n")
+EOF"###,
+    ),
+    (
+        "long-site-build",
+        r###"python3 - <<'EOF'
+import glob, os, re
+tpl = open("template.html", encoding="utf-8").read()
+def page(title, body):
+    return tpl.replace("{{title}}", title).replace("{{body}}", body)
+def conv(md):
+    out = []
+    for block in re.split(r"\n\s*\n", md.strip()):
+        lines = block.splitlines()
+        if all(l.startswith("- ") for l in lines):
+            out.append("<ul>" + "".join(f"<li>{l[2:]}</li>" for l in lines) + "</ul>")
+        elif block.startswith("## "):
+            out.append(f"<h2>{block[3:]}</h2>")
+        elif block.startswith("# "):
+            out.append(f"<h1>{block[2:]}</h1>")
+        else:
+            out.append("<p>" + " ".join(l.strip() for l in lines) + "</p>")
+    return "\n".join(out)
+os.makedirs("site", exist_ok=True)
+pages = []
+for f in glob.glob("content/*.md"):
+    t = open(f, encoding="utf-8").read()
+    _, fm, body = t.split("---\n", 2)
+    meta = dict(l.split(": ", 1) for l in fm.strip().splitlines())
+    name = os.path.basename(f)[:-3]
+    open(f"site/{name}.html", "w", encoding="utf-8").write(page(meta["title"], conv(body)))
+    pages.append((int(meta["order"]), name, meta["title"]))
+items = "".join(f'<li><a href="{n}.html">{t}</a></li>' for _, n, t in sorted(pages))
+open("site/index.html", "w", encoding="utf-8").write(page("網站首頁", f"<ul>{items}</ul>"))
+EOF"###,
+    ),
+    (
+        "long-contacts-merge",
+        r###"python3 - <<'EOF'
+import csv, json, re, unicodedata
+def phone(p):
+    d = re.sub(r"\D", "", unicodedata.normalize("NFKC", p))
+    if d.startswith("886"): d = "0" + d[3:]
+    return d
+rows = []
+for r in csv.DictReader(open("contacts/a.csv", encoding="utf-8")): rows.append(("a.csv", r["name"], r["phone"], r["email"]))
+for r in json.load(open("contacts/b.json", encoding="utf-8")): rows.append(("b.json", r["name"], r["mobile"], r["mail"]))
+for l in open("contacts/c.txt", encoding="utf-8"):
+    if l.strip():
+        n, p, e = l.rstrip("\n").split("｜"); rows.append(("c.txt", n, p, e))
+out, bad = {}, []
+for src, n, p, e in rows:
+    ph = phone(p)
+    if not re.fullmatch(r"09\d{8}", ph):
+        bad.append(f"{src}:{p.strip()}"); continue
+    n = n.strip(" 　"); e = unicodedata.normalize("NFKC", e).strip().lower()
+    cur = out.setdefault(ph, ["", ""])
+    if not cur[0] and n: cur[0] = n
+    if not cur[1] and e: cur[1] = e
+with open("contacts.csv", "w", encoding="utf-8") as o:
+    o.write("name,phone,email\n")
+    for ph in sorted(out): o.write(f"{out[ph][0]},{ph},{out[ph][1]}\n")
+open("invalid.txt", "w", encoding="utf-8").write("".join(b + "\n" for b in bad))
+EOF"###,
+    ),
+];
+
+#[test]
+fn every_long_task_has_a_passing_reference_solution() {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../eval/tasks-long");
+    check_reference_solutions(&dir, LONG_SOLUTIONS, "ref-long");
+}
+
 /// 依題目（請求裡出現的字串）選一串固定回覆的 Locutus。
 struct Script {
     plans: Vec<(&'static str, Vec<&'static str>)>,

@@ -1,0 +1,89 @@
+id = "long-refactor-module"
+tags = ["long"]
+request = '''
+project/utils.py 混了文字與數字的函式。請把它拆成兩個模組：textkit.py（slugify、word_count、truncate）與 numkit.py（mean、median、clamp），刪除 utils.py，並更新 app.py 與 test_utils.py 的 import，讓專案裡不再有任何檔案引用 utils。完成後在 project 目錄執行 python3 -m unittest 要全部通過，python3 app.py 的輸出不變。
+'''
+max_steps = 30
+
+[[setup]]
+path = "project/utils.py"
+content = '''
+import re
+
+
+def slugify(s):
+    return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
+
+
+def word_count(s):
+    return len(s.split())
+
+
+def truncate(s, n):
+    return s if len(s) <= n else s[: n - 1] + "…"
+
+
+def mean(xs):
+    return sum(xs) / len(xs)
+
+
+def median(xs):
+    ys = sorted(xs)
+    m = len(ys) // 2
+    return ys[m] if len(ys) % 2 else (ys[m - 1] + ys[m]) / 2
+
+
+def clamp(x, lo, hi):
+    return max(lo, min(hi, x))
+'''
+
+[[setup]]
+path = "project/app.py"
+content = '''
+import utils
+from utils import slugify, mean, clamp
+
+title = "Borg Weekly Report"
+print(slugify(title))
+print(utils.word_count(title))
+print(utils.truncate(title, 8))
+print(mean([3, 4, 8]))
+print(utils.median([5, 1, 4, 2]))
+print(clamp(15, 0, 10))
+'''
+
+[[setup]]
+path = "project/test_utils.py"
+content = '''
+import unittest
+from utils import slugify, word_count, truncate, mean, median, clamp
+
+
+class T(unittest.TestCase):
+    def test_slugify(self):
+        self.assertEqual(slugify("Hello, World!"), "hello-world")
+
+    def test_word_count(self):
+        self.assertEqual(word_count("a b  c"), 3)
+
+    def test_truncate(self):
+        self.assertEqual(truncate("abcdef", 4), "abc…")
+
+    def test_mean(self):
+        self.assertEqual(mean([1, 2, 3]), 2)
+
+    def test_median(self):
+        self.assertEqual(median([3, 1, 2, 4]), 2.5)
+
+    def test_clamp(self):
+        self.assertEqual(clamp(-1, 0, 5), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
+'''
+
+[check]
+run = '''
+cd project && ! test -e utils.py && grep -q 'def slugify' textkit.py && grep -q 'def truncate' textkit.py && grep -q 'def median' numkit.py && grep -q 'def clamp' numkit.py && ! grep -q 'def mean' textkit.py && ! grep -q 'def slugify' numkit.py && ! grep -rqwE 'utils' --include=*.py . && test "$(python3 -B -m unittest -v 2>&1 | grep -c ' ok$')" -ge 6 && python3 -B -m unittest -q 2>/dev/null && test "$(python3 -B app.py | tr '\n' '|')" = 'borg-weekly-report|3|Borg We…|5.0|3.0|10|' 
+'''
