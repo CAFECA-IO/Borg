@@ -108,6 +108,7 @@ fn model() -> ModelInfo {
         formats: vec!["openai".into()],
         context: Some(65536),
         backend: String::new(),
+        reasoning_effort: None,
     }
 }
 
@@ -335,5 +336,56 @@ async fn a_refused_node_reconnects() {
         (f["t"].as_str(), f["status"].as_u64()),
         (Some("fail"), Some(502)),
         "{f}"
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn the_backend_gets_its_own_model_name_and_the_nodes_default_reasoning_effort() {
+    let (backend_url, seen, _) = backend(false);
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("ws://{}/link", l.local_addr().unwrap());
+    let mut c = cfg(url, backend_url);
+    c.models[0].backend = "gemma4:12b".into();
+    c.models[0].reasoning_effort = Some("none".into());
+    link::spawn(c, SigningKey::from_slice(&[9u8; 32]).unwrap(), None, None);
+    let (mut ws, hello) = accept(&l).await;
+    assert!(
+        hello["models"][0].get("backend").is_none()
+            && hello["models"][0].get("reasoning_effort").is_none()
+    );
+    send(&mut ws, json!({"t":"welcome","label":"test node"})).await;
+    let bodies = [
+        json!({"model":"qwen-test","messages":[]}),
+        json!({"model":"qwen-test","reasoning_effort":"high","messages":[]}),
+    ];
+    for (i, b) in bodies.iter().enumerate() {
+        let id = format!("r{i}");
+        send(
+            &mut ws,
+            json!({"t":"job","id":id,"path":"chat/completions","body":b.to_string()}),
+        )
+        .await;
+        loop {
+            let f = recv(&mut ws).await;
+            if f["t"] == "end" || f["t"] == "fail" {
+                assert_eq!(f["t"], "end", "{f}");
+                break;
+            }
+        }
+    }
+    let seen: Vec<Value> = seen
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|s| serde_json::from_str(s).unwrap())
+        .collect();
+    assert_eq!(seen[0]["model"], "gemma4:12b");
+    assert_eq!(
+        seen[0]["reasoning_effort"], "none",
+        "added when the request says nothing"
+    );
+    assert_eq!(
+        seen[1]["reasoning_effort"], "high",
+        "the caller's choice is kept"
     );
 }

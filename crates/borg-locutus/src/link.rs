@@ -45,6 +45,9 @@ pub struct ModelInfo {
     /// 後端的模型名稱（例如 Ollama 的 `gemma4:12b`）；空的話與 `id` 相同。不送給平台。
     #[serde(skip)]
     pub backend: String,
+    /// 節點的預設思考程度（`reasoning_effort`，例如 Gemma 4 用 `none`）：OpenAI 格式的請求沒有指定時才加上。不送給平台。
+    #[serde(skip)]
+    pub reasoning_effort: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -367,11 +370,24 @@ fn forward(
         .build()
         .into();
     let url = format!("{}/{path}", cfg.backend_url.trim_end_matches('/'));
-    // 平台用宣告的 id；後端的模型名稱不同時改寫（收據的請求雜湊仍是收到的原文）
+    // 平台用宣告的 id；後端的模型名稱不同時改寫，請求沒指定思考程度時加上節點的預設
+    // （收據的請求雜湊仍是收到的原文）
+    let rename = !info.backend.is_empty() && info.backend != info.id;
+    let effort = info
+        .reasoning_effort
+        .as_ref()
+        .filter(|_| path == "chat/completions");
     let rewritten;
-    let body_out = if !info.backend.is_empty() && info.backend != info.id {
+    let body_out = if rename || effort.is_some() {
         let mut v: Value = serde_json::from_str(body).map_err(|e| e.to_string())?;
-        v["model"] = Value::String(info.backend.clone());
+        if rename {
+            v["model"] = Value::String(info.backend.clone());
+        }
+        if let Some(e) = effort {
+            if v.get("reasoning_effort").is_none() && v.get("reasoning").is_none() {
+                v["reasoning_effort"] = Value::String(e.clone());
+            }
+        }
         rewritten = v.to_string();
         rewritten.as_str()
     } else {

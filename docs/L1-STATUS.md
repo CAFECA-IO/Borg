@@ -55,6 +55,14 @@
     - .147 的 L1 節點加上 `[platform] url = "wss://sinobee.ai/locutus/link"`，以 `147-strata` 連上，跨過 Cloudflare 的閒置逾時仍穩定。
     - 換下的檔案留在 `/srv/locutus/*.prev-*`。
     - 剩下：在後台同步模型目錄，為 `locutus/qwen3.8-flash-next-iq3_s` 定價並開放。
+  - **視覺節點也供應平台（2026-11-05）**：.146（`gemma4-12b`）與 .149（`gemma4-31b`）的 `locutus.toml` 加上 `[platform]`，
+    原本的 p2p 白名單服務不變。
+    - Ollama 在 16 GB 顯示卡預設上下文只有 4096，平台的請求會被截斷：改用 `gemma4:12b-c32k`（.146，仍 100% GPU）
+      與 `gemma4:31b-c16k`（.149，速度與 4096 相同，約 12 s）。權重相同，`model_sha256` 不變。
+    - 平台的 OpenAI 格式請求沒指定思考程度時，節點加上自己的 `reasoning_effort`（Gemma 4 為 `none`）。
+    - .146 的系統是 Ubuntu 22.04（glibc 2.35）：執行檔以 `cargo zigbuild --target x86_64-unknown-linux-gnu.2.31` 建置；
+      musl 不行（`borg-exec` 的沙箱用到 glibc 才有的常數）。
+    - 換下的檔案留在 `/srv/locutus-vision/*.prev-platform`。
 
 ## 尚未完成
 

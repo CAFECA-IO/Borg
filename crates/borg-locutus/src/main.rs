@@ -332,6 +332,7 @@ fn run(args: &[String]) -> Result<(), String> {
                 formats: p.formats.clone(),
                 context: p.context,
                 backend: cfg.backend_model.clone(),
+                reasoning_effort: cfg.reasoning_effort.clone(),
             }],
             slots: p.slots.max(1),
             backend_url: cfg.backend_url.clone(),
