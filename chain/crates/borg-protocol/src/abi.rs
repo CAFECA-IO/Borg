@@ -31,6 +31,12 @@ alloy_sol_types::sol! {
         function promise(bytes32 commitment) external;
         function claim(bytes32 repo, bytes32 unit, bytes32 commit) external;
         function addSeed(bytes32 tree) external;
+        // Random beacon (CHAIN.md §4.7): threshold BLS, shares submitted as transactions.
+        function setBeaconCommittee(bytes groupKey, bytes shareKeys, uint8 threshold) external;
+        function beaconShare(uint64 epoch, uint8 index, bytes sig) external;
+        // Inclusion guarantee (CHAIN.md §4.5): receipts are 65-byte signatures of validators.
+        function setValidators(bytes addrs) external;
+        function reportOmission(bytes rawTx, uint64 seenBlock, bytes receipts) external;
 
         // Views.
         function accountOf(address account) external view returns (uint8 kind, uint8 status, uint64 ownerId, address owner, address controller, uint64 activatedEpoch, uint256 debt, uint256 floor, bytes32 anchorHead, uint64 anchorEvents);
@@ -53,6 +59,11 @@ alloy_sol_types::sol! {
         function unitClaim(bytes32 unit) external view returns (address contributor, bytes32 repo, bytes32 commit, uint64 promisedAt);
         function promisedAt(bytes32 commitment) external view returns (uint64 blockNumber, address by);
         function isSeed(bytes32 tree) external view returns (bool);
+        function beacon(uint64 epoch) external view returns (bytes32 value, uint8 shares);
+        function beaconCommittee() external view returns (bytes groupKey, uint8 members, uint8 threshold);
+        function draw(bytes32 subject, uint64 epoch, uint64 n) external view returns (uint64);
+        function faults(address validator) external view returns (uint64);
+        function validatorSet() external view returns (bytes);
 
         event Registered(address indexed drone, uint64 ownerId);
         event Activated(address indexed drone, uint64 epoch);
@@ -60,6 +71,8 @@ alloy_sol_types::sol! {
         event DirectivePublished(uint8 kind, address indexed drone, uint64 version);
         event RepoCreated(bytes32 indexed repo, address indexed owner, uint8 kind, bool isPrivate);
         event RefsUpdated(bytes32 indexed repo, bytes32 manifest, uint64 commits);
+        event InclusionFault(address indexed validator, bytes32 tx);
+        event BeaconProduced(uint64 indexed epoch, bytes32 value);
         event UnitClaimed(bytes32 indexed unit, address indexed contributor, bytes32 repo, bytes32 commit);
     }
 }

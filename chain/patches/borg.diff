@@ -51,7 +51,7 @@
          match evm.system_call_commit(to, data).map_err(map_evm)? {
              ExecutionResult::Success { output, .. } => Ok(output.into_data()),
              _ => Err(BlockError::SystemCall(to)),
-@@ -301,6 +306,17 @@
+@@ -301,6 +306,22 @@
          Ok(())
      }
  
@@ -62,14 +62,19 @@
 +            return Ok(());
 +        };
 +        let (number, timestamp) = (self.params.input.number, self.params.input.timestamp);
-+        h.begin_block(&mut StateDb(&mut self.state), number, timestamp, epoch_slots)
++        let info = crate::hooks::BlockInfo {
++            beneficiary: self.params.input.beneficiary,
++            gas_limit: self.params.input.gas_limit,
++            base_fee: self.params.input.base_fee,
++        };
++        h.begin_block(&mut StateDb(&mut self.state), number, timestamp, epoch_slots, &info)
 +            .map_err(BlockError::Evm)
 +    }
 +
      /// Block parameters.
      pub fn params(&self) -> &BlockParams {
          &self.params
-@@ -337,17 +353,48 @@
+@@ -337,17 +358,49 @@
              return Ok(Err(TxRejection::BlockSize));
          }
  
@@ -85,6 +90,7 @@
 +            gas_limit: tx.gas_limit(),
 +            max_fee_per_gas: tx.max_fee_per_gas(),
 +            chain_id: self.params.input.chain_id,
++            nonce: tx.nonce(),
 +        };
 +        let mut env = env;
 +        let mut block = self.params.input.block_env();
@@ -120,7 +126,7 @@
  
          let gas = result.tx_gas_used();
          self.gas_used += gas;
-@@ -389,6 +436,72 @@
+@@ -389,6 +442,72 @@
      }
  }
  
@@ -193,7 +199,7 @@
  /// Why a view call failed.
  #[derive(Debug)]
  pub enum ViewError<E> {
-@@ -427,7 +540,12 @@
+@@ -427,7 +546,12 @@
          chain_id: Some(input.chain_id),
          ..Default::default()
      };
@@ -241,7 +247,7 @@
      Ok(match res.result {
 --- a/crates/rpc/src/lib.rs
 +++ b/crates/rpc/src/lib.rs
-@@ -97,6 +97,35 @@
+@@ -97,6 +97,36 @@
      fn nonce_balance(&self, addr: &Address) -> (u64, U256) {
          self.0.account(addr).ok().flatten().map(|a| (a.nonce, a.balance)).unwrap_or_default()
      }
@@ -265,6 +271,7 @@
 +            gas_limit: tx.gas_limit(),
 +            max_fee_per_gas: tx.max_fee_per_gas(),
 +            chain_id: tx.chain_id().unwrap_or_default(),
++            nonce: tx.nonce(),
 +        };
 +        let mut state = bolt_exec::hooks::ReadOnly {
 +            storage: |a: Address, slot: U256| {
@@ -394,9 +401,9 @@
          relay: None,
          forwarder: None,
      };
---- a/crates/exec/src/hooks.rs
+--- /dev/null
 +++ b/crates/exec/src/hooks.rs
-@@ -0,0 +1,323 @@
+@@ -0,0 +1,337 @@
 +//! Protocol hooks (Borg patch; see `PATCHES.md` at the repository's `chain/` root).
 +//!
 +//! A chain built on this code can install one [`ProtocolHooks`] implementation at start-up. It
@@ -459,6 +466,8 @@
 +    pub max_fee_per_gas: u128,
 +    /// Chain id.
 +    pub chain_id: u64,
++    /// Sender nonce.
++    pub nonce: u64,
 +}
 +
 +impl TxInfo<'_> {
@@ -536,7 +545,19 @@
 +        number: u64,
 +        timestamp: u64,
 +        epoch_slots: u64,
++        block: &BlockInfo,
 +    ) -> Result<(), String>;
++}
++
++/// Who produces a block and how much room it has (Vinculum inclusion guarantee).
++#[derive(Debug, Clone, Copy, Default)]
++pub struct BlockInfo {
++    /// Fee recipient: the producer.
++    pub beneficiary: Address,
++    /// Block gas limit.
++    pub gas_limit: u64,
++    /// Base fee per gas.
++    pub base_fee: u64,
 +}
 +
 +static HOOKS: OnceLock<&'static dyn ProtocolHooks> = OnceLock::new();

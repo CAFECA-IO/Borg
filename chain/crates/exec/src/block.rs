@@ -313,7 +313,12 @@ where
             return Ok(());
         };
         let (number, timestamp) = (self.params.input.number, self.params.input.timestamp);
-        h.begin_block(&mut StateDb(&mut self.state), number, timestamp, epoch_slots)
+        let info = crate::hooks::BlockInfo {
+            beneficiary: self.params.input.beneficiary,
+            gas_limit: self.params.input.gas_limit,
+            base_fee: self.params.input.base_fee,
+        };
+        h.begin_block(&mut StateDb(&mut self.state), number, timestamp, epoch_slots, &info)
             .map_err(BlockError::Evm)
     }
 
@@ -364,6 +369,7 @@ where
             gas_limit: tx.gas_limit(),
             max_fee_per_gas: tx.max_fee_per_gas(),
             chain_id: self.params.input.chain_id,
+            nonce: tx.nonce(),
         };
         let mut env = env;
         let mut block = self.params.input.block_env();

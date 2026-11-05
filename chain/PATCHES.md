@@ -5,9 +5,9 @@
 
 | 檔案 | 修改 | 原因 |
 |---|---|---|
-| `crates/exec/src/hooks.rs`（新檔） | `ProtocolHooks` 介面、`install()`、`StateAccess`、precompile provider `BoltPrecompiles`、唯讀狀態 `ReadOnly` | 協定模組的唯一掛載點 |
+| `crates/exec/src/hooks.rs`（新檔） | `ProtocolHooks` 介面、`install()`、`StateAccess`、precompile provider `BoltPrecompiles`、唯讀狀態 `ReadOnly`；`TxInfo.nonce`、`begin_block` 的 `BlockInfo`（出塊者、gas 上限、base fee） | 協定模組的唯一掛載點；Vinculum 收錄保證要知道每個區塊的出塊者與空間、每個 nonce 用在哪裡（C1.5） |
 | `crates/exec/src/lib.rs` | `pub mod hooks`；`transact()` 使用 `BoltPrecompiles` | 所有 EVM 都看得到協定 precompile |
-| `crates/exec/src/block.rs` | 三個 EVM 建構點使用 `BoltPrecompiles`；`add()` 在 EVM 前呼叫 `validate_tx`、之後呼叫 `after_tx`，免費交易的 gas price 與 base fee 為 0；新增 `TxRejection::Protocol`、`protocol_begin_block()`、區塊狀態的 `StateAccess` 實作 | 交易進入 EVM 前的帳戶規則、免費系統交易、交易冪等鍵 |
+| `crates/exec/src/block.rs` | 三個 EVM 建構點使用 `BoltPrecompiles`；`add()` 在 EVM 前呼叫 `validate_tx`、之後呼叫 `after_tx`，免費交易的 gas price 與 base fee 為 0；新增 `TxRejection::Protocol`、`protocol_begin_block()`（帶 `BlockInfo`）、區塊狀態的 `StateAccess` 實作；`TxInfo` 帶 nonce | 交易進入 EVM 前的帳戶規則、免費系統交易、交易冪等鍵 |
 | `crates/chain/src/lib.rs` | 系統呼叫之後呼叫 `protocol_begin_block(epoch_slots)`；`TxRejection::Protocol` 視為永久無效 | 每期結算（再生費） |
 | `crates/rpc/src/call.rs` | `eth_call`／`eth_estimateGas` 的 EVM 使用 `BoltPrecompiles` | 以 `eth_call` 讀取協定狀態 |
 | `crates/rpc/src/lib.rs` | `HeadState` 實作 `protocol_check`（對最新狀態執行 `validate_tx`） | 交易池收單時就套用帳戶規則 |

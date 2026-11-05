@@ -15,13 +15,17 @@
 //! address is the read and write interface ([`abi::IBorgProtocol`]).
 
 pub mod abi;
+pub mod beacon;
+pub mod inclusion;
 pub mod store;
 pub mod vinculum;
 
 use abi::IBorgProtocol::{self as I, IBorgProtocolCalls as Call};
 use alloy_primitives::{Address, B256, Bytes, Log, Signature, U256, address, keccak256};
 use alloy_sol_types::{SolCall, SolError, SolEvent, SolInterface, SolValue};
-use bolt_exec::hooks::{CallInfo, CallResult, ProtocolHooks, StateAccess, TxClass, TxInfo};
+use bolt_exec::hooks::{
+    BlockInfo, CallInfo, CallResult, ProtocolHooks, StateAccess, TxClass, TxInfo,
+};
 use store::{Field, GenesisState, Store, slot};
 
 /// Address of the protocol precompile and its storage.
@@ -73,6 +77,7 @@ pub const PARAMS: &[&str] = &[
     "jury.bond",
     "locutus.stake",
     "locutus.free",
+    "vinculum.inclusion_blocks",
 ];
 
 // Gas of precompile calls (provisional schedule, C0 §5.4).
@@ -135,7 +140,7 @@ pub fn address_of(secret: &[u8; 32]) -> Result<Address, String> {
     Ok(Address::from_slice(&keccak256(&p.as_bytes()[1..])[12..]))
 }
 
-fn recover(sig: &[u8], digest: B256) -> Option<Address> {
+pub(crate) fn recover(sig: &[u8], digest: B256) -> Option<Address> {
     if sig.len() != 65 {
         return None;
     }
@@ -170,11 +175,12 @@ pub fn param(st: &mut Store<'_>, name: &str) -> Result<U256, String> {
         "commission.free_below" | "jury.bond" => fee(st)?,
         "locutus.stake" => fee(st)? * U256::from(30),
         "locutus.free" => U256::ZERO,
+        "vinculum.inclusion_blocks" => U256::from(20),
         other => return Err(format!("unknown parameter {other}")),
     })
 }
 
-fn param_u64(st: &mut Store<'_>, name: &str) -> Result<u64, String> {
+pub(crate) fn param_u64(st: &mut Store<'_>, name: &str) -> Result<u64, String> {
     Ok(param(st, name)?.saturating_to())
 }
 
@@ -197,7 +203,7 @@ fn issuer(st: &mut Store<'_>) -> Result<Address, String> {
     st.get_addr(slot("role", &[b"issuer"]))
 }
 
-fn epoch(st: &mut Store<'_>) -> Result<u64, String> {
+pub(crate) fn epoch(st: &mut Store<'_>) -> Result<u64, String> {
     st.get_u64(slot("epoch", &[]))
 }
 
@@ -409,6 +415,12 @@ impl BorgProtocol {
         if let Some(out) = vinculum::view(st, &call)? {
             return Ok(Some(out));
         }
+        if let Some(out) = beacon::view(st, &call)? {
+            return Ok(Some(out));
+        }
+        if let Some(out) = inclusion::view(st, &call)? {
+            return Ok(Some(out));
+        }
         Ok(Some(match call {
             Call::accountOf(c) => {
                 let a = c.account;
@@ -524,6 +536,12 @@ impl BorgProtocol {
         };
         let status = |st: &mut Store<'_>, a: Address| st.acct_u64(a, Field::Status);
         if let Some(g) = vinculum::write(st, me, &call)? {
+            return Ok(g);
+        }
+        if let Some(g) = beacon::write(st, me, c.chain_id, &call)? {
+            return Ok(g);
+        }
+        if let Some(g) = inclusion::write(st, me, c.chain_id, &call)? {
             return Ok(g);
         }
         match call {
@@ -845,6 +863,7 @@ impl ProtocolHooks for BorgProtocol {
         let mut st = Store::new(state);
         let sender = tx.sender;
         let e = epoch(&mut st)?;
+        inclusion::after_tx(&mut st, tx)?;
         if let Some(key) = idem_key(tx.input) {
             let k = [sender.as_slice(), key.as_slice()];
             st.set_b256(slot("idem", &k), tx.hash)?;
@@ -871,6 +890,7 @@ impl ProtocolHooks for BorgProtocol {
         number: u64,
         _timestamp: u64,
         epoch_slots: u64,
+        block: &BlockInfo,
     ) -> Result<(), String> {
         if number == 0 || epoch_slots == 0 {
             return Ok(());
@@ -878,6 +898,7 @@ impl ProtocolHooks for BorgProtocol {
         let mut st = Store::new(state);
         let e = (number - 1) / epoch_slots;
         st.set_u64(slot("block", &[]), number)?;
+        inclusion::begin_block(&mut st, number, block)?;
         let prev = epoch(&mut st)?;
         if e != prev || st.get_u64(slot("epoch.slots", &[]))? != epoch_slots {
             st.set_u64(slot("epoch", &[]), e)?;

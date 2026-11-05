@@ -6,6 +6,9 @@
 //! borg-chain devnet --genesis borg-dev.json --datadir data/borg-dev --rpc 127.0.0.1:8545 --block-time 1
 //! borg-chain dev-keys
 //! borg-chain credential --drone 0x… --owner 0x… --nullifier 0x…
+//! borg-chain beacon-deal --seed TEXT --members 4 --threshold 3
+//! borg-chain beacon-sign --share 0x… --epoch N
+//! borg-chain receipt-sign --key 0x… --tx 0x… --seen-block N
 //! ```
 
 use alloy_primitives::{Address, B256};
@@ -45,6 +48,46 @@ enum Command {
         #[arg(long, default_value_t = DEV_CHAIN_ID)]
         chain_id: u64,
     },
+    /// Deals threshold-BLS beacon shares (bootstrap: the platform is the dealer). Prints JSON for
+    /// `setBeaconCommittee` and each member's secret share.
+    BeaconDeal {
+        /// Secret seed of the dealing.
+        #[arg(long)]
+        seed: String,
+        #[arg(long, default_value_t = 4)]
+        members: usize,
+        #[arg(long, default_value_t = 3)]
+        threshold: usize,
+    },
+    /// Signs a member's beacon share for an epoch (submit it with `beaconShare`).
+    BeaconSign {
+        /// The member's secret share (hex).
+        #[arg(long)]
+        share: String,
+        #[arg(long)]
+        epoch: u64,
+        #[arg(long, default_value_t = DEV_CHAIN_ID)]
+        chain_id: u64,
+    },
+    /// Signs a validator's inclusion receipt for a Vinculum transaction.
+    ReceiptSign {
+        /// The validator's account key (hex).
+        #[arg(long)]
+        key: String,
+        /// Transaction hash.
+        #[arg(long)]
+        tx: B256,
+        /// Head block when the transaction was seen.
+        #[arg(long)]
+        seen_block: u64,
+        #[arg(long, default_value_t = DEV_CHAIN_ID)]
+        chain_id: u64,
+    },
+}
+
+fn hex32(s: &str) -> Result<[u8; 32]> {
+    let v = hex::decode(s.trim().trim_start_matches("0x"))?;
+    v.try_into().map_err(|_| anyhow::anyhow!("expected 32 bytes of hex"))
 }
 
 fn main() -> Result<()> {
@@ -89,6 +132,28 @@ fn main() -> Result<()> {
                 nullifier,
             )
             .map_err(anyhow::Error::msg)?;
+            println!("0x{}", hex::encode(sig));
+        }
+        Command::BeaconDeal { seed, members, threshold } => {
+            let d = borg_protocol::beacon::deal(seed.as_bytes(), members, threshold)
+                .map_err(anyhow::Error::msg)?;
+            let j = serde_json::json!({
+                "groupKey": format!("0x{}", hex::encode(d.group_key)),
+                "shareKeys": format!("0x{}", hex::encode(d.share_keys.concat())),
+                "threshold": threshold,
+                "shares": d.shares.iter().map(|s| format!("0x{}", hex::encode(s))).collect::<Vec<_>>(),
+            });
+            println!("{}", serde_json::to_string_pretty(&j)?);
+        }
+        Command::BeaconSign { share, epoch, chain_id } => {
+            let sig = borg_protocol::beacon::sign_share(&hex32(&share)?, chain_id, epoch)
+                .map_err(anyhow::Error::msg)?;
+            println!("0x{}", hex::encode(sig));
+        }
+        Command::ReceiptSign { key, tx, seen_block, chain_id } => {
+            let sig =
+                borg_protocol::inclusion::sign_receipt(&hex32(&key)?, chain_id, tx, seen_block)
+                    .map_err(anyhow::Error::msg)?;
             println!("0x{}", hex::encode(sig));
         }
     }

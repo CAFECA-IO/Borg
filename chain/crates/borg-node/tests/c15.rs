@@ -332,3 +332,181 @@ fn object_blocks_round_trip() {
     assert!(e.contains("does not match"), "{e}");
     let _ = Address::ZERO;
 }
+
+/// The random beacon is produced from any 3 of 4 committee shares (one member offline), every
+/// 3-subset gives the same value, invalid or early shares are refused, and draws use the beacon of
+/// two epochs earlier.
+#[test]
+fn beacon_survives_an_offline_member() {
+    use borg_protocol::beacon;
+    let n = Net::new(GenesisArgs::dev(4));
+    n.block();
+    let p = platform();
+    let d = beacon::deal(b"c15 committee", 4, 3).unwrap();
+    assert!(
+        n.proto(
+            &p,
+            I::setBeaconCommitteeCall {
+                groupKey: d.group_key.to_vec().into(),
+                shareKeys: d.share_keys.concat().into(),
+                threshold: 3,
+            },
+            false,
+        )
+        .unwrap()
+    );
+    assert!(
+        !n.proto(
+            &human(),
+            I::setBeaconCommitteeCall {
+                groupKey: d.group_key.to_vec().into(),
+                shareKeys: d.share_keys.concat().into(),
+                threshold: 3
+            },
+            false
+        )
+        .unwrap()
+    );
+    n.until_epoch(2);
+    let e = n.epoch();
+    let share = |i: usize, epoch: u64| beacon::sign_share(&d.shares[i], n.chain_id, epoch).unwrap();
+    let submit = |i: usize, epoch: u64, sig: [u8; 96]| {
+        n.proto(
+            &p,
+            I::beaconShareCall { epoch, index: i as u8 + 1, sig: sig.to_vec().into() },
+            false,
+        )
+    };
+    // A future epoch's share would reveal its beacon early.
+    assert!(!submit(0, e + 1, share(0, e + 1)).unwrap());
+    // A share signed by another member, or for another epoch, is refused.
+    assert!(!submit(0, e, share(1, e)).unwrap());
+    assert!(!submit(0, e, share(0, e - 1)).unwrap());
+    // Member 3 is offline: 1, 2 and 4 produce the beacon.
+    assert!(submit(0, e, share(0, e)).unwrap());
+    assert!(submit(1, e, share(1, e)).unwrap());
+    assert!(!submit(1, e, share(1, e)).unwrap(), "a share counts once");
+    assert_eq!(n.call(I::beaconCall { epoch: e }).value, B256::ZERO, "two shares are not enough");
+    assert!(submit(3, e, share(3, e)).unwrap());
+    let b = n.call(I::beaconCall { epoch: e });
+    assert_eq!(b.shares, 3);
+    let expected = beacon::value(
+        &beacon::combine(&[(1, share(0, e)), (2, share(1, e)), (3, share(2, e))]).unwrap(),
+    );
+    assert_eq!(b.value, expected, "every 3-subset gives the same beacon");
+    assert!(!submit(2, e, share(2, e)).unwrap(), "the beacon is final once produced");
+
+    // Draws for epoch e + 2 use beacon(e); without it they are refused.
+    let subject = keccak256(b"jury for case 7");
+    while n.epoch() < e + 2 {
+        n.block();
+    }
+    let got = n.call(I::drawCall { subject, epoch: e + 2, n: 30 });
+    assert_eq!(got, beacon::draw(expected, subject, 30));
+    let err = n.call_err(I::drawCall { subject, epoch: e + 3, n: 30 });
+    assert!(err.contains("no beacon"), "{err}");
+}
+
+/// Inclusion guarantee: with receipts from at least a third of 4 validators, a Vinculum submission
+/// still missing after the window is reported; only validators that signed a receipt and then
+/// produced a block with room are faulted.
+#[test]
+fn validators_that_receipted_but_omitted_a_submission_are_faulted() {
+    use alloy_eips::eip2718::Encodable2718;
+    use borg_protocol::inclusion::sign_receipt;
+    let mut args = GenesisArgs::dev(1000);
+    args.params.push("vinculum.inclusion_blocks=5".into());
+    let n = Net::new(args);
+    n.block();
+    let vals: Vec<_> = (0..4).map(|_| fresh()).collect();
+    let addrs: Vec<u8> = vals.iter().flat_map(|v| v.address().0.0).collect();
+    assert!(
+        !n.proto(&human(), I::setValidatorsCall { addrs: addrs.clone().into() }, false).unwrap()
+    );
+    assert!(n.proto(&platform(), I::setValidatorsCall { addrs: addrs.into() }, false).unwrap());
+
+    let d = drone(&n);
+    assert!(create(&n, &d, "dataset", false, true).unwrap());
+    let repo = repo_id(d.address(), "dataset");
+    // The drone's submission reaches the validators but never a block.
+    let call = I::setRefsCall {
+        repo,
+        expected: B256::ZERO,
+        manifest: oid(0x77),
+        refs: pack_refs(&[("refs/heads/main", oid(0x78))]).into(),
+        commits: oid(0x78).to_vec().into(),
+    };
+    let raw = n
+        .sign(
+            &d,
+            borg_protocol::PROTOCOL,
+            U256::ZERO,
+            alloy_sol_types::SolCall::abi_encode(&call),
+            true,
+        )
+        .encoded_2718();
+    let hash = keccak256(&raw);
+    let seen = n.head();
+    let key = |i: usize| vals[i].credential().to_bytes().into();
+    let receipts: Vec<u8> = [0, 1]
+        .iter()
+        .flat_map(|&i| sign_receipt(&key(i), n.chain_id, hash, seen).unwrap())
+        .collect();
+    let report = |receipts: &[u8], raw: &[u8], seen: u64| {
+        n.proto(
+            &human(),
+            I::reportOmissionCall {
+                rawTx: raw.to_vec().into(),
+                seenBlock: seen,
+                receipts: receipts.to_vec().into(),
+            },
+            false,
+        )
+    };
+    // Validator 0 signed a receipt and produces blocks; 1 signed but produces none; 2 and 3
+    // produce blocks without having signed.
+    n.block_by(vals[0].address());
+    n.block_by(vals[2].address());
+    assert!(!report(&receipts, &raw, seen).unwrap(), "the window is still open");
+    n.block_by(vals[0].address());
+    n.block_by(vals[3].address());
+    n.block_by(vals[2].address());
+    n.block_by(vals[3].address());
+    // One receipt (a quarter) is not enough.
+    assert!(!report(&receipts[..65], &raw, seen).unwrap());
+    assert!(report(&receipts, &raw, seen).unwrap());
+    let faults: Vec<u64> =
+        vals.iter().map(|v| n.call(I::faultsCall { validator: v.address() })).collect();
+    assert_eq!(faults, vec![1, 0, 0, 0]);
+    // The same omission counts once.
+    assert!(report(&receipts, &raw, seen).unwrap());
+    assert_eq!(n.call(I::faultsCall { validator: vals[0].address() }), 1);
+
+    // Exempt once the nonce is taken by another (included) transaction.
+    assert!(n.proto(&d, I::promiseCall { commitment: oid(0x99) }, true).unwrap());
+    let seen2 = n.head();
+    let r2: Vec<u8> = [0, 1]
+        .iter()
+        .flat_map(|&i| sign_receipt(&key(i), n.chain_id, hash, seen2).unwrap())
+        .collect();
+    for _ in 0..6 {
+        n.block_by(vals[0].address());
+    }
+    let e = n
+        .rpc(
+            "eth_call",
+            json!([{"from": human().address(), "to": borg_protocol::PROTOCOL, "data": Bytes::from(alloy_sol_types::SolCall::abi_encode(&I::reportOmissionCall { rawTx: raw.clone().into(), seenBlock: seen2, receipts: r2.into() }))}, "latest"]),
+        )
+        .unwrap_err();
+    assert!(e.contains("nonce"), "{e}");
+    // Non-Vinculum transactions have no guarantee; receipts must come from validators.
+    let plain = n.sign(&human(), d.address(), U256::from(1), vec![], false).encoded_2718();
+    let rp: Vec<u8> = [0, 1]
+        .iter()
+        .flat_map(|&i| sign_receipt(&key(i), n.chain_id, keccak256(&plain), seen).unwrap())
+        .collect();
+    assert!(!report(&rp, &plain, seen).unwrap());
+    let stranger: Vec<u8> =
+        sign_receipt(&fresh().credential().to_bytes().into(), n.chain_id, hash, seen).unwrap();
+    assert!(!report(&[receipts.clone(), stranger].concat(), &raw, seen).unwrap());
+}

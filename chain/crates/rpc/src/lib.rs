@@ -117,6 +117,7 @@ impl AccountState for HeadState<'_, '_> {
             gas_limit: tx.gas_limit(),
             max_fee_per_gas: tx.max_fee_per_gas(),
             chain_id: tx.chain_id().unwrap_or_default(),
+            nonce: tx.nonce(),
         };
         let mut state = bolt_exec::hooks::ReadOnly {
             storage: |a: Address, slot: U256| {

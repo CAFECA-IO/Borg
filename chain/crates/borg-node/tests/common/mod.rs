@@ -97,6 +97,14 @@ impl Net {
         }
     }
 
+    /// Produces one block with `producer` as its fee recipient.
+    pub fn block_by(&self, producer: Address) {
+        let b = boltchain::devnet::produce(&self.chain, &self.pool, producer).unwrap();
+        for (h, why, _) in &b.rejected {
+            eprintln!("rejected {h}: {why}");
+        }
+    }
+
     pub fn head(&self) -> u64 {
         self.chain.head().unwrap().number
     }

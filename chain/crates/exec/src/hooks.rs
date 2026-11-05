@@ -60,6 +60,8 @@ pub struct TxInfo<'a> {
     pub max_fee_per_gas: u128,
     /// Chain id.
     pub chain_id: u64,
+    /// Sender nonce.
+    pub nonce: u64,
 }
 
 impl TxInfo<'_> {
@@ -137,7 +139,19 @@ pub trait ProtocolHooks: Send + Sync + std::fmt::Debug {
         number: u64,
         timestamp: u64,
         epoch_slots: u64,
+        block: &BlockInfo,
     ) -> Result<(), String>;
+}
+
+/// Who produces a block and how much room it has (Vinculum inclusion guarantee).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct BlockInfo {
+    /// Fee recipient: the producer.
+    pub beneficiary: Address,
+    /// Block gas limit.
+    pub gas_limit: u64,
+    /// Base fee per gas.
+    pub base_fee: u64,
 }
 
 static HOOKS: OnceLock<&'static dyn ProtocolHooks> = OnceLock::new();
