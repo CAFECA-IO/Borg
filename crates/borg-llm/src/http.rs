@@ -191,7 +191,14 @@ impl Locutus for HttpLocutus {
             .read_to_string()
             .map_err(|e| LocutusError::Unreachable(e.to_string()))?;
         if status >= 500 || status == 429 {
-            return Err(LocutusError::Unreachable(format!("HTTP {status}")));
+            return Err(LocutusError::Unreachable(format!(
+                "HTTP {status}{}",
+                if text.trim().is_empty() {
+                    String::new()
+                } else {
+                    format!(": {}", truncate(&text, 160))
+                }
+            )));
         }
         if status >= 400 {
             return Err(LocutusError::Rejected(format!(

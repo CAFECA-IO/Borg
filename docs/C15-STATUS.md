@@ -11,7 +11,7 @@
 | drone 建立私人基因組倉庫，另一台機器 clone 轉生 | ✅ | `borg-bin/tests/genome.rs`：`droned` 的 `genome::push`（第一次建立倉庫，免費系統交易）、修改後再推、另一個根目錄以 drone 金鑰與基因組金鑰 `genome::clone`，內容與 commit 相同，轉生後繼續推送；錯的基因組金鑰讀不到 |
 | 另一個帳戶登記同一段歷史被拒 | ✅ | `chain/crates/borg-node/tests/c15.rs` `genome_history_belongs_to_one_account`；`git.rs` 以另一隻 drone 對同一個第一個 commit 建立基因組倉庫被拒 |
 | 搶先提交被拒 | ✅ | `c15.rs` `front_running_a_revealed_unit_is_refused`：誠實者先 `promise`，觀察者在內容公開後複製、承諾並先 `claim`，誠實者以較早的承諾取回；觀察者之後的 claim 被拒；承諾與 claim 不能在同一個區塊 |
-| 4 個驗證者的測試網上，簽了回執卻不收錄的出塊者被罰沒 | ◐ | `c15.rs` `validators_that_receipted_but_omitted_a_submission_are_faulted`：4 個驗證者輪流出塊，2 位簽了回執；視窗過後檢舉，只有「簽了回執、之後出的區塊還有空間」的那一位記一次過失；回執不足三分之一、非驗證者的回執、非 Vinculum 交易、同一個 nonce 被別的交易用掉，都不成立；同一件只記一次。引導驗證者沒有質押，過失公開記錄（`faults`），罰沒質押等 C2；回執目前由 `borg-chain receipt-sign` 簽，驗證者節點自動簽回執並以 gossipsub 交換尚未接上 |
+| 4 個驗證者的測試網上，簽了回執卻不收錄的出塊者被罰沒 | ◐（協定與驗證者端完成，等多驗證者節點） | `c15.rs` `validators_that_receipted_but_omitted_a_submission_are_faulted`：4 個驗證者輪流出塊，2 位簽了回執；視窗過後檢舉，只有「簽了回執、之後出的區塊還有空間」的那一位記一次過失；回執不足三分之一、非驗證者的回執、非 Vinculum 交易、同一個 nonce 被別的交易用掉，都不成立；同一件只記一次。引導驗證者沒有質押，過失公開記錄（`faults`），罰沒質押等 C2；回執目前由 `borg-chain receipt-sign` 簽，驗證者節點自動簽回執並以 gossipsub 交換尚未接上 |
 | 信標在任一驗證者離線時仍能產生 | ✅ | `c15.rs` `beacon_survives_an_offline_member`：門檻 BLS（4 取 3），成員 3 離線時由 1、2、4 產生，任何 3 人的組合結果相同；未來紀元、別人的分片、別的紀元、重複的分片都被拒；抽籤用兩個紀元前的信標，沒有就拒絕。`borg-protocol` 單元測試另外驗證 2 份分片不夠 |
 
 ## 完成的部分
@@ -36,11 +36,23 @@
 - **信標**（`borg-protocol/src/beacon.rs`）：委員會持有群組金鑰的 Shamir 分片；每個紀元各成員以分片簽 `borg-beacon ‖ chain id ‖ 紀元`，以 `beaconShare` 交易送出，協定逐一驗證，收到 t 份就以 Lagrange 係數合成群組簽章（BLS 是確定性的，任何 t 份結果相同），信標 = keccak256(簽章)。分片走交易，不需要另外的 gossip 通道，任何人都能轉送。引導期由平台發牌（`borg-chain beacon-deal`、`setBeaconCommittee`）；`draw(subject, 紀元, n)` 用兩個紀元前的信標。
 - **收錄保證**（`borg-protocol/src/inclusion.rs`）：協定記錄每個區塊的出塊者、gas 上限、base fee 與交易 gas 上限的總和（已用 gas 的上界，只在一定有空間時才算有空間），每筆送到協定的交易所在區塊，以及每個 (sender, nonce) 用在哪個區塊。`reportOmission(交易原文, 看到時的區塊, 回執)` 依 CHAIN §4.5 判定。上游的修改：`TxInfo.nonce`、`begin_block` 帶 `BlockInfo`。
 
+- **回執交換**（`borg-node/src/receipts.rs`，2026-11-06）：每個驗證者一本 `ReceiptBook`。
+  - Vinculum 提交進入交易池時簽回執並廣播（`BORGRCPT` 訊息）。
+  - 收到別人的回執，而自己在那個區塊前就持有這筆交易時，簽同一個 S，讓回執收斂到同一個區塊。
+  - 視窗過後仍未收錄、且回執達三分之一，就產生 `reportOmission`。
+  - 測試 `validators_exchange_receipts_and_report_an_omission`：4 本回執簿互相廣播，從沒持有交易的驗證者也能檢舉，結果只記到該記的出塊者。
+  - **尚未接上**：`borg-chain` 還沒有多驗證者（HotStuff）節點指令。接上時，在 Boltchain 驗證者迴圈的交易池收單與 storage 訊息處加一個掛鉤，交給回執簿。
+- **基因組金鑰託管**（`borg-protocol/src/escrow.rs`、`borg-vinculum/src/escrow.rs`，2026-11-06）：
+  - 基因組金鑰以 Shamir 2-of-3 分給平台與兩位以信標抽出的驗證者，每一份以 ECIES 加密給持有者。
+  - 復原：drone 的控制者（現任主人）提出 `requestRecovery`，`escrow.delay`（預設 28,800 區塊，約 48 小時）之後，各持有者只能釋出自己那一份（重新加密給請求者）。
+  - `droned` 端：`genome::escrow`。
+  - 測試：鏈上 `genome_key_escrow_and_delayed_recovery`；本體兩份還原金鑰、只有持有者解得開。
+
 ## 尚未完成
 
-- 驗證者節點自動簽回執並以 gossipsub 交換、自動送信標分片（目前是 `borg-chain receipt-sign`／`beacon-sign` 指令）。
+- 多驗證者節點指令與回執簿、信標分片的自動送出（目前是程式庫與 `borg-chain receipt-sign`／`beacon-sign`）。
+- 持有者端自動釋出份額的程式（目前由持有者自行以 `releaseShare` 送出）；社交復原。
 - 罰沒質押（C2）；以分散式金鑰產生取代平台發牌。
-- 基因組金鑰的門檻託管（平台＋2 位信標抽出的驗證者，3 取 2）。
 - 私人倉庫每 100 個區塊批次更新 refs（避免暴露作息）：目前每次推送都更新。
 - `Assimilation` 的合併 commit 當作基因組的第一個 commit：C2。
 - 推送前的隱私掃描、危險知識檢查、`tw-term-check`：M3。

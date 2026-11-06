@@ -1,6 +1,430 @@
-//! memory/ 與 knowledge/ 的 Markdown／HTML 讀寫、全文與向量的混合檢索、觸發與提示、經驗的試用區與有效期（§9）。
+//! memory/ 與 knowledge/ 的檢索（PLAN §4.3，M3 第一部分）。
 //!
-//! 狀態：**尚未實作**，排在 M3。設計見 `docs/design/PLAN.md` §4、§4.3。
+//! - **檔案是唯一的真相**：每一頁是 Markdown，開頭可以有 frontmatter（`---` 之間的 `key: value`）：
+//!   `title`、`use_when`、`questions`（以 `|` 分隔）、`triggers`（以 `|` 分隔的正規表示式，例如錯誤碼）、`tags`。
+//! - **索引可以丟掉重建**：SQLite（FTS5，trigram 分詞，中文可以部分比對）放在 `state/`；`sync` 依內容雜湊
+//!   只更新改過的頁，`rebuild` 從頭建；兩者結果相同（M3 驗收「刪除索引後由檔案重建一致」）。
+//! - **檢索**：全文 bm25；`title`、`use_when`、`questions` 的權重高於內文。embedding 的語意檢索在 M0 選定模型後加入，
+//!   與全文分數合併（混合檢索）。
+//! - **觸發**：觀察到的文字（指令輸出、錯誤訊息）符合某頁的 `triggers` 時，那一頁應該出現在提示裡。
 
-/// 這個 crate 預定實作的階段。
-pub const PLANNED_MILESTONE: &str = "M3";
+use rusqlite::{params, Connection};
+use std::path::{Path, PathBuf};
+
+/// 一頁的 frontmatter 與內文。
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Page {
+    /// 相對於基因組根目錄的路徑，例如 `knowledge/deploy.md`。
+    pub path: String,
+    pub title: String,
+    pub use_when: String,
+    pub questions: Vec<String>,
+    pub triggers: Vec<String>,
+    pub tags: Vec<String>,
+    pub body: String,
+}
+
+/// 解析一頁：frontmatter（可省略）與內文。沒有 title 時用第一個 `#` 標題，再沒有就用檔名。
+pub fn parse(path: &str, text: &str) -> Page {
+    let mut p = Page {
+        path: path.to_owned(),
+        ..Page::default()
+    };
+    let mut body = text;
+    if let Some(rest) = text.strip_prefix("---\n") {
+        if let Some(end) = rest.find("\n---") {
+            for line in rest[..end].lines() {
+                let Some((k, v)) = line.split_once(':') else {
+                    continue;
+                };
+                let v = v.trim().trim_matches('"').to_owned();
+                let list = || {
+                    v.split('|')
+                        .map(|s| s.trim().to_owned())
+                        .filter(|s| !s.is_empty())
+                        .collect()
+                };
+                match k.trim() {
+                    "title" => p.title = v.clone(),
+                    "use_when" => p.use_when = v.clone(),
+                    "questions" => p.questions = list(),
+                    "triggers" => p.triggers = list(),
+                    "tags" => {
+                        p.tags = v
+                            .split([',', '|'])
+                            .map(|s| s.trim().to_owned())
+                            .filter(|s| !s.is_empty())
+                            .collect()
+                    }
+                    _ => {}
+                }
+            }
+            body = rest[end + 4..].trim_start_matches(['-', '\n']);
+        }
+    }
+    if p.title.is_empty() {
+        p.title = body
+            .lines()
+            .find_map(|l| l.strip_prefix("# "))
+            .map(str::to_owned)
+            .unwrap_or_else(|| {
+                Path::new(path)
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_default()
+            });
+    }
+    p.body = body.to_owned();
+    p
+}
+
+/// 一筆檢索結果。
+#[derive(Debug, Clone, PartialEq)]
+pub struct Hit {
+    pub path: String,
+    pub title: String,
+    pub snippet: String,
+    pub score: f64,
+}
+
+/// 檔案的索引。
+pub struct Index {
+    db: Connection,
+    root: PathBuf,
+}
+
+const DIRS: [&str; 2] = ["memory", "knowledge"];
+
+fn files(root: &Path) -> Vec<(String, PathBuf)> {
+    let mut out = Vec::new();
+    let mut stack: Vec<PathBuf> = DIRS.iter().map(|d| root.join(d)).collect();
+    while let Some(d) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(&d) else {
+            continue;
+        };
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                stack.push(p);
+            } else if p.extension().is_some_and(|x| x == "md") {
+                if let Ok(rel) = p.strip_prefix(root) {
+                    out.push((rel.to_string_lossy().replace('\\', "/"), p));
+                }
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+fn e(x: impl std::fmt::Display) -> String {
+    x.to_string()
+}
+
+impl Index {
+    /// 開啟（或建立）`db` 的索引，對應基因組根目錄 `root`（含 `memory/`、`knowledge/`）。
+    pub fn open(db: &Path, root: &Path) -> Result<Index, String> {
+        if let Some(p) = db.parent() {
+            std::fs::create_dir_all(p).map_err(e)?;
+        }
+        let c = Connection::open(db).map_err(e)?;
+        c.execute_batch(
+            "CREATE TABLE IF NOT EXISTS pages(path TEXT PRIMARY KEY, hash TEXT NOT NULL, title TEXT, use_when TEXT, questions TEXT, triggers TEXT, tags TEXT);
+             CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(path UNINDEXED, title, use_when, questions, body, tokenize='trigram');",
+        )
+        .map_err(e)?;
+        Ok(Index {
+            db: c,
+            root: root.to_owned(),
+        })
+    }
+
+    /// 只在記憶體裡的索引（測試與一次性的查詢）。
+    pub fn in_memory(root: &Path) -> Result<Index, String> {
+        Index::open(Path::new(":memory:"), root)
+    }
+
+    /// 依檔案更新索引：新增、改過（內容雜湊不同）、刪除的頁。回傳更新了幾頁。
+    pub fn sync(&mut self) -> Result<usize, String> {
+        let present = files(&self.root);
+        let tx = self.db.transaction().map_err(e)?;
+        let mut changed = 0;
+        let known: Vec<(String, String)> = {
+            let mut st = tx.prepare("SELECT path, hash FROM pages").map_err(e)?;
+            let rows = st
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+                .map_err(e)?;
+            rows.collect::<Result<_, _>>().map_err(e)?
+        };
+        for (path, _) in &known {
+            if !present.iter().any(|(p, _)| p == path) {
+                tx.execute("DELETE FROM pages WHERE path = ?1", params![path])
+                    .map_err(e)?;
+                tx.execute("DELETE FROM fts WHERE path = ?1", params![path])
+                    .map_err(e)?;
+                changed += 1;
+            }
+        }
+        for (path, full) in &present {
+            let Ok(text) = std::fs::read_to_string(full) else {
+                continue;
+            };
+            let hash = borg_types::sha256(text.as_bytes()).to_hex();
+            if known.iter().any(|(p, h)| p == path && *h == hash) {
+                continue;
+            }
+            let pg = parse(path, &text);
+            tx.execute("DELETE FROM fts WHERE path = ?1", params![path])
+                .map_err(e)?;
+            tx.execute(
+                "INSERT OR REPLACE INTO pages(path, hash, title, use_when, questions, triggers, tags) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![path, hash, pg.title, pg.use_when, pg.questions.join("|"), pg.triggers.join("|"), pg.tags.join(",")],
+            )
+            .map_err(e)?;
+            tx.execute(
+                "INSERT INTO fts(path, title, use_when, questions, body) VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![path, pg.title, pg.use_when, pg.questions.join("\n"), pg.body],
+            )
+            .map_err(e)?;
+            changed += 1;
+        }
+        tx.commit().map_err(e)?;
+        Ok(changed)
+    }
+
+    /// 清空後從檔案重建。
+    pub fn rebuild(&mut self) -> Result<usize, String> {
+        self.db
+            .execute_batch("DELETE FROM pages; DELETE FROM fts;")
+            .map_err(e)?;
+        self.sync()
+    }
+
+    /// 全文檢索：查詢拆成詞（空白分隔；中文可以直接打一段），每個詞至少 3 個字元才用 trigram 比對，較短的
+    /// 詞以 LIKE 補上。依 bm25（標題、use_when、questions 加權）排序。
+    pub fn search(&self, query: &str, limit: usize) -> Result<Vec<Hit>, String> {
+        let terms: Vec<String> = query
+            .split_whitespace()
+            .map(|t| t.replace('"', ""))
+            .filter(|t| !t.is_empty())
+            .collect();
+        if terms.is_empty() {
+            return Ok(Vec::new());
+        }
+        let long: Vec<&String> = terms.iter().filter(|t| t.chars().count() >= 3).collect();
+        let mut hits = Vec::new();
+        if !long.is_empty() {
+            let q = long
+                .iter()
+                .map(|t| format!("\"{t}\""))
+                .collect::<Vec<_>>()
+                .join(" OR ");
+            let mut st = self
+                .db
+                .prepare(
+                    "SELECT path, title, snippet(fts, 4, '', '', '…', 16), bm25(fts, 0.0, 8.0, 5.0, 5.0, 1.0)
+                     FROM fts WHERE fts MATCH ?1 ORDER BY bm25(fts, 0.0, 8.0, 5.0, 5.0, 1.0) LIMIT ?2",
+                )
+                .map_err(e)?;
+            let rows = st
+                .query_map(params![q, limit as i64], |r| {
+                    Ok(Hit {
+                        path: r.get(0)?,
+                        title: r.get(1)?,
+                        snippet: r.get(2)?,
+                        score: -r.get::<_, f64>(3)?,
+                    })
+                })
+                .map_err(e)?;
+            for h in rows {
+                hits.push(h.map_err(e)?);
+            }
+        }
+        // 一、兩個字的詞（例如「部署」）trigram 比不到：以 LIKE 找，排在後面。
+        for t in terms.iter().filter(|t| t.chars().count() < 3) {
+            let mut st = self
+                .db
+                .prepare("SELECT path, title, substr(body, 1, 80) FROM fts WHERE title LIKE ?1 OR use_when LIKE ?1 OR questions LIKE ?1 OR body LIKE ?1 LIMIT ?2")
+                .map_err(e)?;
+            let pat = format!("%{t}%");
+            let rows = st
+                .query_map(params![pat, limit as i64], |r| {
+                    Ok(Hit {
+                        path: r.get(0)?,
+                        title: r.get(1)?,
+                        snippet: r.get(2)?,
+                        score: 0.0,
+                    })
+                })
+                .map_err(e)?;
+            for h in rows {
+                let h = h.map_err(e)?;
+                if !hits.iter().any(|x: &Hit| x.path == h.path) {
+                    hits.push(h);
+                }
+            }
+        }
+        hits.truncate(limit);
+        Ok(hits)
+    }
+
+    /// 觀察到的文字觸發了哪些頁（`triggers` 是正規表示式；寫錯的略過）。
+    pub fn triggered(&self, text: &str) -> Result<Vec<Hit>, String> {
+        let mut st = self
+            .db
+            .prepare("SELECT path, title, triggers FROM pages WHERE triggers != ''")
+            .map_err(e)?;
+        let rows = st
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                ))
+            })
+            .map_err(e)?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (path, title, trig) = row.map_err(e)?;
+            for t in trig.split('|') {
+                if let Ok(re) = regex::Regex::new(t) {
+                    if let Some(m) = re.find(text) {
+                        out.push(Hit {
+                            path: path.clone(),
+                            title: title.clone(),
+                            snippet: m.as_str().to_owned(),
+                            score: 1.0,
+                        });
+                        break;
+                    }
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// 已索引的頁（路徑、雜湊），比對兩個索引是否一致用。
+    pub fn pages(&self) -> Result<Vec<(String, String)>, String> {
+        let mut st = self
+            .db
+            .prepare("SELECT path, hash FROM pages ORDER BY path")
+            .map_err(e)?;
+        let rows = st
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(e)?;
+        rows.collect::<Result<_, _>>().map_err(e)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn genome(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("borg-memory-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("memory/notes")).unwrap();
+        std::fs::create_dir_all(d.join("knowledge/ops")).unwrap();
+        std::fs::write(
+            d.join("knowledge/ops/deploy.md"),
+            "---\ntitle: 部署到 staging\nuse_when: 要把網站部署到測試環境時\nquestions: 怎麼部署？|staging 在哪裡？\ntriggers: ECONNREFUSED|E-DEPLOY-\\d+\ntags: ops, deploy\n---\n# 部署\n用 rsync 把 dist/ 同步到 staging 主機，之後重啟 pm2。\n",
+        )
+        .unwrap();
+        std::fs::write(
+            d.join("knowledge/ops/backup.md"),
+            "# 備份\n每天凌晨用 restic 備份資料庫到 S3。\n",
+        )
+        .unwrap();
+        std::fs::write(
+            d.join("memory/notes/2026-11-05.md"),
+            "# 筆記\n發票的統一編號第七碼為 7 時有特例。\n",
+        )
+        .unwrap();
+        d
+    }
+
+    #[test]
+    fn frontmatter_is_parsed() {
+        let p = parse(
+            "knowledge/x.md",
+            "---\ntitle: T\nquestions: a|b\ntriggers: E\\d+\n---\n# H\nbody\n",
+        );
+        assert_eq!(p.title, "T");
+        assert_eq!(p.questions, vec!["a", "b"]);
+        assert_eq!(p.triggers, vec!["E\\d+"]);
+        assert_eq!(p.body.trim(), "# H\nbody");
+        assert_eq!(parse("memory/n.md", "# 標題\nx").title, "標題");
+    }
+
+    #[test]
+    fn search_finds_chinese_and_ranks_titles_first() {
+        let d = genome("search");
+        let mut ix = Index::in_memory(&d).unwrap();
+        assert_eq!(ix.sync().unwrap(), 3);
+        let hits = ix.search("部署到 staging", 5).unwrap();
+        assert_eq!(hits[0].path, "knowledge/ops/deploy.md", "{hits:?}");
+        let hits = ix.search("統一編號", 5).unwrap();
+        assert_eq!(hits[0].path, "memory/notes/2026-11-05.md");
+        // 兩個字的詞也找得到
+        assert!(ix
+            .search("備份", 5)
+            .unwrap()
+            .iter()
+            .any(|h| h.path == "knowledge/ops/backup.md"));
+        assert!(ix.search("不存在的東西", 5).unwrap().is_empty());
+    }
+
+    #[test]
+    fn triggers_bring_up_the_right_page() {
+        let d = genome("trig");
+        let mut ix = Index::in_memory(&d).unwrap();
+        ix.sync().unwrap();
+        let t = ix
+            .triggered("rsync: connect to host staging: ECONNREFUSED")
+            .unwrap();
+        assert_eq!(t.len(), 1);
+        assert_eq!(t[0].path, "knowledge/ops/deploy.md");
+        assert_eq!(
+            ix.triggered("error E-DEPLOY-42 at step 3").unwrap()[0].snippet,
+            "E-DEPLOY-42"
+        );
+        assert!(ix.triggered("all good").unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_deleted_index_rebuilds_the_same_from_the_files() {
+        let d = genome("rebuild");
+        let db = d.join("state/memory.db");
+        let mut a = Index::open(&db, &d).unwrap();
+        a.sync().unwrap();
+        // 改一頁、刪一頁、加一頁，增量更新
+        std::fs::write(
+            d.join("knowledge/ops/backup.md"),
+            "# 備份\n改用 borg backup。\n",
+        )
+        .unwrap();
+        std::fs::remove_file(d.join("memory/notes/2026-11-05.md")).unwrap();
+        std::fs::write(d.join("memory/MEMORY.md"), "# 記憶\n主人偏好繁體中文。\n").unwrap();
+        assert_eq!(a.sync().unwrap(), 3);
+        assert_eq!(a.sync().unwrap(), 0, "nothing changed");
+        let incremental = (
+            a.pages().unwrap(),
+            a.search("borg backup", 5).unwrap(),
+            a.search("繁體中文", 5).unwrap(),
+        );
+        drop(a);
+        std::fs::remove_file(&db).unwrap();
+        let mut b = Index::open(&db, &d).unwrap();
+        b.rebuild().unwrap();
+        let rebuilt = (
+            b.pages().unwrap(),
+            b.search("borg backup", 5).unwrap(),
+            b.search("繁體中文", 5).unwrap(),
+        );
+        assert_eq!(incremental, rebuilt);
+        assert!(
+            b.search("統一編號", 5).unwrap().is_empty(),
+            "the deleted page is gone"
+        );
+    }
+}

@@ -197,6 +197,9 @@ pub struct RunResult {
 /// 產生受測 Locutus 的工廠（每個任務一個新的實例）。
 pub type Factory = Box<dyn Fn() -> Result<Box<dyn Locutus>, String>>;
 
+/// 完成前逐項核對（Kernel 預設開啟）；`--no-checklist` 關閉，用來比較開與關的差別。
+pub static CHECKLIST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
 pub struct Subject {
     pub name: String,
     pub make: Factory,
@@ -256,6 +259,7 @@ pub fn run_one(
     }
     let mut kc = KernelConfig::new("drone-eval", &root);
     kc.default_max_steps = task.max_steps;
+    kc.checklist_before_done = CHECKLIST.load(std::sync::atomic::Ordering::Relaxed);
     let mut k =
         Kernel::open(kc.clone(), Box::new(chain), pool, exec()).map_err(|e| e.to_string())?;
     let now = || {

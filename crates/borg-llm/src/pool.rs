@@ -491,7 +491,12 @@ impl Pool {
                 }
                 Err(e) => {
                     let id = m.l.id().to_owned();
-                    m.down_until = Some(Instant::now() + self.cooldown);
+                    // HTTP 500／502：伺服器還活著，是這個請求失敗（例如回覆太長被截斷）；Kernel 會縮短後重試，所以不冷卻。
+                    // 503／429／連不上：冷卻一段時間再問。
+                    let request_failed = matches!(&e, LocutusError::Unreachable(m) if m.starts_with("HTTP 500") || m.starts_with("HTTP 502"));
+                    if !request_failed {
+                        m.down_until = Some(Instant::now() + self.cooldown);
+                    }
                     if e == LocutusError::Timeout {
                         *self.suspicion.entry(id.clone()).or_default() += 1;
                     }

@@ -49,6 +49,9 @@ pub struct KernelConfig {
     pub owner_forbids_public: bool,
     /// 完成前驗證：寫入之後沒讀出結果就 `done` 時提醒一次（預設開啟）。
     pub verify_before_done: bool,
+    /// 完成前逐項核對：產生過檔案的任務第一次 `done` 時，要求把任務要求拆成清單、以不同於產生結果的方法逐項驗證
+    /// （預設開啟；長任務題組的失敗多是「宣告完成但結果不對」，獨立審查只看得到讀出的內容）。
+    pub checklist_before_done: bool,
     /// 指令簽章的 EIP-712 鏈 id（開發鏈 28221）。
     pub chain_id: u64,
     /// 平台根地址。正式版使用編譯進 Kernel 的 [`sig::PLATFORM_ROOT`]；不從 `droned.toml` 讀取。
@@ -76,6 +79,7 @@ impl KernelConfig {
             anchor_every: 12,
             owner_forbids_public: false,
             verify_before_done: true,
+            checklist_before_done: true,
             review_done: true,
             look_reviewers: 2,
             chain_id: sig::DEV_CHAIN_ID,
@@ -217,6 +221,9 @@ const LOOK_MAX_IMAGES: usize = 4;
 const LOOK_MAX_BYTES: usize = 5 << 20;
 
 /// `look` 的固定審核準則（PLAN §3.3）。
+/// 觸發的提示裡每一頁的開頭（用來判斷這個任務是否已經提過那一頁）。
+const RELATED_PAGE: &str = "相關頁面：";
+
 const LOOK_INSTRUCTIONS: &str = "你是視覺審核者。依下列準則逐張檢查圖片，只報告會讓成果不合格的「阻擋性」問題：違反下列準則，或不符合任務（task）的需求。「check」是交辦者請你特別留意的地方，只是提示：check 提到、但準則與任務都沒有要求的（例如資料來源、配色、字型、版面美感），不算問題；風格偏好也不算。準則：\n\
 - 空白、被裁切、只顯示一部分；\n\
 - 文字重疊、被遮住、無法閱讀；\n\
@@ -888,6 +895,11 @@ impl Kernel {
                         reason: format!("inference: {e}"),
                     },
                 )?;
+                // 第一次失敗時立刻重試一次，輸入多一行「縮短回覆」的提示（回覆太長被截斷是最常見的原因）；
+                // 再失敗才等待 Locutus。提示由日誌推導，重播時輸入相同。
+                if state.inference_failures == 0 {
+                    return Ok(StepResult::Continue);
+                }
                 return Ok(StepResult::Waiting(e.to_string()));
             }
         };
@@ -937,10 +949,42 @@ impl Kernel {
         self.log.append(now, Some(id), EventBody::Step { n })?;
 
         // 3. 解析並執行行動
-        let (obs, outcome, waiting) = match ModelAction::parse(&c.text) {
+        let (mut obs, outcome, waiting) = match ModelAction::parse(&c.text) {
             Err(e) => (format!("{ERROR_PREFIX}行動格式不正確：{e}"), None, None),
             Ok(a) => self.dispatch(now, id, n, &state, a, &c.locutus)?,
         };
+        // 觸發（PLAN §4.3）：輸出符合某頁的 triggers（例如錯誤碼）時，把那一頁指給模型；同一個任務每頁只提一次
+        if outcome.is_none() {
+            if let Some(ix) = self.memory_index() {
+                let seen: Vec<&str> = state
+                    .steps
+                    .iter()
+                    .filter_map(|s| s.observation.as_deref())
+                    .collect();
+                let pages: Vec<String> = ix
+                    .triggered(&obs)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|h| {
+                        !seen
+                            .iter()
+                            .any(|o| o.contains(&format!("{RELATED_PAGE}{}", h.path)))
+                    })
+                    .map(|h| {
+                        format!(
+                            "{RELATED_PAGE}{}「{}」（符合 {}）",
+                            h.path, h.title, h.snippet
+                        )
+                    })
+                    .collect();
+                if !pages.is_empty() {
+                    obs.push_str(&format!(
+                        "\n\n{}\n可以用 recall 或讀出那一頁來參考。",
+                        pages.join("\n")
+                    ));
+                }
+            }
+        }
         self.observe(now, id, n, &obs)?;
 
         // 4. 規則自檢
@@ -959,6 +1003,18 @@ impl Kernel {
             return self.end(now, id, o);
         }
         Ok(waiting.map_or(StepResult::Continue, StepResult::Waiting))
+    }
+
+    /// memory/ 與 knowledge/ 的索引（`state/memory.db`，依檔案增量更新；壞了就重建）。
+    fn memory_index(&self) -> Option<borg_memory::Index> {
+        let db = self.cfg.state_dir.join("memory.db");
+        let mut ix = borg_memory::Index::open(&db, &self.cfg.genome_dir).ok()?;
+        if ix.sync().is_err() {
+            let _ = std::fs::remove_file(&db);
+            ix = borg_memory::Index::open(&db, &self.cfg.genome_dir).ok()?;
+            ix.sync().ok()?;
+        }
+        Some(ix)
     }
 
     fn pool_has_private(&self) -> bool {
@@ -1339,6 +1395,16 @@ impl Kernel {
                         None,
                     ));
                 }
+                if self.cfg.checklist_before_done && state.produced_output() && !state.checklist_asked() {
+                    return Ok((
+                        format!(
+                            "{ERROR_PREFIX}{}：先不要結束。把任務要求拆成清單（含格式、排序、特例與邊界情況），每一項用和產生結果不同的方法實際驗證，例如另寫一小段程式從原始資料重新計算再與輸出比對、逐列檢查格式。發現不符就修正；全部通過後再送出 done，summary 逐項寫出要求與驗證結果。",
+                            task::CHECKLIST
+                        ),
+                        None,
+                        None,
+                    ));
+                }
                 if self.cfg.review_done
                     && state.review_rejections() < task::MAX_REVIEW_REJECTIONS
                 {
@@ -1392,22 +1458,27 @@ impl Kernel {
                 None,
             )),
             ModelAction::Recall { query } => {
-                let dirs = vec![
-                    self.cfg.genome_dir.join("memory"),
-                    self.cfg.genome_dir.join("knowledge"),
-                ];
-                let hits = borg_organs::recall(&dirs, &query, 8);
+                // memory/ 與 knowledge/ 的索引（borg-memory，FTS5）；索引壞了或沒找到時退回逐行比對
+                let hits: Vec<String> = self
+                    .memory_index()
+                    .and_then(|ix| ix.search(&query, 8).ok())
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|h| format!("- {}「{}」：{}", h.path, h.title, h.snippet.replace('\n', " ")))
+                    .collect();
+                let hits = if hits.is_empty() {
+                    let dirs = vec![self.cfg.genome_dir.join("memory"), self.cfg.genome_dir.join("knowledge")];
+                    borg_organs::recall(&dirs, &query, 8)
+                        .iter()
+                        .map(|(p, l)| format!("- {}：{}", p.strip_prefix(&self.cfg.genome_dir).unwrap_or(p).display(), l))
+                        .collect()
+                } else {
+                    hits
+                };
                 if hits.is_empty() {
                     Ok(("沒有找到相關的記憶或知識。".into(), None, None))
                 } else {
-                    let lines: Vec<String> = hits
-                        .iter()
-                        .map(|(p, l)| {
-                            let rel = p.strip_prefix(&self.cfg.genome_dir).unwrap_or(p);
-                            format!("- {}：{}", rel.display(), l)
-                        })
-                        .collect();
-                    Ok((lines.join("\n"), None, None))
+                    Ok((hits.join("\n"), None, None))
                 }
             }
             ModelAction::Write { path, content } => {

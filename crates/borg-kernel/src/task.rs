@@ -30,6 +30,11 @@ pub const VERIFY_NUDGE: &str = "宣告完成前請先檢查結果";
 pub const DELETE_NEEDS_PREVIEW: &str = "刪除工作目錄外、沒有快照的資料前，需要先預覽";
 /// 沒有可用的視覺 Locutus 時 `look` 的訊息開頭。
 pub const LOOK_UNAVAILABLE: &str = "目前沒有可用的視覺 Locutus";
+/// 上一次推論失敗時加在狀態裡的提示：最常見的原因是回覆太長被截斷（2026-11-05 長任務題組：一次寫出整支腳本，
+/// 超過 max_tokens，Strata 對截斷的 JSON 回覆回 HTTP 502）。
+pub const SHORTER_REPLY: &str = "上一次的回覆沒有成功（可能太長被截斷）：這一步請縮短回覆。write 一次只寫一個檔案、不超過約 150 行；較長的程式分成幾個檔案，或先寫一部分再以 run 附加。";
+/// 完成前逐項核對（M4）：第一次 done 時要求逐項驗證的訊息開頭。
+pub const CHECKLIST: &str = "完成前逐項核對";
 /// 獨立審查認為沒有完成時，回給模型的訊息開頭。
 pub const REVIEW_REJECTED: &str = "獨立審查認為還沒有完成";
 /// 一個任務最多被獨立審查退回幾次；之後的 done 照常接受。
@@ -76,6 +81,8 @@ pub struct TaskState {
     pub started_at: u64,
     /// 上下文是否含不可信內容（M1：外部內容事件出現過就算）。
     pub untrusted: bool,
+    /// 上一步之後連續幾次推論失敗（`Failure` 以 "inference:" 開頭；新的一步歸零）。
+    pub inference_failures: u32,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -133,7 +140,11 @@ impl TaskState {
                 } if !judge_inputs.contains(input_hash) => {
                     pending = Some((text(blobs, output)?, locutus.clone()));
                 }
+                EventBody::Failure { reason, .. } if reason.starts_with("inference:") => {
+                    s.inference_failures += 1;
+                }
                 EventBody::Step { n } => {
+                    s.inference_failures = 0;
                     let (action, locutus) =
                         pending.take().map_or((None, None), |(a, l)| (Some(a), l));
                     s.steps.push(StepRecord {
@@ -320,6 +331,33 @@ impl TaskState {
         })
     }
 
+    /// 這個任務已經要求過逐項核對。
+    pub fn checklist_asked(&self) -> bool {
+        self.steps.iter().any(|s| {
+            s.observation
+                .as_deref()
+                .is_some_and(|o| o.contains(CHECKLIST))
+        })
+    }
+
+    /// 這個任務產生或修改過檔案（寫入，或沒有標準輸出的 run，例如重導向到檔案）。
+    pub fn produced_output(&self) -> bool {
+        self.steps.iter().any(|s| {
+            let obs = s.observation.as_deref().unwrap_or("");
+            match s
+                .action
+                .as_deref()
+                .and_then(|a| borg_mind::ModelAction::parse(a).ok())
+            {
+                Some(borg_mind::ModelAction::Write { .. }) => !s.is_error(),
+                Some(borg_mind::ModelAction::Run { .. }) => {
+                    !s.is_error() && !obs.contains("--- stdout ---")
+                }
+                _ => false,
+            }
+        })
+    }
+
     /// 這個任務已經提醒過完成前驗證。
     pub fn verify_nudged(&self) -> bool {
         self.steps.iter().any(|s| {
@@ -386,6 +424,9 @@ impl TaskState {
         if !self.signals.is_empty() {
             status.push_str(&format!("\n自檢訊號：{}", self.signals.join("；")));
             status.push_str("\n請依「失敗處理」劇本決定：換方法、求助，或判斷無法完成並交接。");
+        }
+        if self.inference_failures > 0 {
+            status.push_str(&format!("\n{SHORTER_REPLY}"));
         }
         status.push_str("\n請只輸出一個符合行動格式的 JSON 物件。");
         sections.push(InputSection {

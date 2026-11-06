@@ -37,6 +37,11 @@ alloy_sol_types::sol! {
         // Inclusion guarantee (CHAIN.md §4.5): receipts are 65-byte signatures of validators.
         function setValidators(bytes addrs) external;
         function reportOmission(bytes rawTx, uint64 seenBlock, bytes receipts) external;
+        // Genome key escrow (CHAIN.md §4.5): 2-of-3 shares for the platform and two beacon-drawn holders.
+        function setEscrowKeys(bytes keys) external;
+        function escrowKey(bytes32 repo, uint64 epoch, bytes shares) external;
+        function requestRecovery(bytes32 repo, bytes requesterKey) external;
+        function releaseShare(bytes32 repo, uint8 index, bytes share) external;
 
         // Views.
         function accountOf(address account) external view returns (uint8 kind, uint8 status, uint64 ownerId, address owner, address controller, uint64 activatedEpoch, uint256 debt, uint256 floor, bytes32 anchorHead, uint64 anchorEvents);
@@ -64,6 +69,10 @@ alloy_sol_types::sol! {
         function draw(bytes32 subject, uint64 epoch, uint64 n) external view returns (uint64);
         function faults(address validator) external view returns (uint64);
         function validatorSet() external view returns (bytes);
+        function escrowHolders(bytes32 repo, uint64 epoch) external view returns (bytes);
+        function escrowOf(bytes32 repo) external view returns (bytes holders, uint64 epoch, uint64 requestedAt, bytes requesterKey);
+        function escrowShare(bytes32 repo, uint8 index) external view returns (bytes);
+        function releasedShare(bytes32 repo, uint8 index) external view returns (bytes);
 
         event Registered(address indexed drone, uint64 ownerId);
         event Activated(address indexed drone, uint64 epoch);
@@ -71,6 +80,8 @@ alloy_sol_types::sol! {
         event DirectivePublished(uint8 kind, address indexed drone, uint64 version);
         event RepoCreated(bytes32 indexed repo, address indexed owner, uint8 kind, bool isPrivate);
         event RefsUpdated(bytes32 indexed repo, bytes32 manifest, uint64 commits);
+        event KeyEscrowed(bytes32 indexed repo, uint64 epoch);
+        event RecoveryRequested(bytes32 indexed repo, uint64 at);
         event InclusionFault(address indexed validator, bytes32 tx);
         event BeaconProduced(uint64 indexed epoch, bytes32 value);
         event UnitClaimed(bytes32 indexed unit, address indexed contributor, bytes32 repo, bytes32 commit);

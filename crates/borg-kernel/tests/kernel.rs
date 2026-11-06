@@ -42,6 +42,8 @@ struct Script {
     vision: bool,
     images_seen: Arc<Mutex<usize>>,
     delay: Duration,
+    /// 先失敗幾次（像回覆被截斷時 Strata 回 HTTP 502）
+    fail: Arc<Mutex<u32>>,
 }
 
 impl Script {
@@ -57,6 +59,7 @@ impl Script {
             vision: false,
             images_seen: Arc::new(Mutex::new(0)),
             delay: Duration::ZERO,
+            fail: Arc::new(Mutex::new(0)),
         }
     }
 }
@@ -84,6 +87,13 @@ impl Locutus for Script {
         std::thread::sleep(self.delay);
         if self.down {
             return Err(LocutusError::Unreachable("down".into()));
+        }
+        {
+            let mut f = self.fail.lock().unwrap();
+            if *f > 0 && !req.prompt.prefix().iter().any(|s| s.name == "judge") {
+                *f -= 1;
+                return Err(LocutusError::Unreachable("HTTP 502".into()));
+            }
         }
         let all: Vec<String> = req
             .prompt
@@ -184,7 +194,9 @@ fn chain_with_directive() -> MockChain {
 
 fn kernel(name: &str, chain: MockChain, locutus: Vec<Script>, exec: Box<dyn Executor>) -> Kernel {
     let r = root(name);
-    let cfg = KernelConfig::new("drone-1", &r);
+    let mut cfg = KernelConfig::new("drone-1", &r);
+    // 既有測試的腳本只送一次 done；逐項核對另外測（a_first_done_asks_for_an_itemized_check）
+    cfg.checklist_before_done = false;
     let mut pool = Pool::new(Box::new(ApproxTokenizer));
     for l in locutus {
         pool.add(Box::new(l), None);
@@ -916,8 +928,10 @@ fn kernel_with_reviewer(name: &str, actor: Script, reviewer: Script) -> Kernel {
     let mut pool = Pool::new(Box::new(ApproxTokenizer));
     pool.add(Box::new(actor), None);
     pool.add_judge(Box::new(reviewer));
+    let mut cfg = KernelConfig::new("drone-1", &r);
+    cfg.checklist_before_done = false;
     let mut k = Kernel::with_parts(
-        KernelConfig::new("drone-1", &r),
+        cfg,
         EventLog::in_memory(),
         BlobStore::in_memory(),
         Box::new(chain_with_directive()),
@@ -1903,4 +1917,151 @@ fn look_verdict_reads_the_last_conclusion() {
         Some("無法判斷")
     );
     assert_eq!(look_verdict("看起來不錯"), None);
+}
+
+/// 完成前逐項核對（M4）：產生過檔案的任務第一次 done 時要求逐項驗證；驗證後的 done 才接受。沒有產生檔案的任務不問。
+#[test]
+fn a_first_done_asks_for_an_itemized_check() {
+    let loc = Script::new(
+        "loc-c",
+        &[
+            r#"{"action":"run","shell":"echo hi > out.txt"}"#,
+            r#"{"action":"run","argv":["cat","out.txt"]}"#,
+            r#"{"action":"done","summary":"wrote out.txt"}"#,
+            r#"{"action":"run","shell":"test \"$(cat out.txt)\" = hi && echo same"}"#,
+            r#"{"action":"done","summary":"1. out.txt 內容是 hi：以 test 比對，相同"}"#,
+        ],
+    );
+    let r = root("checklist");
+    let mut pool = Pool::new(Box::new(ApproxTokenizer));
+    pool.add(Box::new(loc), None);
+    let mut k = Kernel::with_parts(
+        KernelConfig::new("drone-1", &r),
+        EventLog::in_memory(),
+        BlobStore::in_memory(),
+        Box::new(chain_with_directive()),
+        pool,
+        Box::new(LocalExecutor),
+    );
+    k.refresh_directives(1).unwrap();
+    let id = k
+        .create_task(10, "write hi to out.txt", "owner", None, None)
+        .unwrap();
+    assert_eq!(
+        k.run_task(|| 11, &id).unwrap(),
+        StepResult::Finished(TaskOutcome::Success)
+    );
+    let obs = observations(&k, &id);
+    assert_eq!(obs.len(), 5, "{obs:?}");
+    assert!(obs[2].contains(borg_kernel::task::CHECKLIST), "{obs:?}");
+    assert_eq!(
+        obs.iter()
+            .filter(|o| o.contains(borg_kernel::task::CHECKLIST))
+            .count(),
+        1
+    );
+
+    // 只讀不寫的任務：不問
+    let loc = Script::new(
+        "loc-r",
+        &[
+            r#"{"action":"run","argv":["echo","42"]}"#,
+            r#"{"action":"done","summary":"42"}"#,
+        ],
+    );
+    let r = root("checklist-read");
+    let mut pool = Pool::new(Box::new(ApproxTokenizer));
+    pool.add(Box::new(loc), None);
+    let mut k = Kernel::with_parts(
+        KernelConfig::new("drone-1", &r),
+        EventLog::in_memory(),
+        BlobStore::in_memory(),
+        Box::new(chain_with_directive()),
+        pool,
+        Box::new(LocalExecutor),
+    );
+    k.refresh_directives(1).unwrap();
+    let id = k
+        .create_task(10, "what is 42", "owner", None, None)
+        .unwrap();
+    k.run_task(|| 11, &id).unwrap();
+    assert_eq!(observations(&k, &id).len(), 2);
+}
+
+/// 推論失敗（例如回覆太長被截斷、Strata 回 502）：立刻重試一次，輸入多一行「縮短回覆」；連續兩次才等待 Locutus。
+#[test]
+fn a_failed_reply_is_retried_once_with_a_shorter_reply_hint() {
+    let loc = Script::new("loc-t", &[r#"{"action":"done","summary":"ok"}"#]);
+    *loc.fail.lock().unwrap() = 1;
+    let seen = loc.seen.clone();
+    let mut k = kernel(
+        "retry-short",
+        chain_with_directive(),
+        vec![loc],
+        Box::new(LocalExecutor),
+    );
+    let id = k.create_task(10, "say ok", "owner", None, None).unwrap();
+    assert_eq!(
+        k.run_task(|| 11, &id).unwrap(),
+        StepResult::Finished(TaskOutcome::Success)
+    );
+    let seen = seen.lock().unwrap();
+    assert!(
+        seen.last()
+            .unwrap()
+            .contains(borg_kernel::task::SHORTER_REPLY),
+        "the retry asks for a shorter reply"
+    );
+
+    let loc = Script::new("loc-t2", &[r#"{"action":"done","summary":"ok"}"#]);
+    *loc.fail.lock().unwrap() = 2;
+    let mut k = kernel(
+        "retry-short-2",
+        chain_with_directive(),
+        vec![loc],
+        Box::new(LocalExecutor),
+    );
+    let id = k.create_task(10, "say ok", "owner", None, None).unwrap();
+    assert!(
+        matches!(k.run_task(|| 11, &id).unwrap(), StepResult::Waiting(_)),
+        "two failures in a row wait"
+    );
+}
+
+/// M3：recall 走 borg-memory 的索引；指令輸出符合某頁的 triggers（例如錯誤碼）時，那一頁出現在觀察裡，同一個任務只提一次。
+#[test]
+fn recall_uses_the_index_and_triggers_point_to_the_right_page() {
+    let loc = Script::new(
+        "loc-m",
+        &[
+            r#"{"action":"recall","query":"部署到 staging"}"#,
+            r#"{"action":"run","shell":"echo 'rsync: ECONNREFUSED'"}"#,
+            r#"{"action":"run","shell":"echo 'again ECONNREFUSED'"}"#,
+            r#"{"action":"done","summary":"ok"}"#,
+        ],
+    );
+    let mut k = kernel(
+        "memory",
+        chain_with_directive(),
+        vec![loc],
+        Box::new(LocalExecutor),
+    );
+    let g = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("kernel-memory-{}", std::process::id()))
+        .join("drone");
+    std::fs::create_dir_all(g.join("knowledge/ops")).unwrap();
+    std::fs::write(
+        g.join("knowledge/ops/deploy.md"),
+        "---\ntitle: 部署到 staging\ntriggers: ECONNREFUSED\n---\n# 部署\n用 rsync 同步到 staging 主機。\n",
+    )
+    .unwrap();
+    let id = k.create_task(10, "deploy", "owner", None, None).unwrap();
+    k.run_task(|| 11, &id).unwrap();
+    let obs = observations(&k, &id);
+    assert!(obs[0].contains("knowledge/ops/deploy.md"), "{obs:?}");
+    assert!(
+        obs[1].contains("相關頁面：knowledge/ops/deploy.md"),
+        "{obs:?}"
+    );
+    assert!(!obs[2].contains("相關頁面："), "once per task: {obs:?}");
 }

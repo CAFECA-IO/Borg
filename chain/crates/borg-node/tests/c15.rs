@@ -510,3 +510,230 @@ fn validators_that_receipted_but_omitted_a_submission_are_faulted() {
         sign_receipt(&fresh().credential().to_bytes().into(), n.chain_id, hash, seen).unwrap();
     assert!(!report(&[receipts.clone(), stranger].concat(), &raw, seen).unwrap());
 }
+
+/// Genome key escrow: holders are the platform and two beacon-drawn validators; only the drone
+/// escrows its own genome key; only its controller requests recovery; holders release only after
+/// the delay, and only their own share.
+#[test]
+fn genome_key_escrow_and_delayed_recovery() {
+    use alloy_signer_local::PrivateKeySigner;
+    use borg_protocol::beacon;
+    let mut args = GenesisArgs::dev(3);
+    args.params.push("escrow.delay=4".into());
+    let n = Net::new(args);
+    n.block();
+    let p = platform();
+    // Beacon for epoch 1.
+    let d = beacon::deal(b"escrow committee", 4, 3).unwrap();
+    assert!(
+        n.proto(
+            &p,
+            I::setBeaconCommitteeCall {
+                groupKey: d.group_key.to_vec().into(),
+                shareKeys: d.share_keys.concat().into(),
+                threshold: 3
+            },
+            false
+        )
+        .unwrap()
+    );
+    n.until_epoch(1);
+    let e = n.epoch();
+    for i in 0..3 {
+        let sig = beacon::sign_share(&d.shares[i], n.chain_id, e).unwrap();
+        assert!(
+            n.proto(
+                &p,
+                I::beaconShareCall { epoch: e, index: i as u8 + 1, sig: sig.to_vec().into() },
+                false
+            )
+            .unwrap()
+        );
+    }
+    // Holder keys: the platform's, then four validators'.
+    let holders: Vec<PrivateKeySigner> = (0..5).map(|_| fresh()).collect();
+    let fund =
+        |k: &PrivateKeySigner| assert!(n.exec(&p, k.address(), nanite(5), vec![], false).unwrap());
+    let compressed = |k: &PrivateKeySigner| {
+        k.credential().verifying_key().to_encoded_point(true).as_bytes().to_vec()
+    };
+    let keys: Vec<u8> = holders.iter().flat_map(compressed).collect();
+    assert!(n.proto(&p, I::setEscrowKeysCall { keys: keys.into() }, false).unwrap());
+
+    // A drone with a genome repository.
+    let owner = fresh();
+    fund(&owner);
+    let dr = fresh();
+    assert!(n.register(&dr, owner.address(), keccak256(b"escrow owner")).unwrap());
+    assert!(n.proto(&p, I::addSeedCall { tree: oid(0x5e) }, false).unwrap());
+    assert!(
+        n.proto(
+            &dr,
+            I::createRepoCall {
+                name: "genome".into(),
+                kind: REPO_GENOME,
+                isPrivate: true,
+                license: String::new(),
+                root: oid(0xe1),
+                rootTree: oid(0x5e)
+            },
+            true
+        )
+        .unwrap()
+    );
+    let repo = repo_id(dr.address(), "genome");
+    let drawn = n.call(I::escrowHoldersCall { repo, epoch: e });
+    assert_eq!(drawn.len(), 99);
+    assert_eq!(&drawn[..33], &compressed(&holders[0])[..], "the platform holds the first share");
+    assert_ne!(&drawn[33..66], &drawn[66..99], "two distinct validators");
+    let shares: Vec<u8> = (0..3u8).flat_map(|i| [vec![8u8], vec![i; 8]].concat()).collect();
+    assert!(
+        !n.proto(&owner, I::escrowKeyCall { repo, epoch: e, shares: shares.clone().into() }, false)
+            .unwrap(),
+        "only the drone"
+    );
+    assert!(
+        !n.proto(&dr, I::escrowKeyCall { repo, epoch: e + 5, shares: shares.clone().into() }, true)
+            .unwrap(),
+        "a future beacon"
+    );
+    assert!(
+        n.proto(&dr, I::escrowKeyCall { repo, epoch: e, shares: shares.into() }, true).unwrap(),
+        "free for the drone"
+    );
+    assert_eq!(n.call(I::escrowShareCall { repo, index: 1 }).to_vec(), vec![1u8; 8]);
+
+    // Recovery: the controller asks; holders release after the delay, each only its own share.
+    let new_key = compressed(&fresh());
+    assert!(
+        !n.proto(
+            &owner,
+            I::requestRecoveryCall { repo, requesterKey: new_key.clone().into() },
+            false
+        )
+        .unwrap(),
+        "owner is not the controller yet"
+    );
+    assert!(n.exec(&p, dr.address(), nanite(5), vec![], false).unwrap());
+    assert!(n.proto(&dr, I::setControllerCall { controller: owner.address() }, false).unwrap());
+    assert!(
+        n.proto(&owner, I::requestRecoveryCall { repo, requesterKey: new_key.into() }, false)
+            .unwrap()
+    );
+    let holder_of = |i: usize| {
+        let k = &drawn[33 * i..33 * i + 33];
+        holders.iter().find(|h| compressed(h) == k).unwrap().clone()
+    };
+    let h1 = holder_of(1);
+    fund(&h1);
+    assert!(
+        !n.proto(&h1, I::releaseShareCall { repo, index: 1, share: vec![9u8; 8].into() }, false)
+            .unwrap(),
+        "delay not over"
+    );
+    for _ in 0..4 {
+        n.block();
+    }
+    assert!(
+        !n.proto(&h1, I::releaseShareCall { repo, index: 2, share: vec![9u8; 8].into() }, false)
+            .unwrap(),
+        "another holder's share"
+    );
+    assert!(
+        n.proto(&h1, I::releaseShareCall { repo, index: 1, share: vec![9u8; 8].into() }, false)
+            .unwrap()
+    );
+    assert_eq!(n.call(I::releasedShareCall { repo, index: 1 }).to_vec(), vec![9u8; 8]);
+}
+
+/// Receipt exchange between validators: each signs when a submission reaches its pool and
+/// co-signs others' receipts for transactions it held; after the window any validator's book
+/// produces the report, which faults the receipt signer that produced blocks without it.
+#[test]
+fn validators_exchange_receipts_and_report_an_omission() {
+    use alloy_eips::eip2718::Encodable2718;
+    use borg_node::receipts::{Message, ReceiptBook};
+    let mut args = GenesisArgs::dev(1000);
+    args.params.push("vinculum.inclusion_blocks=3".into());
+    let n = Net::new(args);
+    n.block();
+    let vals: Vec<_> = (0..4).map(|_| fresh()).collect();
+    let addrs: Vec<_> = vals.iter().map(|v| v.address()).collect();
+    let packed: Vec<u8> = addrs.iter().flat_map(|a| a.0.0).collect();
+    assert!(n.proto(&platform(), I::setValidatorsCall { addrs: packed.into() }, false).unwrap());
+    let mut books: Vec<ReceiptBook> = vals
+        .iter()
+        .map(|v| {
+            ReceiptBook::new(v.credential().to_bytes().into(), n.chain_id, 3, addrs.clone())
+                .unwrap()
+        })
+        .collect();
+
+    let d = drone(&n);
+    assert!(create(&n, &d, "dataset", false, true).unwrap());
+    let call = I::setRefsCall {
+        repo: repo_id(d.address(), "dataset"),
+        expected: B256::ZERO,
+        manifest: oid(0x61),
+        refs: pack_refs(&[("refs/heads/main", oid(0x62))]).into(),
+        commits: oid(0x62).to_vec().into(),
+    };
+    let raw = n
+        .sign(
+            &d,
+            borg_protocol::PROTOCOL,
+            U256::ZERO,
+            alloy_sol_types::SolCall::abi_encode(&call),
+            true,
+        )
+        .encoded_2718();
+    let hash = keccak256(&raw);
+    // Not a Vinculum submission: no receipt.
+    let plain = n.sign(&human(), d.address(), U256::from(1), vec![], false).encoded_2718();
+    assert!(books[0].on_tx(&plain, n.head()).unwrap().is_none());
+
+    // Validators 0 and 1 hold the submission (it never reaches a block); 2 and 3 only hear of it.
+    let head = n.head();
+    let mut wire: Vec<Message> = Vec::new();
+    for i in [0, 1] {
+        wire.extend(books[i].on_tx(&raw, head).unwrap());
+    }
+    // Gossip until quiet.
+    while let Some(m) = wire.pop() {
+        let bytes = m.encode();
+        for b in books.iter_mut() {
+            if let Some(reply) = b.on_message(&Message::decode(&bytes).unwrap()).unwrap() {
+                wire.push(reply);
+            }
+        }
+    }
+    // A forged receipt is refused.
+    let forged = Message {
+        seen: head,
+        sig: borg_protocol::inclusion::sign_receipt(
+            &fresh().credential().to_bytes().into(),
+            n.chain_id,
+            hash,
+            head,
+        )
+        .unwrap(),
+        raw: raw.clone(),
+    };
+    assert!(books[2].on_message(&forged).is_err());
+
+    let included = |h: &B256| !n.rpc("eth_getTransactionReceipt", json!([h])).unwrap().is_null();
+    n.block_by(vals[0].address());
+    assert!(books[3].on_block(n.head(), included).is_empty(), "the window is still open");
+    for _ in 0..3 {
+        n.block_by(vals[0].address());
+    }
+    // Validator 3 never held the transaction, yet its book has the receipts and reports.
+    let reports = books[3].on_block(n.head(), included);
+    assert_eq!(reports.len(), 1);
+    assert!(books[3].on_block(n.head(), included).is_empty(), "reported once");
+    assert!(
+        n.exec(&human(), borg_protocol::PROTOCOL, U256::ZERO, reports[0].clone(), false).unwrap()
+    );
+    let faults: Vec<u64> = addrs.iter().map(|a| n.call(I::faultsCall { validator: *a })).collect();
+    assert_eq!(faults, vec![1, 0, 0, 0]);
+}

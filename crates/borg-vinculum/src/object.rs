@@ -162,12 +162,7 @@ fn header(body: &[u8]) -> impl Iterator<Item = &[u8]> {
 pub type IdFn<'a> = dyn Fn(&[u8]) -> Result<Vec<u8>, String> + 'a;
 
 /// Rewrites the ids an object names from format `from` with `map`.
-pub fn translate(
-    kind: Kind,
-    body: &[u8],
-    from: Format,
-    map: &IdFn<'_>,
-) -> Result<Vec<u8>, String> {
+pub fn translate(kind: Kind, body: &[u8], from: Format, map: &IdFn<'_>) -> Result<Vec<u8>, String> {
     match kind {
         Kind::Blob => Ok(body.to_vec()),
         Kind::Tree => {

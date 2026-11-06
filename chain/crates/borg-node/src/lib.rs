@@ -1,6 +1,7 @@
 //! Borg chain node library: development genesis and keys (`docs/design/CHAIN-C0.md`).
 
 pub mod objects;
+pub mod receipts;
 
 use alloy_primitives::{Address, U256};
 use anyhow::{Context, Result, bail};

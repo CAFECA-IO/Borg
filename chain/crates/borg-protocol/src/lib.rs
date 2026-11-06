@@ -16,6 +16,7 @@
 
 pub mod abi;
 pub mod beacon;
+pub mod escrow;
 pub mod inclusion;
 pub mod store;
 pub mod vinculum;
@@ -78,6 +79,7 @@ pub const PARAMS: &[&str] = &[
     "locutus.stake",
     "locutus.free",
     "vinculum.inclusion_blocks",
+    "escrow.delay",
 ];
 
 // Gas of precompile calls (provisional schedule, C0 §5.4).
@@ -176,6 +178,8 @@ pub fn param(st: &mut Store<'_>, name: &str) -> Result<U256, String> {
         "locutus.stake" => fee(st)? * U256::from(30),
         "locutus.free" => U256::ZERO,
         "vinculum.inclusion_blocks" => U256::from(20),
+        // 48 hours of 6-second slots (CHAIN.md §4.3)
+        "escrow.delay" => U256::from(28_800),
         other => return Err(format!("unknown parameter {other}")),
     })
 }
@@ -266,7 +270,7 @@ fn check_credential(
 // ---------------------------------------------------------------- accounts
 
 /// Effective controller: only the drone's current owner can control it.
-fn controller(st: &mut Store<'_>, drone: Address) -> Result<Address, String> {
+pub(crate) fn controller(st: &mut Store<'_>, drone: Address) -> Result<Address, String> {
     let c = st.get_addr(store::acct(drone, Field::Controller))?;
     let owner = owner_of(st, drone)?;
     Ok(if !c.is_zero() && c == owner { c } else { Address::ZERO })
@@ -421,6 +425,9 @@ impl BorgProtocol {
         if let Some(out) = inclusion::view(st, &call)? {
             return Ok(Some(out));
         }
+        if let Some(out) = escrow::view(st, &call)? {
+            return Ok(Some(out));
+        }
         Ok(Some(match call {
             Call::accountOf(c) => {
                 let a = c.account;
@@ -542,6 +549,9 @@ impl BorgProtocol {
             return Ok(g);
         }
         if let Some(g) = inclusion::write(st, me, c.chain_id, &call)? {
+            return Ok(g);
+        }
+        if let Some(g) = escrow::write(st, me, &call)? {
             return Ok(g);
         }
         match call {

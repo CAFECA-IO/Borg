@@ -256,3 +256,25 @@ pub fn register_dev_seed(chain_url: &str, scratch: &Path) -> Result<(), String> 
         Err(format!("registering the seed failed: {}", r.detail))
     }
 }
+
+/// Escrows the genome key 2-of-3 with the platform and two beacon-drawn holders (CHAIN.md §4.5):
+/// each share is encrypted to its holder. Uses the beacon of the latest epoch that has one (the
+/// current one, else the one before). Returns the epoch used.
+pub fn escrow(root: &Path, chain_url: &str, drone_key_hex: &str) -> Result<u64, String> {
+    use borg_vinculum::escrow::{seal_to, share_bytes, split};
+    let key = genome_key(root)?;
+    let r = remote(chain_url, drone_key_hex, key)?;
+    let now = r.vin.epoch()?;
+    let (epoch, holders) = [now, now.saturating_sub(1)]
+        .into_iter()
+        .find_map(|e| r.vin.escrow_holders(&r.id, e).ok().map(|h| (e, h)))
+        .ok_or("no beacon yet to draw the escrow holders")?;
+    let shares = split(&key)?;
+    let sealed = holders
+        .iter()
+        .zip(&shares)
+        .map(|(h, s)| seal_to(h, &share_bytes(s)))
+        .collect::<Result<Vec<_>, _>>()?;
+    r.vin.escrow_key(&r.id, epoch, &sealed)?;
+    Ok(epoch)
+}

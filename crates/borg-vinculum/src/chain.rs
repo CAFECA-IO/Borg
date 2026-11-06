@@ -189,6 +189,45 @@ impl Vinculum {
         )
     }
 
+    /// The three escrow holders' keys (33 bytes each) for `repo`, drawn with the beacon of `epoch`.
+    pub fn escrow_holders(&self, repo: &[u8; 32], epoch: u64) -> Result<Vec<Vec<u8>>, String> {
+        let out = self
+            .chain
+            .view(eth::call(
+                "escrowHolders(bytes32,uint64)",
+                &[Abi::Word(*repo), Abi::uint(epoch as u128)],
+            ))
+            .map_err(e)?;
+        Ok(Ret(&out).bytes(0)?.chunks(33).map(|c| c.to_vec()).collect())
+    }
+
+    /// Escrows sealed shares (one per holder, in holder order).
+    pub fn escrow_key(
+        &self,
+        repo: &[u8; 32],
+        epoch: u64,
+        sealed: &[Vec<u8>],
+    ) -> Result<(), String> {
+        let mut b = Vec::new();
+        for s in sealed {
+            b.push(u8::try_from(s.len()).map_err(|_| "share too long")?);
+            b.extend_from_slice(s);
+        }
+        self.send(
+            eth::call(
+                "escrowKey(bytes32,uint64,bytes)",
+                &[Abi::Word(*repo), Abi::uint(epoch as u128), Abi::Bytes(b)],
+            ),
+            &[b"vin.escrow", repo, &epoch.to_be_bytes()],
+        )
+    }
+
+    /// The current epoch.
+    pub fn epoch(&self) -> Result<u64, String> {
+        let out = self.chain.view(eth::call("epoch()", &[])).map_err(e)?;
+        Ret(&out).u64(0)
+    }
+
     /// Stores blocks (each ≤ [`MAX_BLOCK`]); returns their digests.
     pub fn put(&self, blocks: &[Vec<u8>]) -> Result<Vec<[u8; 32]>, String> {
         let mut digests = Vec::with_capacity(blocks.len());

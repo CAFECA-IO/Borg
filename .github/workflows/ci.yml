@@ -59,7 +59,14 @@ jobs:
         working-directory: chain
       - run: cargo build -p borg-node
         working-directory: chain
-      - run: cargo test -p borg-bin --test devnet
+      # 需要鏈執行檔的端對端測試：沒有 BORG_CHAIN_BIN 時測試會略過，所以這裡逐一執行，並在略過時判定失敗
+      - run: |
+          for t in "borg-bin --test devnet" "borg-bin --test genome" "borg-vinculum --test git"; do
+            cargo test -p $t -- --nocapture 2>&1 | tee /tmp/out.txt
+            test "${PIPESTATUS[0]}" -eq 0 || exit 1
+            if grep -q "BORG_CHAIN_BIN not set" /tmp/out.txt; then echo "::error::$t was skipped"; exit 1; fi
+          done
+        shell: bash
         env:
           BORG_CHAIN_BIN: ${{ github.workspace }}/chain/target/debug/borg-chain
 

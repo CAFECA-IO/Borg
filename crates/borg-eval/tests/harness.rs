@@ -467,6 +467,7 @@ fn subject(name: &str, plans: Vec<(&'static str, Vec<&'static str>)>) -> Subject
 
 #[test]
 fn suite_compares_subjects() {
+    borg_eval::CHECKLIST.store(false, std::sync::atomic::Ordering::Relaxed);
     let mut tasks = load_tasks(&tasks_dir()).unwrap();
     tasks.retain(|t| t.id == "hello-file" || t.id == "zh-summary");
     let good = subject(
@@ -686,6 +687,7 @@ impl Locutus for Reviewer {
 /// `--judge` 的 Locutus 也審查 done：被退回後修正而通過的執行記為「審查救回」。
 #[test]
 fn the_judge_reviews_done_and_rescues_a_wrong_answer() {
+    borg_eval::CHECKLIST.store(false, std::sync::atomic::Ordering::Relaxed);
     let mut tasks = load_tasks(&tasks_dir()).unwrap();
     tasks.retain(|t| t.id == "hello-file");
     let mut s = subject(

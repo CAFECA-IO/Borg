@@ -353,6 +353,7 @@ pub fn free_for_drones(selector: [u8; 4]) -> bool {
         I::setRefsCall::SELECTOR,
         I::promiseCall::SELECTOR,
         I::claimCall::SELECTOR,
+        I::escrowKeyCall::SELECTOR,
     ]
     .contains(&selector)
 }
