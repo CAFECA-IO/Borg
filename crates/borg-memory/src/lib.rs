@@ -8,6 +8,7 @@
 //!   與全文分數合併（混合檢索）。
 //! - **觸發**：觀察到的文字（指令輸出、錯誤訊息）符合某頁的 `triggers` 時，那一頁應該出現在提示裡。
 
+pub mod embed;
 pub mod tw;
 
 use rusqlite::{params, Connection};
@@ -93,6 +94,7 @@ pub struct Hit {
 pub struct Index {
     db: Connection,
     root: PathBuf,
+    embedder: Option<Box<dyn embed::Embedder>>,
 }
 
 const DIRS: [&str; 2] = ["memory", "knowledge"];
@@ -132,18 +134,129 @@ impl Index {
         let c = Connection::open(db).map_err(e)?;
         c.execute_batch(
             "CREATE TABLE IF NOT EXISTS pages(path TEXT PRIMARY KEY, hash TEXT NOT NULL, title TEXT, use_when TEXT, questions TEXT, triggers TEXT, tags TEXT);
+             CREATE TABLE IF NOT EXISTS vecs(path TEXT NOT NULL, model TEXT NOT NULL, hash TEXT NOT NULL, v BLOB NOT NULL, PRIMARY KEY(path, model));
              CREATE VIRTUAL TABLE IF NOT EXISTS fts USING fts5(path UNINDEXED, title, use_when, questions, body, tokenize='trigram');",
         )
         .map_err(e)?;
         Ok(Index {
             db: c,
             root: root.to_owned(),
+            embedder: None,
         })
     }
 
     /// 只在記憶體裡的索引（測試與一次性的查詢）。
     pub fn in_memory(root: &Path) -> Result<Index, String> {
         Index::open(Path::new(":memory:"), root)
+    }
+
+    /// 使用 embedding 模型（語意檢索）；`sync` 會替沒有向量或內容改過的頁補上向量。
+    pub fn with_embedder(mut self, e: Box<dyn embed::Embedder>) -> Index {
+        self.embedder = Some(e);
+        self
+    }
+
+    /// 替缺向量的頁補上向量（每批最多 16 頁）。
+    fn sync_vectors(&mut self) -> Result<(), String> {
+        let Some(em) = &self.embedder else {
+            return Ok(());
+        };
+        let model = em.model().to_owned();
+        let todo: Vec<(String, String)> = {
+            let mut st = self
+                .db
+                .prepare("SELECT p.path, p.hash FROM pages p LEFT JOIN vecs v ON v.path = p.path AND v.model = ?1 WHERE v.hash IS NULL OR v.hash != p.hash")
+                .map_err(e)?;
+            let rows = st
+                .query_map(params![model], |r| Ok((r.get(0)?, r.get(1)?)))
+                .map_err(e)?;
+            rows.collect::<Result<_, _>>().map_err(e)?
+        };
+        for chunk in todo.chunks(16) {
+            let texts: Vec<String> = chunk
+                .iter()
+                .map(|(p, _)| {
+                    self.page(p)
+                        .map(|pg| embed::page_text(&pg))
+                        .unwrap_or_default()
+                })
+                .collect();
+            let vs = em.embed(&texts)?;
+            for ((path, hash), v) in chunk.iter().zip(vs) {
+                self.db
+                    .execute(
+                        "INSERT OR REPLACE INTO vecs(path, model, hash, v) VALUES (?1, ?2, ?3, ?4)",
+                        params![path, model, hash, embed::to_blob(&v)],
+                    )
+                    .map_err(e)?;
+            }
+        }
+        self.db
+            .execute(
+                "DELETE FROM vecs WHERE path NOT IN (SELECT path FROM pages)",
+                [],
+            )
+            .map_err(e)?;
+        Ok(())
+    }
+
+    /// 混合檢索：全文（bm25）與語意（embedding 的餘弦相似度）兩份排名以 RRF（k = 60）合併。沒有 embedding 時
+    /// 等於全文檢索。
+    pub fn search_hybrid(&self, query: &str, limit: usize) -> Result<Vec<Hit>, String> {
+        let text = self.search(query, limit * 3)?;
+        let Some(em) = &self.embedder else {
+            return Ok(text.into_iter().take(limit).collect());
+        };
+        let q = em
+            .embed(&[query.to_owned()])?
+            .pop()
+            .ok_or("no query vector")?;
+        let mut st = self
+            .db
+            .prepare("SELECT v.path, p.title, v.v FROM vecs v JOIN pages p ON p.path = v.path WHERE v.model = ?1")
+            .map_err(e)?;
+        let rows = st
+            .query_map(params![em.model()], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, Vec<u8>>(2)?,
+                ))
+            })
+            .map_err(e)?;
+        let mut sem: Vec<(String, String, f32)> = Vec::new();
+        for row in rows {
+            let (p, t, b) = row.map_err(e)?;
+            sem.push((p, t, embed::cosine(&q, &embed::from_blob(&b))));
+        }
+        sem.sort_by(|a, b| b.2.total_cmp(&a.2));
+        let mut fused: std::collections::HashMap<String, (f64, String, String)> =
+            std::collections::HashMap::new();
+        for (i, h) in text.iter().enumerate() {
+            let x =
+                fused
+                    .entry(h.path.clone())
+                    .or_insert((0.0, h.title.clone(), h.snippet.clone()));
+            x.0 += 1.0 / (60.0 + i as f64 + 1.0);
+        }
+        for (i, (p, t, _)) in sem.iter().take(limit * 3).enumerate() {
+            let x = fused
+                .entry(p.clone())
+                .or_insert((0.0, t.clone(), String::new()));
+            x.0 += 1.0 / (60.0 + i as f64 + 1.0);
+        }
+        let mut out: Vec<Hit> = fused
+            .into_iter()
+            .map(|(path, (score, title, snippet))| Hit {
+                path,
+                title,
+                snippet,
+                score,
+            })
+            .collect();
+        out.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.path.cmp(&b.path)));
+        out.truncate(limit);
+        Ok(out)
     }
 
     /// 依檔案更新索引：新增、改過（內容雜湊不同）、刪除的頁。回傳更新了幾頁。
@@ -191,6 +304,7 @@ impl Index {
             changed += 1;
         }
         tx.commit().map_err(e)?;
+        self.sync_vectors()?;
         Ok(changed)
     }
 
@@ -316,6 +430,40 @@ impl Index {
                         break;
                     }
                 }
+            }
+        }
+        Ok(out)
+    }
+
+    /// 讀一頁（從檔案）。
+    pub fn page(&self, path: &str) -> Option<Page> {
+        let text = std::fs::read_to_string(self.root.join(path)).ok()?;
+        Some(parse(path, &text))
+    }
+
+    /// 和這段任務文字相關的頁：全文檢索的前幾筆中，標題、`use_when` 或 `questions` 與任務共用至少一段三字
+    /// （或整個不到三字的標題）的頁。給 Kernel 在任務開始時附上可能用得到的知識（PLAN §4.3 的觸發提示）。
+    pub fn relevant(&self, task: &str, limit: usize) -> Result<Vec<Page>, String> {
+        let shares = |field: &str| {
+            let cs: Vec<char> = field.chars().filter(|c| !c.is_whitespace()).collect();
+            if cs.len() < 3 {
+                return !cs.is_empty() && task.contains(&cs.iter().collect::<String>());
+            }
+            cs.windows(3).any(|w| {
+                let t: String = w.iter().collect();
+                w.iter().all(|c| ('\u{3400}'..='\u{9fff}').contains(c)) && task.contains(&t)
+            })
+        };
+        let mut out = Vec::new();
+        for h in self.search(task, limit * 3)? {
+            let Some(p) = self.page(&h.path) else {
+                continue;
+            };
+            if shares(&p.title) || shares(&p.use_when) || p.questions.iter().any(|q| shares(q)) {
+                out.push(p);
+            }
+            if out.len() >= limit {
+                break;
             }
         }
         Ok(out)
@@ -454,22 +602,40 @@ mod recall_eval {
     /// 檢索評估集（`eval/recall`）：前 5 筆召回率。全文檢索的基線記在這裡，embedding 混合檢索之後以同一份資料比較。
     #[test]
     fn recall_eval_baseline() {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../eval/recall");
+        let root = std::env::var("BORG_RECALL_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| {
+                PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../eval/recall")
+            });
         let mut ix = Index::in_memory(&root).unwrap();
+        // BORG_EMBED_URL=http://host:11434/v1#bge-m3：以混合檢索評估（沒有設定時只評估全文檢索）
+        if let Ok(u) = std::env::var("BORG_EMBED_URL") {
+            let (url, model) = u.split_once('#').expect("URL#MODEL");
+            ix = ix.with_embedder(Box::new(embed::Http::new(url, model)));
+        }
         ix.sync().unwrap();
+        let hybrid = ix.embedder.is_some();
         let qs = std::fs::read_to_string(root.join("queries.tsv")).unwrap();
         let (mut hit, mut n, mut missed) = (0, 0, Vec::new());
         for l in qs.lines() {
             let (q, want) = l.split_once('\t').unwrap();
             n += 1;
-            if ix.search(q, 5).unwrap().iter().any(|h| h.path == want) {
+            let hits = if hybrid {
+                ix.search_hybrid(q, 5).unwrap()
+            } else {
+                ix.search(q, 5).unwrap()
+            };
+            if hits.iter().any(|h| h.path == want) {
                 hit += 1;
             } else {
                 missed.push(q);
             }
         }
         let recall = hit as f64 / n as f64;
-        eprintln!("recall@5 = {hit}/{n} = {recall:.2}; missed: {missed:?}");
+        eprintln!(
+            "recall@5 ({}) = {hit}/{n} = {recall:.2}; missed: {missed:?}",
+            if hybrid { "hybrid" } else { "full text" }
+        );
         assert!(
             recall >= BASELINE,
             "recall@5 {recall:.2} fell below the baseline {BASELINE}; missed {missed:?}"

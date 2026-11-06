@@ -125,6 +125,16 @@ pub struct DronedConfig {
     pub exec: ExecConfig,
     #[serde(default)]
     pub p2p: P2pConfig,
+    /// 語意檢索的 embedding（PLAN §4.3）：本機的 OpenAI 相容端點，例如 Ollama。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub embed: Option<EmbedConfig>,
+}
+
+/// `[embed]`：`url = "http://127.0.0.1:11434/v1"`、`model = "qwen3-embedding:0.6b"`。
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct EmbedConfig {
+    pub url: String,
+    pub model: String,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -188,6 +198,26 @@ pub const SEED: &[(&str, &str)] = &[
     (
         "knowledge/index.md",
         include_str!("../../../genomes/seed/knowledge/index.md"),
+    ),
+    (
+        "knowledge/tw/tax-id.md",
+        include_str!("../../../genomes/seed/knowledge/tw/tax-id.md"),
+    ),
+    (
+        "knowledge/tw/roc-date.md",
+        include_str!("../../../genomes/seed/knowledge/tw/roc-date.md"),
+    ),
+    (
+        "knowledge/tw/vat.md",
+        include_str!("../../../genomes/seed/knowledge/tw/vat.md"),
+    ),
+    (
+        "knowledge/tw/workdays.md",
+        include_str!("../../../genomes/seed/knowledge/tw/workdays.md"),
+    ),
+    (
+        "knowledge/tw/phone.md",
+        include_str!("../../../genomes/seed/knowledge/tw/phone.md"),
     ),
     (
         "lineage.json",
@@ -382,6 +412,7 @@ pub fn init(o: &InitOptions) -> Result<PathBuf, String> {
         p2p: P2pConfig {
             listen: vec!["/ip4/0.0.0.0/tcp/4001".into()],
         },
+        embed: None,
     };
     let path = o.root.join("droned.toml");
     if !path.exists() {

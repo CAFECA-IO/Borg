@@ -49,6 +49,9 @@ pub struct KernelConfig {
     pub owner_forbids_public: bool,
     /// 完成前驗證：寫入之後沒讀出結果就 `done` 時提醒一次（預設開啟）。
     pub verify_before_done: bool,
+    /// 語意檢索用的 embedding 端點（OpenAI 相容，`(URL, 模型)`，例如 `("http://127.0.0.1:11434/v1", "qwen3-embedding:0.6b")`）；
+    /// `None` 時只用全文檢索（PLAN §4.3）。
+    pub embed: Option<(String, String)>,
     /// 完成前逐項核對：產生過檔案的任務第一次 `done` 時，要求把任務要求拆成清單、以不同於產生結果的方法逐項驗證
     /// （預設開啟；長任務題組的失敗多是「宣告完成但結果不對」，獨立審查只看得到讀出的內容）。
     pub checklist_before_done: bool,
@@ -80,6 +83,7 @@ impl KernelConfig {
             owner_forbids_public: false,
             verify_before_done: true,
             checklist_before_done: true,
+            embed: None,
             review_done: true,
             look_reviewers: 2,
             chain_id: sig::DEV_CHAIN_ID,
@@ -860,11 +864,16 @@ impl Kernel {
         let n = state.next_step();
 
         // 1. 組輸入、遮蔽、寫進日誌並驗證可重建
-        let input = state.build_input(
-            &self.cfg.model,
-            &self.prefix_sections(),
-            self.owner_text().as_deref(),
-        );
+        let mut prefix = self.prefix_sections();
+        if let Some(k) = self.knowledge_for(&state.request) {
+            // 任務相關的知識（PLAN §4.3）：放在固定開頭的最後，同一個任務每一步相同，前綴快取仍有效
+            prefix.push(InputSection {
+                name: "knowledge".into(),
+                private: true,
+                text: k,
+            });
+        }
+        let input = state.build_input(&self.cfg.model, &prefix, self.owner_text().as_deref());
         let input = redact(&self.pool, &input);
         let h = record_request(&mut self.log, &mut self.blobs, now, id, &input, None)?;
 
@@ -1013,11 +1022,40 @@ impl Kernel {
         Ok(waiting.map_or(StepResult::Continue, StepResult::Waiting))
     }
 
+    /// 和任務相關的知識頁（最多 3 頁，每頁最多約 1,200 字）；沒有就是 None。
+    fn knowledge_for(&self, request: &str) -> Option<String> {
+        let pages = self.memory_index()?.relevant(request, 3).ok()?;
+        if pages.is_empty() {
+            return None;
+        }
+        let mut out = String::from("可能和這個任務相關的知識（基因組 knowledge/ 與 memory/，依任務內容找出；不相關就忽略，需要時以 recall 找更多）：\n");
+        for p in pages {
+            let body: String = p.body.chars().take(1200).collect();
+            out.push_str(&format!(
+                "\n## {}（{}）\n{}\n",
+                p.title,
+                p.path,
+                body.trim()
+            ));
+        }
+        Some(out)
+    }
+
     /// memory/ 與 knowledge/ 的索引（`state/memory.db`，依檔案增量更新；壞了就重建）。
     fn memory_index(&self) -> Option<borg_memory::Index> {
         let db = self.cfg.state_dir.join("memory.db");
-        let mut ix = borg_memory::Index::open(&db, &self.cfg.genome_dir).ok()?;
+        let open = || {
+            let ix = borg_memory::Index::open(&db, &self.cfg.genome_dir).ok()?;
+            Some(match &self.cfg.embed {
+                Some((url, model)) => {
+                    ix.with_embedder(Box::new(borg_memory::embed::Http::new(url, model)))
+                }
+                None => ix,
+            })
+        };
+        let mut ix = open()?;
         if ix.sync().is_err() {
+            // embedding 端點連不上時退回全文檢索；索引本身壞了就重建
             let _ = std::fs::remove_file(&db);
             ix = borg_memory::Index::open(&db, &self.cfg.genome_dir).ok()?;
             ix.sync().ok()?;
@@ -1469,7 +1507,7 @@ impl Kernel {
                 // memory/ 與 knowledge/ 的索引（borg-memory，FTS5）；索引壞了或沒找到時退回逐行比對
                 let hits: Vec<String> = self
                     .memory_index()
-                    .and_then(|ix| ix.search(&query, 8).ok())
+                    .and_then(|ix| ix.search_hybrid(&query, 8).ok())
                     .unwrap_or_default()
                     .into_iter()
                     .map(|h| format!("- {}「{}」：{}", h.path, h.title, h.snippet.replace('\n', " ")))

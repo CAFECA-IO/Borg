@@ -2094,3 +2094,58 @@ fn written_mainland_terms_get_a_taiwan_hint() {
     );
     assert!(!obs[1].contains("臺灣用語"), "{obs:?}");
 }
+
+/// 任務開始時附上相關的知識頁：任務提到統一編號，模型的輸入就有「統一編號檢查碼」那一頁；無關的任務沒有。
+#[test]
+fn relevant_knowledge_is_in_the_input() {
+    let loc = Script::new("loc-k", &[r#"{"action":"done","summary":"ok"}"#]);
+    let seen = loc.seen.clone();
+    let mut k = kernel(
+        "knowledge",
+        chain_with_directive(),
+        vec![loc],
+        Box::new(LocalExecutor),
+    );
+    let g = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("kernel-knowledge-{}", std::process::id()))
+        .join("drone");
+    std::fs::create_dir_all(g.join("knowledge/tw")).unwrap();
+    std::fs::write(g.join("knowledge/tw/tax-id.md"), "---\ntitle: 統一編號檢查碼\nuse_when: 驗證統一編號時\n---\n權重 1,2,1,2,1,2,4,1，總和能被 5 整除。\n").unwrap();
+    let id = k
+        .create_task(
+            10,
+            "檢查 invoices.csv 裡每個統一編號是否正確",
+            "owner",
+            None,
+            None,
+        )
+        .unwrap();
+    k.run_task(|| 11, &id).unwrap();
+    assert!(
+        seen.lock().unwrap()[0].contains("能被 5 整除"),
+        "the page is in the input"
+    );
+
+    let loc = Script::new("loc-k2", &[r#"{"action":"done","summary":"ok"}"#]);
+    let seen = loc.seen.clone();
+    let mut k = kernel(
+        "knowledge2",
+        chain_with_directive(),
+        vec![loc],
+        Box::new(LocalExecutor),
+    );
+    let g = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("kernel-knowledge2-{}", std::process::id()))
+        .join("drone");
+    std::fs::create_dir_all(g.join("knowledge/tw")).unwrap();
+    std::fs::write(
+        g.join("knowledge/tw/tax-id.md"),
+        "---\ntitle: 統一編號檢查碼\n---\n能被 5 整除。\n",
+    )
+    .unwrap();
+    let id = k
+        .create_task(10, "把 data 目錄打包成 tar.gz", "owner", None, None)
+        .unwrap();
+    k.run_task(|| 11, &id).unwrap();
+    assert!(!seen.lock().unwrap()[0].contains("能被 5 整除"));
+}

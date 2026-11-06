@@ -200,6 +200,9 @@ pub type Factory = Box<dyn Fn() -> Result<Box<dyn Locutus>, String>>;
 /// 完成前逐項核對（Kernel 預設開啟）；`--no-checklist` 關閉，用來比較開與關的差別。
 pub static CHECKLIST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
+/// 放入種子基因組（預設開啟）；`--no-seed` 關閉，用來比較知識頁的效果。
+pub static SEED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
 pub struct Subject {
     pub name: String,
     pub make: Factory,
@@ -259,6 +262,16 @@ pub fn run_one(
     }
     let mut kc = KernelConfig::new("drone-eval", &root);
     kc.default_max_steps = task.max_steps;
+    // 與 droned init 相同的種子基因組（準則、失敗處理劇本、臺灣在地知識…）；--no-seed 時不放
+    if SEED.load(std::sync::atomic::Ordering::Relaxed) {
+        for (rel, text) in borg_bin::SEED {
+            let p = kc.genome_dir.join(rel);
+            if let Some(d) = p.parent() {
+                std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+            }
+            std::fs::write(&p, text).map_err(|e| e.to_string())?;
+        }
+    }
     kc.checklist_before_done = CHECKLIST.load(std::sync::atomic::Ordering::Relaxed);
     let mut k =
         Kernel::open(kc.clone(), Box::new(chain), pool, exec()).map_err(|e| e.to_string())?;

@@ -469,7 +469,9 @@ dependencies = [
  "regex",
  "rusqlite",
  "serde",
+ "serde_json",
  "toml",
+ "ureq",
 ]
 
 [[package]]

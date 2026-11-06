@@ -517,6 +517,7 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
     kc.model = cfg.model.clone();
     kc.default_max_steps = cfg.max_steps;
     kc.owner_forbids_public = cfg.owner_forbids_public;
+    kc.embed = cfg.embed.as_ref().map(|e| (e.url.clone(), e.model.clone()));
     let owner = cfg
         .roles
         .owner
