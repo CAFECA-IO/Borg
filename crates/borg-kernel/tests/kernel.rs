@@ -2149,3 +2149,102 @@ fn relevant_knowledge_is_in_the_input() {
     k.run_task(|| 11, &id).unwrap();
     assert!(!seen.lock().unwrap()[0].contains("能被 5 整除"));
 }
+
+/// 測試用的 `tool`：只做 Kernel 用到的 `test` 與執行已存入的工具（真正的指令在 borg-tools，有自己的測試）。
+const TOOL_STUB: &str = r#"#!/bin/sh
+if [ "$1" = test ]; then
+  chmod +x "$2/run"; p=0; f=0
+  for t in "$2"/tests/*.sh; do
+    if TOOL_DIR="$2" sh "$t" >/dev/null 2>&1; then p=$((p+1)); else f=$((f+1)); echo "FAILED $t"; fi
+  done
+  echo "passed $p, failed $f"; [ $f = 0 ]
+else
+  n="$1"; shift; exec "$BORG_GENOME/tool/$n/run" "$@"
+fi
+"#;
+
+#[test]
+fn a_drone_saves_a_tool_only_after_its_self_test_passes() {
+    let r = root("tool-save");
+    let bin = r.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    std::fs::write(bin.join("tool"), TOOL_STUB).unwrap();
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(bin.join("tool"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let meta =
+        "---\nname: count-lines\npurpose: 計算檔案的行數\nversion: 1.0.0\nparams: <檔案>\n---\n";
+    let step = |a: serde_json::Value| a.to_string();
+    let loc = Script::new(
+        "loc-a",
+        &[
+            &step(
+                serde_json::json!({"action":"write","path":"count-lines/TOOL.md","content":meta}),
+            ),
+            &step(
+                serde_json::json!({"action":"write","path":"count-lines/run","content":"#!/bin/sh\nwc -l < \"$1\" | tr -d ' '\n"}),
+            ),
+            // 測試寫錯：期待 3 行
+            &step(
+                serde_json::json!({"action":"write","path":"count-lines/tests/basic.sh","content":"printf 'a\\nb\\n' > f; [ \"$(\"$TOOL_DIR/run\" f)\" = 3 ]\n"}),
+            ),
+            r#"{"action":"run","argv":["tool","save","count-lines"]}"#,
+            &step(
+                serde_json::json!({"action":"write","path":"count-lines/tests/basic.sh","content":"printf 'a\\nb\\n' > f; [ \"$(\"$TOOL_DIR/run\" f)\" = 2 ]\n"}),
+            ),
+            r#"{"action":"run","shell":"tool save count-lines"}"#,
+            r#"{"action":"write","path":"x.txt","content":"1\n2\n3\n4\n"}"#,
+            r#"{"action":"run","argv":["tool","count-lines","x.txt"]}"#,
+            r#"{"action":"done","summary":"建立 count-lines 工具"}"#,
+        ],
+    );
+    let mut cfg = KernelConfig::new("drone-1", &r);
+    cfg.checklist_before_done = false;
+    cfg.verify_before_done = false;
+    cfg.tool_bin = Some(bin);
+    let mut pool = Pool::new(Box::new(ApproxTokenizer));
+    pool.add(Box::new(loc), None);
+    let mut k = Kernel::with_parts(
+        cfg.clone(),
+        EventLog::in_memory(),
+        BlobStore::in_memory(),
+        Box::new(chain_with_directive()),
+        pool,
+        Box::new(LocalExecutor),
+    );
+    k.refresh_directives(1).unwrap();
+    let id = k
+        .create_task(10, "做一個計算行數的工具", "owner", None, None)
+        .unwrap();
+    let res = k.run_task(|| 11, &id).unwrap();
+    assert_eq!(res, StepResult::Finished(TaskOutcome::Success));
+    let obs = observations(&k, &id);
+    assert!(obs[3].contains("自我測試沒有通過"), "{obs:?}");
+    assert!(obs[5].contains("已存入 count-lines 1.0.0"), "{obs:?}");
+    assert!(obs[7].contains('4'), "{obs:?}");
+    assert!(cfg.genome_dir.join("tool/count-lines/TOOL.md").is_file());
+    // 存入前有快照；工具清單出現在之後的輸入
+    assert!(k.log().events().iter().any(|e| matches!(
+        &e.body,
+        EventBody::Snapshot { path, before: None } if path.ends_with("tool/count-lines/TOOL.md")
+    )));
+    let tools: Vec<String> = k
+        .log()
+        .events()
+        .iter()
+        .filter_map(|e| match &e.body {
+            EventBody::ModelRequest { sections, .. } => sections.iter().find(|s| s.name == "tools"),
+            _ => None,
+        })
+        .map(|s| String::from_utf8(k.blobs().get(&s.blob).unwrap()).unwrap())
+        .collect();
+    assert!(tools[0].contains("tool new"), "{tools:?}");
+    assert!(
+        tools
+            .last()
+            .unwrap()
+            .contains("count-lines：計算檔案的行數"),
+        "{tools:?}"
+    );
+}

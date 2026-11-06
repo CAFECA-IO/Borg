@@ -29,6 +29,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use task::{truncate, TaskState, ERROR_PREFIX};
 
+pub use borg_tools::bin_dir as tool_bin_dir;
+
 #[derive(Clone, Debug)]
 pub struct KernelConfig {
     pub drone_id: String,
@@ -64,6 +66,9 @@ pub struct KernelConfig {
     /// 每次 `look` 獨立詢問幾個視覺 Locutus（預設 2；不夠時有幾個問幾個）。
     /// 任一個說「有問題」就算有問題（主人決定，2026-11-03：兩個模型漏看的畫面不同，合起來才抓得齊）。
     pub look_reviewers: usize,
+    /// `tool` 指令所在的目錄（PLAN §4.1）。設定時加到執行環境的 PATH 前面、設定 `BORG_GENOME`，並把工具清單放進輸入；
+    /// `None` 時 drone 沒有工具機制。
+    pub tool_bin: Option<PathBuf>,
 }
 
 impl KernelConfig {
@@ -86,6 +91,7 @@ impl KernelConfig {
             embed: None,
             review_done: true,
             look_reviewers: 2,
+            tool_bin: None,
             chain_id: sig::DEV_CHAIN_ID,
             platform_root: sig::PLATFORM_ROOT.into(),
         }
@@ -195,6 +201,33 @@ fn environment_text() -> String {
         "linux" => "執行環境：Linux（GNU 版指令）；可以用 python3。".into(),
         os => format!("執行環境：{os}。"),
     }
+}
+
+/// `tool save <目錄>` 或 `tool rollback <名稱>`（argv，或沒有 shell 語法的單一指令）。
+fn tool_admin<'a>(argv: &'a [String], shell: Option<&'a str>) -> Option<(&'static str, String)> {
+    let words: Vec<&str> = match shell {
+        Some(s) => {
+            if s.chars().any(|c| "|&;<>()$`\\\"'*?{}[]~\n".contains(c)) {
+                return None;
+            }
+            s.split_whitespace().collect()
+        }
+        None => argv.iter().map(String::as_str).collect(),
+    };
+    match words.as_slice() {
+        ["tool", "save", x] => Some(("save", (*x).to_owned())),
+        ["tool", "rollback", x] => Some(("rollback", (*x).to_owned())),
+        _ => None,
+    }
+}
+
+/// 工具的說明與清單（PLAN §4.1）。
+fn tools_text(genome: &Path) -> String {
+    borg_tools::Tools::new(genome).context_list().unwrap_or_else(|| {
+        "工具：目前沒有已安裝的工具。重複出現的工作可以做成工具：`tool new <名稱>` 產生骨架（TOOL.md、run、tests/），\
+寫好後 `tool test <目錄>` 執行自我測試，`tool save <目錄>` 存入基因組；之後以 `tool <名稱> <參數>` 使用。"
+            .into()
+    })
 }
 
 pub struct Kernel {
@@ -799,7 +832,7 @@ impl Kernel {
             .as_ref()
             .map(|(v, d)| format!("平台指令 v{v}：\n{}", directive_text(d)))
             .unwrap_or_default();
-        vec![
+        let mut v = vec![
             InputSection {
                 name: "directive".into(),
                 private: false,
@@ -825,7 +858,37 @@ impl Kernel {
                 private: false,
                 text: environment_text(),
             },
-        ]
+        ];
+        if self.cfg.tool_bin.is_some() {
+            v.push(InputSection {
+                name: "tools".into(),
+                private: false,
+                text: tools_text(&self.cfg.genome_dir),
+            });
+        }
+        v
+    }
+
+    /// 執行指令的環境：工具指令在 PATH 上，並知道基因組在哪裡。
+    fn tool_env(&self, env: &mut Vec<(String, String)>) {
+        let Some(bin) = &self.cfg.tool_bin else {
+            return;
+        };
+        let path = env
+            .iter()
+            .find(|(k, _)| k == "PATH")
+            .map(|(_, v)| v.clone())
+            .unwrap_or_else(|| "/usr/local/bin:/usr/bin:/bin".into());
+        env.retain(|(k, _)| k != "PATH" && k != "BORG_GENOME" && k != "BORG_TOOL_KERNEL");
+        // 指令在任務工作目錄執行：一律給絕對路徑
+        let abs = |p: &Path| std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf());
+        env.push(("PATH".into(), format!("{}:{path}", abs(bin).display())));
+        env.push((
+            "BORG_GENOME".into(),
+            abs(&self.cfg.genome_dir).display().to_string(),
+        ));
+        // `tool save`／`rollback` 只能由 Kernel 代為執行（見 tool_admin）
+        env.push(("BORG_TOOL_KERNEL".into(), "1".into()));
     }
 
     fn owner_text(&self) -> Option<String> {
@@ -1388,6 +1451,107 @@ impl Kernel {
         Ok(Ok((c.locutus, c.text)))
     }
 
+    /// `tool save`／`tool rollback`：基因組的 `tool/` 在沙箱內唯讀，由 Kernel 代為寫入（PLAN §4.1、§10.6）。
+    /// 存入前在沙箱內以 `tool test` 執行自我測試，全部通過才存；修改前記錄快照。
+    fn tool_admin(
+        &mut self,
+        now: u64,
+        id: &str,
+        n: u32,
+        workdir: &Path,
+        verb: &str,
+        arg: &str,
+    ) -> Result<(String, Option<TaskOutcome>, Option<String>), KernelError> {
+        let tools = borg_tools::Tools::new(&self.cfg.genome_dir);
+        let fail = |e: String| Ok((format!("{ERROR_PREFIX}tool {verb}：{e}"), None, None));
+        let name = match verb {
+            "save" => {
+                let src = lexical(&workdir.join(arg));
+                if !src.starts_with(lexical(workdir)) {
+                    return fail("工具目錄必須在任務工作目錄內".into());
+                }
+                let m = match borg_tools::Tools::check(&src) {
+                    Ok(m) => m,
+                    Err(e) => return fail(e),
+                };
+                let bin = std::path::absolute(
+                    self.cfg.tool_bin.clone().unwrap_or_default().join("tool"),
+                )?;
+                let mut spec = RunSpec::new(
+                    vec![
+                        bin.display().to_string(),
+                        "test".into(),
+                        src.display().to_string(),
+                    ],
+                    workdir,
+                );
+                spec.timeout = self.cfg.step_timeout;
+                self.tool_env(&mut spec.env);
+                let cancel = self.cancel_token(id);
+                let r = match self.exec.run(&spec, &cancel) {
+                    Ok(r) => r,
+                    Err(e) => return fail(format!("自我測試無法執行：{e}")),
+                };
+                let report = self
+                    .blobs
+                    .put(&serde_json::to_vec(&r).unwrap_or_default())?;
+                let key = self
+                    .blobs
+                    .put(format!("tool test {}", src.display()).as_bytes())?;
+                self.log.append(
+                    now,
+                    Some(id),
+                    EventBody::ToolResult {
+                        step: n,
+                        key,
+                        report,
+                    },
+                )?;
+                if r.exit_code != Some(0)
+                    || r.stdout.trim().is_empty()
+                    || r.stdout.contains("passed 0,")
+                {
+                    return fail(format!(
+                        "自我測試沒有通過，沒有存入。\n{}{}",
+                        truncate(&r.stdout, 2000),
+                        truncate(&r.stderr, 2000)
+                    ));
+                }
+                m.name
+            }
+            _ => arg.to_owned(),
+        };
+        let manifest = self.cfg.genome_dir.join("tool").join(&name).join("TOOL.md");
+        let before = match std::fs::read(&manifest) {
+            Ok(b) => Some(self.blobs.put(&b)?),
+            Err(_) => None,
+        };
+        self.log.append(
+            now,
+            Some(id),
+            EventBody::Snapshot {
+                path: manifest.display().to_string(),
+                before,
+            },
+        )?;
+        let r = if verb == "save" {
+            tools.install(&lexical(&workdir.join(arg))).map(|m| {
+                format!(
+                    "已存入 {} {}（自我測試通過）。之後以 `tool {}` 使用。",
+                    m.name, m.version, m.name
+                )
+            })
+        } else {
+            tools
+                .rollback(&name)
+                .map(|v| format!("{name} 已回到 {v}。"))
+        };
+        match r {
+            Ok(o) => Ok((o, None, None)),
+            Err(e) => fail(e),
+        }
+    }
+
     /// 回傳（觀察, 結果類型, 等待原因）。
     fn dispatch(
         &mut self,
@@ -1581,6 +1745,11 @@ impl Kernel {
                 .map(|(o, w)| (o, None, w))
             }
             ModelAction::Run { argv, shell } => {
+                if self.cfg.tool_bin.is_some() {
+                    if let Some((verb, arg)) = tool_admin(&argv, shell.as_deref()) {
+                        return self.tool_admin(now, id, n, &workdir, verb, &arg);
+                    }
+                }
                 let plan = plan_run(&argv, shell.as_deref(), &workdir);
                 match plan {
                     RunPlan::Refused(why) => {
@@ -1628,6 +1797,7 @@ impl Kernel {
                         }
                         let mut spec = RunSpec::new(exec.argv.clone(), &workdir);
                         spec.timeout = self.cfg.step_timeout;
+                        self.tool_env(&mut spec.env);
                         let cancel = self.cancel_token(id);
                         let sit = Situation { force_judge, ..sit };
                         let exec_hash = exec.normalized_hash();

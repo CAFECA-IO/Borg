@@ -418,6 +418,7 @@ dependencies = [
  "borg-memory",
  "borg-mind",
  "borg-organs",
+ "borg-tools",
  "borg-types",
  "k256 0.13.4",
  "serde",
@@ -520,6 +521,9 @@ dependencies = [
 [[package]]
 name = "borg-tools"
 version = "0.1.0"
+dependencies = [
+ "borg-types",
+]
 
 [[package]]
 name = "borg-types"

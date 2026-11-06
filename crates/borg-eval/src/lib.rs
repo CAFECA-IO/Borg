@@ -11,7 +11,7 @@
 //! path = "data.csv"
 //! content = "a,1\nb,2\n"
 //! [check]
-//! run = "test \"$(cat hello.txt)\" = hi"   # 在工作目錄以 sh -c 執行，結束碼 0 = 通過
+//! run = "test \"$(cat hello.txt)\" = hi"   # 在工作目錄以 sh -c 執行，結束碼 0 = 通過（`BORG_GENOME` 指向基因組）
 //! ```
 //!
 //! 任務在乾淨的開發環境（種子基因組、模擬鏈、開發用平台指令）裡由真正的 Kernel 執行，與 `droned` 相同。
@@ -273,6 +273,7 @@ pub fn run_one(
         }
     }
     kc.checklist_before_done = CHECKLIST.load(std::sync::atomic::Ordering::Relaxed);
+    kc.tool_bin = borg_kernel::tool_bin_dir();
     let mut k =
         Kernel::open(kc.clone(), Box::new(chain), pool, exec()).map_err(|e| e.to_string())?;
     let now = || {
@@ -331,6 +332,7 @@ pub fn run_one(
         .arg("-c")
         .arg(&task.check.run)
         .current_dir(&work)
+        .env("BORG_GENOME", &kc.genome_dir)
         .output()
         .map_err(|e| e.to_string())?;
     let rec = log.lock().expect("recorder lock").clone();

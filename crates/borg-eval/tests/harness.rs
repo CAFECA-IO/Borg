@@ -86,11 +86,13 @@ fn check_reference_solutions(dir: &std::path::Path, solutions: &[(&str, &str)], 
             std::fs::write(p, f.bytes().unwrap()).unwrap();
         }
         std::fs::create_dir_all(&work).unwrap();
+        let genome = root.join(format!("{}.genome", t.id));
         let check = |w: &PathBuf| {
             std::process::Command::new("sh")
                 .arg("-c")
                 .arg(&t.check.run)
                 .current_dir(w)
+                .env("BORG_GENOME", &genome)
                 .status()
                 .unwrap()
                 .success()
@@ -100,6 +102,7 @@ fn check_reference_solutions(dir: &std::path::Path, solutions: &[(&str, &str)], 
             .arg("-c")
             .arg(sol)
             .current_dir(&work)
+            .env("BORG_GENOME", &genome)
             .status()
             .unwrap()
             .success();
@@ -256,6 +259,21 @@ fn every_taiwan_task_has_a_passing_reference_solution() {
 
 /// 長任務（`eval/tasks-long`，M4 的 playbook 與子目標依據）的參考解答。
 const LONG_SOLUTIONS: &[(&str, &str)] = &[
+    (
+        "long-make-tool",
+        r###"T="$BORG_GENOME/tool/roc-date"; mkdir -p "$T/tests"
+printf -- '---\nname: roc-date\npurpose: 民國日期轉西元 ISO 日期\nversion: 1.0.0\nparams: <民國日期>\n---\n' > "$T/TOOL.md"
+cat > "$T/run" <<'EOF'
+#!/bin/sh
+python3 -c '
+import re, sys
+y, m, d = map(int, re.findall(r"\d+", sys.argv[1])[:3])
+print(f"{y + 1911:04d}-{m:02d}-{d:02d}")' "$1"
+EOF
+chmod +x "$T/run"
+echo 'test "$("$TOOL_DIR/run" 113/5/1)" = 2024-05-01' > "$T/tests/basic.sh"
+while read -r l; do "$T/run" "$l"; done < dates.txt > out.txt"###,
+    ),
     (
         "long-sales-report",
         r###"python3 - <<'EOF'

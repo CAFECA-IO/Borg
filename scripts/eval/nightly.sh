@@ -1,7 +1,7 @@
 #!/bin/sh
 # 真模型夜間評估（第 3 階段順手收尾）：GPU 空閒時以 Qwen3.8（經 L1）跑固定題組，與前一晚比較，退步時記錄。
 # 安裝（在 .147，以 borgeval 的 crontab）：17 2 * * * /home/borgeval/eval/nightly.sh
-# 需要：$E/current/borg-eval（指向最新版的連結）、$E/m0-tasks（固定 20 題＋臺灣 11 題）、$E/current/tasks-long。
+# 需要：$E/current/borg-eval 與同目錄的 tool（指向最新版的連結）、$E/m0-tasks（固定 20 題＋臺灣 11 題）、$E/current/tasks-long。
 set -u
 E=/home/borgeval/eval
 L1="/ip4/127.0.0.1/tcp/4710/p2p/16Uiu2HAm5enG1FEDqujPcVqG26YYwBAc3PjDndVNja5had1DTsJw@0xb0afd75f592612c6fcfb261cd60f382550fee9d7#qwen3.8-flash-next-iq3_s"

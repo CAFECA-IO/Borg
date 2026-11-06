@@ -62,6 +62,7 @@ borg-organs = { path = "crates/borg-organs" }
 borg-chain = { path = "crates/borg-chain" }
 borg-vinculum = { path = "crates/borg-vinculum" }
 borg-memory = { path = "crates/borg-memory" }
+borg-tools = { path = "crates/borg-tools" }
 borg-kernel = { path = "crates/borg-kernel" }
 borg-rpc = { path = "crates/borg-rpc" }
 

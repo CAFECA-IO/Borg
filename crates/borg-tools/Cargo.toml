@@ -1,10 +1,17 @@
 [package]
 name = "borg-tools"
-description = "Tool package format, the tool command, self-tests and packaging"
+description = "Tool packages: TOOL.md format, the `tool` command, creation, versions, self-tests"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
+
+[[bin]]
+name = "tool"
+path = "src/bin/tool.rs"
+
+[dependencies]
+borg-types.workspace = true
 
 [lints]
 workspace = true
