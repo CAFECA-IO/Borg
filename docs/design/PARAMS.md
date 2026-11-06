@@ -32,7 +32,7 @@
 | 參數 | 預設 | 用途 |
 |---|---|---|
 | `reward.per_identity` | = `regen.fee` ＋ `reward.think` | 每身份每天的獎勵，期望淨收益為 0 |
-| `reward.think` | 約 27（= 基本推論花費 24 ÷ 0.9，M0 實測） | 思考津貼；P-04、L-01 到 L-03 |
+| `reward.think` | **0.25**（2026-11-06 主人採納；= 一天基本推論花費約 0.18 ÷ 0.9，再留約 25% 餘裕。依據：`docs/decisions/2026-11-06-reward-think.md`；原值約 27） | 思考津貼；P-04、L-01 到 L-03 |
 | `reward.min_score` | 3 分／天 | 領獎勵的貢獻門檻 |
 | 計分表 | 訓練單元 1、陪審 attest 0.5 | — |
 | `reward.hold_days` | 7 天 | 暫留期，供抽樣審核 |

@@ -953,6 +953,14 @@ impl Kernel {
             Err(e) => (format!("{ERROR_PREFIX}行動格式不正確：{e}"), None, None),
             Ok(a) => self.dispatch(now, id, n, &state, a, &c.locutus)?,
         };
+        // 臺灣用語檢查（PLAN §3.5）：寫進檔案的中文若有中國大陸用語，附上臺灣用法的提醒
+        if let Ok(ModelAction::Write { content, .. }) = ModelAction::parse(&c.text) {
+            if !obs.starts_with(ERROR_PREFIX) {
+                if let Some(h) = borg_memory::tw::hint(&content) {
+                    obs.push_str(&format!("\n{h}"));
+                }
+            }
+        }
         // 觸發（PLAN §4.3）：輸出符合某頁的 triggers（例如錯誤碼）時，把那一頁指給模型；同一個任務每頁只提一次
         if outcome.is_none() {
             if let Some(ix) = self.memory_index() {

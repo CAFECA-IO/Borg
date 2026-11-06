@@ -8,6 +8,8 @@
 //!   與全文分數合併（混合檢索）。
 //! - **觸發**：觀察到的文字（指令輸出、錯誤訊息）符合某頁的 `triggers` 時，那一頁應該出現在提示裡。
 
+pub mod tw;
+
 use rusqlite::{params, Connection};
 use std::path::{Path, PathBuf};
 
@@ -214,7 +216,23 @@ impl Index {
         let long: Vec<&String> = terms.iter().filter(|t| t.chars().count() >= 3).collect();
         let mut hits = Vec::new();
         if !long.is_empty() {
-            let q = long
+            // 中文沒有空白分詞：長的詞拆成相鄰三字（trigram）再以 OR 合併，由 bm25 依命中多寡排序
+            let mut parts: Vec<String> = Vec::new();
+            for t in &long {
+                let cs: Vec<char> = t.chars().collect();
+                let cjk = cs
+                    .iter()
+                    .filter(|c| ('\u{3400}'..='\u{9fff}').contains(*c))
+                    .count();
+                if cjk * 2 >= cs.len() && cs.len() > 3 {
+                    parts.extend(cs.windows(3).map(|w| w.iter().collect::<String>()));
+                } else {
+                    parts.push(t.to_string());
+                }
+            }
+            parts.sort();
+            parts.dedup();
+            let q = parts
                 .iter()
                 .map(|t| format!("\"{t}\""))
                 .collect::<Vec<_>>()
@@ -427,4 +445,38 @@ mod tests {
             "the deleted page is gone"
         );
     }
+}
+
+#[cfg(test)]
+mod recall_eval {
+    use super::*;
+
+    /// 檢索評估集（`eval/recall`）：前 5 筆召回率。全文檢索的基線記在這裡，embedding 混合檢索之後以同一份資料比較。
+    #[test]
+    fn recall_eval_baseline() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../eval/recall");
+        let mut ix = Index::in_memory(&root).unwrap();
+        ix.sync().unwrap();
+        let qs = std::fs::read_to_string(root.join("queries.tsv")).unwrap();
+        let (mut hit, mut n, mut missed) = (0, 0, Vec::new());
+        for l in qs.lines() {
+            let (q, want) = l.split_once('\t').unwrap();
+            n += 1;
+            if ix.search(q, 5).unwrap().iter().any(|h| h.path == want) {
+                hit += 1;
+            } else {
+                missed.push(q);
+            }
+        }
+        let recall = hit as f64 / n as f64;
+        eprintln!("recall@5 = {hit}/{n} = {recall:.2}; missed: {missed:?}");
+        assert!(
+            recall >= BASELINE,
+            "recall@5 {recall:.2} fell below the baseline {BASELINE}; missed {missed:?}"
+        );
+    }
+
+    /// 2026-11-06 全文檢索（trigram FTS5，中文查詢拆成三字）的基線：30 題中 25 題。沒共用字詞的 6 題中漏 5 題，
+    /// 這是 embedding 混合檢索要補的部分。
+    const BASELINE: f64 = 25.0 / 30.0;
 }

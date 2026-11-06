@@ -1,0 +1,30 @@
+怎麼部署到 staging	knowledge/deploy-staging.md
+網站更新到測試環境	knowledge/deploy-staging.md
+pg_dump 備份	knowledge/db-backup.md
+資料庫要怎麼還原	knowledge/db-backup.md
+統一編號怎麼驗證	knowledge/invoice-taxid.md
+公司統編檢查碼	knowledge/invoice-taxid.md
+民國 115 年是西元幾年	knowledge/roc-date.md
+民國日期轉換	knowledge/roc-date.md
+發票稅額怎麼算	knowledge/vat.md
+營業稅率	knowledge/vat.md
+ssh 連不上伺服器	knowledge/ssh-key.md
+borg.pem 權限	knowledge/ssh-key.md
+程式被 OOM killer 殺掉	knowledge/oom.md
+記憶體不夠怎麼辦	knowledge/oom.md
+超過 100MB 的檔案	knowledge/git-lfs.md
+git lfs 怎麼用	knowledge/git-lfs.md
+上班天數怎麼算	knowledge/workdays.md
+國定假日與補班	knowledge/workdays.md
+手機號碼 +886	knowledge/phone-format.md
+09 開頭 10 碼	knowledge/phone-format.md
+PDF 頁面看不清楚	knowledge/pdf-dpi.md
+pdftoppm 解析度	knowledge/pdf-dpi.md
+每天自動執行腳本	knowledge/cron.md
+crontab 寫法	knowledge/cron.md
+每晚把資料匯出存到雲端	knowledge/db-backup.md
+公司的稅籍號碼對不對	knowledge/invoice-taxid.md
+今年是哪一年換算	knowledge/roc-date.md
+行程突然被系統砍掉	knowledge/oom.md
+讓腳本定時跑	knowledge/cron.md
+連到顯示卡主機	knowledge/ssh-key.md

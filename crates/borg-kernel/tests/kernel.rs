@@ -2065,3 +2065,32 @@ fn recall_uses_the_index_and_triggers_point_to_the_right_page() {
     );
     assert!(!obs[2].contains("相關頁面："), "once per task: {obs:?}");
 }
+
+/// 臺灣用語檢查：寫進檔案的中文有中國大陸用語時，觀察附上臺灣用法的提醒。
+#[test]
+fn written_mainland_terms_get_a_taiwan_hint() {
+    let loc = Script::new(
+        "loc-tw",
+        &[
+            r#"{"action":"write","path":"a.md","content":"把視頻存到硬盤。"}"#,
+            r#"{"action":"write","path":"b.md","content":"把影片存到硬碟。"}"#,
+            r#"{"action":"done","summary":"ok"}"#,
+        ],
+    );
+    let mut k = kernel(
+        "tw",
+        chain_with_directive(),
+        vec![loc],
+        Box::new(LocalExecutor),
+    );
+    let id = k
+        .create_task(10, "write notes", "owner", None, None)
+        .unwrap();
+    k.run_task(|| 11, &id).unwrap();
+    let obs = observations(&k, &id);
+    assert!(
+        obs[0].contains("「視頻」→「影片」") && obs[0].contains("「硬盤」→「硬碟」"),
+        "{obs:?}"
+    );
+    assert!(!obs[1].contains("臺灣用語"), "{obs:?}");
+}
