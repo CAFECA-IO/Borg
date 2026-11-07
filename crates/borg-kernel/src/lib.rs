@@ -186,6 +186,8 @@ const FORMAT: &str = "每一步只輸出一個 JSON 物件（行動格式）：\
 - {\"action\":\"recall\",\"query\":…}：查記憶與知識\n\
 - {\"action\":\"look\",\"paths\":[\"shot.png\"],\"check\":\"圖表的座標軸有沒有單位\"}：看工作目錄內的圖片（png、jpg、webp、gif，最多 4 張）並依 check 審核；網頁或文件要先轉成圖片（PDF 用 150 dpi 以上）\n\
 - {\"action\":\"done\",\"summary\":…}：完成，附上結果摘要\n\
+- {\"action\":\"pivot\",\"facts\":[…],\"dead_ends\":[\"方法：失敗原因\"],\"next\":[…]}：換方法；之後的上下文只放這份摘要（不計步數，最多 3 次）\n\
+- {\"action\":\"abandon\",\"reason\":…,\"tried\":[…],\"next\":[…]}：符合「失敗處理」劇本的放棄條件時，判斷無法完成並交接\n\
 （ask_remote、delegate 在這個版本還不能用）\n\
 每個動作都會先經過指令檢驗；被禁止或被裁決者拒絕時，換別的做法或判斷無法完成。\n\
 做法：改檔案前先讀出完整內容（write 會整個覆蓋）；宣告完成前先檢查結果（例如讀出產生的檔案），不要憑推測回報。\n\
@@ -733,8 +735,34 @@ impl Kernel {
                 from: from.to_owned(),
             },
         )?;
+        if let Some((pid, text)) = self.select_playbook(request) {
+            let content = self.blobs.put(text.as_bytes())?;
+            self.log
+                .append(now, Some(&id), EventBody::Playbook { id: pid, content })?;
+        }
         std::fs::create_dir_all(self.workdir(&id))?;
         Ok(id)
+    }
+
+    /// 依請求以規則選 playbook（PLAN §6.3）：`mind/playbooks/*.md` 中關鍵詞命中最多者；沒有就走通用流程。
+    fn select_playbook(&self, request: &str) -> Option<(String, String)> {
+        let dir = self.cfg.genome_dir.join("mind/playbooks");
+        let mut found: Vec<(borg_mind::Playbook, String)> = std::fs::read_dir(&dir)
+            .ok()?
+            .flatten()
+            .filter(|e| e.path().extension().is_some_and(|x| x == "md"))
+            .filter_map(|e| {
+                let t = std::fs::read_to_string(e.path()).ok()?;
+                Some((borg_mind::Playbook::parse(&t).ok()?, t))
+            })
+            .collect();
+        found.sort_by(|a, b| a.0.id.cmp(&b.0.id));
+        let books: Vec<borg_mind::Playbook> = found.iter().map(|(p, _)| p.clone()).collect();
+        let chosen = borg_mind::playbook::select(&books, request)?;
+        found
+            .into_iter()
+            .find(|(p, _)| p.id == chosen.id)
+            .map(|(p, t)| (p.id, t))
     }
 
     pub fn workdir(&self, id: &str) -> PathBuf {
@@ -919,6 +947,9 @@ impl Kernel {
             return Ok(StepResult::Finished(o));
         }
         if state.steps_exhausted() {
+            // 步數用盡也留下交接包，讓主人或下一個任務接手
+            let h = state.handoff("步數用盡", &[], &[]);
+            let _ = std::fs::write(self.workdir(id).join(task::HANDOFF_FILE), h);
             return self.end(now, id, TaskOutcome::StepsExhausted);
         }
         if state.budget > 0 && state.spent >= state.budget {
@@ -928,6 +959,14 @@ impl Kernel {
 
         // 1. 組輸入、遮蔽、寫進日誌並驗證可重建
         let mut prefix = self.prefix_sections();
+        if let Some(p) = &state.playbook {
+            // 選定的 playbook 每一步相同，放在固定開頭（前綴快取仍有效）
+            prefix.push(InputSection {
+                name: "plan".into(),
+                private: false,
+                text: p.todo(),
+            });
+        }
         if let Some(k) = self.knowledge_for(&state.request) {
             // 任務相關的知識（PLAN §4.3）：放在固定開頭的最後，同一個任務每一步相同，前綴快取仍有效
             prefix.push(InputSection {
@@ -1132,13 +1171,34 @@ impl Kernel {
     }
 
     fn signals(&self, s: &TaskState) -> Vec<String> {
-        let mut m = Monitor::new(MonitorConfig::default(), 1);
+        let mut cfg = MonitorConfig::default();
+        if let Some(p) = &s.playbook {
+            cfg.stall_steps = p.stall_steps.unwrap_or(cfg.stall_steps);
+            cfg.volatile = p.volatile;
+        }
+        let total = s.playbook.as_ref().map_or(1, |p| p.steps.len() as u32);
+        let mut m = Monitor::new(cfg, total);
+        let mut counted = std::collections::HashSet::new();
         let mut last = Vec::new();
         // M1 還沒有 playbook 的子目標：暫以「成功、且結果是第一次出現的行動」當作進展
         // （寫入新內容、讀到新的輸出）。重複同一個動作得到同樣結果不算；think 不是行動，略過。
         let mut seen = std::collections::HashSet::new();
         for r in s.steps.iter().filter(|r| !r.is_think()) {
-            let fresh = !r.is_error()
+            if s.playbook.is_some() {
+                // 有 playbook 時，進展就是完成新的步驟（子目標）；subgoal 回報本身不是動作
+                if let Some((n, _)) = r.subgoal() {
+                    if counted.insert(n) {
+                        let obs = StepObservation {
+                            completed_subgoal: true,
+                            ..StepObservation::default()
+                        };
+                        last = m.observe(&obs);
+                    }
+                    continue;
+                }
+            }
+            let fresh = s.playbook.is_none()
+                && !r.is_error()
                 && seen.insert(sha256(
                     format!(
                         "{}\u{0}{}",
@@ -1552,6 +1612,68 @@ impl Kernel {
         }
     }
 
+    /// playbook 步驟的回報（PLAN §6.3）。步驟有 `check` 時，Kernel 在工作目錄（沙箱內）執行，結束碼 0 才算完成。
+    fn subgoal(
+        &mut self,
+        id: &str,
+        workdir: &Path,
+        state: &TaskState,
+        step: u32,
+        status: borg_mind::SubgoalStatus,
+        note: &str,
+    ) -> Result<(String, Option<TaskOutcome>, Option<String>), KernelError> {
+        let Some(p) = &state.playbook else {
+            return Ok((
+                format!("{ERROR_PREFIX}這個任務沒有 playbook，不需要 subgoal；請直接採取行動。"),
+                None,
+                None,
+            ));
+        };
+        let Some(s) = p.steps.iter().find(|s| s.n == step) else {
+            return Ok((
+                format!(
+                    "{ERROR_PREFIX}playbook 沒有第 {step} 步（共 {} 步）",
+                    p.steps.len()
+                ),
+                None,
+                None,
+            ));
+        };
+        if status == borg_mind::SubgoalStatus::Skip {
+            return Ok((
+                format!("略過第 {step} 步「{}」：{note}", s.title),
+                None,
+                None,
+            ));
+        }
+        if let Some(check) = &s.check {
+            let mut spec = RunSpec::new(vec!["sh".into(), "-c".into(), check.clone()], workdir);
+            spec.timeout = self.cfg.step_timeout;
+            self.tool_env(&mut spec.env);
+            let cancel = self.cancel_token(id);
+            let r = self.exec.run(&spec, &cancel);
+            let ok = r.as_ref().is_ok_and(|r| r.exit_code == Some(0));
+            if !ok {
+                let detail = match r {
+                    Ok(r) => format!("{}{}", truncate(&r.stdout, 1000), truncate(&r.stderr, 1000)),
+                    Err(e) => e,
+                };
+                return Ok((
+                    format!(
+                        "{ERROR_PREFIX}第 {step} 步的完成條件沒有成立（Kernel 執行 `{check}` 失敗）：{detail}"
+                    ),
+                    None,
+                    None,
+                ));
+            }
+        }
+        Ok((
+            format!("{}第 {step} 步「{}」", task::SUBGOAL_DONE, s.title),
+            None,
+            None,
+        ))
+    }
+
     /// 回傳（觀察, 結果類型, 等待原因）。
     fn dispatch(
         &mut self,
@@ -1590,6 +1712,49 @@ impl Kernel {
                 ))
             }
             ModelAction::Think { .. } => Ok(("（已記錄）".into(), None, None)),
+            ModelAction::Subgoal { step, status, note } => {
+                self.subgoal(id, &workdir, state, step, status, &note)
+            }
+            ModelAction::Pivot { .. } if state.pivots() >= task::MAX_PIVOTS => Ok((
+                format!(
+                    "{ERROR_PREFIX}這個任務已經轉向 {} 次：請依「失敗處理」劇本求助，或判斷無法完成（abandon）並交接。",
+                    task::MAX_PIVOTS
+                ),
+                None,
+                None,
+            )),
+            ModelAction::Pivot { .. } => Ok((
+                "已轉向：之後的上下文只放這份摘要與轉向後的步驟。".into(),
+                None,
+                None,
+            )),
+            ModelAction::Abandon { reason, tried, next } => {
+                // 判斷無法完成（PLAN §6.1）：交接包寫進工作目錄，主人交辦的交還主人
+                let h = state.handoff(&reason, &tried, &next);
+                std::fs::write(workdir.join(task::HANDOFF_FILE), &h)?;
+                Ok((
+                    format!("已判斷無法完成，交接包寫在 {}：\n{h}", task::HANDOFF_FILE),
+                    Some(TaskOutcome::Abandoned),
+                    None,
+                ))
+            }
+            ModelAction::Done { .. } if !state.open_subgoals().is_empty() => {
+                // playbook 步驟沒有未說明理由的遺漏（PLAN §6.3、§13 M4 驗收）
+                let open: Vec<String> = state
+                    .open_subgoals()
+                    .iter()
+                    .map(|s| format!("{}. {}", s.n, s.title))
+                    .collect();
+                Ok((
+                    format!(
+                        "{ERROR_PREFIX}{}：{}。完成的以 subgoal 回報（status done，附證據）；不需要的以 status skip 並寫理由。",
+                        task::PLAYBOOK_OPEN,
+                        open.join("；")
+                    ),
+                    None,
+                    None,
+                ))
+            }
             ModelAction::Done { summary } => {
                 // 完成前驗證：寫入或修改之後還沒讀出結果就宣告完成，提醒一次（第二次的 done 照常接受）
                 if self.cfg.verify_before_done

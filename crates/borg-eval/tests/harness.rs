@@ -803,3 +803,34 @@ fn factories_see_which_repeat_they_run_in() {
     run_suite(&tasks, &[s], &local_exec(), &dir, 3, |_| {}).unwrap();
     assert_eq!(*seen.borrow(), vec![0, 1, 2]);
 }
+
+/// 種子 playbook 都能解析，長任務題組依規則選到對應的 playbook（PLAN §6.3）。
+#[test]
+fn seed_playbooks_match_the_long_tasks() {
+    let books: Vec<borg_mind::Playbook> = borg_bin::SEED
+        .iter()
+        .filter(|(p, _)| p.starts_with("mind/playbooks/"))
+        .map(|(p, t)| borg_mind::Playbook::parse(t).unwrap_or_else(|e| panic!("{p}: {e}")))
+        .collect();
+    assert!(books.len() >= 6);
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../eval/tasks-long");
+    let expect = [
+        ("long-contacts-merge", Some("data-report")),
+        ("long-sales-report", Some("data-report")),
+        ("long-invoice-check", Some("data-report")),
+        ("long-fix-tests", Some("fix-bug")),
+        ("long-refactor-module", Some("build")),
+        ("long-site-build", Some("build")),
+        ("long-make-tool", Some("make-tool")),
+    ];
+    let tasks = load_tasks(&dir).unwrap();
+    let mut got = Vec::new();
+    for (id, want) in expect {
+        let t = tasks.iter().find(|t| t.id == id).unwrap();
+        let p = borg_mind::playbook::select(&books, &t.request).map(|p| p.id.as_str());
+        got.push((id, p, want));
+    }
+    assert!(got.iter().all(|(_, p, w)| p == w), "{got:?}");
+    // 一般的小任務不套 playbook
+    assert!(borg_mind::playbook::select(&books, "在工作目錄建立 hello.txt，內容是 hi").is_none());
+}

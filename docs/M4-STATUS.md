@@ -1,0 +1,34 @@
+# M4 進度
+
+> 對照 PLAN §13 的 M4 列與 `docs/PHASE-3-PLAN.md` 本階段的 M4 範圍（不依賴鏈的任務自檢）。2026-11-07 開始整理。
+
+## 本階段的驗收
+
+| 驗收 | 狀態 | 測試或說明 |
+|---|---|---|
+| 規則監控在多餘步數達門檻時觸發 | ✅ | `borg-mind::selfcheck` 單元測試；有 playbook 時進展以完成的步驟計算，門檻取 playbook 的 `stall_steps` |
+| 進度評估只在觸發或完成子目標時呼叫 | ⏳ | 進度評估與 V 的比較尚未接進 Kernel（等主人決定主人交辦任務的估值方式，見下方） |
+| playbook 步驟沒有未說明理由的遺漏 | ✅ | Kernel `a_playbook_is_matched_by_rules_and_its_steps_cannot_be_silently_skipped`：還有步驟沒完成、也沒以 `skip` 說明理由時，`done` 被擋下並列出步驟 |
+| 必須放棄時產生完整交接包 | ✅ | `abandoning_writes_a_complete_handoff`：`abandon` 產生 `HANDOFF.md`（原始請求、已完成的子目標、試過的方法、Kernel 依日誌列出的失敗步驟與事件編號、建議的下一步、剩餘預算）；步數用盡時也自動留下 |
+| 轉向後的上下文不含先前的推理 | ✅ | `a_pivot_replaces_the_earlier_trajectory_with_its_summary`：`pivot` 之後的輸入只有摘要與轉向後的步驟 |
+| 從檢查點重跑 | ⏳ | 需要失敗管線的歸因（§9.7） |
+
+## 完成的部分
+
+- **Playbook**（`borg-mind::playbook`，PLAN §6.3）：
+  - `mind/playbooks/<名稱>.md`：frontmatter 有 `id`、`use_when`、`keywords`、`min_keywords`、`stall_steps`、`volatile`、`required`；本文是編號的步驟，每步可以有「完成條件」與 `check`（Kernel 在工作目錄執行的指令）。
+  - **比對由 Kernel 以規則進行**：命中關鍵詞最多、且達到 `min_keywords`（預設 2）的 playbook；沒有就走通用流程。選定的 playbook 以 `Playbook` 事件記進日誌（內容在 blob），續跑與重播用同一份。
+  - **待辦**：步驟清單放進輸入的固定開頭（`plan` 區段，同一個任務每一步相同，前綴快取仍有效）；進度與下一步放在狀態行。
+  - **子目標**：模型以 `subgoal` 回報步驟完成（附證據）或略過（附理由），不計入步數。步驟有 `check` 時，Kernel 在沙箱內執行，結束碼 0 才算完成。
+  - **種子 playbook**：資料處理與報表、修錯、新功能與重構、建立工具、調查，以及原有的「失敗處理」。長任務題組 7 題都選到對應的 playbook（`seed_playbooks_match_the_long_tasks`）；固定 20 題＋臺灣 11 題中只有 2 題套用「資料處理」。
+- **轉向**：`pivot`（事實、走不通的路、接下來的方向），每個任務最多 3 次，不計入步數。
+- **判斷無法完成**：`abandon`（理由、試過的方法、建議的下一步），結果類型 `abandoned`。
+- 「失敗處理」playbook 改為說明 `pivot`、`abandon` 的用法；離線模型的 GBNF 加上三個新動作。
+
+## 待主人決定
+
+- **主人交辦任務的價值**：Kernel 比較 V(繼續)、V(轉向)、V(放棄) 需要任務價值。委託有報酬；主人交辦的任務沒有。
+
+## 真模型評估
+
+- 2026-11-07 在 .147 以 Qwen3.8 跑長任務題組（含 playbook 的 v21）× 3；對照組是同一晚的夜間評估（v20，沒有 playbook）。結果待補。

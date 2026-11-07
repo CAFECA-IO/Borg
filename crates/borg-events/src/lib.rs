@@ -159,6 +159,11 @@ pub enum EventBody {
         signal: String,
         decision: Option<String>,
     },
+    /// 任務開始時 Kernel 以規則選定的 playbook（PLAN §6.3）；內容在 blob，續跑與重播都用同一份。
+    Playbook {
+        id: String,
+        content: Hash32,
+    },
     TaskEnd {
         outcome: TaskOutcome,
     },

@@ -19,6 +19,8 @@ const OBS_MAX: usize = 4000;
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct StepRecord {
     pub n: u32,
+    /// 這一步 `Step` 事件的序號（交接包引用的事件編號）。
+    pub seq: u64,
     pub action: Option<String>,
     pub observation: Option<String>,
     pub locutus: Option<String>,
@@ -35,6 +37,14 @@ pub const LOOK_UNAVAILABLE: &str = "目前沒有可用的視覺 Locutus";
 pub const SHORTER_REPLY: &str = "上一次的回覆沒有成功（可能太長被截斷）：這一步請縮短回覆。write 一次只寫一個檔案、不超過約 150 行；較長的程式分成幾個檔案，或先寫一部分再以 run 附加。";
 /// 完成前逐項核對（M4）：第一次 done 時要求逐項驗證的訊息開頭。
 pub const CHECKLIST: &str = "完成前逐項核對";
+/// playbook 還有步驟沒完成也沒說明理由略過時，done 的回覆開頭。
+pub const PLAYBOOK_OPEN: &str = "playbook 還有步驟沒有完成或說明理由";
+/// 一個任務最多轉向幾次。
+pub const MAX_PIVOTS: usize = 3;
+/// 交接包的檔名（放在任務工作目錄）。
+pub const HANDOFF_FILE: &str = "HANDOFF.md";
+/// subgoal 完成的回覆開頭。
+pub const SUBGOAL_DONE: &str = "子目標完成：";
 /// 獨立審查認為沒有完成時，回給模型的訊息開頭。
 pub const REVIEW_REJECTED: &str = "獨立審查認為還沒有完成";
 /// 一個任務最多被獨立審查退回幾次；之後的 done 照常接受。
@@ -56,6 +66,65 @@ impl StepRecord {
                 .as_deref()
                 .and_then(|a| borg_mind::ModelAction::parse(a).ok())
                 .is_some_and(|a| matches!(a, borg_mind::ModelAction::Think { .. }))
+    }
+
+    /// 被接受的 subgoal 回報：(步驟, 狀態)。
+    pub fn subgoal(&self) -> Option<(u32, borg_mind::SubgoalStatus)> {
+        if self.is_error() {
+            return None;
+        }
+        match self
+            .action
+            .as_deref()
+            .and_then(|a| borg_mind::ModelAction::parse(a).ok())
+        {
+            Some(borg_mind::ModelAction::Subgoal { step, status, .. }) => Some((step, status)),
+            _ => None,
+        }
+    }
+
+    /// 被接受的轉向：回傳取代先前軌跡的摘要。
+    pub fn pivot_summary(&self) -> Option<String> {
+        if self.is_error() {
+            return None;
+        }
+        match self
+            .action
+            .as_deref()
+            .and_then(|a| borg_mind::ModelAction::parse(a).ok())
+        {
+            Some(borg_mind::ModelAction::Pivot {
+                facts,
+                dead_ends,
+                next,
+            }) => {
+                let list = |t: &str, v: &[String]| {
+                    if v.is_empty() {
+                        String::new()
+                    } else {
+                        format!(
+                            "{t}：\n{}\n",
+                            v.iter()
+                                .map(|x| format!("- {x}"))
+                                .collect::<Vec<_>>()
+                                .join("\n")
+                        )
+                    }
+                };
+                Some(format!(
+                    "{}{}{}",
+                    list("已確認的事實", &facts),
+                    list("走不通的路與原因", &dead_ends),
+                    list("接下來要試的方向", &next)
+                ))
+            }
+            _ => None,
+        }
+    }
+
+    /// 不計入步數預算的步：think（規劃）、被接受的 subgoal 回報（記帳）與轉向（壓縮）。
+    pub fn is_free(&self) -> bool {
+        self.is_think() || self.subgoal().is_some() || self.pivot_summary().is_some()
     }
 
     pub fn is_error(&self) -> bool {
@@ -83,6 +152,8 @@ pub struct TaskState {
     pub untrusted: bool,
     /// 上一步之後連續幾次推論失敗（`Failure` 以 "inference:" 開頭；新的一步歸零）。
     pub inference_failures: u32,
+    /// Kernel 在任務開始時選定的 playbook（PLAN §6.3）。
+    pub playbook: Option<borg_mind::Playbook>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -149,6 +220,7 @@ impl TaskState {
                         pending.take().map_or((None, None), |(a, l)| (Some(a), l));
                     s.steps.push(StepRecord {
                         n: *n,
+                        seq: e.seq,
                         action,
                         observation: None,
                         locutus,
@@ -168,6 +240,9 @@ impl TaskState {
                 EventBody::SelfCheck { signal, .. } => s.signals.push(signal.clone()),
                 EventBody::External { .. } => s.untrusted = true,
                 EventBody::TaskEnd { outcome } => s.outcome = Some(*outcome),
+                EventBody::Playbook { content, .. } => {
+                    s.playbook = borg_mind::Playbook::parse(&text(blobs, content)?).ok();
+                }
                 _ => {}
             }
         }
@@ -176,7 +251,26 @@ impl TaskState {
 
     /// 計入步數預算的步數：think 是規劃不是行動，不算（進度取代步數）。
     pub fn acting_steps(&self) -> u32 {
-        self.steps.iter().filter(|s| !s.is_think()).count() as u32
+        self.steps.iter().filter(|s| !s.is_free()).count() as u32
+    }
+
+    /// playbook 各步驟目前的狀態（後來的回報取代先前的）。
+    pub fn subgoals(&self) -> std::collections::BTreeMap<u32, borg_mind::SubgoalStatus> {
+        self.steps.iter().filter_map(StepRecord::subgoal).collect()
+    }
+
+    /// 還沒完成也沒有說明理由略過的 playbook 步驟。
+    pub fn open_subgoals(&self) -> Vec<&borg_mind::PlaybookStep> {
+        let done = self.subgoals();
+        self.playbook
+            .as_ref()
+            .map(|p| {
+                p.steps
+                    .iter()
+                    .filter(|s| !done.contains_key(&s.n))
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     /// 最後連續幾步是 think。
@@ -194,10 +288,26 @@ impl TaskState {
         self.steps.len() as u32 + 1
     }
 
+    /// 最後一次被接受的轉向在 `steps` 中的位置。
+    fn last_pivot(&self) -> Option<usize> {
+        self.steps.iter().rposition(|r| r.pivot_summary().is_some())
+    }
+
+    /// 被接受的轉向次數。
+    pub fn pivots(&self) -> usize {
+        self.steps
+            .iter()
+            .filter(|r| r.pivot_summary().is_some())
+            .count()
+    }
+
     fn history(&self) -> String {
         let mut out = String::new();
-        let cut = self.steps.len().saturating_sub(FULL_HISTORY);
-        for (i, r) in self.steps.iter().enumerate() {
+        // 轉向之後只放轉向之後的步驟；之前的由摘要取代（PLAN §6.1「轉向時壓縮」）
+        let start = self.last_pivot().map_or(0, |i| i + 1);
+        let steps = &self.steps[start..];
+        let cut = steps.len().saturating_sub(FULL_HISTORY);
+        for (i, r) in steps.iter().enumerate() {
             let action = r.action.as_deref().unwrap_or("(none)");
             let obs = r.observation.as_deref().unwrap_or("(no result recorded)");
             if i < cut {
@@ -218,9 +328,113 @@ impl TaskState {
             }
         }
         if out.is_empty() {
-            out.push_str("（尚未有任何步驟）");
+            out.push_str(if start > 0 {
+                "（轉向之後尚未有任何步驟）"
+            } else {
+                "（尚未有任何步驟）"
+            });
         }
         out
+    }
+
+    /// 交接包（PLAN §6.1，格式見「失敗處理」playbook）：原始請求、已完成的子目標、試過的方法與失敗原因、
+    /// 建議的下一步、剩餘預算。`tried`、`next` 是模型提出的；失敗的步驟由 Kernel 從日誌列出，附事件編號。
+    pub fn handoff(&self, reason: &str, tried: &[String], next: &[String]) -> String {
+        let mut s = format!(
+            "## 交接：{}\n\n原因：{reason}\n\n原始請求：\n{}\n\n",
+            self.id,
+            self.request.trim()
+        );
+        let notes: Vec<String> = self
+            .steps
+            .iter()
+            .filter_map(|r| {
+                let (n, st) = r.subgoal()?;
+                let note = match r
+                    .action
+                    .as_deref()
+                    .and_then(|a| borg_mind::ModelAction::parse(a).ok())
+                {
+                    Some(borg_mind::ModelAction::Subgoal { note, .. }) => note,
+                    _ => String::new(),
+                };
+                let title = self
+                    .playbook
+                    .as_ref()
+                    .and_then(|p| p.steps.iter().find(|x| x.n == n))
+                    .map(|x| x.title.clone())
+                    .unwrap_or_default();
+                Some(format!(
+                    "- {n}. {title}{}：{note}（事件 #{}）",
+                    if st == borg_mind::SubgoalStatus::Skip {
+                        "（略過）"
+                    } else {
+                        ""
+                    },
+                    r.seq
+                ))
+            })
+            .collect();
+        s.push_str("已完成：\n");
+        s.push_str(&if notes.is_empty() {
+            "- （沒有回報完成的子目標）".to_owned()
+        } else {
+            notes.join("\n")
+        });
+        s.push_str("\n\n試過的方法：\n");
+        if tried.is_empty() {
+            s.push_str("- （沒有說明）\n");
+        }
+        for t in tried {
+            s.push_str(&format!("- {t}\n"));
+        }
+        let failed: Vec<String> = self
+            .steps
+            .iter()
+            .filter(|r| r.is_error())
+            .map(|r| {
+                format!(
+                    "- 第 {} 步 {}：{}（事件 #{}）",
+                    r.n,
+                    truncate(r.action.as_deref().unwrap_or(""), 120),
+                    truncate(
+                        r.observation
+                            .as_deref()
+                            .unwrap_or("")
+                            .trim_start_matches(ERROR_PREFIX)
+                            .lines()
+                            .next()
+                            .unwrap_or(""),
+                        160
+                    ),
+                    r.seq
+                )
+            })
+            .collect();
+        if !failed.is_empty() {
+            s.push_str("失敗的步驟（Kernel 依日誌列出）：\n");
+            s.push_str(&failed.join("\n"));
+            s.push('\n');
+        }
+        s.push_str("\n建議的下一步：\n");
+        if next.is_empty() {
+            s.push_str("- （沒有說明）\n");
+        }
+        for n in next {
+            s.push_str(&format!("- {n}\n"));
+        }
+        s.push_str(&format!(
+            "\n剩餘預算：步數 {}/{}，推論花費 {}/{}（micro-nanite）\n",
+            self.max_steps.saturating_sub(self.acting_steps()),
+            self.max_steps,
+            self.spent,
+            if self.budget == 0 {
+                "不限".to_owned()
+            } else {
+                self.budget.to_string()
+            }
+        ));
+        s
     }
 
     /// 這一步的模型輸入。`prefix` 是公開的固定開頭（指令、準則、劇本、格式），其餘依任務狀態產生。
@@ -386,6 +600,17 @@ impl TaskState {
             private: true,
             text: format!("交辦者：{}\n\n{}", self.from, self.request),
         });
+        if let Some(i) = self.last_pivot() {
+            sections.push(InputSection {
+                name: "pivot".into(),
+                private: true,
+                text: format!(
+                    "（第 1–{} 步已壓縮成下面的摘要；需要細節時以 recall 查詢）\n{}",
+                    self.steps[i].n,
+                    self.steps[i].pivot_summary().unwrap_or_default()
+                ),
+            });
+        }
         sections.push(InputSection {
             name: "history".into(),
             private: true,
@@ -421,6 +646,26 @@ impl TaskState {
                 self.budget.to_string()
             }
         );
+        if let Some(p) = &self.playbook {
+            let done = self.subgoals();
+            let skipped = done
+                .values()
+                .filter(|v| **v == borg_mind::SubgoalStatus::Skip)
+                .count();
+            status.push_str(&format!(
+                "\n進度：playbook 步驟 {}/{} 完成{}",
+                done.len() - skipped,
+                p.steps.len(),
+                if skipped > 0 {
+                    format!("（另略過 {skipped}）")
+                } else {
+                    String::new()
+                }
+            ));
+            if let Some(next) = self.open_subgoals().first() {
+                status.push_str(&format!("；下一個：{}. {}", next.n, next.title));
+            }
+        }
         if !self.signals.is_empty() {
             status.push_str(&format!("\n自檢訊號：{}", self.signals.join("；")));
             status.push_str("\n請依「失敗處理」劇本決定：換方法、求助，或判斷無法完成並交接。");

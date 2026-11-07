@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 /// 行動格式的 GBNF（對應 `borg_mind::action_schema`）：第一個鍵一定是 `action`，欄位依動作而定。
 pub const ACTION_GBNF: &str = r#"
 root      ::= "{" ws "\"action\"" ws ":" ws body ws "}"
-body      ::= think | run | write | look | recall | askremote | delegate | done
+body      ::= think | run | write | look | recall | askremote | delegate | subgoal | pivot | abandon | done
 think     ::= "\"think\"" sep "\"text\"" ws ":" ws string
 run       ::= "\"run\"" sep ( "\"argv\"" ws ":" ws strarray | "\"shell\"" ws ":" ws string )
 write     ::= "\"write\"" sep "\"path\"" ws ":" ws string sep "\"content\"" ws ":" ws string
@@ -30,6 +30,10 @@ look      ::= "\"look\"" sep "\"paths\"" ws ":" ws strarray sep "\"check\"" ws "
 recall    ::= "\"recall\"" sep "\"query\"" ws ":" ws string
 askremote ::= "\"ask_remote\"" sep "\"question\"" ws ":" ws string
 delegate  ::= "\"delegate\"" sep "\"brief\"" ws ":" ws string sep "\"tools\"" ws ":" ws strarray sep "\"max_steps\"" ws ":" ws posint sep "\"budget\"" ws ":" ws int
+subgoal   ::= "\"subgoal\"" sep "\"step\"" ws ":" ws posint sep "\"status\"" ws ":" ws ( "\"done\"" | "\"skip\"" ) sep "\"note\"" ws ":" ws string
+pivot     ::= "\"pivot\"" sep "\"facts\"" ws ":" ws anyarray sep "\"dead_ends\"" ws ":" ws anyarray sep "\"next\"" ws ":" ws strarray
+abandon   ::= "\"abandon\"" sep "\"reason\"" ws ":" ws string sep "\"tried\"" ws ":" ws anyarray sep "\"next\"" ws ":" ws anyarray
+anyarray  ::= "[" ws "]" | strarray
 done      ::= "\"done\"" sep "\"summary\"" ws ":" ws string
 sep       ::= ws "," ws
 strarray  ::= "[" ws string ( sep string )* ws "]"

@@ -42,9 +42,41 @@ pub enum ModelAction {
         max_steps: u32,
         budget: u64,
     },
+    /// 回報 playbook 的一個步驟（子目標）完成或略過（PLAN §6.3）。不計入步數。
+    Subgoal {
+        step: u32,
+        status: SubgoalStatus,
+        note: String,
+    },
+    /// 轉向（PLAN §6.1）：把目前的軌跡壓縮成摘要，之後的上下文只放摘要，不放先前的推理。不計入步數。
+    Pivot {
+        /// 已確認的事實。
+        facts: Vec<String>,
+        /// 走不通的路與原因（「方法：原因」）。
+        dead_ends: Vec<String>,
+        /// 還沒試過、接下來要試的方向。
+        next: Vec<String>,
+    },
+    /// 判斷無法完成（PLAN §6.1「必須放棄」）：Kernel 以這些內容加上日誌產生交接包。
+    Abandon {
+        /// 成立的放棄條件與理由。
+        reason: String,
+        /// 試過的方法與失敗原因（「方法：原因」）。
+        tried: Vec<String>,
+        /// 建議接手者的下一步。
+        next: Vec<String>,
+    },
     Done {
         summary: String,
     },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SubgoalStatus {
+    Done,
+    /// 不需要這一步；`note` 寫理由（略過也要記錄，PLAN §6.3）。
+    Skip,
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -93,7 +125,10 @@ impl ModelAction {
     pub fn is_read_only(&self) -> bool {
         matches!(
             self,
-            ModelAction::Think { .. } | ModelAction::Look { .. } | ModelAction::Recall { .. }
+            ModelAction::Think { .. }
+                | ModelAction::Look { .. }
+                | ModelAction::Recall { .. }
+                | ModelAction::Subgoal { .. }
         )
     }
 
@@ -149,6 +184,36 @@ impl ModelAction {
                 }
                 Ok(())
             }
+            ModelAction::Subgoal { step, note, .. } => {
+                if *step == 0 {
+                    return Err(ActionError::Empty("step"));
+                }
+                text("note", note, MAX_TEXT)
+            }
+            ModelAction::Pivot {
+                facts,
+                dead_ends,
+                next,
+            } => {
+                if next.is_empty() {
+                    return Err(ActionError::Empty("next"));
+                }
+                for x in facts.iter().chain(dead_ends).chain(next) {
+                    text("pivot item", x, MAX_TEXT)?;
+                }
+                Ok(())
+            }
+            ModelAction::Abandon {
+                reason,
+                tried,
+                next,
+            } => {
+                text("reason", reason, MAX_TEXT)?;
+                for x in tried.iter().chain(next) {
+                    text("abandon item", x, MAX_TEXT)?;
+                }
+                Ok(())
+            }
             ModelAction::Done { summary } => text("summary", summary, MAX_TEXT),
         }
     }
@@ -169,6 +234,10 @@ mod tests {
             r#"{"action":"recall","query":"上次的部署步驟"}"#,
             r#"{"action":"ask_remote","question":"這個定理成立嗎？"}"#,
             r#"{"action":"delegate","brief":"整理清單","max_steps":10,"budget":5000000}"#,
+            r#"{"action":"subgoal","step":2,"status":"done","note":"report.csv 有 5 列"}"#,
+            r#"{"action":"subgoal","step":3,"status":"skip","note":"沒有圖表需求"}"#,
+            r#"{"action":"pivot","facts":["a.csv 用 Big5"],"dead_ends":["pandas 讀取：編碼錯誤"],"next":["先轉成 UTF-8"]}"#,
+            r#"{"action":"abandon","reason":"缺少資料且無法取得：伺服器拒絕連線","tried":["curl：連線被拒"],"next":["請主人提供帳號"]}"#,
             r#"{"action":"done","summary":"完成"}"#,
         ];
         for c in cases {
@@ -248,6 +317,21 @@ pub fn action_schema() -> serde_json::Value {
                 "max_steps": {"type": "integer", "minimum": 1},
                 "budget": {"type": "integer", "minimum": 0}
             }), &["brief", "max_steps", "budget"]),
+            variant("subgoal", json!({
+                "step": {"type": "integer", "minimum": 1},
+                "status": {"enum": ["done", "skip"]},
+                "note": s(MAX_TEXT)
+            }), &["step", "status", "note"]),
+            variant("pivot", json!({
+                "facts": {"type": "array", "items": s(MAX_TEXT)},
+                "dead_ends": {"type": "array", "items": s(MAX_TEXT)},
+                "next": {"type": "array", "items": s(MAX_TEXT), "minItems": 1}
+            }), &["facts", "dead_ends", "next"]),
+            variant("abandon", json!({
+                "reason": s(MAX_TEXT),
+                "tried": {"type": "array", "items": s(MAX_TEXT)},
+                "next": {"type": "array", "items": s(MAX_TEXT)}
+            }), &["reason", "tried", "next"]),
             variant("done", json!({"summary": s(MAX_TEXT)}), &["summary"]),
         ]
     })
@@ -300,6 +384,9 @@ mod schema_tests {
             "recall",
             "ask_remote",
             "delegate",
+            "subgoal",
+            "pivot",
+            "abandon",
             "done",
         ] {
             assert!(names.contains(n), "{n}");

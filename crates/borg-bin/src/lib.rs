@@ -192,6 +192,26 @@ pub const SEED: &[(&str, &str)] = &[
         include_str!("../../../genomes/seed/mind/playbooks/failure-handling.md"),
     ),
     (
+        "mind/playbooks/build.md",
+        include_str!("../../../genomes/seed/mind/playbooks/build.md"),
+    ),
+    (
+        "mind/playbooks/data-report.md",
+        include_str!("../../../genomes/seed/mind/playbooks/data-report.md"),
+    ),
+    (
+        "mind/playbooks/fix-bug.md",
+        include_str!("../../../genomes/seed/mind/playbooks/fix-bug.md"),
+    ),
+    (
+        "mind/playbooks/make-tool.md",
+        include_str!("../../../genomes/seed/mind/playbooks/make-tool.md"),
+    ),
+    (
+        "mind/playbooks/research.md",
+        include_str!("../../../genomes/seed/mind/playbooks/research.md"),
+    ),
+    (
         "memory/MEMORY.md",
         include_str!("../../../genomes/seed/memory/MEMORY.md"),
     ),

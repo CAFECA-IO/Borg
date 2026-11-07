@@ -2248,3 +2248,223 @@ fn a_drone_saves_a_tool_only_after_its_self_test_passes() {
         "{tools:?}"
     );
 }
+
+#[test]
+fn a_playbook_is_matched_by_rules_and_its_steps_cannot_be_silently_skipped() {
+    let r = root("playbook");
+    let dir = r.join("drone/mind/playbooks");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("data-report.md"),
+        "---\nid: data-report\nkeywords: [彙整, csv, 報表]\nstall_steps: 6\n---\n# 資料處理\n\n1. 盤點輸入\n   完成條件：知道欄位\n2. 產生報表\n   check: test -s report.txt\n3. 回報\n",
+    )
+    .unwrap();
+    let loc = Script::new(
+        "loc-a",
+        &[
+            r#"{"action":"run","argv":["ls"]}"#,
+            r#"{"action":"subgoal","step":1,"status":"done","note":"只有 a.csv"}"#,
+            // 報表還沒寫：Kernel 的檢查不通過
+            r#"{"action":"subgoal","step":2,"status":"done","note":"寫好了"}"#,
+            r#"{"action":"write","path":"report.txt","content":"total 3\n"}"#,
+            r#"{"action":"subgoal","step":2,"status":"done","note":"report.txt 有內容"}"#,
+            // 第 3 步沒回報就 done：被擋下
+            r#"{"action":"done","summary":"完成"}"#,
+            r#"{"action":"subgoal","step":3,"status":"skip","note":"摘要就是回報"}"#,
+            r#"{"action":"subgoal","step":9,"status":"done","note":"x"}"#,
+            r#"{"action":"done","summary":"report.txt：total 3"}"#,
+        ],
+    );
+    let mut cfg = KernelConfig::new("drone-1", &r);
+    cfg.checklist_before_done = false;
+    cfg.verify_before_done = false;
+    cfg.default_max_steps = 6;
+    let mut pool = Pool::new(Box::new(ApproxTokenizer));
+    pool.add(Box::new(loc), None);
+    let mut k = Kernel::with_parts(
+        cfg,
+        EventLog::in_memory(),
+        BlobStore::in_memory(),
+        Box::new(chain_with_directive()),
+        pool,
+        Box::new(LocalExecutor),
+    );
+    k.refresh_directives(1).unwrap();
+    let id = k
+        .create_task(10, "請彙整 a.csv 做成報表", "owner", None, None)
+        .unwrap();
+    let res = k.run_task(|| 11, &id).unwrap();
+    // 步數上限 6：被接受的 subgoal 不計入（9 步中只有 6 步計入：run、write、兩次被拒的回報、兩次 done）
+    assert_eq!(res, StepResult::Finished(TaskOutcome::Success));
+    let obs = observations(&k, &id);
+    assert!(obs[1].starts_with("子目標完成：第 1 步"), "{obs:?}");
+    assert!(obs[2].contains("完成條件沒有成立"), "{obs:?}");
+    assert!(obs[4].starts_with("子目標完成：第 2 步"), "{obs:?}");
+    assert!(
+        obs[5].contains("playbook 還有步驟沒有完成") && obs[5].contains("3. 回報"),
+        "{obs:?}"
+    );
+    assert!(obs[6].starts_with("略過第 3 步"), "{obs:?}");
+    assert!(obs[7].contains("沒有第 9 步"), "{obs:?}");
+    // 選定的 playbook 記在日誌，放進固定開頭；進度出現在狀態
+    assert!(k.log().events().iter().any(|e| matches!(
+        &e.body,
+        EventBody::Playbook { id, .. } if id == "data-report"
+    )));
+    let last_inputs: Vec<(String, String)> = k
+        .log()
+        .events()
+        .iter()
+        .rev()
+        .find_map(|e| match &e.body {
+            EventBody::ModelRequest { sections, .. } => Some(sections.clone()),
+            _ => None,
+        })
+        .unwrap()
+        .into_iter()
+        .map(|s| {
+            (
+                s.name,
+                String::from_utf8(k.blobs().get(&s.blob).unwrap()).unwrap(),
+            )
+        })
+        .collect();
+    let plan = &last_inputs.iter().find(|(n, _)| n == "plan").unwrap().1;
+    assert!(plan.contains("2. 產生報表〔Kernel 會檢查〕"), "{plan}");
+    let status = &last_inputs.iter().find(|(n, _)| n == "status").unwrap().1;
+    assert!(
+        status.contains("playbook 步驟 2/3 完成（另略過 1）"),
+        "{status}"
+    );
+    assert_eq!(verify_inputs(k.log(), k.blobs()).unwrap(), 9);
+}
+
+#[test]
+fn a_task_without_a_matching_playbook_runs_as_before() {
+    let r = root("no-playbook");
+    let loc = Script::new(
+        "loc-a",
+        &[
+            r#"{"action":"subgoal","step":1,"status":"done","note":"x"}"#,
+            r#"{"action":"done","summary":"ok"}"#,
+        ],
+    );
+    let mut cfg = KernelConfig::new("drone-1", &r);
+    cfg.checklist_before_done = false;
+    let mut pool = Pool::new(Box::new(ApproxTokenizer));
+    pool.add(Box::new(loc), None);
+    let mut k = Kernel::with_parts(
+        cfg,
+        EventLog::in_memory(),
+        BlobStore::in_memory(),
+        Box::new(chain_with_directive()),
+        pool,
+        Box::new(LocalExecutor),
+    );
+    k.refresh_directives(1).unwrap();
+    let id = k.create_task(10, "說聲你好", "owner", None, None).unwrap();
+    assert_eq!(
+        k.run_task(|| 11, &id).unwrap(),
+        StepResult::Finished(TaskOutcome::Success)
+    );
+    assert!(observations(&k, &id)[0].contains("沒有 playbook"));
+}
+
+#[test]
+fn a_pivot_replaces_the_earlier_trajectory_with_its_summary() {
+    let loc = Script::new(
+        "loc-a",
+        &[
+            r#"{"action":"run","shell":"echo SECRET-REASONING-TRACE"}"#,
+            r#"{"action":"pivot","facts":["輸入是 Big5"],"dead_ends":["直接讀取：亂碼"],"next":["先轉成 UTF-8"]}"#,
+            r#"{"action":"run","argv":["echo","after"]}"#,
+            r#"{"action":"done","summary":"ok"}"#,
+        ],
+    );
+    let mut k = kernel(
+        "pivot",
+        chain_with_directive(),
+        vec![loc],
+        Box::new(LocalExecutor),
+    );
+    let id = k.create_task(10, "轉檔", "owner", None, None).unwrap();
+    assert_eq!(
+        k.run_task(|| 11, &id).unwrap(),
+        StepResult::Finished(TaskOutcome::Success)
+    );
+    let inputs: Vec<Vec<(String, String)>> = k
+        .log()
+        .events()
+        .iter()
+        .filter_map(|e| match &e.body {
+            EventBody::ModelRequest {
+                sections, model, ..
+            } if !model.starts_with("judge:") => Some(
+                sections
+                    .iter()
+                    .map(|s| {
+                        (
+                            s.name.clone(),
+                            String::from_utf8(k.blobs().get(&s.blob).unwrap()).unwrap(),
+                        )
+                    })
+                    .collect(),
+            ),
+            _ => None,
+        })
+        .collect();
+    let joined = |i: usize| {
+        inputs[i]
+            .iter()
+            .map(|(_, t)| t.as_str())
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    // 轉向之前的輸入有原本的軌跡；之後只有摘要與轉向後的步驟
+    assert!(joined(1).contains("SECRET-REASONING-TRACE"));
+    assert!(
+        !joined(2).contains("SECRET-REASONING-TRACE"),
+        "{}",
+        joined(2)
+    );
+    assert!(joined(2).contains("先轉成 UTF-8") && joined(2).contains("直接讀取：亂碼"));
+    assert!(joined(3).contains("after"));
+    // 轉向不計步數
+    assert_eq!(k.task(&id).unwrap().acting_steps(), 3);
+}
+
+#[test]
+fn abandoning_writes_a_complete_handoff() {
+    let loc = Script::new(
+        "loc-a",
+        &[
+            r#"{"action":"run","argv":["cat","missing.txt"]}"#,
+            r#"{"action":"abandon","reason":"缺少完成所需的資訊且無法取得：missing.txt 不存在","tried":["讀 missing.txt：檔案不存在"],"next":["請交辦者提供 missing.txt"]}"#,
+        ],
+    );
+    let mut k = kernel(
+        "abandon",
+        chain_with_directive(),
+        vec![loc],
+        Box::new(LocalExecutor),
+    );
+    let id = k
+        .create_task(10, "整理 missing.txt", "owner", None, None)
+        .unwrap();
+    assert_eq!(
+        k.run_task(|| 11, &id).unwrap(),
+        StepResult::Finished(TaskOutcome::Abandoned)
+    );
+    let h = std::fs::read_to_string(k.workdir(&id).join("HANDOFF.md")).unwrap();
+    for part in [
+        "原始請求：\n整理 missing.txt",
+        "已完成：",
+        "讀 missing.txt：檔案不存在",
+        "失敗的步驟（Kernel 依日誌列出）",
+        "（事件 #",
+        "請交辦者提供 missing.txt",
+        "剩餘預算：步數",
+    ] {
+        assert!(h.contains(part), "{part}\n{h}");
+    }
+}
