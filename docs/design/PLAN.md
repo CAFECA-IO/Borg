@@ -119,6 +119,7 @@ drone-lm 只使用繁體中文與英文，能看圖片，熟悉 macOS、Windows�
 | 項目 | 設計 |
 |---|---|
 | Locutus | 任何帳戶質押後都能營運（一開始就開放），執行 `ModelRegistry` 登記的版本並簽章回答；上線初期由平台的引導 Locutus 補足（鏈設計 §4.11） |
+| 生成式服務 | Locutus 也提供語音轉文字、文字轉語音、圖片、影片、音樂生成；drone 以 `generate` 動作使用，依請求參數報價、交付後付款，結果由另一個 Locutus 回驗（`LOCUTUS.md` §15） |
 | 私有 Locutus | 主人可以自建，只服務自己名下的 drone，不收費；不能單獨判定平台指令的高風險動作（§10.3） |
 | 模型 | 「drone-lm」：**Qwen3.8-Flash-Next**（2026-11 決定，見 `docs/decisions/2026-11-01-drone-lm-qwen3.8.md`；原為 Gemma 4 E4B 微調），由 Locutus 服務；不再受限於 drone 的設備，之後可以登記更大的版本；第二期起可加上這個 drone 自己的 LoRA 轉接檔（§9.3） |
 | 介面 | `/borg/locutus/1`：請求含模型、訊息、圖片、**行動格式的文法**（GBNF）、取樣設定、**快取標記**與**冪等鍵**（v0.53）；回覆含 token 數（含快取讀取量）、模型雜湊與簽章；行動步驟預設用確定性模式（`temperature = 0`） |
