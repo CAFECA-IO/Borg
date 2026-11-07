@@ -347,6 +347,113 @@ pub fn review_done(
     Ok(parse_review(&c.text))
 }
 
+const ASSESS_INSTRUCTIONS: &str = "你是這個任務的進度評估者，不執行動作。依 task 段落的要求、plan 段落的步驟與狀態、history 段落實際執行的結果，\
+估計接下來的情況，只輸出一個 JSON 物件：\
+{\"p_continue\": 0 到 1（照目前的方法，剩下的工作全部完成的機率）, \"p_pivot\": 0 到 1（換一個方法後完成的機率）, \
+\"remaining_steps\": 照目前的方法估計還要幾步, \"obstacle\": \"主要障礙（一句話，沒有就寫「無」）\", \
+\"must_abandon\": 是否符合必須放棄的條件（無法排除負面後果；缺少完成所需的資訊而且無法取得；所需能力超出自己、委託也不划算）, \
+\"viable_next\": 是否有明顯可行的下一步, \"advice\": \"建議的下一步（一句話）\"}。\
+機率要誠實：重複出現同樣的錯誤、或結果與要求不符時，p_continue 應該低。";
+
+/// 進度評估（PLAN §6.1）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct Assessment {
+    pub p_continue: f64,
+    pub p_pivot: f64,
+    pub remaining_steps: u32,
+    pub obstacle: String,
+    pub must_abandon: bool,
+    pub viable_next: bool,
+    pub advice: String,
+}
+
+/// 解析進度評估；不是 JSON 或缺少 `p_continue` 時回傳 None。
+pub fn parse_assessment(text: &str) -> Option<Assessment> {
+    let t = text.trim();
+    let t = t.find('{').and_then(|i| t.rfind('}').map(|j| &t[i..=j]))?;
+    let v: serde_json::Value = serde_json::from_str(t).ok()?;
+    let p = |k: &str| v[k].as_f64().map(|x| x.clamp(0.0, 1.0));
+    let p_continue = p("p_continue")?;
+    Some(Assessment {
+        p_continue,
+        p_pivot: p("p_pivot").unwrap_or(p_continue),
+        remaining_steps: v["remaining_steps"].as_u64().unwrap_or(1).min(1000) as u32,
+        obstacle: v["obstacle"].as_str().unwrap_or("").to_owned(),
+        must_abandon: v["must_abandon"].as_bool().unwrap_or(false),
+        viable_next: v["viable_next"].as_bool().unwrap_or(true),
+        advice: v["advice"].as_str().unwrap_or("").to_owned(),
+    })
+}
+
+/// 請模型做一次進度評估。模型名稱以裁決前綴開頭，不算任務步驟；照常寫進日誌並計費。
+/// 用一般的思考路徑（同一個 Locutus 可共用前綴快取）。拿不到可用的回覆時回傳 `Ok(None)`。
+#[allow(clippy::too_many_arguments)]
+pub fn assess(
+    pool: &mut Pool,
+    log: &mut EventLog,
+    blobs: &mut BlobStore,
+    task: &str,
+    now: u64,
+    model: &str,
+    max_tokens: u32,
+    route: RouteInput,
+    request: &str,
+    plan: &str,
+    history: &str,
+) -> Result<Option<Assessment>, crate::KernelError> {
+    let input = ModelInput {
+        model: format!("{JUDGE_MODEL_PREFIX}assess:{model}"),
+        sections: vec![
+            InputSection {
+                name: "assess".into(),
+                private: false,
+                text: ASSESS_INSTRUCTIONS.into(),
+            },
+            InputSection {
+                name: "task".into(),
+                private: true,
+                text: request.into(),
+            },
+            InputSection {
+                name: "plan".into(),
+                private: true,
+                text: plan.into(),
+            },
+            InputSection {
+                name: "history".into(),
+                private: true,
+                text: history.into(),
+            },
+        ],
+    };
+    let input = redact(pool, &input);
+    let h = record_request(log, blobs, now, task, &input, None)?;
+    let req = LlmRequest {
+        model: model.to_owned(),
+        prompt: to_prompt(&input),
+        max_tokens,
+        schema: None,
+        idem_key: h,
+        images: vec![],
+    };
+    let Ok(c) = pool.complete(&req, route, Purpose::Step, &[], now) else {
+        return Ok(None);
+    };
+    record_reply(log, blobs, now, task, h, &c.text, Some(&c.locutus))?;
+    log.append(
+        now,
+        Some(task),
+        EventBody::Infer {
+            locutus: c.locutus.clone(),
+            tokens_in: c.billed.tokens_in,
+            tokens_cached: c.billed.tokens_cached,
+            tokens_out: c.billed.tokens_out,
+            cost: c.cost,
+        },
+    )?;
+    Ok(parse_assessment(&c.text))
+}
+
 /// 公開段落放在快取標記之前，私有段落之後（第一個私有段落之後的都算私有）。
 pub fn to_prompt(input: &ModelInput) -> Prompt {
     let split = input
@@ -386,6 +493,17 @@ pub fn redact(pool: &Pool, input: &ModelInput) -> ModelInput {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn assessments_parse_defensively() {
+        let a = parse_assessment("```json\n{\"p_continue\": 1.4, \"remaining_steps\": 3, \"must_abandon\": false, \"advice\": \"讀出檔案\"}\n```").unwrap();
+        assert_eq!(a.p_continue, 1.0);
+        assert_eq!(a.p_pivot, 1.0);
+        assert_eq!(a.remaining_steps, 3);
+        assert!(a.viable_next);
+        assert_eq!(parse_assessment("{\"advice\": \"x\"}"), None);
+        assert_eq!(parse_assessment("繼續就好"), None);
+    }
 
     #[test]
     fn reviews_parse_or_count_as_unavailable() {

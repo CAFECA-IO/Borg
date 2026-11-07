@@ -7,7 +7,7 @@
 | 驗收 | 狀態 | 測試或說明 |
 |---|---|---|
 | 規則監控在多餘步數達門檻時觸發 | ✅ | `borg-mind::selfcheck` 單元測試；有 playbook 時進展以完成的步驟計算，門檻取 playbook 的 `stall_steps` |
-| 進度評估只在觸發或完成子目標時呼叫 | ⏳ | 進度評估與 V 的比較尚未接進 Kernel（等主人決定主人交辦任務的估值方式，見下方） |
+| 進度評估只在觸發或完成子目標時呼叫 | ✅ | `a_progress_assessment_turns_into_a_kernel_decision`：完成子目標後（或規則監控觸發、距上次評估至少 3 步時）另外問一次模型，Kernel 依價值選擇繼續、轉向或放棄，結論放進下一步的狀態行；評估不算步驟，照常記錄與計費 |
 | playbook 步驟沒有未說明理由的遺漏 | ✅ | Kernel `a_playbook_is_matched_by_rules_and_its_steps_cannot_be_silently_skipped`：還有步驟沒完成、也沒以 `skip` 說明理由時，`done` 被擋下並列出步驟 |
 | 必須放棄時產生完整交接包 | ✅ | `abandoning_writes_a_complete_handoff`：`abandon` 產生 `HANDOFF.md`（原始請求、已完成的子目標、試過的方法、Kernel 依日誌列出的失敗步驟與事件編號、建議的下一步、剩餘預算）；步數用盡時也自動留下 |
 | 轉向後的上下文不含先前的推理 | ✅ | `a_pivot_replaces_the_earlier_trajectory_with_its_summary`：`pivot` 之後的輸入只有摘要與轉向後的步驟 |
@@ -25,10 +25,13 @@
 - **判斷無法完成**：`abandon`（理由、試過的方法、建議的下一步），結果類型 `abandoned`。
 - 「失敗處理」playbook 改為說明 `pivot`、`abandon` 的用法；離線模型的 GBNF 加上三個新動作。
 
-## 待主人決定
-
-- **主人交辦任務的價值**：Kernel 比較 V(繼續)、V(轉向)、V(放棄) 需要任務價值。委託有報酬；主人交辦的任務沒有。
+- **進度評估與 Kernel 的決定**（PLAN §6.1）：
+  - 模型回報 `p_continue`、`p_pivot`、剩餘步數、主要障礙、是否符合必須放棄的條件、有沒有可行的下一步。
+  - Kernel 以 `borg_mind::decide` 比較：價值依優先級換算（`docs/decisions/2026-11-07-task-priority.md`），花費以目前每步的平均推論花費估計，轉向另加 3 步。
+  - 成功機率以過去任務「第一次評估對實際結果」校準（紀錄不足 20 筆時 × 0.8）。
+  - `Assessment` 事件記錄評估原文與選擇。
+- **優先級**：主人交辦時標低／中／高（`borg task create … --priority high`）。
 
 ## 真模型評估
 
-- 2026-11-07 在 .147 以 Qwen3.8 跑長任務題組（含 playbook 的 v21）× 3；對照組是同一晚的夜間評估（v20，沒有 playbook）。結果待補。
+- 2026-11-07 在 .147 以 Qwen3.8 跑長任務題組（playbook、進度評估、轉向與交接的 v22）× 3；對照組是同一晚的夜間評估（v20，沒有這些）。結果待補。

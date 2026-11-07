@@ -19,7 +19,7 @@ usage:
   borg key new [--out FILE]
   （以下子命令可加 --peer /ip4/…/tcp/…/p2p/<節點 ID> 改經 libp2p 直連）
   borg [--root DIR] status
-  borg [--root DIR] task create <request> [--steps N] [--budget MICRO_NANITE]
+  borg [--root DIR] task create <request> [--steps N] [--budget MICRO_NANITE] [--priority low|normal|high]
   borg [--root DIR] task get|cancel|watch <task>
   borg [--root DIR] task steer <task> <text>
   borg [--root DIR] events [--task ID] [--since N] [--type T] [--wait S]
@@ -220,6 +220,9 @@ fn rpc(root: &std::path::Path, peer: Option<&str>, cmd: &str, args: &[&str]) -> 
             }
             if let Some(b) = opt(rest, "--budget") {
                 p["budget"] = json!(b.parse::<u64>().map_err(|e| e.to_string())?);
+            }
+            if let Some(x) = opt(rest, "--priority") {
+                p["priority"] = json!(x);
             }
             let r = call(&mut c, "borg_createTask", p)?;
             println!("{}", r["task"].as_str().unwrap_or_default());

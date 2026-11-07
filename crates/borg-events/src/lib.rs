@@ -20,6 +20,27 @@ use std::path::{Path, PathBuf};
 /// 事件格式版本；結構改變時遞增（PLAN §10.4）。
 pub const EVENT_FORMAT_VERSION: u32 = 1;
 
+/// 主人交辦任務的優先級（PLAN §6.1：Kernel 比較繼續、轉向、放棄的價值時，主人交辦的任務以優先級換算價值）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Priority {
+    Low,
+    #[default]
+    Normal,
+    High,
+}
+
+impl Priority {
+    pub fn parse(s: &str) -> Option<Priority> {
+        Some(match s.trim() {
+            "low" | "低" => Priority::Low,
+            "normal" | "中" | "" => Priority::Normal,
+            "high" | "高" => Priority::High,
+            _ => return None,
+        })
+    }
+}
+
 /// 任務的結果類型（PLAN §6.1「任務預算與結果類型」）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -50,6 +71,8 @@ pub enum EventBody {
         /// 交辦者：owner、employer、user…
         #[serde(default)]
         from: String,
+        #[serde(default, skip_serializing_if = "is_normal")]
+        priority: Priority,
     },
     Step {
         n: u32,
@@ -164,9 +187,20 @@ pub enum EventBody {
         id: String,
         content: Hash32,
     },
+    /// 進度評估與 Kernel 的決定（PLAN §6.1）：評估的原文在 blob，`choice` 是 Kernel 比較價值後的選擇。
+    Assessment {
+        step: u32,
+        report: Hash32,
+        p_continue: f64,
+        choice: String,
+    },
     TaskEnd {
         outcome: TaskOutcome,
     },
+}
+
+fn is_normal(p: &Priority) -> bool {
+    *p == Priority::Normal
 }
 
 /// 請求中一段內容的參照。

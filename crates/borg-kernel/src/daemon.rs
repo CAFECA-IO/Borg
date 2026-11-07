@@ -26,6 +26,7 @@ pub enum Command {
         from: String,
         max_steps: Option<u32>,
         budget: Option<u64>,
+        priority: borg_events::Priority,
         reply: Reply<String>,
     },
     Steer {
@@ -84,11 +85,23 @@ impl Handle {
         max_steps: Option<u32>,
         budget: Option<u64>,
     ) -> Result<String, String> {
+        self.create_task_with_priority(request, from, max_steps, budget, Default::default())
+    }
+
+    pub fn create_task_with_priority(
+        &self,
+        request: &str,
+        from: &str,
+        max_steps: Option<u32>,
+        budget: Option<u64>,
+        priority: borg_events::Priority,
+    ) -> Result<String, String> {
         ask(&self.tx, |reply| Command::CreateTask {
             request: request.to_owned(),
             from: from.to_owned(),
             max_steps,
             budget,
+            priority,
             reply,
         })
     }
@@ -267,10 +280,11 @@ fn handle(k: &mut Kernel, c: Command, shared: &Shared) -> bool {
             from,
             max_steps,
             budget,
+            priority,
             reply,
         } => {
             let r = k
-                .create_task(now, &request, &from, max_steps, budget)
+                .create_task_with_priority(now, &request, &from, max_steps, budget, priority)
                 .map_err(|e| e.to_string());
             if let Ok(id) = &r {
                 publish(k, shared, std::slice::from_ref(id));

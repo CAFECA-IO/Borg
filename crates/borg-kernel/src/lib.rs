@@ -13,7 +13,7 @@ use borg_chain::{Chain, DirectiveKind, Tx, TxKind};
 use borg_directive::{sig, Context, Directive, Effect, Engine, Issuer};
 use borg_events::blob::BlobStore;
 use borg_events::model::{self, reconstruct, record_reply, record_request, InputSection};
-use borg_events::{idempotency_key, EventBody, EventLog, LogError, TaskOutcome};
+use borg_events::{idempotency_key, EventBody, EventLog, LogError, Priority, TaskOutcome};
 use borg_exec::{
     plan_run, CancelToken, ExecResult, Pipeline, Provider, RunPlan, RunSpec, Situation,
 };
@@ -21,7 +21,7 @@ use borg_llm::pool::{LlmRequest, Pool, Purpose};
 use borg_llm::RouteInput;
 use borg_mind::{action_schema, ModelAction, Monitor, MonitorConfig, StepObservation};
 use borg_organs::{sense_self, BodyState, Executor};
-use borg_types::{sha256, Action, ActionClass, Hash32, MicroNanite};
+use borg_types::{sha256, Action, ActionClass, Hash32, MicroNanite, NANITE};
 use providers::{redact, to_prompt, ExecProvider, FsProvider, PoolJudge};
 use serde::Serialize;
 use std::collections::HashMap;
@@ -69,6 +69,11 @@ pub struct KernelConfig {
     /// `tool` 指令所在的目錄（PLAN §4.1）。設定時加到執行環境的 PATH 前面、設定 `BORG_GENOME`，並把工具清單放進輸入；
     /// `None` 時 drone 沒有工具機制。
     pub tool_bin: Option<PathBuf>,
+    /// 進度評估（PLAN §6.1）：規則監控觸發或完成子目標時，另外問一次模型剩下的成功機率，由 Kernel 比較
+    /// 繼續、轉向、放棄的價值（預設開啟；有 playbook 或出現訊號時才會呼叫）。
+    pub assess_progress: bool,
+    /// 主人交辦任務的價值（micro-nanite），依優先級：低、中、高（主人決定，2026-11-07）。
+    pub task_values: [MicroNanite; 3],
 }
 
 impl KernelConfig {
@@ -92,6 +97,8 @@ impl KernelConfig {
             review_done: true,
             look_reviewers: 2,
             tool_bin: None,
+            assess_progress: true,
+            task_values: [10 * NANITE, 50 * NANITE, 200 * NANITE],
             chain_id: sig::DEV_CHAIN_ID,
             platform_root: sig::PLATFORM_ROOT.into(),
         }
@@ -707,6 +714,19 @@ impl Kernel {
         max_steps: Option<u32>,
         budget: Option<MicroNanite>,
     ) -> Result<String, KernelError> {
+        self.create_task_with_priority(now, request, from, max_steps, budget, Priority::Normal)
+    }
+
+    /// 主人交辦時可以標優先級（低／中／高），Kernel 以它換算任務價值（`KernelConfig::task_values`）。
+    pub fn create_task_with_priority(
+        &mut self,
+        now: u64,
+        request: &str,
+        from: &str,
+        max_steps: Option<u32>,
+        budget: Option<MicroNanite>,
+        priority: Priority,
+    ) -> Result<String, KernelError> {
         if let Some(why) = &self.standstill {
             return Err(KernelError::Standstill(why.clone()));
         }
@@ -733,6 +753,7 @@ impl Kernel {
                 max_steps: max_steps.unwrap_or(self.cfg.default_max_steps),
                 budget: budget.unwrap_or(self.cfg.default_budget),
                 from: from.to_owned(),
+                priority,
             },
         )?;
         if let Some((pid, text)) = self.select_playbook(request) {
@@ -1121,7 +1142,160 @@ impl Kernel {
         if let Some(o) = outcome {
             return self.end(now, id, o);
         }
+        // 5. 進度評估（付費，只在需要時，PLAN §6.1）：完成子目標時，或規則監控觸發時（距上次評估至少 3 步）
+        if self.cfg.assess_progress && waiting.is_none() {
+            let after = self.task(id)?;
+            let completed = after
+                .steps
+                .last()
+                .and_then(task::StepRecord::subgoal)
+                .is_some_and(|(_, st)| st == borg_mind::SubgoalStatus::Done);
+            let since = after
+                .assessment
+                .as_ref()
+                .map_or(u32::MAX, |(k, _)| n.saturating_sub(*k));
+            if completed || (!after.signals.is_empty() && since >= 3) {
+                self.assess(now, id, n, &after)?;
+            }
+        }
         Ok(waiting.map_or(StepResult::Continue, StepResult::Waiting))
+    }
+
+    /// 進度評估之後由 Kernel 比較繼續、轉向、放棄的價值（PLAN §6.1），把結論寫進日誌；下一步的狀態行會帶著它。
+    fn assess(&mut self, now: u64, id: &str, n: u32, state: &TaskState) -> Result<(), KernelError> {
+        let route = RouteInput {
+            has_private_data: true,
+            private_locutus_available: self.pool_has_private(),
+            owner_forbids_public: self.cfg.owner_forbids_public,
+            public_reachable: true,
+        };
+        let plan = match &state.playbook {
+            Some(p) => {
+                let done = state.subgoals();
+                p.steps
+                    .iter()
+                    .map(|s| {
+                        let st = match done.get(&s.n) {
+                            Some(borg_mind::SubgoalStatus::Done) => "完成",
+                            Some(borg_mind::SubgoalStatus::Skip) => "略過",
+                            None => "未完成",
+                        };
+                        format!("{}. {}（{st}）", s.n, s.title)
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            }
+            None => "（沒有 playbook）".into(),
+        };
+        let Some(a) = providers::assess(
+            &mut self.pool,
+            &mut self.log,
+            &mut self.blobs,
+            id,
+            now,
+            &self.cfg.model,
+            self.cfg.max_tokens,
+            route,
+            &state.request,
+            &plan,
+            &state.review_context(),
+        )?
+        else {
+            return Ok(());
+        };
+        let owner_task = state.from == "owner";
+        let value = if !owner_task && state.budget > 0 {
+            state.budget
+        } else {
+            self.cfg.task_values[match state.priority {
+                Priority::Low => 0,
+                Priority::Normal => 1,
+                Priority::High => 2,
+            }]
+        } as f64;
+        let acting = state.acting_steps().max(1) as f64;
+        let per_step = state.spent as f64 / acting;
+        let remaining_cost = per_step * f64::from(a.remaining_steps);
+        let d = borg_mind::decide(
+            &borg_mind::DecisionInput {
+                value,
+                p_continue: a.p_continue,
+                remaining_cost,
+                p_pivot: a.p_pivot,
+                // 轉向要重新規劃：另加 3 步的花費
+                pivot_cost: remaining_cost + 3.0 * per_step,
+                help_ev: None,
+                abandon_cost: 0.0,
+                handoff_value: 0.0,
+                must_abandon: a.must_abandon,
+                has_viable_next_step: a.viable_next,
+                owner_task,
+            },
+            &self.calibration(),
+        );
+        let pct = |p: f64| (p * 100.0).round() as u32;
+        let advice = if a.advice.is_empty() {
+            String::new()
+        } else {
+            format!("建議：{}。", a.advice.trim_end_matches('。'))
+        };
+        let obstacle = if a.obstacle.is_empty() || a.obstacle == "無" {
+            String::new()
+        } else {
+            format!("主要障礙：{}。", a.obstacle.trim_end_matches('。'))
+        };
+        let text = match d.choice {
+            borg_mind::Choice::Continue => format!(
+                "照目前的方法完成的機率約 {}%，Kernel 的判斷：繼續。{obstacle}{advice}",
+                pct(a.p_continue)
+            ),
+            borg_mind::Choice::Pivot => format!(
+                "照目前的方法約 {}%、換方法約 {}%，Kernel 的判斷：換方法。{obstacle}請先以 pivot 整理已確認的事實與走不通的路，再換方法。",
+                pct(a.p_continue),
+                pct(a.p_pivot)
+            ),
+            borg_mind::Choice::Help => format!("Kernel 的判斷：先求助（recall 查知識）。{obstacle}{advice}"),
+            borg_mind::Choice::Abandon | borg_mind::Choice::AskOwnerToAbandon => format!(
+                "符合必須放棄的條件，而且沒有明顯可行的下一步，Kernel 的判斷：判斷無法完成。{obstacle}請以 abandon 說明理由、試過的方法與建議的下一步{}。",
+                if owner_task { "，交接包會交還主人" } else { "" }
+            ),
+        };
+        let report = self.blobs.put(text.as_bytes())?;
+        self.log.append(
+            now,
+            Some(id),
+            EventBody::Assessment {
+                step: n,
+                report,
+                p_continue: a.p_continue,
+                choice: serde_json::to_value(d.choice)
+                    .ok()
+                    .and_then(|v| v.as_str().map(str::to_owned))
+                    .unwrap_or_default(),
+            },
+        )?;
+        Ok(())
+    }
+
+    /// 校準紀錄（PLAN §6.1）：每個已結束任務的第一次進度評估，對照它是否成功。
+    fn calibration(&self) -> borg_mind::Calibration {
+        let mut first: std::collections::HashMap<&str, f64> = std::collections::HashMap::new();
+        let mut cal = borg_mind::Calibration::default();
+        for e in self.log.events() {
+            let Some(t) = e.task.as_deref() else { continue };
+            match &e.body {
+                EventBody::Assessment { p_continue, .. } => {
+                    first.entry(t).or_insert(*p_continue);
+                }
+                EventBody::TaskEnd { outcome } => {
+                    if let Some(p) = first.get(t) {
+                        cal.record(*p, *outcome == TaskOutcome::Success);
+                    }
+                }
+                _ => {}
+            }
+        }
+        cal
     }
 
     /// 和任務相關的知識頁（最多 3 頁，每頁最多約 1,200 字）；沒有就是 None。

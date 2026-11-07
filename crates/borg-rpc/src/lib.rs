@@ -189,12 +189,18 @@ impl Server {
             "borg_createTask" => {
                 allow(role, &[Owner])?;
                 let request = s(p, "request")?;
+                let priority = match p["priority"].as_str() {
+                    None => borg_events::Priority::Normal,
+                    Some(x) => borg_events::Priority::parse(x)
+                        .ok_or_else(|| err(ERR_PARAMS, "priority: low, normal or high"))?,
+                };
                 let id = h
-                    .create_task(
+                    .create_task_with_priority(
                         request,
                         "owner",
                         p["max_steps"].as_u64().map(|v| v as u32),
                         p["budget"].as_u64(),
+                        priority,
                     )
                     .map_err(|e| {
                         if e.contains("platform directive") {

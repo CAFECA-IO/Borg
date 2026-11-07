@@ -197,6 +197,8 @@ fn kernel(name: &str, chain: MockChain, locutus: Vec<Script>, exec: Box<dyn Exec
     let mut cfg = KernelConfig::new("drone-1", &r);
     // 既有測試的腳本只送一次 done；逐項核對另外測（a_first_done_asks_for_an_itemized_check）
     cfg.checklist_before_done = false;
+    // 進度評估會多問一次模型；腳本化的測試另外測（a_progress_assessment_turns_into_a_kernel_decision）
+    cfg.assess_progress = false;
     let mut pool = Pool::new(Box::new(ApproxTokenizer));
     for l in locutus {
         pool.add(Box::new(l), None);
@@ -930,6 +932,8 @@ fn kernel_with_reviewer(name: &str, actor: Script, reviewer: Script) -> Kernel {
     pool.add_judge(Box::new(reviewer));
     let mut cfg = KernelConfig::new("drone-1", &r);
     cfg.checklist_before_done = false;
+    // 進度評估會多問一次模型；腳本化的測試另外測（a_progress_assessment_turns_into_a_kernel_decision）
+    cfg.assess_progress = false;
     let mut k = Kernel::with_parts(
         cfg,
         EventLog::in_memory(),
@@ -2201,6 +2205,8 @@ fn a_drone_saves_a_tool_only_after_its_self_test_passes() {
     );
     let mut cfg = KernelConfig::new("drone-1", &r);
     cfg.checklist_before_done = false;
+    // 進度評估會多問一次模型；腳本化的測試另外測（a_progress_assessment_turns_into_a_kernel_decision）
+    cfg.assess_progress = false;
     cfg.verify_before_done = false;
     cfg.tool_bin = Some(bin);
     let mut pool = Pool::new(Box::new(ApproxTokenizer));
@@ -2277,6 +2283,8 @@ fn a_playbook_is_matched_by_rules_and_its_steps_cannot_be_silently_skipped() {
     );
     let mut cfg = KernelConfig::new("drone-1", &r);
     cfg.checklist_before_done = false;
+    // 進度評估會多問一次模型；腳本化的測試另外測（a_progress_assessment_turns_into_a_kernel_decision）
+    cfg.assess_progress = false;
     cfg.verify_before_done = false;
     cfg.default_max_steps = 6;
     let mut pool = Pool::new(Box::new(ApproxTokenizer));
@@ -2351,6 +2359,8 @@ fn a_task_without_a_matching_playbook_runs_as_before() {
     );
     let mut cfg = KernelConfig::new("drone-1", &r);
     cfg.checklist_before_done = false;
+    // 進度評估會多問一次模型；腳本化的測試另外測（a_progress_assessment_turns_into_a_kernel_decision）
+    cfg.assess_progress = false;
     let mut pool = Pool::new(Box::new(ApproxTokenizer));
     pool.add(Box::new(loc), None);
     let mut k = Kernel::with_parts(
@@ -2467,4 +2477,95 @@ fn abandoning_writes_a_complete_handoff() {
     ] {
         assert!(h.contains(part), "{part}\n{h}");
     }
+}
+
+#[test]
+fn a_progress_assessment_turns_into_a_kernel_decision() {
+    let r = root("assess");
+    let dir = r.join("drone/mind/playbooks");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("convert.md"),
+        "---\nid: convert\nkeywords: [轉檔, 編碼]\n---\n# 轉檔\n\n1. 讀出輸入\n2. 轉換\n",
+    )
+    .unwrap();
+    let loc = Script::new(
+        "loc-a",
+        &[
+            r#"{"action":"run","argv":["echo","big5"]}"#,
+            r#"{"action":"subgoal","step":1,"status":"done","note":"輸入是 Big5"}"#,
+            // 完成子目標後的進度評估（Kernel 另外問的，不算步驟）
+            r#"{"p_continue":0.2,"p_pivot":0.8,"remaining_steps":4,"obstacle":"iconv 沒有安裝","must_abandon":false,"viable_next":true,"advice":"改用 python3"}"#,
+            r#"{"action":"pivot","facts":["輸入是 Big5"],"dead_ends":["iconv：沒有安裝"],"next":["改用 python3 轉換"]}"#,
+            r#"{"action":"subgoal","step":2,"status":"done","note":"已轉成 UTF-8"}"#,
+            r#"{"p_continue":0.1,"p_pivot":0.1,"remaining_steps":9,"obstacle":"缺少原始檔","must_abandon":true,"viable_next":false,"advice":""}"#,
+            r#"{"action":"abandon","reason":"缺少完成所需的資訊且無法取得","tried":["python3 轉換：原始檔不完整"],"next":["請主人重新提供原始檔"]}"#,
+        ],
+    );
+    let mut cfg = KernelConfig::new("drone-1", &r);
+    cfg.checklist_before_done = false;
+    let mut pool = Pool::new(Box::new(ApproxTokenizer));
+    pool.add(Box::new(loc), None);
+    let mut k = Kernel::with_parts(
+        cfg,
+        EventLog::in_memory(),
+        BlobStore::in_memory(),
+        Box::new(chain_with_directive()),
+        pool,
+        Box::new(LocalExecutor),
+    );
+    k.refresh_directives(1).unwrap();
+    let id = k
+        .create_task_with_priority(
+            10,
+            "把 a.txt 轉檔成 UTF-8 編碼",
+            "owner",
+            None,
+            None,
+            borg_events::Priority::High,
+        )
+        .unwrap();
+    assert_eq!(k.task(&id).unwrap().priority, borg_events::Priority::High);
+    assert_eq!(
+        k.run_task(|| 11, &id).unwrap(),
+        StepResult::Finished(TaskOutcome::Abandoned)
+    );
+    let choices: Vec<String> = k
+        .log()
+        .events()
+        .iter()
+        .filter_map(|e| match &e.body {
+            EventBody::Assessment { choice, .. } => Some(choice.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(choices, vec!["pivot", "ask_owner_to_abandon"]);
+    // 評估的結論放進下一步的狀態行
+    let statuses: Vec<String> = k
+        .log()
+        .events()
+        .iter()
+        .filter_map(|e| match &e.body {
+            EventBody::ModelRequest {
+                sections, model, ..
+            } if !model.starts_with("judge:") => sections
+                .iter()
+                .find(|s| s.name == "status")
+                .map(|s| String::from_utf8(k.blobs().get(&s.blob).unwrap()).unwrap()),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        statuses[2].contains("Kernel 的判斷：換方法") && statuses[2].contains("iconv 沒有安裝"),
+        "{}",
+        statuses[2]
+    );
+    assert!(
+        statuses[4].contains("判斷無法完成") && statuses[4].contains("交還主人"),
+        "{}",
+        statuses[4]
+    );
+    // 評估不算步驟，輸入照樣能由日誌重建
+    assert_eq!(k.task(&id).unwrap().steps.len(), 5);
+    assert_eq!(verify_inputs(k.log(), k.blobs()).unwrap(), 7);
 }

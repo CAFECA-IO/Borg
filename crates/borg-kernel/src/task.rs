@@ -154,6 +154,9 @@ pub struct TaskState {
     pub inference_failures: u32,
     /// Kernel 在任務開始時選定的 playbook（PLAN §6.3）。
     pub playbook: Option<borg_mind::Playbook>,
+    pub priority: borg_events::Priority,
+    /// 最近一次進度評估：(第幾步之後, 給模型看的結論)。
+    pub assessment: Option<(u32, String)>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -183,6 +186,7 @@ impl TaskState {
                 max_steps,
                 budget,
                 from,
+                priority,
             } = &e.body
             {
                 st = Some(TaskState {
@@ -191,6 +195,7 @@ impl TaskState {
                     from: from.clone(),
                     max_steps: *max_steps,
                     budget: *budget,
+                    priority: *priority,
                     started_at: e.ts,
                     ..TaskState::default()
                 });
@@ -240,6 +245,9 @@ impl TaskState {
                 EventBody::SelfCheck { signal, .. } => s.signals.push(signal.clone()),
                 EventBody::External { .. } => s.untrusted = true,
                 EventBody::TaskEnd { outcome } => s.outcome = Some(*outcome),
+                EventBody::Assessment { step, report, .. } => {
+                    s.assessment = Some((*step, text(blobs, report)?));
+                }
                 EventBody::Playbook { content, .. } => {
                     s.playbook = borg_mind::Playbook::parse(&text(blobs, content)?).ok();
                 }
@@ -666,6 +674,9 @@ impl TaskState {
                 status.push_str(&format!("；下一個：{}. {}", next.n, next.title));
             }
         }
+        if let Some((n, a)) = &self.assessment {
+            status.push_str(&format!("\n進度評估（第 {n} 步之後）：{a}"));
+        }
         if !self.signals.is_empty() {
             status.push_str(&format!("\n自檢訊號：{}", self.signals.join("；")));
             status.push_str("\n請依「失敗處理」劇本決定：換方法、求助，或判斷無法完成並交接。");
@@ -713,6 +724,7 @@ mod tests {
                 max_steps: 5,
                 budget: 1000,
                 from: "owner".into(),
+                priority: Default::default(),
             },
         )
         .unwrap();

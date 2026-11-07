@@ -58,6 +58,7 @@ fn log_verify_detects_tampering() {
                 max_steps: 10,
                 budget: 0,
                 from: "owner".into(),
+                priority: Default::default(),
             },
         )
         .unwrap();
