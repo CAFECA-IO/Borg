@@ -7,7 +7,7 @@ pub mod action;
 pub mod playbook;
 pub mod selfcheck;
 
-pub use action::{action_schema, ActionError, ModelAction, SubgoalStatus};
+pub use action::{action_schema, attached_subgoal, ActionError, ModelAction, SubgoalStatus};
 pub use playbook::{Playbook, PlaybookStep};
 pub use selfcheck::{
     decide, Calibration, Choice, Decision, DecisionInput, Handoff, Monitor, MonitorConfig, Signal,

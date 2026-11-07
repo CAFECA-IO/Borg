@@ -114,6 +114,20 @@ fn strip_code_fence(s: &str) -> &str {
     }
 }
 
+/// 附在任何動作上的子目標回報：`"subgoal":{"step":2,"status":"done","note":"…"}`（PLAN §6.3）。
+/// 完成一步時不必另外送一次 `subgoal` 動作，省一次推論（主人決定，2026-11-07）。
+pub fn attached_subgoal(json: &str) -> Option<(u32, SubgoalStatus, String)> {
+    let v: serde_json::Value = serde_json::from_str(strip_code_fence(json)).ok()?;
+    if v["action"] == "subgoal" {
+        return None;
+    }
+    let g = v.get("subgoal")?;
+    let step = u32::try_from(g["step"].as_u64()?).ok().filter(|n| *n > 0)?;
+    let status = serde_json::from_value(g.get("status").cloned().unwrap_or("done".into())).ok()?;
+    let note = g["note"].as_str().unwrap_or("").to_owned();
+    Some((step, status, note))
+}
+
 impl ModelAction {
     pub fn parse(json: &str) -> Result<ModelAction, ActionError> {
         let a: ModelAction = serde_json::from_str(strip_code_fence(json))
@@ -246,6 +260,23 @@ mod tests {
     }
 
     #[test]
+    fn a_subgoal_can_ride_on_any_action() {
+        let j = r#"{"action":"run","argv":["cat","out.csv"],"subgoal":{"step":3,"status":"done","note":"5 列"}}"#;
+        assert!(matches!(ModelAction::parse(j), Ok(ModelAction::Run { .. })));
+        assert_eq!(
+            attached_subgoal(j),
+            Some((3, SubgoalStatus::Done, "5 列".into()))
+        );
+        assert_eq!(attached_subgoal(r#"{"action":"run","argv":["ls"]}"#), None);
+        assert_eq!(
+            attached_subgoal(
+                r#"{"action":"subgoal","step":1,"status":"done","note":"x","subgoal":{"step":2}}"#
+            ),
+            None
+        );
+    }
+
+    #[test]
     fn rejects_bad_shapes() {
         assert_eq!(
             ModelAction::parse(r#"{"action":"run","argv":["ls"],"shell":"ls"}"#),
@@ -298,6 +329,16 @@ pub fn action_schema() -> serde_json::Value {
     let variant = |name: &str, props: serde_json::Value, required: &[&str]| {
         let mut p = props.as_object().cloned().unwrap_or_default();
         p.insert("action".into(), json!({"const": name}));
+        if name != "subgoal" {
+            p.insert(
+                "subgoal".into(),
+                json!({"type": "object", "properties": {
+                    "step": {"type": "integer", "minimum": 1},
+                    "status": {"enum": ["done", "skip"]},
+                    "note": {"type": "string"}
+                }, "required": ["step", "status", "note"], "additionalProperties": false}),
+            );
+        }
         let mut req: Vec<&str> = vec!["action"];
         req.extend_from_slice(required);
         json!({"type": "object", "properties": p, "required": req, "additionalProperties": false})

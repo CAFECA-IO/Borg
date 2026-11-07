@@ -7,7 +7,7 @@
 | 驗收 | 狀態 | 測試或說明 |
 |---|---|---|
 | 規則監控在多餘步數達門檻時觸發 | ✅ | `borg-mind::selfcheck` 單元測試；有 playbook 時進展以完成的步驟計算，門檻取 playbook 的 `stall_steps` |
-| 進度評估只在觸發或完成子目標時呼叫 | ✅ | `a_progress_assessment_turns_into_a_kernel_decision`：完成子目標後（或規則監控觸發、距上次評估至少 3 步時）另外問一次模型，Kernel 依價值選擇繼續、轉向或放棄，結論放進下一步的狀態行；評估不算步驟，照常記錄與計費 |
+| 進度評估只在觸發時呼叫 | ✅ | `a_progress_assessment_turns_into_a_kernel_decision`：規則監控觸發、距上次評估至少 3 步時另外問一次模型（2026-11-07 主人決定拿掉「完成子目標時」，`docs/decisions/2026-11-07-m4-cost.md`），Kernel 依價值選擇繼續、轉向或放棄，結論放進下一步的狀態行；評估不算步驟，照常記錄與計費 |
 | playbook 步驟沒有未說明理由的遺漏 | ✅ | Kernel `a_playbook_is_matched_by_rules_and_its_steps_cannot_be_silently_skipped`：還有步驟沒完成、也沒以 `skip` 說明理由時，`done` 被擋下並列出步驟 |
 | 必須放棄時產生完整交接包 | ✅ | `abandoning_writes_a_complete_handoff`：`abandon` 產生 `HANDOFF.md`（原始請求、已完成的子目標、試過的方法、Kernel 依日誌列出的失敗步驟與事件編號、建議的下一步、剩餘預算）；步數用盡時也自動留下 |
 | 轉向後的上下文不含先前的推理 | ✅ | `a_pivot_replaces_the_earlier_trajectory_with_its_summary`：`pivot` 之後的輸入只有摘要與轉向後的步驟 |
@@ -19,7 +19,7 @@
   - `mind/playbooks/<名稱>.md`：frontmatter 有 `id`、`use_when`、`keywords`、`min_keywords`、`stall_steps`、`volatile`、`required`；本文是編號的步驟，每步可以有「完成條件」與 `check`（Kernel 在工作目錄執行的指令）。
   - **比對由 Kernel 以規則進行**：命中關鍵詞最多、且達到 `min_keywords`（預設 2）的 playbook；沒有就走通用流程。選定的 playbook 以 `Playbook` 事件記進日誌（內容在 blob），續跑與重播用同一份。
   - **待辦**：步驟清單放進輸入的固定開頭（`plan` 區段，同一個任務每一步相同，前綴快取仍有效）；進度與下一步放在狀態行。
-  - **子目標**：模型以 `subgoal` 回報步驟完成（附證據）或略過（附理由），不計入步數。步驟有 `check` 時，Kernel 在沙箱內執行，結束碼 0 才算完成。
+  - **子目標**：完成一步時，在證明它的動作附上 `"subgoal":{…}`（不另外呼叫模型，`a_subgoal_attached_to_an_action_costs_no_extra_step`）；略過以單獨的 `subgoal` 動作寫理由，不計入步數。步驟有 `check` 時，Kernel 在沙箱內執行，結束碼 0 才算完成。
   - **種子 playbook**：資料處理與報表、修錯、新功能與重構、建立工具、調查，以及原有的「失敗處理」。長任務題組 7 題都選到對應的 playbook（`seed_playbooks_match_the_long_tasks`）；固定 20 題＋臺灣 11 題中只有 2 題套用「資料處理」。
 - **轉向**：`pivot`（事實、走不通的路、接下來的方向），每個任務最多 3 次，不計入步數。
 - **判斷無法完成**：`abandon`（理由、試過的方法、建議的下一步），結果類型 `abandoned`。
@@ -34,4 +34,14 @@
 
 ## 真模型評估
 
-- 2026-11-07 在 .147 以 Qwen3.8 跑長任務題組（playbook、進度評估、轉向與交接的 v22）× 3；對照組是同一晚的夜間評估（v20，沒有這些）。結果待補。
+.147，Qwen3.8 經 L1，長任務題組 7 題 × 3（`docs/decisions/2026-11-07-m4-cost.md`）：
+
+| 版本 | 通過 | 平均步數 | 每次輸入 token |
+|---|---|---|---|
+| v15 等（沒有 playbook） | 約 20/21 | 11.4 | 約 39k |
+| v22（playbook、單獨的 subgoal、完成子目標也評估） | 17/21 | 18.8 | 約 102k |
+| v23（子目標附在動作上、只在觸發時評估） | 待補 | | |
+
+- v22 的 4 次失敗中 2 次是模型自己的錯、1 次是後端 502、1 次是重構題沒先存改動前的輸出（playbook 已補上）。
+- 評估工具把進度評估的回覆算成「格式錯誤」，v22 報表的 22% 格式錯誤率因此偏高；已修正（Kernel 另外問的評估與審查不算行動回覆）。
+- 夜間評估比較腳本讀錯 `runs.json` 的格式（2026-11-06 那次沒有比較），已修正。11-07 的夜間評估因 GPU 正在跑 v22 而略過。

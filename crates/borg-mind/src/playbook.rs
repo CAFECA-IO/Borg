@@ -194,8 +194,9 @@ impl Playbook {
             out.push('\n');
         }
         out.push_str(
-            "每完成一步，輸出 {\"action\":\"subgoal\",\"step\":<編號>,\"status\":\"done\",\"note\":\"<證據：檔案、數字、指令輸出>\"}；\
-不需要的步驟以 \"status\":\"skip\" 並在 note 寫理由。subgoal 不計入步數。\
+            "完成一步時，在證明它完成的那個動作（例如讀出驗證結果的 run，或最後的 done）加上 \
+\"subgoal\":{\"step\":<編號>,\"status\":\"done\",\"note\":\"<證據：檔案、數字、指令輸出>\"}，不必另外送一步。\
+不需要的步驟送 {\"action\":\"subgoal\",\"step\":<編號>,\"status\":\"skip\",\"note\":\"<理由>\"}（不計入步數）。\
 所有步驟都完成或說明理由略過之後，才能 done。",
         );
         out

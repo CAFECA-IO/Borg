@@ -121,7 +121,8 @@ pub struct Recorded {
     pub requests: Vec<serde_json::Value>,
 }
 
-/// 包住受測的 Locutus：錄下每個行動回覆（文字、毫秒）；裁決請求（`judge:` 模型）不計。
+/// 包住受測的 Locutus：錄下每個行動回覆（文字、毫秒）；裁決請求（`judge:` 模型）與 Kernel 另外問的
+/// 進度評估、完成審查（固定開頭的第一段是 `assess`、`review`）不是行動，不計。
 pub struct Recorder {
     inner: Box<dyn Locutus>,
     pub log: Arc<Mutex<Recorded>>,
@@ -149,7 +150,12 @@ impl Locutus for Recorder {
     fn complete(&mut self, req: &LlmRequest, timeout: Duration) -> Result<LlmReply, LocutusError> {
         let t0 = Instant::now();
         let r = self.inner.complete(req, timeout)?;
-        if !req.model.starts_with("judge:") {
+        let side = req
+            .prompt
+            .prefix()
+            .first()
+            .is_some_and(|s| s.name == "assess" || s.name == "review");
+        if !req.model.starts_with("judge:") && !side {
             let mut log = self.log.lock().expect("recorder lock");
             log.replies.push((r.text.clone(), t0.elapsed().as_millis()));
             log.requests

@@ -1081,10 +1081,39 @@ impl Kernel {
         self.log.append(now, Some(id), EventBody::Step { n })?;
 
         // 3. 解析並執行行動
+        // 附在動作上的子目標回報（PLAN §6.3）：done 先處理（才算得進「步驟都交代了」），其他動作成功之後才處理
+        let attached = borg_mind::attached_subgoal(&c.text).filter(|_| state.playbook.is_some());
+        let mut closed_now = None;
+        let mut pre_note = None;
+        if let (Ok(ModelAction::Done { .. }), Some((step, st, note))) =
+            (ModelAction::parse(&c.text), attached.as_ref())
+        {
+            let wd = self.workdir(id);
+            let (r, _, _) = self.subgoal(id, &wd, &state, *step, *st, note)?;
+            if !r.starts_with(ERROR_PREFIX) {
+                closed_now = Some(*step);
+            }
+            pre_note = Some(r);
+        }
         let (mut obs, outcome, waiting) = match ModelAction::parse(&c.text) {
             Err(e) => (format!("{ERROR_PREFIX}行動格式不正確：{e}"), None, None),
-            Ok(a) => self.dispatch(now, id, n, &state, a, &c.locutus)?,
+            Ok(a) => self.dispatch(now, id, n, &state, a, &c.locutus, closed_now)?,
         };
+        let sub = match (pre_note, attached) {
+            (Some(r), _) => Some(r),
+            (None, Some((step, st, note))) if !obs.starts_with(ERROR_PREFIX) => {
+                let wd = self.workdir(id);
+                Some(self.subgoal(id, &wd, &state, step, st, &note)?.0)
+            }
+            _ => None,
+        };
+        if let Some(r) = sub {
+            match r.strip_prefix(ERROR_PREFIX) {
+                Some(e) => obs.push_str(&format!("\n（子目標沒有記錄：{e}）")),
+                None if !obs.starts_with(ERROR_PREFIX) => obs.push_str(&format!("\n{r}")),
+                None => {}
+            }
+        }
         // 臺灣用語檢查（PLAN §3.5）：寫進檔案的中文若有中國大陸用語，附上臺灣用法的提醒
         if let Ok(ModelAction::Write { content, .. }) = ModelAction::parse(&c.text) {
             if !obs.starts_with(ERROR_PREFIX) {
@@ -1142,19 +1171,15 @@ impl Kernel {
         if let Some(o) = outcome {
             return self.end(now, id, o);
         }
-        // 5. 進度評估（付費，只在需要時，PLAN §6.1）：完成子目標時，或規則監控觸發時（距上次評估至少 3 步）
+        // 5. 進度評估（付費，只在需要時，PLAN §6.1）：規則監控觸發時（距上次評估至少 3 步）
         if self.cfg.assess_progress && waiting.is_none() {
             let after = self.task(id)?;
-            let completed = after
-                .steps
-                .last()
-                .and_then(task::StepRecord::subgoal)
-                .is_some_and(|(_, st)| st == borg_mind::SubgoalStatus::Done);
             let since = after
                 .assessment
                 .as_ref()
                 .map_or(u32::MAX, |(k, _)| n.saturating_sub(*k));
-            if completed || (!after.signals.is_empty() && since >= 3) {
+            // 只在規則監控觸發時評估（主人決定，2026-11-07：完成子目標時也評估，成本約 2.6 倍）
+            if !after.signals.is_empty() && since >= 3 {
                 self.assess(now, id, n, &after)?;
             }
         }
@@ -1815,7 +1840,11 @@ impl Kernel {
         };
         if status == borg_mind::SubgoalStatus::Skip {
             return Ok((
-                format!("略過第 {step} 步「{}」：{note}", s.title),
+                format!(
+                    "{}第 {step} 步「{}」：{note}",
+                    task::SUBGOAL_SKIPPED,
+                    s.title
+                ),
                 None,
                 None,
             ));
@@ -1848,7 +1877,8 @@ impl Kernel {
         ))
     }
 
-    /// 回傳（觀察, 結果類型, 等待原因）。
+    /// 回傳（觀察, 結果類型, 等待原因）。`closed_now` 是附在這個 done 上、已經通過的子目標。
+    #[allow(clippy::too_many_arguments)]
     fn dispatch(
         &mut self,
         now: u64,
@@ -1857,6 +1887,7 @@ impl Kernel {
         state: &TaskState,
         a: ModelAction,
         locutus: &str,
+        closed_now: Option<u32>,
     ) -> Result<(String, Option<TaskOutcome>, Option<String>), KernelError> {
         let workdir = self.workdir(id);
         std::fs::create_dir_all(&workdir)?;
@@ -1912,16 +1943,22 @@ impl Kernel {
                     None,
                 ))
             }
-            ModelAction::Done { .. } if !state.open_subgoals().is_empty() => {
+            ModelAction::Done { .. }
+                if state
+                    .open_subgoals()
+                    .iter()
+                    .any(|s| Some(s.n) != closed_now) =>
+            {
                 // playbook 步驟沒有未說明理由的遺漏（PLAN §6.3、§13 M4 驗收）
                 let open: Vec<String> = state
                     .open_subgoals()
                     .iter()
+                    .filter(|s| Some(s.n) != closed_now)
                     .map(|s| format!("{}. {}", s.n, s.title))
                     .collect();
                 Ok((
                     format!(
-                        "{ERROR_PREFIX}{}：{}。完成的以 subgoal 回報（status done，附證據）；不需要的以 status skip 並寫理由。",
+                        "{ERROR_PREFIX}{}：{}。完成的在證明它的動作加上 \"subgoal\":{{\"step\":…,\"status\":\"done\",\"note\":\"證據\"}}；不需要的以 subgoal 動作 status skip 寫理由。",
                         task::PLAYBOOK_OPEN,
                         open.join("；")
                     ),

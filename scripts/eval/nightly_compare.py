@@ -13,7 +13,8 @@ if day not in nights:
 def load(d):
     out = {}
     for f in (root / d).glob("*/runs.json"):
-        for r in json.loads(f.read_text()):
+        data = json.loads(f.read_text())
+        for r in data["runs"] if isinstance(data, dict) else data:
             k = f"{f.parent.name}/{r['task']}"
             p, s = out.get(k, (0, []))
             out[k] = (p + r["passed"], s + [r["steps"]])

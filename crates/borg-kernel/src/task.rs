@@ -43,8 +43,10 @@ pub const PLAYBOOK_OPEN: &str = "playbook 還有步驟沒有完成或說明理�
 pub const MAX_PIVOTS: usize = 3;
 /// 交接包的檔名（放在任務工作目錄）。
 pub const HANDOFF_FILE: &str = "HANDOFF.md";
-/// subgoal 完成的回覆開頭。
+/// subgoal 完成的回覆開頭（觀察中的一行）。
 pub const SUBGOAL_DONE: &str = "子目標完成：";
+/// subgoal 略過的回覆開頭（觀察中的一行）。
+pub const SUBGOAL_SKIPPED: &str = "子目標略過：";
 /// 獨立審查認為沒有完成時，回給模型的訊息開頭。
 pub const REVIEW_REJECTED: &str = "獨立審查認為還沒有完成";
 /// 一個任務最多被獨立審查退回幾次；之後的 done 照常接受。
@@ -70,17 +72,48 @@ impl StepRecord {
 
     /// 被接受的 subgoal 回報：(步驟, 狀態)。
     pub fn subgoal(&self) -> Option<(u32, borg_mind::SubgoalStatus)> {
-        if self.is_error() {
+        // Kernel 接受的回報會在觀察裡留下固定開頭的一行（單獨的 subgoal 動作，或附在其他動作上的）
+        let obs = self.observation.as_deref()?;
+        if obs.starts_with(ERROR_PREFIX) {
             return None;
         }
-        match self
-            .action
-            .as_deref()
-            .and_then(|a| borg_mind::ModelAction::parse(a).ok())
-        {
-            Some(borg_mind::ModelAction::Subgoal { step, status, .. }) => Some((step, status)),
-            _ => None,
+        obs.lines().find_map(|l| {
+            let (rest, st) = match l.strip_prefix(SUBGOAL_DONE) {
+                Some(r) => (r, borg_mind::SubgoalStatus::Done),
+                None => (
+                    l.strip_prefix(SUBGOAL_SKIPPED)?,
+                    borg_mind::SubgoalStatus::Skip,
+                ),
+            };
+            let n: String = rest
+                .trim_start_matches('第')
+                .trim_start()
+                .chars()
+                .take_while(char::is_ascii_digit)
+                .collect();
+            Some((n.parse().ok()?, st))
+        })
+    }
+
+    /// 回報子目標時附的說明（證據或略過的理由）。
+    pub fn subgoal_note(&self) -> String {
+        let a = self.action.as_deref().unwrap_or("");
+        if let Some((_, _, note)) = borg_mind::attached_subgoal(a) {
+            return note;
         }
+        match borg_mind::ModelAction::parse(a) {
+            Ok(borg_mind::ModelAction::Subgoal { note, .. }) => note,
+            _ => String::new(),
+        }
+    }
+
+    /// 單獨的 subgoal 動作（被接受的）：只是記帳，不計步數。
+    fn is_subgoal_action(&self) -> bool {
+        !self.is_error()
+            && matches!(
+                self.action.as_deref().map(borg_mind::ModelAction::parse),
+                Some(Ok(borg_mind::ModelAction::Subgoal { .. }))
+            )
     }
 
     /// 被接受的轉向：回傳取代先前軌跡的摘要。
@@ -124,7 +157,7 @@ impl StepRecord {
 
     /// 不計入步數預算的步：think（規劃）、被接受的 subgoal 回報（記帳）與轉向（壓縮）。
     pub fn is_free(&self) -> bool {
-        self.is_think() || self.subgoal().is_some() || self.pivot_summary().is_some()
+        self.is_think() || self.is_subgoal_action() || self.pivot_summary().is_some()
     }
 
     pub fn is_error(&self) -> bool {
@@ -358,14 +391,7 @@ impl TaskState {
             .iter()
             .filter_map(|r| {
                 let (n, st) = r.subgoal()?;
-                let note = match r
-                    .action
-                    .as_deref()
-                    .and_then(|a| borg_mind::ModelAction::parse(a).ok())
-                {
-                    Some(borg_mind::ModelAction::Subgoal { note, .. }) => note,
-                    _ => String::new(),
-                };
+                let note = r.subgoal_note();
                 let title = self
                     .playbook
                     .as_ref()

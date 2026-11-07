@@ -2312,7 +2312,7 @@ fn a_playbook_is_matched_by_rules_and_its_steps_cannot_be_silently_skipped() {
         obs[5].contains("playbook 還有步驟沒有完成") && obs[5].contains("3. 回報"),
         "{obs:?}"
     );
-    assert!(obs[6].starts_with("略過第 3 步"), "{obs:?}");
+    assert!(obs[6].starts_with("子目標略過：第 3 步"), "{obs:?}");
     assert!(obs[7].contains("沒有第 9 步"), "{obs:?}");
     // 選定的 playbook 記在日誌，放進固定開頭；進度出現在狀態
     assert!(k.log().events().iter().any(|e| matches!(
@@ -2486,18 +2486,19 @@ fn a_progress_assessment_turns_into_a_kernel_decision() {
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
         dir.join("convert.md"),
-        "---\nid: convert\nkeywords: [轉檔, 編碼]\n---\n# 轉檔\n\n1. 讀出輸入\n2. 轉換\n",
+        "---\nid: convert\nkeywords: [轉檔, 編碼]\nstall_steps: 2\n---\n# 轉檔\n\n1. 讀出輸入\n2. 轉換\n",
     )
     .unwrap();
     let loc = Script::new(
         "loc-a",
         &[
             r#"{"action":"run","argv":["echo","big5"]}"#,
-            r#"{"action":"subgoal","step":1,"status":"done","note":"輸入是 Big5"}"#,
-            // 完成子目標後的進度評估（Kernel 另外問的，不算步驟）
+            r#"{"action":"run","argv":["echo","iconv: not found"]}"#,
+            // 兩步沒有進展：規則監控觸發，Kernel 另外問一次進度評估（不算步驟）
             r#"{"p_continue":0.2,"p_pivot":0.8,"remaining_steps":4,"obstacle":"iconv 沒有安裝","must_abandon":false,"viable_next":true,"advice":"改用 python3"}"#,
             r#"{"action":"pivot","facts":["輸入是 Big5"],"dead_ends":["iconv：沒有安裝"],"next":["改用 python3 轉換"]}"#,
-            r#"{"action":"subgoal","step":2,"status":"done","note":"已轉成 UTF-8"}"#,
+            r#"{"action":"run","argv":["echo","python3 failed"]}"#,
+            r#"{"action":"run","argv":["echo","still failing"]}"#,
             r#"{"p_continue":0.1,"p_pivot":0.1,"remaining_steps":9,"obstacle":"缺少原始檔","must_abandon":true,"viable_next":false,"advice":""}"#,
             r#"{"action":"abandon","reason":"缺少完成所需的資訊且無法取得","tried":["python3 轉換：原始檔不完整"],"next":["請主人重新提供原始檔"]}"#,
         ],
@@ -2539,7 +2540,12 @@ fn a_progress_assessment_turns_into_a_kernel_decision() {
             _ => None,
         })
         .collect();
-    assert_eq!(choices, vec!["pivot", "ask_owner_to_abandon"]);
+    assert_eq!(
+        choices,
+        vec!["pivot", "ask_owner_to_abandon"],
+        "{:#?}",
+        observations(&k, &id)
+    );
     // 評估的結論放進下一步的狀態行
     let statuses: Vec<String> = k
         .log()
@@ -2561,11 +2567,63 @@ fn a_progress_assessment_turns_into_a_kernel_decision() {
         statuses[2]
     );
     assert!(
-        statuses[4].contains("判斷無法完成") && statuses[4].contains("交還主人"),
+        statuses[5].contains("判斷無法完成") && statuses[5].contains("交還主人"),
         "{}",
-        statuses[4]
+        statuses[5]
     );
     // 評估不算步驟，輸入照樣能由日誌重建
-    assert_eq!(k.task(&id).unwrap().steps.len(), 5);
-    assert_eq!(verify_inputs(k.log(), k.blobs()).unwrap(), 7);
+    assert_eq!(k.task(&id).unwrap().steps.len(), 6);
+    assert_eq!(verify_inputs(k.log(), k.blobs()).unwrap(), 8);
+}
+
+#[test]
+fn a_subgoal_attached_to_an_action_costs_no_extra_step() {
+    let r = root("attached");
+    let dir = r.join("drone/mind/playbooks");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("data-report.md"),
+        "---\nid: data-report\nkeywords: [彙整, csv]\n---\n# 資料處理\n\n1. 產生報表\n   check: test -s report.txt\n2. 回報\n",
+    )
+    .unwrap();
+    let loc = Script::new(
+        "loc-a",
+        &[
+            // 檢查不通過：動作照常執行，子目標不記錄
+            r#"{"action":"run","argv":["ls"],"subgoal":{"step":1,"status":"done","note":"好了"}}"#,
+            r#"{"action":"write","path":"report.txt","content":"total 3\n","subgoal":{"step":1,"status":"done","note":"report.txt"}}"#,
+            r#"{"action":"done","summary":"report.txt：total 3","subgoal":{"step":2,"status":"done","note":"摘要"}}"#,
+        ],
+    );
+    let mut cfg = KernelConfig::new("drone-1", &r);
+    cfg.checklist_before_done = false;
+    cfg.verify_before_done = false;
+    cfg.assess_progress = false;
+    let mut pool = Pool::new(Box::new(ApproxTokenizer));
+    pool.add(Box::new(loc), None);
+    let mut k = Kernel::with_parts(
+        cfg,
+        EventLog::in_memory(),
+        BlobStore::in_memory(),
+        Box::new(chain_with_directive()),
+        pool,
+        Box::new(LocalExecutor),
+    );
+    k.refresh_directives(1).unwrap();
+    let id = k
+        .create_task(10, "彙整 a.csv", "owner", None, None)
+        .unwrap();
+    assert_eq!(
+        k.run_task(|| 11, &id).unwrap(),
+        StepResult::Finished(TaskOutcome::Success)
+    );
+    let obs = observations(&k, &id);
+    assert!(
+        obs[0].contains("子目標沒有記錄") && !obs[0].starts_with("[error]"),
+        "{obs:?}"
+    );
+    assert!(obs[1].contains("子目標完成：第 1 步"), "{obs:?}");
+    let st = k.task(&id).unwrap();
+    assert_eq!(st.subgoals().len(), 2);
+    assert_eq!(st.acting_steps(), 3);
 }
