@@ -35,6 +35,8 @@ pub const LOOK_UNAVAILABLE: &str = "目前沒有可用的視覺 Locutus";
 /// 上一次推論失敗時加在狀態裡的提示：最常見的原因是回覆太長被截斷（2026-11-05 長任務題組：一次寫出整支腳本，
 /// 超過 max_tokens，Strata 對截斷的 JSON 回覆回 HTTP 502）。
 pub const SHORTER_REPLY: &str = "上一次的回覆沒有成功（可能太長被截斷）：這一步請縮短回覆。write 一次只寫一個檔案、不超過約 150 行；較長的程式分成幾個檔案，或先寫一部分再以 run 附加。";
+/// 推論失敗時，等待 Locutus 之前立刻重試幾次。
+pub const INFERENCE_RETRIES: u32 = 2;
 /// 完成前逐項核對（M4）：第一次 done 時要求逐項驗證的訊息開頭。
 pub const CHECKLIST: &str = "完成前逐項核對";
 /// playbook 還有步驟沒完成也沒說明理由略過時，done 的回覆開頭。

@@ -1992,11 +1992,11 @@ fn a_first_done_asks_for_an_itemized_check() {
     assert_eq!(observations(&k, &id).len(), 2);
 }
 
-/// 推論失敗（例如回覆太長被截斷、Strata 回 502）：立刻重試一次，輸入多一行「縮短回覆」；連續兩次才等待 Locutus。
+/// 推論失敗（例如回覆太長被截斷、Strata 回 502）：立刻重試，輸入多一行「縮短回覆」；連續三次才等待 Locutus。
 #[test]
-fn a_failed_reply_is_retried_once_with_a_shorter_reply_hint() {
+fn a_failed_reply_is_retried_with_a_shorter_reply_hint() {
     let loc = Script::new("loc-t", &[r#"{"action":"done","summary":"ok"}"#]);
-    *loc.fail.lock().unwrap() = 1;
+    *loc.fail.lock().unwrap() = 2;
     let seen = loc.seen.clone();
     let mut k = kernel(
         "retry-short",
@@ -2018,7 +2018,7 @@ fn a_failed_reply_is_retried_once_with_a_shorter_reply_hint() {
     );
 
     let loc = Script::new("loc-t2", &[r#"{"action":"done","summary":"ok"}"#]);
-    *loc.fail.lock().unwrap() = 2;
+    *loc.fail.lock().unwrap() = 3;
     let mut k = kernel(
         "retry-short-2",
         chain_with_directive(),
@@ -2028,7 +2028,7 @@ fn a_failed_reply_is_retried_once_with_a_shorter_reply_hint() {
     let id = k.create_task(10, "say ok", "owner", None, None).unwrap();
     assert!(
         matches!(k.run_task(|| 11, &id).unwrap(), StepResult::Waiting(_)),
-        "two failures in a row wait"
+        "three failures in a row wait"
     );
 }
 

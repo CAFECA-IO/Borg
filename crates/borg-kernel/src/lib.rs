@@ -1027,9 +1027,10 @@ impl Kernel {
                         reason: format!("inference: {e}"),
                     },
                 )?;
-                // 第一次失敗時立刻重試一次，輸入多一行「縮短回覆」的提示（回覆太長被截斷是最常見的原因）；
-                // 再失敗才等待 Locutus。提示由日誌推導，重播時輸入相同。
-                if state.inference_failures == 0 {
+                // 失敗時立刻重試，輸入多一行「縮短回覆」的提示（回覆太長被截斷是最常見的原因）；
+                // 連續 3 次才等待 Locutus（2026-11-08 長任務：逐項核對之後的長回覆常連續 502 兩次）。
+                // 提示由日誌推導，重播時輸入相同。
+                if state.inference_failures < task::INFERENCE_RETRIES {
                     return Ok(StepResult::Continue);
                 }
                 return Ok(StepResult::Waiting(e.to_string()));
@@ -1984,7 +1985,7 @@ impl Kernel {
                 if self.cfg.checklist_before_done && state.produced_output() && !state.checklist_asked() {
                     return Ok((
                         format!(
-                            "{ERROR_PREFIX}{}：先不要結束。把任務要求拆成清單（含格式、排序、特例與邊界情況），每一項用和產生結果不同的方法實際驗證，例如另寫一小段程式從原始資料重新計算再與輸出比對、逐列檢查格式。發現不符就修正；全部通過後再送出 done，summary 逐項寫出要求與驗證結果。",
+                            "{ERROR_PREFIX}{}：先不要結束。把任務要求拆成清單（含格式、排序、特例與邊界情況），每一項用和產生結果不同的方法實際驗證，例如另寫一小段程式從原始資料重新計算再與輸出比對、逐列檢查格式。發現不符就修正；全部通過後再送出 done，summary 逐項寫出要求與驗證結果（每項一行，全部不超過 20 行）。這一步只做一件事：寫一個驗證程式（不超過約 150 行），或執行檢查。",
                             task::CHECKLIST
                         ),
                         None,
