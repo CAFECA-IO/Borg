@@ -4,6 +4,8 @@
 //! ```text
 //! borg-chain genesis --out borg-dev.json [--epoch-slots 14400] [--param regen.maturation=2]
 //! borg-chain devnet --genesis borg-dev.json --datadir data/borg-dev --rpc 127.0.0.1:8545 --block-time 1
+//! borg-chain genesis --validators 4 --out borg-4v.json   # HotStuff validators (C1.5)
+//! borg-chain validator --genesis borg-4v.json --key v0.key --account-key 0x… [--beacon-share 1:0x…]
 //! borg-chain dev-keys
 //! borg-chain credential --drone 0x… --owner 0x… --nullifier 0x…
 //! borg-chain beacon-deal --seed TEXT --members 4 --threshold 3
@@ -59,6 +61,9 @@ enum Command {
         #[arg(long, default_value_t = 3)]
         threshold: usize,
     },
+    /// Runs a validator (HotStuff, several nodes) with the Borg protocol, Vinculum object hosting,
+    /// and the Borg sidecar: inclusion receipts and automatic beacon shares (C1.5).
+    Validator(Box<BorgValidatorArgs>),
     /// Signs a member's beacon share for an epoch (submit it with `beaconShare`).
     BeaconSign {
         /// The member's secret share (hex).
@@ -83,6 +88,26 @@ enum Command {
         #[arg(long, default_value_t = DEV_CHAIN_ID)]
         chain_id: u64,
     },
+}
+
+#[derive(Debug, clap::Args)]
+struct BorgValidatorArgs {
+    #[command(flatten)]
+    v: boltchain::validator::ValidatorArgs,
+    /// The validator's account key (hex, or a file holding it): signs inclusion receipts and pays
+    /// for `reportOmission` and `beaconShare`. Development chains: `dev-keys` prints them. Without
+    /// it the node validates blocks but takes no part in receipts or the beacon.
+    #[arg(long)]
+    account_key: Option<String>,
+    /// This node's beacon share, `INDEX:HEX` (from `beacon-deal`, index from 1).
+    #[arg(long)]
+    beacon_share: Option<String>,
+}
+
+fn key_arg(s: &str) -> Result<[u8; 32]> {
+    let t =
+        if std::path::Path::new(s).is_file() { std::fs::read_to_string(s)? } else { s.to_owned() };
+    hex32(&t)
 }
 
 fn hex32(s: &str) -> Result<[u8; 32]> {
@@ -117,7 +142,42 @@ fn main() -> Result<()> {
                 .build()?
                 .block_on(boltchain::devnet::run(args))?;
         }
+        Command::Validator(mut a) => {
+            borg_protocol::install();
+            let objects = borg_node::objects::ObjectStore::open(&a.v.datadir.join("objects"))?;
+            a.v.host = Some(std::sync::Arc::new(objects));
+            if let Some(k) = &a.account_key {
+                let genesis =
+                    bolt_primitives::Genesis::from_json(&std::fs::read_to_string(&a.v.genesis)?)
+                        .context("genesis")?;
+                let beacon = match &a.beacon_share {
+                    Some(b) => {
+                        let (i, h) = b.split_once(':').context("--beacon-share INDEX:HEX")?;
+                        Some((i.parse::<u8>()?, hex32(h)?))
+                    }
+                    None => None,
+                };
+                let side =
+                    borg_node::sidecar::Sidecar::new(key_arg(k)?, genesis.config.chain_id, beacon)
+                        .map_err(anyhow::Error::msg)?;
+                println!("sidecar for validator account {}", side.address());
+                a.v.ext = Some(std::sync::Arc::new(side));
+            }
+            boltchain::raise_open_file_limit();
+            tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .build()?
+                .block_on(boltchain::validator::run(a.v))?;
+        }
         Command::DevKeys => {
+            for i in 0..7 {
+                let k = borg_node::dev_validator_key(i);
+                println!(
+                    "validator {i} account {} key 0x{}",
+                    borg_protocol::address_of(&k).map_err(anyhow::Error::msg)?,
+                    hex::encode(k)
+                );
+            }
             println!("platform {} key 0x{DEV_PLATFORM_KEY}", dev_address(DEV_PLATFORM_KEY));
             println!("issuer   {} key 0x{DEV_ISSUER_KEY}", dev_address(DEV_ISSUER_KEY));
             println!("protocol {}", borg_protocol::PROTOCOL);

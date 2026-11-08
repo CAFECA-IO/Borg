@@ -927,6 +927,17 @@ pub fn genesis_storage(
     issuer: Address,
     params: &[(&str, U256)],
 ) -> Result<std::collections::BTreeMap<U256, U256>, String> {
+    genesis_storage_with(platform, issuer, params, &[])
+}
+
+/// [`genesis_storage`] with the bootstrap validators of the inclusion guarantee (C1.5) already set,
+/// as `setValidators` would.
+pub fn genesis_storage_with(
+    platform: Address,
+    issuer: Address,
+    params: &[(&str, U256)],
+    validators: &[Address],
+) -> Result<std::collections::BTreeMap<U256, U256>, String> {
     let mut g = GenesisState::default();
     {
         let mut st = Store::new(&mut g);
@@ -934,6 +945,10 @@ pub fn genesis_storage(
         st.set_addr(slot("role", &[b"issuer"]), issuer)?;
         for (name, value) in params {
             set_param(&mut st, name, *value)?;
+        }
+        if !validators.is_empty() {
+            let b: Vec<u8> = validators.iter().flat_map(|a| a.to_vec()).collect();
+            st.set_bytes(slot("inc.validators", &[]), &b)?;
         }
     }
     Ok(g.storage)

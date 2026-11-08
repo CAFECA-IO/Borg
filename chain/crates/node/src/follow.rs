@@ -74,6 +74,8 @@ pub async fn run(args: FollowArgs) -> Result<()> {
             p2p: args.p2p,
             storage: args.storage,
             metrics: args.metrics,
+            ext: None,
+            host: None,
         })
         .await;
     };

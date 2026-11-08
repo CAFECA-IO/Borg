@@ -26,6 +26,11 @@ bolt-rpc.workspace = true
 alloy-sol-types.workspace = true
 alloy-consensus.workspace = true
 alloy-eips.workspace = true
+bolt-chain.workspace = true
+bolt-exec.workspace = true
+alloy-signer-local = "2.5"
+alloy-network = "2.5"
+tracing.workspace = true
 
 [dev-dependencies]
 bolt-chain.workspace = true
@@ -39,6 +44,10 @@ alloy-signer-local = "2.5"
 alloy-network = "2.5"
 ureq = { version = "2.12", features = ["json"] }
 tempfile.workspace = true
+bolt-net.workspace = true
+libp2p.workspace = true
+bolt-sync.workspace = true
+tokio.workspace = true
 
 [lints]
 workspace = true

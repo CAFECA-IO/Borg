@@ -54,6 +54,34 @@ const REANNOUNCE: Duration = Duration::from_secs(4);
 /// How often a node whose epoch ended retries entering the next one.
 const EPOCH_RETRY: Duration = Duration::from_secs(5);
 
+/// Borg patch: a node extension (Borg's inclusion receipts and beacon shares, C1.5). It sees
+/// every transaction this node admits and every consensus-topic message that is not a consensus
+/// message, may publish its own messages on that topic, and may add transactions once per tick.
+/// Without one (upstream `boltchain`) nothing changes.
+pub trait Extension: Send + Sync + std::fmt::Debug {
+    /// A transaction entered the pool. Returns messages to publish.
+    fn on_tx(&self, chain: &Chain, raw: &[u8]) -> Vec<Vec<u8>>;
+    /// A message on the consensus topic that is not a consensus message. Returns messages to
+    /// publish.
+    fn on_message(&self, chain: &Chain, data: &[u8]) -> Vec<Vec<u8>>;
+    /// About once a second. Returns raw transactions to add to the pool (gossiped as usual).
+    fn on_tick(&self, chain: &Chain) -> Vec<Vec<u8>>;
+}
+
+/// Borg patch: publishes an extension's messages without blocking the caller.
+fn ext_publish(net: &NetHandle, msgs: Vec<Vec<u8>>) {
+    if msgs.is_empty() {
+        return;
+    }
+    let Ok(rt) = tokio::runtime::Handle::try_current() else { return };
+    let net = net.clone();
+    rt.spawn(async move {
+        for m in msgs {
+            let _ = net.publish_consensus(m).await;
+        }
+    });
+}
+
 /// Validator options.
 #[derive(Debug, Clone)]
 pub struct ValidatorConfig {
@@ -430,19 +458,51 @@ impl Validator {
     }
 
     /// Adds a transaction a peer gossiped (invalid or known ones are ignored).
-    fn admit_gossiped(&self, raw: &[u8]) {
+    fn admit_gossiped(&self, raw: &[u8], ext: Option<&Arc<dyn Extension>>) {
         if let Ok(r) = self.chain.store().reader() {
-            let _ = self.pool.add_gossiped(raw, &HeadState(&r));
+            let ok = self.pool.add_gossiped(raw, &HeadState(&r)).is_ok();
+            // Borg patch: the extension sees gossiped transactions too.
+            if let (true, Some(x)) = (ok, ext) {
+                ext_publish(&self.net, x.on_tx(&self.chain, raw));
+            }
+        }
+    }
+
+    /// Borg patch: the extension's periodic transactions enter the pool like local ones.
+    fn ext_tick(&self, ext: Option<&Arc<dyn Extension>>) {
+        let Some(x) = ext else { return };
+        for raw in x.on_tick(&self.chain) {
+            if let Ok(r) = self.chain.store().reader()
+                && let Err(e) = self.pool.add_raw(&raw, &HeadState(&r))
+            {
+                tracing::debug!("extension transaction refused: {e}");
+            }
         }
     }
 
     /// Runs until the network event stream ends.
-    pub async fn run(self, mut events: mpsc::Receiver<NetEvent>) -> Result<()> {
+    pub async fn run(self, events: mpsc::Receiver<NetEvent>) -> Result<()> {
+        self.run_with(events, None).await
+    }
+
+    /// Borg patch: [`Self::run`] with a node [`Extension`].
+    pub async fn run_with(
+        self,
+        mut events: mpsc::Receiver<NetEvent>,
+        ext: Option<Arc<dyn Extension>>,
+    ) -> Result<()> {
         std::fs::create_dir_all(&self.cfg.state_dir)?;
         // Transactions this node admits (RPC, forwarding) are gossiped so every block producer
         // sees them.
         let net = self.net.clone();
-        self.pool.on_admit(Box::new(move |raw| net.gossip_tx(raw.to_vec())));
+        let (ext_admit, chain_admit) = (ext.clone(), self.chain.clone());
+        self.pool.on_admit(Box::new(move |raw| {
+            net.gossip_tx(raw.to_vec());
+            if let Some(x) = &ext_admit {
+                ext_publish(&net, x.on_tx(&chain_admit, raw));
+            }
+        }));
+        let mut ext_tick = tokio::time::interval(Duration::from_secs(1));
         let (itx, mut irx) = mpsc::unbounded_channel::<Internal>();
         let catch_up = self.spawn_catch_up(itx.clone());
         let mut sources: HashMap<B256, PeerId> = HashMap::new();
@@ -461,7 +521,8 @@ impl Validator {
             ))
         });
         let _abort_miner = AbortOnDrop(miner);
-        let Some(first) = self.mining_phase(&mut events, &mut irx, &catch_up, &mut future).await?
+        let Some(first) =
+            self.mining_phase(&mut events, &mut irx, &catch_up, &mut future, ext.as_ref()).await?
         else {
             return Ok(());
         };
@@ -499,6 +560,10 @@ impl Validator {
                 }
             }
             actions = tokio::select! {
+                _ = ext_tick.tick() => {
+                    self.ext_tick(ext.as_ref());
+                    vec![]
+                }
                 _ = epoch_retry.tick() => self.catch_up_epochs(&mut ctx, &mut future),
                 _ = reannounce.tick() => {
                     // Until the committee certified a block, keep the terminal block visible.
@@ -547,7 +612,13 @@ impl Validator {
                                 vec![]
                             }
                         }
-                        None => vec![],
+                        None => {
+                            // Borg patch: other messages on the topic go to the extension.
+                            if let Some(x) = &ext {
+                                ext_publish(&self.net, x.on_message(&self.chain, &data));
+                            }
+                            vec![]
+                        }
                     },
                     Some(NetEvent::Announce { via, announce }) => {
                         // Catch-up path for blocks finalized while we were behind, off the main
@@ -569,7 +640,7 @@ impl Validator {
                         vec![]
                     }
                     Some(NetEvent::GossipTx { raw }) => {
-                        self.admit_gossiped(&raw);
+                        self.admit_gossiped(&raw, ext.as_ref());
                         vec![]
                     }
                     Some(NetEvent::Connected(_) | NetEvent::Storage { .. }) => vec![],
@@ -610,6 +681,7 @@ impl Validator {
         irx: &mut mpsc::UnboundedReceiver<Internal>,
         catch_up: &mpsc::Sender<(PeerId, Announce)>,
         future: &mut VecDeque<Message<BlsScheme>>,
+        ext: Option<&Arc<dyn Extension>>,
     ) -> Result<Option<u64>> {
         if let Some(e) = next_consensus_epoch(&self.chain)? {
             return Ok(Some(e));
@@ -634,6 +706,9 @@ impl Validator {
                                 future.pop_front();
                             }
                             future.push_back(msg);
+                        } else if let Some(x) = ext {
+                            // Borg patch: other messages on the topic go to the extension.
+                            ext_publish(&self.net, x.on_message(&self.chain, &data));
                         }
                     }
                     Some(NetEvent::Announce { via, announce }) => {
@@ -647,7 +722,7 @@ impl Validator {
                         };
                         let _ = reply.send(res);
                     }
-                    Some(NetEvent::GossipTx { raw }) => self.admit_gossiped(&raw),
+                    Some(NetEvent::GossipTx { raw }) => self.admit_gossiped(&raw, ext),
                     Some(NetEvent::Connected(_) | NetEvent::Storage { .. }) => {}
                 },
                 _ = irx.recv() => {
@@ -655,7 +730,7 @@ impl Validator {
                         self.pool.on_new_block(&HeadState(&r));
                     }
                 }
-                _ = tick.tick() => {}
+                _ = tick.tick() => self.ext_tick(ext),
             }
         };
         if let Some(e) = ready {
@@ -1528,6 +1603,13 @@ pub struct ValidatorArgs {
     /// `127.0.0.1:9017`.
     #[arg(long)]
     pub metrics: Option<std::net::SocketAddr>,
+    /// Borg patch: node extension (receipts, beacon shares).
+    #[arg(skip)]
+    pub ext: Option<Arc<dyn Extension>>,
+    /// Borg patch: block hosting for `bolt_hostBlocks` / `bolt_getBlocks` (Vinculum objects),
+    /// used when `--rpc-storage` does not provide one.
+    #[arg(skip)]
+    pub host: Option<Arc<dyn bolt_rpc::BlockHost>>,
 }
 
 /// Storage-layer options (ADR 0009).
@@ -1662,6 +1744,8 @@ pub async fn run(args: ValidatorArgs) -> Result<()> {
             rt: tokio::runtime::Handle::current(),
         }) as Arc<dyn bolt_rpc::BlockHost>
     });
+    // Borg patch: the caller's block host (Vinculum objects) when storage does not provide one.
+    let host = host.or(args.host.clone());
     let storage_task = tokio::spawn(storage.clone().run(storage_rx));
     if args.storage.explorer {
         crate::explorer::spawn_address_index(chain.clone())?;
@@ -1744,7 +1828,7 @@ pub async fn run(args: ValidatorArgs) -> Result<()> {
         },
         miner,
     };
-    let task = tokio::spawn(v.run(events));
+    let task = tokio::spawn(v.run_with(events, args.ext.clone()));
     tokio::signal::ctrl_c().await?;
     task.abort();
     storage_task.abort();

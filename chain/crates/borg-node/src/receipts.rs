@@ -83,6 +83,16 @@ impl ReceiptBook {
         Ok(Self { key, me, chain_id, window, validators, txs: HashMap::new() })
     }
 
+    /// Most receipts this book holds for one value of S of transaction `h` (tests, metrics).
+    pub fn receipts(&self, h: &B256) -> usize {
+        self.txs.get(h).map_or(0, |e| e.sigs.values().map(HashMap::len).max().unwrap_or(0))
+    }
+
+    /// The window changed (the protocol's `vinculum.inclusion_blocks`).
+    pub fn set_window(&mut self, w: u64) {
+        self.window = w;
+    }
+
     /// The validator set changed (read from the protocol's `validatorSet`).
     pub fn set_validators(&mut self, v: Vec<Address>) {
         self.validators = v;

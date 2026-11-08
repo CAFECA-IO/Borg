@@ -2,6 +2,7 @@
 
 pub mod objects;
 pub mod receipts;
+pub mod sidecar;
 
 use alloy_primitives::{Address, U256};
 use anyhow::{Context, Result, bail};
@@ -49,6 +50,20 @@ pub struct GenesisArgs {
     /// Disable the development Locutus free mode (`locutus.free`).
     #[arg(long)]
     pub no_free_locutus: bool,
+    /// Keep only the first N of the template's development validators (BLS keys `keys dev N`), fund
+    /// their development account keys ([`dev_validator_key`]) and make those accounts the
+    /// inclusion-guarantee validators (C1.5). Without it the template's validators stay and no
+    /// inclusion validators are set (single-producer devnet).
+    #[arg(long)]
+    pub validators: Option<usize>,
+}
+
+/// Development account key of validator `i` (insecure, public): signs inclusion receipts and pays
+/// for the validator's protocol transactions.
+pub fn dev_validator_key(i: usize) -> [u8; 32] {
+    let mut b = b"borg dev validator ".to_vec();
+    b.extend_from_slice(&(i as u64).to_be_bytes());
+    alloy_primitives::keccak256(b).0
 }
 
 /// Parses a hex secret key.
@@ -85,8 +100,29 @@ pub fn genesis(a: &GenesisArgs) -> Result<serde_json::Value> {
         params.push((n.to_owned(), v.parse::<U256>().with_context(|| format!("--param {p}"))?));
     }
     let refs: Vec<(&str, U256)> = params.iter().map(|(n, v)| (n.as_str(), *v)).collect();
-    let storage =
-        borg_protocol::genesis_storage(platform, issuer, &refs).map_err(anyhow::Error::msg)?;
+    let accounts: Vec<Address> = match a.validators {
+        Some(n) => {
+            let vs = g["devValidators"].as_array_mut().context("template devValidators")?;
+            if n > vs.len() {
+                bail!("--validators {n}: the template has {} development validators", vs.len());
+            }
+            vs.truncate(n);
+            let accounts = (0..n)
+                .map(|i| {
+                    borg_protocol::address_of(&dev_validator_key(i)).map_err(anyhow::Error::msg)
+                })
+                .collect::<Result<Vec<Address>>>()?;
+            // The block producer the protocol records is the fee recipient: make it the account
+            // that signs receipts, so faults land on the validator that receipted.
+            for (v, a) in vs.iter_mut().zip(&accounts) {
+                v["feeRecipient"] = format!("{a:#x}").into();
+            }
+            accounts
+        }
+        None => Vec::new(),
+    };
+    let storage = borg_protocol::genesis_storage_with(platform, issuer, &refs, &accounts)
+        .map_err(anyhow::Error::msg)?;
 
     let c = &mut g["config"];
     c["chainId"] = a.chain_id.into();
@@ -103,6 +139,9 @@ pub fn genesis(a: &GenesisArgs) -> Result<serde_json::Value> {
         );
     };
     put(platform, U256::from(1_000_000_000u64));
+    for v in &accounts {
+        put(*v, U256::from(1_000u64));
+    }
     for f in &a.fund {
         let (ad, n) =
             f.split_once('=').with_context(|| format!("--fund {f}: expected ADDRESS=NANITE"))?;
@@ -134,6 +173,7 @@ impl GenesisArgs {
             params: Vec::new(),
             fund: Vec::new(),
             no_free_locutus: false,
+            validators: None,
         }
     }
 }
