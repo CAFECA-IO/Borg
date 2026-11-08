@@ -21,6 +21,8 @@ pub struct StepRecord {
     pub n: u32,
     /// 這一步 `Step` 事件的序號（交接包引用的事件編號）。
     pub seq: u64,
+    /// 重跑時被撤回的步驟：不再放進上下文、不算子目標，但仍計入步數。
+    pub hidden: bool,
     pub action: Option<String>,
     pub observation: Option<String>,
     pub locutus: Option<String>,
@@ -35,6 +37,11 @@ pub const LOOK_UNAVAILABLE: &str = "目前沒有可用的視覺 Locutus";
 /// 上一次推論失敗時加在狀態裡的提示：最常見的原因是回覆太長被截斷（2026-11-05 長任務題組：一次寫出整支腳本，
 /// 超過 max_tokens，Strata 對截斷的 JSON 回覆回 HTTP 502）。
 pub const SHORTER_REPLY: &str = "上一次的回覆沒有成功（可能太長被截斷）：這一步請縮短回覆。write 一次只寫一個檔案、不超過約 150 行；較長的程式分成幾個檔案，或先寫一部分再以 run 附加。";
+/// 一個任務最多從最早的錯誤重跑幾次（PLAN §6.1）。
+pub const MAX_REWINDS: usize = 2;
+/// 工作目錄超過這個大小或檔案數就不記檢查點（不能重跑）。
+pub const CHECKPOINT_MAX_BYTES: u64 = 32 << 20;
+pub const CHECKPOINT_MAX_FILES: usize = 2000;
 /// 推論失敗時，等待 Locutus 之前立刻重試幾次。
 pub const INFERENCE_RETRIES: u32 = 2;
 /// 完成前逐項核對（M4）：第一次 done 時要求逐項驗證的訊息開頭。
@@ -190,6 +197,8 @@ pub struct TaskState {
     /// Kernel 在任務開始時選定的 playbook（PLAN §6.3）。
     pub playbook: Option<borg_mind::Playbook>,
     pub priority: borg_events::Priority,
+    /// 從最早的錯誤重跑：(回到第幾步之前, 原因)。
+    pub rewinds: Vec<(u32, String)>,
     /// 最近一次進度評估：(第幾步之後, 給模型看的結論)。
     pub assessment: Option<(u32, String)>,
 }
@@ -264,6 +273,7 @@ impl TaskState {
                         action,
                         observation: None,
                         locutus,
+                        hidden: false,
                     });
                     s.signals.clear();
                 }
@@ -280,6 +290,12 @@ impl TaskState {
                 EventBody::SelfCheck { signal, .. } => s.signals.push(signal.clone()),
                 EventBody::External { .. } => s.untrusted = true,
                 EventBody::TaskEnd { outcome } => s.outcome = Some(*outcome),
+                EventBody::Rewind { to_step, reason } => {
+                    for r in s.steps.iter_mut().filter(|r| r.n >= *to_step) {
+                        r.hidden = true;
+                    }
+                    s.rewinds.push((*to_step, reason.clone()));
+                }
                 EventBody::Assessment { step, report, .. } => {
                     s.assessment = Some((*step, text(blobs, report)?));
                 }
@@ -299,7 +315,7 @@ impl TaskState {
 
     /// playbook 各步驟目前的狀態（後來的回報取代先前的）。
     pub fn subgoals(&self) -> std::collections::BTreeMap<u32, borg_mind::SubgoalStatus> {
-        self.steps.iter().filter_map(StepRecord::subgoal).collect()
+        self.visible().filter_map(StepRecord::subgoal).collect()
     }
 
     /// 還沒完成也沒有說明理由略過的 playbook 步驟。
@@ -333,7 +349,14 @@ impl TaskState {
 
     /// 最後一次被接受的轉向在 `steps` 中的位置。
     fn last_pivot(&self) -> Option<usize> {
-        self.steps.iter().rposition(|r| r.pivot_summary().is_some())
+        self.steps
+            .iter()
+            .rposition(|r| !r.hidden && r.pivot_summary().is_some())
+    }
+
+    /// 沒有被重跑撤回的步驟。
+    pub fn visible(&self) -> impl Iterator<Item = &StepRecord> {
+        self.steps.iter().filter(|r| !r.hidden)
     }
 
     /// 被接受的轉向次數。
@@ -348,7 +371,7 @@ impl TaskState {
         let mut out = String::new();
         // 轉向之後只放轉向之後的步驟；之前的由摘要取代（PLAN §6.1「轉向時壓縮」）
         let start = self.last_pivot().map_or(0, |i| i + 1);
-        let steps = &self.steps[start..];
+        let steps: Vec<&StepRecord> = self.steps[start..].iter().filter(|r| !r.hidden).collect();
         let cut = steps.len().saturating_sub(FULL_HISTORY);
         for (i, r) in steps.iter().enumerate() {
             let action = r.action.as_deref().unwrap_or("(none)");
@@ -479,7 +502,7 @@ impl TaskState {
     /// （例如結果重導向到檔案）；讀出是之後任何一個有標準輸出的 `run`。
     pub fn unverified_output(&self) -> bool {
         let mut pending = false;
-        for s in &self.steps {
+        for s in self.visible() {
             let Some(a) = s
                 .action
                 .as_deref()
@@ -514,7 +537,7 @@ impl TaskState {
     /// 給審查者的經過：全部行動步（略過 think）。最近幾步完整列出；更早的列出動作（寫入的內容就在動作裡）
     /// 與結果的前幾行，讓審查者看得到每個檔案改過什麼，不會因為證據在視窗外而誤判沒完成。
     pub fn review_context(&self) -> String {
-        let acting: Vec<&StepRecord> = self.steps.iter().filter(|s| !s.is_think()).collect();
+        let acting: Vec<&StepRecord> = self.visible().filter(|s| !s.is_think()).collect();
         let full_from = acting.len().saturating_sub(REVIEW_STEPS);
         let mut out = String::new();
         for (i, r) in acting.iter().enumerate() {
@@ -548,7 +571,7 @@ impl TaskState {
     pub fn previewed(&self, path: &str) -> bool {
         const READ_ONLY: &[&str] = &["ls", "find", "du", "stat", "tree"];
         let path = path.trim_end_matches('/');
-        self.steps.iter().filter(|s| !s.is_error()).any(|s| {
+        self.visible().filter(|s| !s.is_error()).any(|s| {
             let Some(borg_mind::ModelAction::Run { argv, shell }) = s
                 .action
                 .as_deref()
@@ -592,7 +615,7 @@ impl TaskState {
 
     /// 這個任務產生或修改過檔案（寫入，或沒有標準輸出的 run，例如重導向到檔案）。
     pub fn produced_output(&self) -> bool {
-        self.steps.iter().any(|s| {
+        self.visible().any(|s| {
             let obs = s.observation.as_deref().unwrap_or("");
             match s
                 .action
@@ -636,6 +659,19 @@ impl TaskState {
             private: true,
             text: format!("交辦者：{}\n\n{}", self.from, self.request),
         });
+        if !self.rewinds.is_empty() {
+            let t = self
+                .rewinds
+                .iter()
+                .map(|(k, why)| format!("- 已回到第 {k} 步之前重跑（工作目錄已還原，那一步之後的步驟不再列出）：{why}"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            sections.push(InputSection {
+                name: "rewind".into(),
+                private: true,
+                text: t,
+            });
+        }
         if let Some(i) = self.last_pivot() {
             sections.push(InputSection {
                 name: "pivot".into(),

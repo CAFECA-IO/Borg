@@ -352,7 +352,10 @@ const ASSESS_INSTRUCTIONS: &str = "你是這個任務的進度評估者，不執
 {\"p_continue\": 0 到 1（照目前的方法，剩下的工作全部完成的機率）, \"p_pivot\": 0 到 1（換一個方法後完成的機率）, \
 \"remaining_steps\": 照目前的方法估計還要幾步, \"obstacle\": \"主要障礙（一句話，沒有就寫「無」）\", \
 \"must_abandon\": 是否符合必須放棄的條件（無法排除負面後果；缺少完成所需的資訊而且無法取得；所需能力超出自己、委託也不划算）, \
-\"viable_next\": 是否有明顯可行的下一步, \"advice\": \"建議的下一步（一句話）\"}。\
+\"viable_next\": 是否有明顯可行的下一步, \"advice\": \"建議的下一步（一句話）\", \
+\"earliest_error_step\": 第一個依據錯誤資訊或做出錯誤判斷的步驟編號（錯誤常在中段累積放大，要往前找；沒有錯誤就 null）, \
+\"error_layer\": \"這個錯誤來自哪一層：tool、knowledge、memory、environment、model 或 unknown\", \
+\"error\": \"那一步錯在哪裡（一句話）\"}。\
 機率要誠實：重複出現同樣的錯誤、或結果與要求不符時，p_continue 應該低。";
 
 /// 進度評估（PLAN §6.1）。
@@ -365,6 +368,8 @@ pub struct Assessment {
     pub must_abandon: bool,
     pub viable_next: bool,
     pub advice: String,
+    /// 最早的錯誤步驟與它的層級、說明（PLAN §9.7.1 第 7 步）。
+    pub earliest_error: Option<(u32, String, String)>,
 }
 
 /// 解析進度評估；不是 JSON 或缺少 `p_continue` 時回傳 None。
@@ -382,6 +387,16 @@ pub fn parse_assessment(text: &str) -> Option<Assessment> {
         must_abandon: v["must_abandon"].as_bool().unwrap_or(false),
         viable_next: v["viable_next"].as_bool().unwrap_or(true),
         advice: v["advice"].as_str().unwrap_or("").to_owned(),
+        earliest_error: v["earliest_error_step"]
+            .as_u64()
+            .filter(|n| *n > 0)
+            .map(|n| {
+                (
+                    n.min(u64::from(u32::MAX)) as u32,
+                    v["error_layer"].as_str().unwrap_or("unknown").to_owned(),
+                    v["error"].as_str().unwrap_or("").to_owned(),
+                )
+            }),
     })
 }
 

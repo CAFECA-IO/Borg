@@ -11,7 +11,7 @@
 | playbook 步驟沒有未說明理由的遺漏 | ✅ | Kernel `a_playbook_is_matched_by_rules_and_its_steps_cannot_be_silently_skipped`：還有步驟沒完成、也沒以 `skip` 說明理由時，`done` 被擋下並列出步驟 |
 | 必須放棄時產生完整交接包 | ✅ | `abandoning_writes_a_complete_handoff`：`abandon` 產生 `HANDOFF.md`（原始請求、已完成的子目標、試過的方法、Kernel 依日誌列出的失敗步驟與事件編號、建議的下一步、剩餘預算）；步數用盡時也自動留下 |
 | 轉向後的上下文不含先前的推理 | ✅ | `a_pivot_replaces_the_earlier_trajectory_with_its_summary`：`pivot` 之後的輸入只有摘要與轉向後的步驟 |
-| 從檢查點重跑 | ⏳ | 需要失敗管線的歸因（§9.7） |
+| 從檢查點重跑 | ✅ | `the_earliest_error_is_undone_and_the_task_reruns_from_there`：進度評估指出最早的錯誤步驟、Kernel 決定轉向時，工作目錄還原到那一步之前的檢查點，之後的步驟不再放進上下文（仍計入步數），輸入說明為什麼重跑 |
 
 ## 完成的部分
 
@@ -30,6 +30,11 @@
   - Kernel 以 `borg_mind::decide` 比較：價值依優先級換算（`docs/decisions/2026-11-07-task-priority.md`），花費以目前每步的平均推論花費估計，轉向另加 3 步。
   - 成功機率以過去任務「第一次評估對實際結果」校準（紀錄不足 20 筆時 × 0.8）。
   - `Assessment` 事件記錄評估原文與選擇。
+- **從最早的錯誤重跑**（PLAN §6.1、§9.7.1 第 7 步）：
+  - 每個會改變狀態的動作之前，記一次工作目錄的檢查點（檔案存成 blob，內容沒變不重複存；超過 32 MB 或 2,000 個檔案不記）。
+  - 進度評估另外回報最早的錯誤步驟、層級（tool、knowledge、memory、environment、model）與原因，寫成 `Attribution` 事件。
+  - Kernel 決定轉向、而且能回到那一步時：還原檢查點（不跟隨符號連結）、記 `Rewind` 事件。每個任務最多 2 次；那一步之後有跨越邊界的動作（`Intent`）時不重跑，改為一般的轉向。
+  - 失敗管線的其他部分（重現、逐層替換、知識真值維護、錯誤登錄簿、修正閘門）屬於 M4 其餘範圍與 M3 的勘誤，不在本階段。
 - **優先級**：主人交辦時標低／中／高（`borg task create … --priority high`）。
 
 ## 真模型評估

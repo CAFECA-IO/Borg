@@ -194,6 +194,17 @@ pub enum EventBody {
         p_continue: f64,
         choice: String,
     },
+    /// 任務工作目錄在第 `step` 步之前的內容（每個檔案的路徑與 blob 雜湊，JSON 存在 blob）；與前一個不同時才記。
+    Checkpoint {
+        step: u32,
+        manifest: Hash32,
+    },
+    /// 從最早的錯誤步驟重跑（PLAN §6.1、§9.7.1 第 7 步）：工作目錄回到 `to_step` 之前的檢查點，
+    /// `to_step` 之後的步驟不再放進上下文（仍計入步數）。
+    Rewind {
+        to_step: u32,
+        reason: String,
+    },
     TaskEnd {
         outcome: TaskOutcome,
     },

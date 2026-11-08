@@ -1096,6 +1096,11 @@ impl Kernel {
             }
             pre_note = Some(r);
         }
+        if let Ok(a) = ModelAction::parse(&c.text) {
+            if !a.is_read_only() {
+                self.checkpoint(now, id, n)?;
+            }
+        }
         let (mut obs, outcome, waiting) = match ModelAction::parse(&c.text) {
             Err(e) => (format!("{ERROR_PREFIX}行動格式不正確：{e}"), None, None),
             Ok(a) => self.dispatch(now, id, n, &state, a, &c.locutus, closed_now)?,
@@ -1259,6 +1264,33 @@ impl Kernel {
             },
             &self.calibration(),
         );
+        // 最早的錯誤（PLAN §9.7.1 第 7 步）：記成歸因；要轉向而且能回到那一步之前時，從那裡重跑
+        if let Some((k, layer, why)) = &a.earliest_error {
+            self.log.append(
+                now,
+                Some(id),
+                EventBody::Attribution {
+                    layer: layer.clone(),
+                    earliest_step: Some(*k),
+                },
+            )?;
+            if d.choice == borg_mind::Choice::Pivot && *k <= n {
+                if let Some(text) = self.rewind(now, id, state, *k, why)? {
+                    let report = self.blobs.put(text.as_bytes())?;
+                    self.log.append(
+                        now,
+                        Some(id),
+                        EventBody::Assessment {
+                            step: n,
+                            report,
+                            p_continue: a.p_continue,
+                            choice: "rewind".into(),
+                        },
+                    )?;
+                    return Ok(());
+                }
+            }
+        }
         let pct = |p: f64| (p * 100.0).round() as u32;
         let advice = if a.advice.is_empty() {
             String::new()
@@ -1301,6 +1333,147 @@ impl Kernel {
             },
         )?;
         Ok(())
+    }
+
+    /// 工作目錄在第 `n` 步之前的檢查點：每個檔案存成 blob（內容定址，沒變的檔案不重複存），
+    /// 清單與前一個檢查點不同時才記。太大的工作目錄不記（那個任務就不能重跑）。
+    fn checkpoint(&mut self, now: u64, id: &str, n: u32) -> Result<(), KernelError> {
+        let root = self.workdir(id);
+        let mut files = Vec::new();
+        let mut stack = vec![root.clone()];
+        let mut total = 0u64;
+        while let Some(d) = stack.pop() {
+            let Ok(rd) = std::fs::read_dir(&d) else {
+                continue;
+            };
+            for e in rd.flatten() {
+                let Ok(ty) = e.file_type() else { continue };
+                if ty.is_dir() {
+                    stack.push(e.path());
+                } else if ty.is_file() {
+                    total += e.metadata().map(|m| m.len()).unwrap_or(0);
+                    files.push(e.path());
+                }
+                if total > task::CHECKPOINT_MAX_BYTES || files.len() > task::CHECKPOINT_MAX_FILES {
+                    return Ok(());
+                }
+            }
+        }
+        files.sort();
+        let mut manifest = serde_json::Map::new();
+        for f in files {
+            let rel = f.strip_prefix(&root).unwrap_or(&f).display().to_string();
+            let h = self.blobs.put(&std::fs::read(&f)?)?;
+            manifest.insert(rel, serde_json::Value::String(h.to_hex()));
+        }
+        let m = self
+            .blobs
+            .put(serde_json::Value::Object(manifest).to_string().as_bytes())?;
+        let last = self.log.events().iter().rev().find_map(|e| match &e.body {
+            EventBody::Checkpoint { manifest, .. } if e.task.as_deref() == Some(id) => {
+                Some(*manifest)
+            }
+            _ => None,
+        });
+        if last != Some(m) {
+            self.log.append(
+                now,
+                Some(id),
+                EventBody::Checkpoint {
+                    step: n,
+                    manifest: m,
+                },
+            )?;
+        }
+        Ok(())
+    }
+
+    /// 回到第 `k` 步之前的檢查點重跑（PLAN §6.1）。不能重跑時回傳 None：已經重跑太多次、
+    /// 沒有檢查點，或那一步之後有跨越邊界的動作（送出去的收不回來）。
+    fn rewind(
+        &mut self,
+        now: u64,
+        id: &str,
+        state: &TaskState,
+        k: u32,
+        why: &str,
+    ) -> Result<Option<String>, KernelError> {
+        if state.rewinds.len() >= task::MAX_REWINDS {
+            return Ok(None);
+        }
+        let mine: Vec<&borg_events::Event> = self
+            .log
+            .events()
+            .iter()
+            .filter(|e| e.task.as_deref() == Some(id))
+            .collect();
+        let Some(start) = mine
+            .iter()
+            .position(|e| matches!(e.body, EventBody::Step { n } if n == k))
+        else {
+            return Ok(None);
+        };
+        if mine[start..]
+            .iter()
+            .any(|e| matches!(e.body, EventBody::Intent { .. }))
+        {
+            return Ok(None);
+        }
+        // 第 k 步之前最後一個檢查點（第 k 步自己的檢查點記在 Step{k} 之後、動作之前）
+        let cp = mine.iter().rev().find_map(|e| match &e.body {
+            EventBody::Checkpoint { step, manifest } if *step <= k => Some(*manifest),
+            _ => None,
+        });
+        let Some(cp) = cp else { return Ok(None) };
+        let m: serde_json::Map<String, serde_json::Value> =
+            serde_json::from_slice(&self.blobs.get(&cp)?).unwrap_or_default();
+        let root = self.workdir(id);
+        // 還原：刪掉檢查點之後新增的檔案，寫回檢查點的內容
+        let mut stack = vec![root.clone()];
+        while let Some(d) = stack.pop() {
+            let Ok(rd) = std::fs::read_dir(&d) else {
+                continue;
+            };
+            for e in rd.flatten() {
+                let p = e.path();
+                // 不跟隨符號連結：連結指向工作目錄外時，只處理連結本身
+                let Ok(ty) = e.file_type() else { continue };
+                if ty.is_dir() {
+                    stack.push(p);
+                } else {
+                    let rel = p.strip_prefix(&root).unwrap_or(&p).display().to_string();
+                    if !m.contains_key(&rel) {
+                        std::fs::remove_file(&p)?;
+                    }
+                }
+            }
+        }
+        for (rel, h) in &m {
+            let Some(h) = h.as_str().and_then(Hash32::from_hex) else {
+                continue;
+            };
+            let p = root.join(rel);
+            if let Some(dir) = p.parent() {
+                std::fs::create_dir_all(dir)?;
+            }
+            std::fs::write(&p, self.blobs.get(&h)?)?;
+        }
+        let reason = if why.is_empty() {
+            "最早的錯誤在這一步".to_owned()
+        } else {
+            why.to_owned()
+        };
+        self.log.append(
+            now,
+            Some(id),
+            EventBody::Rewind {
+                to_step: k,
+                reason: reason.clone(),
+            },
+        )?;
+        Ok(Some(format!(
+            "Kernel 的判斷：最早的錯誤在第 {k} 步（{reason}），已把工作目錄還原到那一步之前，從那裡重跑；請換一個做法，不要重複那一步的錯誤。"
+        )))
     }
 
     /// 校準紀錄（PLAN §6.1）：每個已結束任務的第一次進度評估，對照它是否成功。
@@ -1383,7 +1556,7 @@ impl Kernel {
         // M1 還沒有 playbook 的子目標：暫以「成功、且結果是第一次出現的行動」當作進展
         // （寫入新內容、讀到新的輸出）。重複同一個動作得到同樣結果不算；think 不是行動，略過。
         let mut seen = std::collections::HashSet::new();
-        for r in s.steps.iter().filter(|r| !r.is_think()) {
+        for r in s.visible().filter(|r| !r.is_think()) {
             if s.playbook.is_some() {
                 // 有 playbook 時，進展就是完成新的步驟（子目標）；subgoal 回報本身不是動作
                 if let Some((n, _)) = r.subgoal() {

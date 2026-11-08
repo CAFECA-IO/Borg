@@ -2627,3 +2627,97 @@ fn a_subgoal_attached_to_an_action_costs_no_extra_step() {
     assert_eq!(st.subgoals().len(), 2);
     assert_eq!(st.acting_steps(), 3);
 }
+
+#[test]
+fn the_earliest_error_is_undone_and_the_task_reruns_from_there() {
+    let r = root("rewind");
+    let dir = r.join("drone/mind/playbooks");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("convert.md"),
+        "---\nid: convert\nkeywords: [轉檔, 編碼]\nstall_steps: 3\n---\n# 轉檔\n\n1. 轉換\n",
+    )
+    .unwrap();
+    let loc = Script::new(
+        "loc-a",
+        &[
+            r#"{"action":"write","path":"keep.txt","content":"input"}"#,
+            r#"{"action":"write","path":"out.txt","content":"WRONG-ENCODING-GUESS"}"#,
+            r#"{"action":"write","path":"tmp/extra.txt","content":"x"}"#,
+            // 第 3 步之後沒有進展：評估指出最早的錯誤在第 2 步
+            r#"{"p_continue":0.2,"p_pivot":0.8,"remaining_steps":3,"obstacle":"猜錯編碼","must_abandon":false,"viable_next":true,"advice":"先偵測編碼","earliest_error_step":2,"error_layer":"model","error":"沒有偵測就假設是 Big5"}"#,
+            r#"{"action":"write","path":"out.txt","content":"ok","subgoal":{"step":1,"status":"done","note":"out.txt"}}"#,
+            r#"{"action":"done","summary":"out.txt"}"#,
+        ],
+    );
+    let mut cfg = KernelConfig::new("drone-1", &r);
+    cfg.checklist_before_done = false;
+    cfg.verify_before_done = false;
+    let mut pool = Pool::new(Box::new(ApproxTokenizer));
+    pool.add(Box::new(loc), None);
+    let mut k = Kernel::with_parts(
+        cfg,
+        EventLog::in_memory(),
+        BlobStore::in_memory(),
+        Box::new(chain_with_directive()),
+        pool,
+        Box::new(LocalExecutor),
+    );
+    k.refresh_directives(1).unwrap();
+    let id = k
+        .create_task(10, "把 a.txt 轉檔成 UTF-8 編碼", "owner", None, None)
+        .unwrap();
+    assert_eq!(
+        k.run_task(|| 11, &id).unwrap(),
+        StepResult::Finished(TaskOutcome::Success)
+    );
+    let w = k.workdir(&id);
+    // 第 2 步之前的檔案還在，之後產生的已撤回，重跑後寫的是新內容
+    assert_eq!(
+        std::fs::read_to_string(w.join("keep.txt")).unwrap(),
+        "input"
+    );
+    assert!(!w.join("tmp/extra.txt").exists());
+    assert_eq!(std::fs::read_to_string(w.join("out.txt")).unwrap(), "ok");
+    assert!(k
+        .log()
+        .events()
+        .iter()
+        .any(|e| matches!(&e.body, EventBody::Rewind { to_step: 2, .. })));
+    assert!(k.log().events().iter().any(|e| matches!(
+        &e.body,
+        EventBody::Attribution { earliest_step: Some(2), layer } if layer == "model"
+    )));
+    // 重跑後的輸入不含被撤回的步驟，但說明了為什麼重跑
+    let last: Vec<(String, String)> = k
+        .log()
+        .events()
+        .iter()
+        .rev()
+        .find_map(|e| match &e.body {
+            EventBody::ModelRequest {
+                sections, model, ..
+            } if !model.starts_with("judge:") => Some(sections.clone()),
+            _ => None,
+        })
+        .unwrap()
+        .into_iter()
+        .map(|s| {
+            (
+                s.name,
+                String::from_utf8(k.blobs().get(&s.blob).unwrap()).unwrap(),
+            )
+        })
+        .collect();
+    let all: String = last
+        .iter()
+        .map(|(_, t)| t.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(!all.contains("WRONG-ENCODING-GUESS"), "{all}");
+    assert!(
+        all.contains("已回到第 2 步之前重跑") && all.contains("沒有偵測就假設是 Big5"),
+        "{all}"
+    );
+    assert!(k.task(&id).unwrap().subgoals().len() == 1);
+}
