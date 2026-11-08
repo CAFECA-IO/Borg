@@ -56,6 +56,12 @@ pub struct GenesisArgs {
     /// inclusion validators are set (single-producer devnet).
     #[arg(long)]
     pub validators: Option<usize>,
+    /// A validator of a real network, `NAME,BLS_PUBKEY,PROOF_OF_POSSESSION,ACCOUNT` (from
+    /// `borg-chain keys new` and `borg-chain account-new`). Repeatable; replaces the template's
+    /// development validators. The account receives the fees, signs inclusion receipts and is
+    /// funded with 1,000 nanite.
+    #[arg(long = "validator", value_name = "NAME,BLS,POP,ACCOUNT")]
+    pub real_validators: Vec<String>,
 }
 
 /// Development account key of validator `i` (insecure, public): signs inclusion receipts and pays
@@ -100,7 +106,31 @@ pub fn genesis(a: &GenesisArgs) -> Result<serde_json::Value> {
         params.push((n.to_owned(), v.parse::<U256>().with_context(|| format!("--param {p}"))?));
     }
     let refs: Vec<(&str, U256)> = params.iter().map(|(n, v)| (n.as_str(), *v)).collect();
-    let accounts: Vec<Address> = match a.validators {
+    let accounts: Vec<Address> = if !a.real_validators.is_empty() {
+        let mut vs = Vec::new();
+        let mut accts: Vec<Address> = Vec::new();
+        for v in &a.real_validators {
+            let parts: Vec<&str> = v.split(',').map(str::trim).collect();
+            let [name, bls, pop, account] = parts[..] else {
+                bail!("--validator {v}: expected NAME,BLS_PUBKEY,POP,ACCOUNT");
+            };
+            let account: Address = account.parse().with_context(|| format!("--validator {v}"))?;
+            vs.push(serde_json::json!({
+                "name": name,
+                "blsPubkey": bls,
+                "proofOfPossession": pop,
+                "owner": format!("{account:#x}"),
+                "feeRecipient": format!("{account:#x}"),
+                "stakeBolt": 1000,
+            }));
+            if !accts.contains(&account) {
+                accts.push(account);
+            }
+        }
+        g["devValidators"] = vs.into();
+        accts
+    } else {
+        match a.validators {
         Some(n) => {
             let vs = g["devValidators"].as_array_mut().context("template devValidators")?;
             if n > vs.len() {
@@ -120,6 +150,7 @@ pub fn genesis(a: &GenesisArgs) -> Result<serde_json::Value> {
             accounts
         }
         None => Vec::new(),
+        }
     };
     let storage = borg_protocol::genesis_storage_with(platform, issuer, &refs, &accounts)
         .map_err(anyhow::Error::msg)?;
@@ -174,6 +205,7 @@ impl GenesisArgs {
             fund: Vec::new(),
             no_free_locutus: false,
             validators: None,
+            real_validators: Vec::new(),
         }
     }
 }

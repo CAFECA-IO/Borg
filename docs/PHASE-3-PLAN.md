@@ -23,7 +23,7 @@
 | M4 playbook 與子目標 | ✅ 本階段範圍：playbook、子目標、進度評估、轉向壓縮、交接包、從最早的錯誤重跑；成本精簡後長任務每次約 58k 輸入 token（`docs/M4-STATUS.md`） |
 | M3 基因組、檢索、工具 | ✅ 除「2 週使用回饋後漏找率下降」（需要實際使用）外都有驗收；工具的網路限制、發布、安裝與勘誤（`docs/M3-STATUS.md`） |
 | M0 收尾 | ✅ embedding 選定 qwen3-embedding:0.6b；離線後備模型的 4／8 GB 實測仍需實機 |
-| 順手收尾 | ✅ look PDF 150 dpi、夜間評估、`reward.think`；⏳ 視覺節點 .146、.149 登記到 devnet `LocutusRegistry`：需要一條長期運作、各節點連得到的開發鏈 |
+| 順手收尾 | ✅ look PDF 150 dpi、夜間評估、`reward.think`；✅ 視覺節點 .146、.149（與 .147）登記到三台機器組成的 Borg 測試網（`docs/TESTNET.md`） |
 
 ## 本階段：C1.5 與 M4 並行，之後 M3
 

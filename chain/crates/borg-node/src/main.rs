@@ -35,6 +35,33 @@ enum Command {
     Devnet(boltchain::devnet::DevnetArgs),
     /// Prints the development platform and issuer keys (insecure, public).
     DevKeys,
+    /// Prints the address of an account key (hex, or a file holding it).
+    Address { key: String },
+    /// Prints the libp2p peer id of a node key (creating the key if missing), for `--bootnode`.
+    NodeId {
+        #[arg(long)]
+        node_key: std::path::PathBuf,
+    },
+    /// BLS validator keys (`new`, `show`, …), as `boltchain keys`.
+    #[command(subcommand)]
+    Keys(boltchain::keys::KeysCmd),
+    /// Writes a new random account key (secp256k1, hex, 0600) and prints its address and its
+    /// compressed public key (for `setEscrowKeys`).
+    AccountNew {
+        #[arg(long)]
+        out: std::path::PathBuf,
+    },
+    /// Platform administration on a running node (signed with the platform's key).
+    Admin {
+        /// Platform account key (hex, or a file holding it).
+        #[arg(long)]
+        key: String,
+        /// JSON-RPC of a node.
+        #[arg(long, default_value = "http://127.0.0.1:8545")]
+        rpc: String,
+        #[command(subcommand)]
+        cmd: AdminCmd,
+    },
     /// Signs an owner credential with the development issuer key.
     Credential {
         /// Drone address.
@@ -88,6 +115,79 @@ enum Command {
         #[arg(long, default_value_t = DEV_CHAIN_ID)]
         chain_id: u64,
     },
+}
+
+#[derive(Debug, Subcommand)]
+enum AdminCmd {
+    /// `setBeaconCommittee` from a `beacon-deal` JSON file.
+    BeaconCommittee {
+        #[arg(long)]
+        deal: std::path::PathBuf,
+    },
+    /// `setEscrowKeys`: the platform's compressed key, then validators' (from `account-new`).
+    EscrowKeys { keys: Vec<String> },
+    /// `setParam NAME VALUE`.
+    Param { name: String, value: String },
+    /// Sends nanite from the platform to an account (e.g. a Locutus node, for its fees).
+    Fund { to: Address, nanite: u64 },
+}
+
+/// Signs and sends a protocol call; waits for the receipt and fails when it reverted.
+fn admin_send(rpc: &str, key: &[u8; 32], data: Vec<u8>) -> Result<()> {
+    admin_send_to(rpc, key, borg_protocol::PROTOCOL, alloy_primitives::U256::ZERO, data)
+}
+
+fn admin_send_to(
+    rpc: &str,
+    key: &[u8; 32],
+    to: Address,
+    value: alloy_primitives::U256,
+    data: Vec<u8>,
+) -> Result<()> {
+    use alloy_consensus::{SignableTransaction, TxEip1559, TxEnvelope};
+    use alloy_eips::eip2718::Encodable2718;
+    use alloy_network::TxSignerSync;
+    let call = |m: &str, p: serde_json::Value| -> Result<serde_json::Value> {
+        let v: serde_json::Value = ureq::post(rpc)
+            .send_json(serde_json::json!({"jsonrpc":"2.0","id":1,"method":m,"params":p}))?
+            .into_json()?;
+        if let Some(e) = v.get("error") {
+            anyhow::bail!("{m}: {e}");
+        }
+        Ok(v["result"].clone())
+    };
+    let signer = alloy_signer_local::PrivateKeySigner::from_bytes(&B256::from(*key))?;
+    let hexu = |v: &serde_json::Value| u64::from_str_radix(v.as_str().unwrap_or("0x0").trim_start_matches("0x"), 16);
+    let nonce = hexu(&call("eth_getTransactionCount", serde_json::json!([signer.address(), "pending"]))?)?;
+    let chain_id = hexu(&call("eth_chainId", serde_json::json!([]))?)?;
+    let price = hexu(&call("eth_gasPrice", serde_json::json!([]))?)?;
+    let mut t = TxEip1559 {
+        chain_id,
+        nonce,
+        gas_limit: 2_000_000,
+        max_fee_per_gas: u128::from(price.saturating_mul(2).max(1_000_000_000)),
+        max_priority_fee_per_gas: 0,
+        to: alloy_primitives::TxKind::Call(to),
+        value,
+        input: data.into(),
+        ..Default::default()
+    };
+    let sig = signer.sign_transaction_sync(&mut t)?;
+    let env: TxEnvelope = t.into_signed(sig).into();
+    let raw = format!("0x{}", hex::encode(env.encoded_2718()));
+    let h = call("eth_sendRawTransaction", serde_json::json!([raw]))?;
+    for _ in 0..120 {
+        let r = call("eth_getTransactionReceipt", serde_json::json!([h]))?;
+        if !r.is_null() {
+            if r["status"] == "0x1" {
+                println!("ok {h}");
+                return Ok(());
+            }
+            anyhow::bail!("transaction {h} reverted");
+        }
+        std::thread::sleep(std::time::Duration::from_secs(1));
+    }
+    anyhow::bail!("transaction {h} not included after 2 minutes")
 }
 
 #[derive(Debug, clap::Args)]
@@ -168,6 +268,61 @@ fn main() -> Result<()> {
                 .enable_all()
                 .build()?
                 .block_on(boltchain::validator::run(a.v))?;
+        }
+        Command::Keys(k) => boltchain::keys::run(k)?,
+        Command::Address { key } => {
+            println!("{}", borg_protocol::address_of(&key_arg(&key)?).map_err(anyhow::Error::msg)?);
+        }
+        Command::NodeId { node_key } => {
+            println!("{}", bolt_net::load_or_create_key(&node_key)?.public().to_peer_id());
+        }
+        Command::AccountNew { out } => {
+            use rand::RngCore;
+            let mut k = [0u8; 32];
+            rand::rngs::OsRng.fill_bytes(&mut k);
+            let addr = borg_protocol::address_of(&k).map_err(anyhow::Error::msg)?;
+            let pk = borg_node::sidecar::ecies::public_key(&k).map_err(anyhow::Error::msg)?;
+            boltchain::keys::write_secret(&out, &format!("0x{}", hex::encode(k)))?;
+            println!("address    {addr}");
+            println!("public key 0x{}", hex::encode(pk));
+            println!("saved to {} (keep it secret)", out.display());
+        }
+        Command::Admin { key, rpc, cmd } => {
+            use alloy_sol_types::SolCall;
+            use borg_protocol::abi::IBorgProtocol as I;
+            let k = key_arg(&key)?;
+            if let AdminCmd::Fund { to, nanite } = cmd {
+                let v = alloy_primitives::U256::from(nanite) * alloy_primitives::U256::from(borg_protocol::NANITE);
+                return admin_send_to(&rpc, &k, to, v, Vec::new());
+            }
+            let data = match cmd {
+                AdminCmd::BeaconCommittee { deal } => {
+                    let d: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(deal)?)?;
+                    let h = |f: &str| -> Result<Vec<u8>> {
+                        Ok(hex::decode(d[f].as_str().context(f.to_owned())?.trim_start_matches("0x"))?)
+                    };
+                    I::setBeaconCommitteeCall {
+                        groupKey: h("groupKey")?.into(),
+                        shareKeys: h("shareKeys")?.into(),
+                        threshold: d["threshold"].as_u64().context("threshold")? as u8,
+                    }
+                    .abi_encode()
+                }
+                AdminCmd::EscrowKeys { keys } => {
+                    let mut b = Vec::new();
+                    for x in keys {
+                        b.extend(hex::decode(x.trim_start_matches("0x"))?);
+                    }
+                    I::setEscrowKeysCall { keys: b.into() }.abi_encode()
+                }
+                AdminCmd::Param { name, value } => I::setParamCall {
+                    name,
+                    value: value.parse().map_err(|e| anyhow::anyhow!("{e}"))?,
+                }
+                .abi_encode(),
+                AdminCmd::Fund { .. } => unreachable!("handled above"),
+            };
+            admin_send(&rpc, &k, data)?;
         }
         Command::DevKeys => {
             for i in 0..7 {
