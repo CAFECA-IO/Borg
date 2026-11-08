@@ -71,14 +71,17 @@ impl Executor for SandboxExecutor {
         for rel in PROTECTED_IN_WORKDIR {
             cfg.protected.push(spec.cwd.join(rel));
         }
+        // 工具的執行只開放它宣告的網域，不帶主人的憑證（PLAN §4.1）
+        let policy = match &spec.egress {
+            Some(d) if d.is_empty() => None,
+            Some(d) => Some(ProxyPolicy {
+                domains: d.clone(),
+                ..ProxyPolicy::default()
+            }),
+            None => self.policy.clone(),
+        };
         self.sandbox
-            .run(
-                &cfg,
-                self.policy.clone(),
-                spec,
-                cancel,
-                &Mutex::new(Dispatcher::new()),
-            )
+            .run(&cfg, policy, spec, cancel, &Mutex::new(Dispatcher::new()))
             .map(|(r, _)| r)
             .map_err(|e| match e {
                 SandboxError::Unavailable(why) => format!("sandbox unavailable: {why}"),

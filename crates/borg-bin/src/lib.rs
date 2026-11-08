@@ -1,6 +1,7 @@
 //! `droned` 的設定、目錄配置與 `droned init`（開發環境）。
 
 pub mod genome;
+pub mod toolpkg;
 
 use borg_chain::{Chain, DirectiveKind, MockChain, Tx, TxKind};
 use borg_types::{sha256, NANITE};

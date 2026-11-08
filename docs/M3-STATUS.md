@@ -13,7 +13,7 @@
 | 2 週使用回饋後漏找率下降 | ⏳ | 使用回饋 |
 | Python 版技能 ≥ 90% 轉換後可直接執行 | ✅ 27/28（96%） | `tool import-skill`＋`scripts/tools/import-sinobee.sh`：SinoBee 的 28 個內建技能全部轉成工具，27 個通過自我測試（腳本語法、宣告的 Python 套件、入口以 `--help` 啟動不崩潰、技能原本的 Python 單元測試）。唯一未過的 frontend-design 缺 `playwright` 套件（環境問題，不是轉換問題）。2026-11-06 在主人的 Mac（Linux VM、Python 3.10） |
 | drone-lm 能建立新工具並通過自我測試 | ✅ | Kernel 測試 `a_drone_saves_a_tool_only_after_its_self_test_passes`；真模型題目 `eval/tasks-long/long-make-tool.toml`（民國日期轉換工具，檢查以沒看過的輸入執行存入的工具）。2026-11-06 .147 Qwen3.8（經 L1）3 次都建立工具、自我測試通過並經 Kernel 存入，各 14 步；2 次完全正確，1 次的正規式要求年份至少 2 位數，`1/1/1`（民國 1 年）轉不出來。模型一開始常把 `tool save` 和其他指令串在一起，看到提示後改為單獨執行。已加入夜間題組（`current` → v20） |
-| 發布勘誤後安裝者在 1 天內停用受影響版本 | ⏳ | 勘誤與撤回 |
+| 發布勘誤後安裝者在 1 天內停用受影響版本 | ✅ | `borg-bin/tests/toolpkg.rs`（開發鏈）：drone A 發布工具，drone B 安裝（先自我測試）；A 撤回那個版本（鏈上 `retract`，只有擁有者或維護者能撤回、必須寫理由）之後，B 的檢查把它移到 `tool/.disabled/` 並寫明原因，之後也不能再安裝那個版本。`droned run` 每小時檢查一次 |
 
 ## 完成的部分
 
@@ -39,9 +39,17 @@
 
 **qwen3-embedding:0.6b**：召回率與 bge-m3 相同，大小約一半（約 640 MB 比 1.2 GB）。4 GB 的身體可再評估更小的模型。
 
+- **工具的網路限制**（2026-11-08）：執行指令中出現 `tool <名稱>` 時，這次執行只能連那些工具在 TOOL.md `network` 宣告的網域，不帶主人的憑證；沒有宣告就完全不能連網（`RunSpec.egress`，沙箱的出口代理執行；Kernel 測試 `a_tool_run_may_reach_only_the_domains_its_tool_md_declares`）。本機執行（沒有沙箱）無法限制。
+- **工具的發布、安裝與勘誤**（`borg_bin::toolpkg`、`droned tool publish|install|retract|errata`）：
+  - 發布：`tool/<名稱>` 推到 `borg://<drone>/tool-<名稱>`（公開套件倉庫，SHA-256 git，commit id 就是鏈上的 id）；發布前做臺灣用語檢查，有問題時不發布（`--force` 才發布）。
+  - 安裝：取回 → 撤回的版本拒絕 → 格式檢查 → 在 drone 的執行世界（沙箱、不能連網）執行自我測試 → 存入基因組並記下來源（`.origin`）。
+  - 勘誤：鏈上 `retract(repo, commit, 理由)`、`retracted(repo, commit)`（`borg-protocol` 的 Vinculum 模組）；安裝者每小時檢查。
+- **工具納入檢索**：`tool/<名稱>/TOOL.md` 進 `borg-memory` 索引，標題是「工具 名稱（tool 名稱）」、`use_when` 是 purpose（`installed_tools_are_searchable`）。
+- **推送前的臺灣用語檢查**：`droned genome push` 前列出提醒（私人倉庫，不擋）；工具發布前要求修正。
+
 ## 下一步
 
 - 擴充檢索評估集（含換說法、錯字、中英混用）。
 - embedding 內嵌（不依賴 Ollama），給沒有 `borg-host` 的身體。
-- `borg-tools` 其餘：`network` 宣告由執行器實際限制（目前只檢查格式）、`tool install <內容雜湊>`（安裝別人的工具，需要 Vinculum 套件倉庫）、打包提交。
-- 工具的 TOOL.md 納入檢索索引（轉換後的 27 個技能說明很長，目前只在清單列一行用途）。
+- 工具安裝時以指令檢驗 `network` 宣告的網域；drone 在任務中自己安裝別人的工具（目前是 `droned tool install`，由主人或管理者執行）。
+- 推送前的隱私掃描與危險知識檢查。

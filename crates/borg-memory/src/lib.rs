@@ -34,6 +34,8 @@ pub fn parse(path: &str, text: &str) -> Page {
         ..Page::default()
     };
     let mut body = text;
+    // 工具的 TOOL.md（PLAN §4.3：工具與記憶、知識共用一個檢索索引）：name、purpose
+    let (mut tool_name, mut purpose) = (String::new(), String::new());
     if let Some(rest) = text.strip_prefix("---\n") {
         if let Some(end) = rest.find("\n---") {
             for line in rest[..end].lines() {
@@ -49,6 +51,8 @@ pub fn parse(path: &str, text: &str) -> Page {
                 };
                 match k.trim() {
                     "title" => p.title = v.clone(),
+                    "name" => tool_name = v.clone(),
+                    "purpose" => purpose = v.clone(),
                     "use_when" => p.use_when = v.clone(),
                     "questions" => p.questions = list(),
                     "triggers" => p.triggers = list(),
@@ -63,6 +67,14 @@ pub fn parse(path: &str, text: &str) -> Page {
                 }
             }
             body = rest[end + 4..].trim_start_matches(['-', '\n']);
+        }
+    }
+    if path.ends_with("/TOOL.md") && !tool_name.is_empty() {
+        if p.title.is_empty() {
+            p.title = format!("工具 {tool_name}（tool {tool_name}）");
+        }
+        if p.use_when.is_empty() {
+            p.use_when = purpose;
         }
     }
     if p.title.is_empty() {
@@ -101,6 +113,16 @@ const DIRS: [&str; 2] = ["memory", "knowledge"];
 
 fn files(root: &Path) -> Vec<(String, PathBuf)> {
     let mut out = Vec::new();
+    // 已安裝的工具：只收 `tool/<名稱>/TOOL.md`（`.versions`、`.disabled` 等以點開頭的不收）
+    if let Ok(rd) = std::fs::read_dir(root.join("tool")) {
+        for e in rd.flatten() {
+            let n = e.file_name().to_string_lossy().into_owned();
+            let p = e.path().join("TOOL.md");
+            if !n.starts_with('.') && p.is_file() {
+                out.push((format!("tool/{n}/TOOL.md"), p));
+            }
+        }
+    }
     let mut stack: Vec<PathBuf> = DIRS.iter().map(|d| root.join(d)).collect();
     while let Some(d) = stack.pop() {
         let Ok(rd) = std::fs::read_dir(&d) else {
@@ -507,6 +529,28 @@ mod tests {
         )
         .unwrap();
         d
+    }
+
+    #[test]
+    fn installed_tools_are_searchable() {
+        let root = std::env::temp_dir().join(format!("borg-mem-tool-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for (n, purpose) in [("vat", "計算含稅金額（營業稅 5%）"), (".versions", "舊版")]
+        {
+            let d = root.join("tool").join(n);
+            std::fs::create_dir_all(&d).unwrap();
+            std::fs::write(d.join("TOOL.md"), format!("---\nname: {n}\npurpose: {purpose}\nversion: 1.0.0\n---\n用法：`tool vat 1000`\n")).unwrap();
+        }
+        let mut ix = Index::open(&root.join("m.db"), &root).unwrap();
+        ix.sync().unwrap();
+        let hits = ix.search("含稅金額", 5).unwrap();
+        assert_eq!(
+            hits.first().map(|h| h.path.as_str()),
+            Some("tool/vat/TOOL.md")
+        );
+        assert!(hits[0].title.contains("tool vat"));
+        assert_eq!(ix.pages().unwrap().len(), 1);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

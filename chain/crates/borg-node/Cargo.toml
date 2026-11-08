@@ -31,6 +31,9 @@ bolt-exec.workspace = true
 alloy-signer-local = "2.5"
 alloy-network = "2.5"
 tracing.workspace = true
+k256 = { version = "0.13", features = ["ecdsa", "ecdh"] }
+chacha20poly1305 = "0.10"
+sha2.workspace = true
 
 [dev-dependencies]
 bolt-chain.workspace = true

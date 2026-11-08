@@ -33,6 +33,10 @@ usage:
   droned id [--config FILE]
   droned genome push [--config FILE]
   droned genome clone --root DIR --chain-url URL --genome-key-file FILE   (rebirth; the drone key goes in DIR/state/keys/drone.key first)
+  droned tool publish NAME [--force] [--config FILE]       (borg://<drone>/tool-NAME; Taiwan-usage check first)
+  droned tool install 0xOWNER NAME [--config FILE]         (self-test in the sandbox, refuses withdrawn versions)
+  droned tool retract NAME COMMIT REASON [--config FILE]   (errata: installers disable it within a day)
+  droned tool errata [--config FILE]                       (check now; droned run checks every hour)
   droned --version";
 
 fn flag(args: &[String], name: &str) -> Option<String> {
@@ -53,6 +57,7 @@ fn main() -> ExitCode {
         Some("run") => cmd_run(&args[1..]),
         Some("sandbox-check") => cmd_sandbox_check(&args[1..]),
         Some("genome") => cmd_genome(&args[1..]),
+        Some("tool") => cmd_tool(&args[1..]),
         _ => Err(USAGE.to_owned()),
     };
     match r {
@@ -145,6 +150,10 @@ fn cmd_genome(args: &[String]) -> Result<(), String> {
                 .url
                 .clone()
                 .ok_or("genome push needs a chain (droned init --chain devnet)")?;
+            // 臺灣用語檢查（PLAN §3.5）：私人倉庫不擋，只提醒
+            for w in borg_bin::toolpkg::tw_check(&cfg.root.join("drone")) {
+                eprintln!("warning: {w}");
+            }
             let head = borg_bin::genome::push(&cfg.root, &url, &drone_key(&cfg.root)?.to_hex())?;
             println!(
                 "genome {head} pushed to borg://{}/genome",
@@ -170,6 +179,118 @@ fn cmd_genome(args: &[String]) -> Result<(), String> {
                 "reborn from genome {head} in {}",
                 root.join("drone").display()
             );
+            Ok(())
+        }
+        _ => Err(USAGE.to_owned()),
+    }
+}
+
+fn chain_url(cfg: &DronedConfig) -> Result<String, String> {
+    cfg.chain
+        .url
+        .clone()
+        .ok_or_else(|| "this needs a chain (droned init --chain devnet)".to_owned())
+}
+
+/// 在 drone 的執行世界（有沙箱就在沙箱內、不能連網）執行 `tool test <dir>`。
+fn tool_self_test(cfg: &DronedConfig, dir: &std::path::Path) -> Result<(), String> {
+    let bin = borg_kernel::tool_bin_dir().ok_or("the tool command is not next to droned")?;
+    let mut exec: Box<dyn Executor> = if cfg.exec.sandbox {
+        let (sb, base) = sandbox_for(cfg)?;
+        Box::new(SandboxExecutor {
+            sandbox: sb,
+            base,
+            policy: None,
+            env: vec![],
+            grants_ro: vec![],
+            grants_rw: vec![],
+        })
+    } else {
+        Box::new(LocalExecutor)
+    };
+    let mut spec = RunSpec::new(
+        vec![
+            bin.join("tool").display().to_string(),
+            "test".into(),
+            dir.display().to_string(),
+        ],
+        dir.parent().unwrap_or(dir),
+    );
+    spec.egress = Some(vec![]);
+    spec.timeout = Duration::from_secs(600);
+    let r = exec.run(&spec, &CancelToken::default())?;
+    if r.exit_code == Some(0) {
+        Ok(())
+    } else {
+        Err(format!("self-test failed:\n{}{}", r.stdout, r.stderr))
+    }
+}
+
+fn cmd_tool(args: &[String]) -> Result<(), String> {
+    let cfg = DronedConfig::load(&config_path(args))?;
+    let key = drone_key(&cfg.root)?.to_hex();
+    let pos: Vec<&String> = {
+        let mut v = Vec::new();
+        let mut skip = false;
+        for a in &args[1..] {
+            if skip {
+                skip = false;
+                continue;
+            }
+            if a == "--config" {
+                skip = true;
+                continue;
+            }
+            if a.starts_with("--") {
+                continue;
+            }
+            v.push(a);
+        }
+        v
+    };
+    match (args.first().map(String::as_str), pos.as_slice()) {
+        (Some("publish"), [name]) => {
+            let (head, warnings) = borg_bin::toolpkg::publish(
+                &cfg.root,
+                &chain_url(&cfg)?,
+                &key,
+                name,
+                args.iter().any(|a| a == "--force"),
+            )?;
+            for w in warnings {
+                eprintln!("warning: {w}");
+            }
+            println!(
+                "{name} {head} published as borg://{}/{}",
+                drone_key(&cfg.root)?.address(),
+                borg_bin::toolpkg::repo_name(name)
+            );
+            Ok(())
+        }
+        (Some("install"), [owner, name]) => {
+            let (m, o) = borg_bin::toolpkg::install(
+                &cfg.root,
+                &chain_url(&cfg)?,
+                &key,
+                owner,
+                name,
+                |dir| tool_self_test(&cfg, dir),
+            )?;
+            println!(
+                "installed {} {} from {}/{} at {}",
+                m.name, m.version, o.owner, o.repo, o.commit
+            );
+            Ok(())
+        }
+        (Some("retract"), [name, commit, reason]) => {
+            borg_bin::toolpkg::retract(&chain_url(&cfg)?, &key, name, commit, reason)?;
+            println!("{name} {commit} withdrawn");
+            Ok(())
+        }
+        (Some("errata"), []) => {
+            for (t, why) in borg_bin::toolpkg::check_errata(&cfg.root, &chain_url(&cfg)?, &key)? {
+                println!("disabled {t}: {why}");
+            }
             Ok(())
         }
         _ => Err(USAGE.to_owned()),
@@ -525,6 +646,21 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
         .clone()
         .or_else(|| chain.account(&cfg.drone_id).and_then(|a| a.owner));
     let kernel = Kernel::open(kc.clone(), chain, pool, exec).map_err(|e| e.to_string())?;
+    // 勘誤（PLAN §9.7.6）：每小時檢查安裝的工具，發布者撤回的版本移到 tool/.disabled/
+    if let Some(url) = cfg.chain.url.clone() {
+        let (root, key) = (cfg.root.clone(), drone_key(&cfg.root)?.to_hex());
+        std::thread::spawn(move || loop {
+            match borg_bin::toolpkg::check_errata(&root, &url, &key) {
+                Ok(v) => {
+                    for (t, why) in v {
+                        eprintln!("droned: tool {t} disabled (errata): {why}");
+                    }
+                }
+                Err(e) => eprintln!("droned: errata check: {e}"),
+            }
+            std::thread::sleep(Duration::from_secs(3600));
+        });
+    }
     let handle = borg_kernel::daemon::spawn(
         kernel,
         Duration::from_secs(cfg.heartbeat_s.max(1)),

@@ -48,15 +48,16 @@
   - 基因組金鑰以 Shamir 2-of-3 分給平台與兩位以信標抽出的驗證者，每一份以 ECIES 加密給持有者。
   - 復原：drone 的控制者（現任主人）提出 `requestRecovery`，`escrow.delay`（預設 28,800 區塊，約 48 小時）之後，各持有者只能釋出自己那一份（重新加密給請求者）。
   - `droned` 端：`genome::escrow`。
+  - **持有者自動釋出**（2026-11-08）：驗證者節點的擴充從 `RecoveryRequested` 紀錄得知復原請求，延遲期過後打開加密給自己的那一份、重新加密給請求者並送出 `releaseShare`（`escrow_holders_release_their_shares_by_themselves`：三位持有者都自動釋出，只有請求者解得開）。
   - 測試：鏈上 `genome_key_escrow_and_delayed_recovery`；本體兩份還原金鑰、只有持有者解得開。
 
 ## 尚未完成
 
-- 持有者端自動釋出份額的程式（目前由持有者自行以 `releaseShare` 送出）；社交復原。
+- 社交復原（以主人指定的親友取代平台那一份）。
 - 罰沒質押（C2）；以分散式金鑰產生取代平台發牌。
 - 私人倉庫每 100 個區塊批次更新 refs（避免暴露作息）：目前每次推送都更新。
 - `Assimilation` 的合併 commit 當作基因組的第一個 commit：C2。
-- 推送前的隱私掃描、危險知識檢查、`tw-term-check`：M3。
+- 推送前的隱私掃描、危險知識檢查（`tw-term-check` 已在 M3 做完）。
 - 人類帳戶的 ERC-1271 簽章：目前以交易簽章代表作者。
 - 公開網路上的物件保存（儲存服務與 Bitswap）：開發節點只存在本機。
 - 子模組（gitlink）不支援。

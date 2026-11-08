@@ -31,6 +31,10 @@ alloy_sol_types::sol! {
         function promise(bytes32 commitment) external;
         function claim(bytes32 repo, bytes32 unit, bytes32 commit) external;
         function addSeed(bytes32 tree) external;
+        // Errata (M3, PLAN §9.7.6): the owner or a maintainer withdraws a published commit; installers
+        // check daily and disable what they installed from it.
+        function retract(bytes32 repo, bytes32 commit, string reason) external;
+        function retracted(bytes32 repo, bytes32 commit) external view returns (bool withdrawn, string reason, uint64 blockNumber);
         // Random beacon (CHAIN.md §4.7): threshold BLS, shares submitted as transactions.
         function setBeaconCommittee(bytes groupKey, bytes shareKeys, uint8 threshold) external;
         function beaconShare(uint64 epoch, uint8 index, bytes sig) external;
@@ -84,6 +88,7 @@ alloy_sol_types::sol! {
         event RecoveryRequested(bytes32 indexed repo, uint64 at);
         event InclusionFault(address indexed validator, bytes32 tx);
         event BeaconProduced(uint64 indexed epoch, bytes32 value);
+        event Retracted(bytes32 indexed repo, bytes32 commit, string reason);
         event UnitClaimed(bytes32 indexed unit, address indexed contributor, bytes32 repo, bytes32 commit);
     }
 }

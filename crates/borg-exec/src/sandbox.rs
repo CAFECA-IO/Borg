@@ -749,6 +749,7 @@ impl Sandbox {
             timeout: spec.timeout,
             output_cap: spec.output_cap,
             stdin: spec.stdin.clone(),
+            egress: None,
         };
         let report = runner::run(&wrapped, cancel, events)?;
         if report.exit_code == Some(EXIT_UNAVAILABLE) {
@@ -796,6 +797,7 @@ impl Sandbox {
                 timeout: std::time::Duration::from_secs(20),
                 output_cap: 4096,
                 stdin: None,
+                egress: None,
             };
             let policy = Some(ProxyPolicy::default());
             let (r, _) = self

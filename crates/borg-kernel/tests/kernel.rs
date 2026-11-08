@@ -2721,3 +2721,81 @@ fn the_earliest_error_is_undone_and_the_task_reruns_from_there() {
     );
     assert!(k.task(&id).unwrap().subgoals().len() == 1);
 }
+
+/// 記下每次執行的 `egress`，其餘交給本機執行。
+struct EgressRecorder(Arc<Mutex<Vec<Option<Vec<String>>>>>);
+
+impl Executor for EgressRecorder {
+    fn name(&self) -> &str {
+        "egress-recorder"
+    }
+    fn run(&mut self, spec: &RunSpec, cancel: &CancelToken) -> Result<ExecReport, String> {
+        self.0.lock().unwrap().push(spec.egress.clone());
+        LocalExecutor.run(spec, cancel)
+    }
+}
+
+#[test]
+fn a_tool_run_may_reach_only_the_domains_its_tool_md_declares() {
+    let r = root("tool-egress");
+    let bin = r.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    std::fs::write(bin.join("tool"), TOOL_STUB).unwrap();
+    let t = r.join("drone/tool/fx-rate");
+    std::fs::create_dir_all(&t).unwrap();
+    std::fs::write(
+        t.join("TOOL.md"),
+        "---\nname: fx-rate\npurpose: 查匯率\nversion: 1.0.0\nnetwork: [api.example.com]\n---\n",
+    )
+    .unwrap();
+    std::fs::write(t.join("run"), "#!/bin/sh\necho 32.1\n").unwrap();
+    let o = r.join("drone/tool/offline");
+    std::fs::create_dir_all(&o).unwrap();
+    std::fs::write(
+        o.join("TOOL.md"),
+        "---\nname: offline\npurpose: 不連網\nversion: 1.0.0\n---\n",
+    )
+    .unwrap();
+    std::fs::write(o.join("run"), "#!/bin/sh\necho ok\n").unwrap();
+    {
+        use std::os::unix::fs::PermissionsExt;
+        for p in [bin.join("tool"), t.join("run"), o.join("run")] {
+            std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+    }
+    let loc = Script::new(
+        "loc-a",
+        &[
+            r#"{"action":"run","argv":["tool","fx-rate","USD"]}"#,
+            r#"{"action":"run","shell":"tool offline | cat"}"#,
+            r#"{"action":"run","argv":["ls"]}"#,
+            r#"{"action":"done","summary":"ok"}"#,
+        ],
+    );
+    let mut cfg = KernelConfig::new("drone-1", &r);
+    cfg.checklist_before_done = false;
+    cfg.assess_progress = false;
+    cfg.tool_bin = Some(bin);
+    let mut pool = Pool::new(Box::new(ApproxTokenizer));
+    pool.add(Box::new(loc), None);
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let mut k = Kernel::with_parts(
+        cfg,
+        EventLog::in_memory(),
+        BlobStore::in_memory(),
+        Box::new(chain_with_directive()),
+        pool,
+        Box::new(EgressRecorder(seen.clone())),
+    );
+    k.refresh_directives(1).unwrap();
+    let id = k.create_task(10, "查匯率", "owner", None, None).unwrap();
+    assert_eq!(
+        k.run_task(|| 11, &id).unwrap(),
+        StepResult::Finished(TaskOutcome::Success)
+    );
+    let seen = seen.lock().unwrap();
+    assert_eq!(
+        *seen,
+        vec![Some(vec!["api.example.com".to_owned()]), Some(vec![]), None]
+    );
+}

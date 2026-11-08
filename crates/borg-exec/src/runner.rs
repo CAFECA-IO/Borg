@@ -298,6 +298,9 @@ pub struct RunSpec {
     /// stdout 與 stderr 各自的上限（位元組）。
     pub output_cap: usize,
     pub stdin: Option<Vec<u8>>,
+    /// 這次執行可以連的網域（PLAN §4.1：工具只能連 TOOL.md 的 `network` 宣告的網域）。`Some` 時沙箱的
+    /// 出口代理只允許這些網域、不帶任何憑證，空的就完全不能連網；`None` 時用執行器的設定。
+    pub egress: Option<Vec<String>>,
 }
 
 impl RunSpec {
@@ -309,6 +312,7 @@ impl RunSpec {
             timeout: Duration::from_secs(600),
             output_cap: 64 * 1024,
             stdin: None,
+            egress: None,
         }
     }
 }

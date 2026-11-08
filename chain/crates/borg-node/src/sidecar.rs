@@ -7,6 +7,9 @@
 //! - About once a second: the validator set is re-read from the protocol, `reportOmission` is sent
 //!   for submissions still missing past the window, and, when this node holds a beacon share and
 //!   the current epoch's beacon is not complete, its share is sent (`beaconShare`).
+//! - Escrow holders (validators whose key the platform registered with `setEscrowKeys`): recovery
+//!   requests are read from `RecoveryRequested` logs; once the delay is over, the share sealed for
+//!   this validator is opened and released sealed for the requester (`releaseShare`).
 //!
 //! Transactions are signed with the validator's account key and pay ordinary fees.
 
@@ -29,6 +32,7 @@ pub type BeaconShare = (u8, [u8; 32]);
 /// The extension of one validator node.
 pub struct Sidecar {
     signer: PrivateKeySigner,
+    secret: [u8; 32],
     chain_id: u64,
     book: Mutex<ReceiptBook>,
     beacon: Option<BeaconShare>,
@@ -39,6 +43,10 @@ pub struct Sidecar {
 struct SideState {
     /// epochs whose share this node already sent
     shares_sent: HashSet<u64>,
+    /// genome repositories with a recovery request (from `RecoveryRequested` logs)
+    recoveries: HashSet<B256>,
+    /// next block whose logs to read
+    scanned: Option<u64>,
     /// next nonce this node will use (covers transactions still in the pool)
     next_nonce: u64,
 }
@@ -85,6 +93,7 @@ impl Sidecar {
         let signer = PrivateKeySigner::from_bytes(&B256::from(key)).map_err(|e| e.to_string())?;
         Ok(Sidecar {
             signer,
+            secret: key,
             chain_id,
             book: Mutex::new(ReceiptBook::new(key, chain_id, 20, Vec::new())?),
             beacon,
@@ -165,6 +174,149 @@ impl Sidecar {
     }
 }
 
+/// ECIES as `borg_vinculum::escrow` does it: ECDH on secp256k1, key = SHA-256("borg-escrow" ‖ x),
+/// ChaCha20-Poly1305 with a zero nonce; `ephemeral public key (33) ‖ ciphertext`.
+pub mod ecies {
+    use chacha20poly1305::ChaCha20Poly1305;
+    use chacha20poly1305::aead::{Aead, KeyInit};
+    use k256::elliptic_curve::sec1::ToEncodedPoint;
+    use k256::{PublicKey, SecretKey};
+    use sha2::Digest;
+
+    fn kdf(shared: &[u8]) -> [u8; 32] {
+        sha2::Sha256::digest([b"borg-escrow".as_slice(), shared].concat()).into()
+    }
+
+    pub fn public_key(secret: &[u8; 32]) -> Result<Vec<u8>, String> {
+        let sk = SecretKey::from_slice(secret).map_err(|e| e.to_string())?;
+        Ok(sk.public_key().to_encoded_point(true).as_bytes().to_vec())
+    }
+
+    pub fn open(secret: &[u8; 32], sealed: &[u8]) -> Result<Vec<u8>, String> {
+        if sealed.len() < 33 + 16 {
+            return Err("sealed share too short".into());
+        }
+        let eph = PublicKey::from_sec1_bytes(&sealed[..33]).map_err(|_| "bad ephemeral key")?;
+        let sk = SecretKey::from_slice(secret).map_err(|e| e.to_string())?;
+        let shared = k256::ecdh::diffie_hellman(sk.to_nonzero_scalar(), eph.as_affine());
+        let c = ChaCha20Poly1305::new((&kdf(&shared.raw_secret_bytes()[..])).into());
+        c.decrypt((&[0u8; 12]).into(), &sealed[33..]).map_err(|_| "not sealed for this key".into())
+    }
+
+    /// `ephemeral`: a fresh secret per message (the caller derives it so that the same share for the
+    /// same requester always gives the same ciphertext).
+    pub fn seal(public: &[u8], plain: &[u8], ephemeral: &[u8; 32]) -> Result<Vec<u8>, String> {
+        let pk = PublicKey::from_sec1_bytes(public).map_err(|_| "invalid public key")?;
+        let eph = SecretKey::from_slice(ephemeral).map_err(|e| e.to_string())?;
+        let shared = k256::ecdh::diffie_hellman(eph.to_nonzero_scalar(), pk.as_affine());
+        let c = ChaCha20Poly1305::new((&kdf(&shared.raw_secret_bytes()[..])).into());
+        let ct = c.encrypt((&[0u8; 12]).into(), plain).map_err(|_| "encryption failed")?;
+        let mut out = eph.public_key().to_encoded_point(true).as_bytes().to_vec();
+        out.extend_from_slice(&ct);
+        Ok(out)
+    }
+}
+
+impl Sidecar {
+    fn param(chain: &Chain, name: &str) -> Option<u64> {
+        view(chain, &I::paramCall { name: name.into() }.abi_encode())
+            .ok()
+            .and_then(|o| I::paramCall::abi_decode_returns(&o).ok())
+            .map(|v| v.saturating_to())
+    }
+
+    /// Reads `RecoveryRequested` logs of the blocks not yet scanned (at most 1,000 per tick; on
+    /// start, back to twice the recovery delay).
+    fn scan_recoveries(&self, chain: &Chain, head: u64) {
+        let delay = Self::param(chain, "escrow.delay").unwrap_or(28_800);
+        let Ok(r) = chain.store().reader() else { return };
+        let Ok(mut st) = self.state.lock() else { return };
+        let from = st.scanned.unwrap_or_else(|| head.saturating_sub(delay.saturating_mul(2)));
+        let to = head.min(from + 1_000);
+        let topic = alloy_primitives::keccak256("RecoveryRequested(bytes32,uint64)");
+        for b in from..=to {
+            for rc in r.receipts(b).ok().flatten().unwrap_or_default() {
+                for l in rc.logs() {
+                    if l.address == borg_protocol::PROTOCOL
+                        && l.topics().first() == Some(&topic)
+                        && let Some(repo) = l.topics().get(1)
+                    {
+                        st.recoveries.insert(*repo);
+                    }
+                }
+            }
+        }
+        st.scanned = Some(to + 1);
+    }
+
+    /// Releases this node's escrow shares for recoveries whose delay is over (CHAIN.md §4.5): the
+    /// share sealed for this validator's key is opened and sealed again for the requester's key.
+    fn releases(&self, chain: &Chain, head: u64) -> Vec<Vec<u8>> {
+        let Ok(me) = ecies::public_key(&self.secret) else { return vec![] };
+        let delay = Self::param(chain, "escrow.delay").unwrap_or(28_800);
+        let pending: Vec<B256> =
+            self.state.lock().map(|s| s.recoveries.iter().copied().collect()).unwrap_or_default();
+        let mut out = Vec::new();
+        for repo in pending {
+            let Some(e) = view(chain, &I::escrowOfCall { repo }.abi_encode())
+                .ok()
+                .and_then(|o| I::escrowOfCall::abi_decode_returns(&o).ok())
+            else {
+                continue;
+            };
+            let done = |st: &Mutex<SideState>| {
+                if let Ok(mut s) = st.lock() {
+                    s.recoveries.remove(&repo);
+                }
+            };
+            let Some(i) = e.holders.chunks(33).position(|h| h == me.as_slice()) else {
+                done(&self.state);
+                continue;
+            };
+            if e.requestedAt == 0 {
+                done(&self.state);
+                continue;
+            }
+            if head < e.requestedAt + delay {
+                continue;
+            }
+            let i = i as u8;
+            let released = view(chain, &I::releasedShareCall { repo, index: i }.abi_encode())
+                .ok()
+                .and_then(|o| I::releasedShareCall::abi_decode_returns(&o).ok())
+                .unwrap_or_default();
+            if !released.is_empty() {
+                done(&self.state);
+                continue;
+            }
+            let sealed = view(chain, &I::escrowShareCall { repo, index: i }.abi_encode())
+                .ok()
+                .and_then(|o| I::escrowShareCall::abi_decode_returns(&o).ok())
+                .unwrap_or_default();
+            let eph = alloy_primitives::keccak256(
+                [self.secret.as_slice(), repo.as_slice(), e.requesterKey.as_ref(), b"release"]
+                    .concat(),
+            );
+            match ecies::open(&self.secret, &sealed)
+                .and_then(|share| ecies::seal(&e.requesterKey, &share, &eph.0))
+            {
+                Ok(share) => {
+                    out.extend(self.tx(
+                        chain,
+                        I::releaseShareCall { repo, index: i, share: share.into() }.abi_encode(),
+                    ));
+                    done(&self.state);
+                }
+                Err(err) => {
+                    tracing::warn!("borg sidecar: escrow share of {repo}: {err}");
+                    done(&self.state);
+                }
+            }
+        }
+        out
+    }
+}
+
 impl boltchain::validator::Extension for Sidecar {
     fn on_tx(&self, chain: &Chain, raw: &[u8]) -> Vec<Vec<u8>> {
         let head = Self::head(chain);
@@ -206,6 +358,9 @@ impl boltchain::validator::Extension for Sidecar {
         };
         let mut out: Vec<Vec<u8>> = reports.into_iter().filter_map(|c| self.tx(chain, c)).collect();
         out.extend(self.beacon_share(chain));
+        // Escrow holders (validators): release shares once a recovery's delay is over.
+        self.scan_recoveries(chain, head);
+        out.extend(self.releases(chain, head));
         out
     }
 }

@@ -51,7 +51,7 @@ pub fn genome_key(root: &Path) -> Result<[u8; 32], String> {
     Ok(k)
 }
 
-fn git(
+pub(crate) fn git(
     dir: &Path,
     env: &[(&str, &str)],
     args: &[&str],

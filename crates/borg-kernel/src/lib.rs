@@ -918,6 +918,38 @@ impl Kernel {
         v
     }
 
+    /// 呼叫已安裝工具的執行只能連那些工具宣告的網域（PLAN §4.1，預設不能連網）。
+    /// 指令中出現 `tool <名稱>` 就算呼叫；沒有呼叫工具時回傳 None（照執行器的設定）。
+    fn tool_egress(&self, argv: &[String], shell: Option<&str>) -> Option<Vec<String>> {
+        self.cfg.tool_bin.as_ref()?;
+        let words: Vec<String> = match shell {
+            Some(s) => s
+                .split(|c: char| c.is_whitespace() || "|&;()`$<>".contains(c))
+                .filter(|w| !w.is_empty())
+                .map(|w| w.trim_matches(['\'', '"']).to_owned())
+                .collect(),
+            None => argv.to_vec(),
+        };
+        let tools = borg_tools::Tools::new(&self.cfg.genome_dir);
+        let mut domains: Vec<String> = Vec::new();
+        let mut any = false;
+        for w in words.windows(2) {
+            let cmd = w[0].rsplit('/').next().unwrap_or(&w[0]);
+            if cmd != "tool" {
+                continue;
+            }
+            if let Ok(m) = tools.meta(&w[1]) {
+                any = true;
+                for d in m.network {
+                    if !domains.contains(&d) {
+                        domains.push(d);
+                    }
+                }
+            }
+        }
+        any.then_some(domains)
+    }
+
     /// 執行指令的環境：工具指令在 PATH 上，並知道基因組在哪裡。
     fn tool_env(&self, env: &mut Vec<(String, String)>) {
         let Some(bin) = &self.cfg.tool_bin else {
@@ -2348,6 +2380,7 @@ impl Kernel {
                         let mut spec = RunSpec::new(exec.argv.clone(), &workdir);
                         spec.timeout = self.cfg.step_timeout;
                         self.tool_env(&mut spec.env);
+                        spec.egress = self.tool_egress(&argv, shell.as_deref());
                         let cancel = self.cancel_token(id);
                         let sit = Situation { force_judge, ..sit };
                         let exec_hash = exec.normalized_hash();

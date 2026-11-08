@@ -144,6 +144,24 @@ fn repositories_refs_and_commit_metadata() {
     assert!(!set_refs(&n, &h, pid, B256::ZERO, oid(0x21), &[], &[oid(4)], false).unwrap());
     assert!(set_refs(&n, &h, pid, B256::ZERO, oid(0x21), &[], &[], false).unwrap());
     assert_eq!(n.call(I::repoCall { id: pid }).manifest, oid(0x21));
+
+    // Errata (M3): the owner or a maintainer withdraws a published commit, once, with a reason.
+    let retract =
+        |k: &alloy_signer_local::PrivateKeySigner, repo: B256, commit: B256, why: &str| {
+            n.proto(k, I::retractCall { repo, commit, reason: why.into() }, false).unwrap()
+        };
+    let stranger = fresh();
+    assert!(n.exec(&p, stranger.address(), nanite(10), vec![], false).unwrap());
+    assert!(!retract(&stranger, id, oid(1), "x"), "a stranger");
+    assert!(!retract(&h, id, oid(9), "unknown commit"));
+    assert!(!retract(&h, id, oid(1), " "), "no reason");
+    assert!(!retract(&h, pid, oid(1), "private"));
+    assert!(!n.call(I::retractedCall { repo: id, commit: oid(1) }).withdrawn);
+    assert!(retract(&other, id, oid(1), "computes VAT on the wrong base"));
+    assert!(!retract(&h, id, oid(1), "again"));
+    let r = n.call(I::retractedCall { repo: id, commit: oid(1) });
+    assert!(r.withdrawn && r.blockNumber > 0);
+    assert_eq!(r.reason, "computes VAT on the wrong base");
 }
 
 /// A genome repository starts from a registered seed; its first commit is bound to one account, so
@@ -736,4 +754,131 @@ fn validators_exchange_receipts_and_report_an_omission() {
     );
     let faults: Vec<u64> = addrs.iter().map(|a| n.call(I::faultsCall { validator: *a })).collect();
     assert_eq!(faults, vec![1, 0, 0, 0]);
+}
+
+/// Escrow holders release by themselves: the validators' sidecars read the recovery request from
+/// the logs, wait out the delay, open the share sealed for them and send it sealed for the
+/// requester's key. Two released shares reach the requester; nobody else can read them.
+#[test]
+fn escrow_holders_release_their_shares_by_themselves() {
+    use boltchain::validator::Extension;
+    use borg_node::sidecar::{Sidecar, ecies};
+    use borg_protocol::beacon;
+    let mut args = GenesisArgs::dev(3);
+    args.params.push("escrow.delay=4".into());
+    let n = Net::new(args);
+    n.block();
+    let p = platform();
+    let d = beacon::deal(b"escrow sidecars", 4, 3).unwrap();
+    assert!(
+        n.proto(
+            &p,
+            I::setBeaconCommitteeCall {
+                groupKey: d.group_key.to_vec().into(),
+                shareKeys: d.share_keys.concat().into(),
+                threshold: 3
+            },
+            false
+        )
+        .unwrap()
+    );
+    n.until_epoch(1);
+    let e = n.epoch();
+    for i in 0..3 {
+        let sig = beacon::sign_share(&d.shares[i], n.chain_id, e).unwrap();
+        assert!(
+            n.proto(
+                &p,
+                I::beaconShareCall { epoch: e, index: i as u8 + 1, sig: sig.to_vec().into() },
+                false
+            )
+            .unwrap()
+        );
+    }
+    // Holder secrets: the platform's slot first, then four validators.
+    let secrets: Vec<[u8; 32]> =
+        (0..5u8).map(|i| keccak256([b"holder".as_slice(), &[i]].concat()).0).collect();
+    let keys: Vec<u8> = secrets.iter().flat_map(|s| ecies::public_key(s).unwrap()).collect();
+    assert!(n.proto(&p, I::setEscrowKeysCall { keys: keys.into() }, false).unwrap());
+    for s in &secrets {
+        let a = borg_protocol::address_of(s).unwrap();
+        assert!(n.exec(&p, a, nanite(5), vec![], false).unwrap());
+    }
+
+    let owner = fresh();
+    assert!(n.exec(&p, owner.address(), nanite(5), vec![], false).unwrap());
+    let dr = fresh();
+    assert!(n.register(&dr, owner.address(), keccak256(b"escrow sidecar owner")).unwrap());
+    assert!(n.proto(&p, I::addSeedCall { tree: oid(0x5f) }, false).unwrap());
+    assert!(
+        n.proto(
+            &dr,
+            I::createRepoCall {
+                name: "genome".into(),
+                kind: REPO_GENOME,
+                isPrivate: true,
+                license: String::new(),
+                root: oid(0xe2),
+                rootTree: oid(0x5f)
+            },
+            true
+        )
+        .unwrap()
+    );
+    let repo = repo_id(dr.address(), "genome");
+    let drawn = n.call(I::escrowHoldersCall { repo, epoch: e });
+    let plain: Vec<Vec<u8>> = (1..=3u8).map(|x| [vec![x], vec![x * 7; 32]].concat()).collect();
+    let mut sealed = Vec::new();
+    for (i, s) in plain.iter().enumerate() {
+        let c = ecies::seal(
+            &drawn[33 * i..33 * i + 33],
+            s,
+            &keccak256([b"eph".as_slice(), &[i as u8]].concat()).0,
+        )
+        .unwrap();
+        sealed.push(c.len() as u8);
+        sealed.extend(c);
+    }
+    assert!(
+        n.proto(&dr, I::escrowKeyCall { repo, epoch: e, shares: sealed.into() }, true).unwrap()
+    );
+
+    // Sidecars for the holders (the platform's slot too).
+    let sides: Vec<Sidecar> =
+        secrets.iter().map(|s| Sidecar::new(*s, n.chain_id, None).unwrap()).collect();
+    let tick = |n: &Net| {
+        for s in &sides {
+            for raw in s.on_tick(&n.chain) {
+                let r = n.chain.store().reader().unwrap();
+                n.pool.add_raw(&raw, &bolt_rpc::HeadState(&r)).unwrap();
+            }
+        }
+        n.block();
+    };
+    let requester: [u8; 32] = keccak256(b"new machine").0;
+    assert!(n.exec(&p, dr.address(), nanite(5), vec![], false).unwrap());
+    assert!(n.proto(&dr, I::setControllerCall { controller: owner.address() }, false).unwrap());
+    assert!(
+        n.proto(
+            &owner,
+            I::requestRecoveryCall {
+                repo,
+                requesterKey: ecies::public_key(&requester).unwrap().into()
+            },
+            false
+        )
+        .unwrap()
+    );
+    // Before the delay nothing is released.
+    tick(&n);
+    assert!(n.call(I::releasedShareCall { repo, index: 1 }).is_empty());
+    for _ in 0..5 {
+        tick(&n);
+    }
+    for i in 0..3u8 {
+        let rel = n.call(I::releasedShareCall { repo, index: i });
+        assert!(!rel.is_empty(), "holder {i} released");
+        assert_eq!(ecies::open(&requester, &rel).unwrap(), plain[i as usize]);
+        assert!(ecies::open(&secrets[1], &rel).is_err(), "only the requester reads it");
+    }
 }

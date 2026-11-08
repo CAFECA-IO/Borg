@@ -189,6 +189,30 @@ impl Vinculum {
         )
     }
 
+    /// Withdraws a published commit (errata, PLAN §9.7.6); owner or maintainer only.
+    pub fn retract(&self, repo: &[u8; 32], commit: &[u8; 32], reason: &str) -> Result<(), String> {
+        self.send(
+            eth::call(
+                "retract(bytes32,bytes32,string)",
+                &[Abi::Word(*repo), Abi::Word(*commit), Abi::str(reason)],
+            ),
+            &[b"vin.retract", repo, commit],
+        )
+    }
+
+    /// `Some(reason)` when the commit was withdrawn.
+    pub fn retracted(&self, repo: &[u8; 32], commit: &[u8; 32]) -> Result<Option<String>, String> {
+        let out = self
+            .chain
+            .view(eth::call(
+                "retracted(bytes32,bytes32)",
+                &[Abi::Word(*repo), Abi::Word(*commit)],
+            ))
+            .map_err(e)?;
+        let r = Ret(&out);
+        Ok(r.bool(0)?.then(|| r.string(1).unwrap_or_default()))
+    }
+
     /// The three escrow holders' keys (33 bytes each) for `repo`, drawn with the beacon of `epoch`.
     pub fn escrow_holders(&self, repo: &[u8; 32], epoch: u64) -> Result<Vec<Vec<u8>>, String> {
         let out = self

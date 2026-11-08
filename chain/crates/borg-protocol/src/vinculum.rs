@@ -161,6 +161,15 @@ pub fn view(st: &mut Store<'_>, call: &Call) -> Result<Option<Vec<u8>>, String> 
             blockNumber: st.get_u64(slot("vin.promise", &[c.commitment.as_slice(), b"at"]))?,
             by: st.get_addr(slot("vin.promise", &[c.commitment.as_slice(), b"by"]))?,
         }),
+        Call::retracted(c) => {
+            let s = |f: &[u8]| slot("vin.retract", &[c.repo.as_slice(), c.commit.as_slice(), f]);
+            let at = st.get_u64(s(b"at"))?;
+            I::retractedCall::abi_encode_returns(&I::retractedReturn {
+                withdrawn: at != 0,
+                reason: String::from_utf8_lossy(&st.get_bytes(s(b"why"))?).into_owned(),
+                blockNumber: at,
+            })
+        }
         Call::isSeed(c) => I::isSeedCall::abi_encode_returns(
             &!st.get(slot("vin.seed", &[c.tree.as_slice()]))?.is_zero(),
         ),
@@ -291,6 +300,33 @@ pub fn write(st: &mut Store<'_>, me: Address, call: &Call) -> Result<Option<u64>
             log(st, &I::RefsUpdated { repo: id, manifest: r.manifest, commits: commits as u64 });
             gas
         }
+        Call::retract(r) => {
+            let id = r.repo;
+            if st.get_addr(k(&id, "owner"))?.is_zero() {
+                return Err("no such repository".into());
+            }
+            if !can_write(st, &id, me)? {
+                return Err("only the owner or a maintainer retracts".into());
+            }
+            if !st.get(k(&id, "private"))?.is_zero() {
+                return Err("only published (public) repositories have errata".into());
+            }
+            if st.get_b256(slot("vin.commit", &[r.commit.as_slice(), b"repo"]))? != id {
+                return Err("the commit was not published in this repository".into());
+            }
+            if r.reason.trim().is_empty() || r.reason.len() > 1024 {
+                return Err("a reason (1–1024 bytes) is needed".into());
+            }
+            let s = |f: &[u8]| slot("vin.retract", &[id.as_slice(), r.commit.as_slice(), f]);
+            if st.get_u64(s(b"at"))? != 0 {
+                return Err("already retracted".into());
+            }
+            let b = block(st)?;
+            st.set_u64(s(b"at"), b.max(1))?;
+            st.set_bytes(s(b"why"), r.reason.as_bytes())?;
+            log(st, &I::Retracted { repo: id, commit: r.commit, reason: r.reason.clone() });
+            G_WRITE * 3
+        }
         Call::promise(r) => {
             let at = slot("vin.promise", &[r.commitment.as_slice(), b"at"]);
             if st.get_u64(at)? != 0 {
@@ -354,6 +390,7 @@ pub fn free_for_drones(selector: [u8; 4]) -> bool {
         I::promiseCall::SELECTOR,
         I::claimCall::SELECTOR,
         I::escrowKeyCall::SELECTOR,
+        I::retractCall::SELECTOR,
     ]
     .contains(&selector)
 }
