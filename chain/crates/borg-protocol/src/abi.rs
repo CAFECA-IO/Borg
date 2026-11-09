@@ -102,6 +102,48 @@ alloy_sol_types::sol! {
         function commissionOf(uint64 id) external view returns (address client, address provider, address assignee, uint256 reward, uint256 deposit, uint8 status, bytes32 spec, bytes32 result, uint64 caseId, uint8 awardPct);
         function workRecord(address account) external view returns (uint64 completed, uint256 feesBurnt);
 
+        // Locutus stake, InferChannel and fraud (CHAIN.md §4.11; C2).
+        function stakeLocutus(uint256 amount) external;
+        function unstakeLocutus() external;
+        function withdrawStake() external;
+        function setBootstrapLocutus(address operator, bool on) external;
+        function openChannel(address operator, uint256 amount, uint256 credit) external;
+        function topUpChannel(uint64 id, uint256 amount) external;
+        function redeem(uint64 id, uint256 cumulative, bytes sig) external;
+        function requestClose(uint64 id) external;
+        function finishClose(uint64 id) external;
+        function reportFraud(address operator, bytes32 evidence) external;
+        function channelOf(uint64 id) external view returns (address payer, address operator, uint256 locked, uint256 redeemed, uint256 credit, uint8 status, uint64 closeAt);
+        function channelId(address payer, address operator) external view returns (uint64);
+        function locutusOf(address operator) external view returns (uint256 stake, uint64 unbondEpoch, bool bootstrap, bool delisted, uint64 slashes, bool serves);
+
+        // Devices and hosts (CHAIN.md §4.12; C2).
+        function registerDevice(address owner, bytes32 nullifier, bytes credential, bytes32 attestation) external;
+        function chooseDevice(address device) external;
+        function hostDrone(address drone) external;
+        function setHostShare(address drone, uint8 percent) external;
+        function notifyRemoval(address drone) external;
+        function reportDowntime(address drone) external;
+        function unlockDevice(address device) external;
+        function deviceOf(address device) external view returns (address owner, uint64 cap, uint64 active, uint64 lastUnlock, uint64 noUnlockUntil, bytes32 attestation);
+        function hostingOf(address drone) external view returns (address device, address host, uint8 share, uint64 removalEpoch);
+
+        // Hire by the day (CHAIN.md §4.12; C2).
+        function offerHire(address drone, uint64 days, uint256 daily, bytes32 scope, uint256 budget) external;
+        function withdrawOffer(uint64 id) external;
+        function acceptHire(uint64 id) external;
+        function disputeHireDay(uint64 id) external;
+        function topUpHire(uint64 id, uint256 amount) external;
+        function hireChannel(uint64 id, address operator, uint256 amount) external;
+        function endHire(uint64 id) external;
+        function hireOf(uint64 id) external view returns (address employer, address drone, uint64 days, uint64 paid, uint256 daily, uint256 budget, uint8 status, uint64 endAt);
+
+        // OwnerRegistry (CHAIN.md §4.3; C2).
+        function setIssuer(address issuer, bool on) external;
+        function banOwner(uint64 ownerId, bool banned) external;
+        function ownerInfo(uint64 ownerId) external view returns (address owner, address issuer, uint64 verifiedEpoch, bool banned, uint64 newToday);
+        function isIssuer(address issuer) external view returns (bool);
+
         // Views.
         function accountOf(address account) external view returns (uint8 kind, uint8 status, uint64 ownerId, address owner, address controller, uint64 activatedEpoch, uint256 debt, uint256 floor, bytes32 anchorHead, uint64 anchorEvents);
         function limitsOf(address drone) external view returns (uint256 perTx, uint256 daily, uint256 spentThisEpoch);
@@ -157,5 +199,13 @@ alloy_sol_types::sol! {
         event Asked(address indexed asker, address indexed respondent, bytes32 about);
         event CommissionPosted(uint64 indexed id, address indexed client, uint256 reward, address assignee);
         event CommissionState(uint64 indexed id, uint8 status);
+        event ChannelState(uint64 indexed id, uint8 status);
+        event Redeemed(uint64 indexed id, uint256 amount);
+        event LocutusSlashed(address indexed operator, uint256 amount, bool delisted);
+        event DeviceRegistered(address indexed device, address owner);
+        event DroneHosted(address indexed drone, address device);
+        event RemovalNotified(address indexed drone, uint64 epoch);
+        event DowntimeRecorded(address indexed device, address drone);
+        event HireState(uint64 indexed id, uint8 status);
     }
 }

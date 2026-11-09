@@ -17,11 +17,14 @@
 pub mod abi;
 pub mod beacon;
 pub mod commission;
+pub mod device;
 pub mod economy;
 pub mod escrow;
+pub mod hire;
 pub mod inclusion;
 pub mod jury;
 pub mod keys;
+pub mod locutus;
 pub mod store;
 pub mod vinculum;
 
@@ -98,6 +101,16 @@ pub const PARAMS: &[&str] = &[
     "commission.assign_window",
     "commission.review",
     "commission.min_reward",
+    "locutus.unbond",
+    "channel.close_delay",
+    "device.drone_cap",
+    "device.unlock_days",
+    "device.drone_max",
+    "host.notice",
+    "device.downtime_blocks",
+    "hire.max_days",
+    "hire.notice",
+    "owner.new_drones_per_day",
 ];
 
 // Gas of precompile calls (provisional schedule, C0 §5.4).
@@ -153,6 +166,16 @@ pub fn sign_credential(
     Ok(out)
 }
 
+/// Signs a 32-byte digest (65 bytes, `v` = 27 or 28).
+pub fn sign_digest(key: &[u8; 32], digest: B256) -> Result<[u8; 65], String> {
+    let key = k256::ecdsa::SigningKey::from_bytes(key.into()).map_err(|e| e.to_string())?;
+    let (sig, rec) = key.sign_prehash_recoverable(digest.as_slice()).map_err(|e| e.to_string())?;
+    let mut out = [0u8; 65];
+    out[..64].copy_from_slice(&sig.to_bytes());
+    out[64] = 27 + rec.to_byte();
+    Ok(out)
+}
+
 /// Address of a secp256k1 secret key.
 pub fn address_of(secret: &[u8; 32]) -> Result<Address, String> {
     let key = k256::ecdsa::SigningKey::from_bytes(secret.into()).map_err(|e| e.to_string())?;
@@ -198,9 +221,14 @@ pub fn param(st: &mut Store<'_>, name: &str) -> Result<U256, String> {
         "vinculum.inclusion_blocks" => U256::from(20),
         // 48 hours of 6-second slots (CHAIN.md §4.3)
         "escrow.delay" | "recovery.delay" => U256::from(28_800),
-        other => match economy::default_param(st, other)? {
+        "owner.new_drones_per_day" => U256::from(5),
+        other => match economy::default_param(st, other)?.or(device::default_param(st, other)?) {
             Some(v) => v,
-            None => match jury::default_param(other).or_else(|| commission::default_param(other)) {
+            None => match jury::default_param(other)
+                .or_else(|| commission::default_param(other))
+                .or_else(|| locutus::default_param(other))
+                .or_else(|| hire::default_param(other))
+            {
                 Some(v) => v,
                 None => return Err(format!("unknown parameter {other}")),
             },
@@ -244,16 +272,55 @@ fn owner_address(st: &mut Store<'_>, id: u64) -> Result<Address, String> {
     st.get_addr(slot("owner.addr", &[&id.to_be_bytes()]))
 }
 
+/// The drone's current owner (zero when ownerless or the owner id is banned).
 pub(crate) fn owner_of(st: &mut Store<'_>, drone: Address) -> Result<Address, String> {
     let id = st.acct_u64(drone, Field::OwnerId)?;
+    if id != 0 && owner_banned(st, id)? {
+        return Ok(Address::ZERO);
+    }
     owner_address(st, id)
 }
 
+pub(crate) fn owner_banned(st: &mut Store<'_>, id: u64) -> Result<bool, String> {
+    Ok(st.get_u64(slot("owner.banned", &[&id.to_be_bytes()]))? != 0)
+}
+
+/// Records which issuer verified owner `id` and when (OwnerRegistry, CHAIN.md §4.3).
+pub(crate) fn note_issuer(st: &mut Store<'_>, id: u64, issuer: Address) -> Result<(), String> {
+    if id == 0 {
+        return Ok(());
+    }
+    st.set_addr(slot("owner.issuer", &[&id.to_be_bytes()]), issuer)?;
+    let e = epoch(st)?;
+    st.set_u64(slot("owner.verified", &[&id.to_be_bytes()]), e + 1)
+}
+
+/// `owner.new_drones_per_day` new drones per owner and epoch.
+fn count_new_drone(st: &mut Store<'_>, id: u64) -> Result<(), String> {
+    if id == 0 {
+        return Ok(());
+    }
+    let e = epoch(st)?;
+    let k = slot("owner.new", &[&id.to_be_bytes(), &e.to_be_bytes()]);
+    let n = st.get_u64(k)?;
+    if n >= param_u64(st, "owner.new_drones_per_day")? {
+        return Err("this owner registered its new drones for today".into());
+    }
+    st.set_u64(k, n + 1)
+}
+
 /// Owner id for a credential, registering the owner on first use.
-fn bind_owner(st: &mut Store<'_>, owner: Address, nullifier: B256) -> Result<u64, String> {
+pub(crate) fn bind_owner(
+    st: &mut Store<'_>,
+    owner: Address,
+    nullifier: B256,
+) -> Result<u64, String> {
     let by_null = slot("owner.null", &[nullifier.as_slice()]);
     let by_addr = slot("owner.id", &[owner.as_slice()]);
     let known = st.get_u64(by_null)?;
+    if known != 0 && owner_banned(st, known)? {
+        return Err("this owner is banned".into());
+    }
     if known != 0 {
         if owner_address(st, known)? != owner {
             return Err("credential belongs to another owner address".into());
@@ -275,18 +342,19 @@ fn bind_owner(st: &mut Store<'_>, owner: Address, nullifier: B256) -> Result<u64
     Ok(id)
 }
 
-fn check_credential(
+pub(crate) fn check_credential(
     st: &mut Store<'_>,
     chain_id: u64,
     drone: Address,
     owner: Address,
     nullifier: B256,
     credential: &[u8],
-) -> Result<(), String> {
+) -> Result<Address, String> {
     let digest = credential_digest(chain_id, drone, owner, nullifier);
     let issuer = issuer(st)?;
     match recover(credential, digest) {
-        Some(a) if a == issuer && !issuer.is_zero() => Ok(()),
+        Some(a) if a == issuer && !issuer.is_zero() => Ok(a),
+        Some(a) if st.get_u64(slot("owner.issuerOk", &[a.as_slice()]))? != 0 => Ok(a),
         _ => Err("invalid owner credential".into()),
     }
 }
@@ -455,6 +523,15 @@ impl BorgProtocol {
         if let Some(out) = commission::view(st, &call)? {
             return Ok(Some(out));
         }
+        if let Some(out) = locutus::view(st, &call)? {
+            return Ok(Some(out));
+        }
+        if let Some(out) = device::view(st, &call)? {
+            return Ok(Some(out));
+        }
+        if let Some(out) = hire::view(st, &call)? {
+            return Ok(Some(out));
+        }
         Ok(Some(match call {
             Call::accountOf(c) => {
                 let a = c.account;
@@ -555,6 +632,26 @@ impl BorgProtocol {
                 };
                 I::modelAtCall::abi_encode_returns(&ret)
             }
+            Call::ownerInfo(c) => {
+                let id = c.ownerId;
+                let e = epoch(st)?;
+                let ret = I::ownerInfoReturn {
+                    owner: owner_address(st, id)?,
+                    issuer: st.get_addr(slot("owner.issuer", &[&id.to_be_bytes()]))?,
+                    verifiedEpoch: st
+                        .get_u64(slot("owner.verified", &[&id.to_be_bytes()]))?
+                        .saturating_sub(1),
+                    banned: owner_banned(st, id)?,
+                    newToday: st
+                        .get_u64(slot("owner.new", &[&id.to_be_bytes(), &e.to_be_bytes()]))?,
+                };
+                I::ownerInfoCall::abi_encode_returns(&ret)
+            }
+            Call::isIssuer(c) => {
+                let ok = (c.issuer == issuer(st)? && !c.issuer.is_zero())
+                    || st.get_u64(slot("owner.issuerOk", &[c.issuer.as_slice()]))? != 0;
+                I::isIssuerCall::abi_encode_returns(&ok)
+            }
             Call::burned(_) => {
                 I::burnedCall::abi_encode_returns(&st.get(slot("stats.burned", &[]))?)
             }
@@ -593,14 +690,26 @@ impl BorgProtocol {
         if let Some(g) = commission::write(st, me, &call)? {
             return Ok(g);
         }
+        if let Some(g) = locutus::write(st, me, c.chain_id, &call)? {
+            return Ok(g);
+        }
+        if let Some(g) = device::write(st, me, c.chain_id, &call)? {
+            return Ok(g);
+        }
+        if let Some(g) = hire::write(st, me, &call)? {
+            return Ok(g);
+        }
         match call {
             Call::register(r) => {
                 if st.acct_u64(me, Field::Kind)? != 0 {
                     return Err("account already exists".into());
                 }
-                check_credential(st, c.chain_id, me, r.owner, r.nullifier, &r.credential)?;
+                let iss =
+                    check_credential(st, c.chain_id, me, r.owner, r.nullifier, &r.credential)?;
                 let owner_id =
                     if r.owner.is_zero() { 0 } else { bind_owner(st, r.owner, r.nullifier)? };
+                note_issuer(st, owner_id, iss)?;
+                count_new_drone(st, owner_id)?;
                 st.set_acct_u64(me, Field::Kind, KIND_DRONE as u64)?;
                 st.set_acct_u64(me, Field::Status, STATUS_REGISTERED as u64)?;
                 st.set_acct_u64(me, Field::OwnerId, owner_id)?;
@@ -617,7 +726,10 @@ impl BorgProtocol {
                 if !has_platform_directive(st)? {
                     return Err("no valid platform directive".into());
                 }
+                device::check_activate(st, me)?;
                 let e = epoch(st)?;
+                let b = st.get_u64(slot("block", &[]))?;
+                st.set_acct_u64(me, Field::AnchorBlock, b)?;
                 st.set_acct_u64(me, Field::Status, STATUS_ACTIVE as u64)?;
                 st.set_acct_u64(me, Field::Activated, e)?;
                 let len = slot("active.len", &[]);
@@ -675,12 +787,28 @@ impl BorgProtocol {
                 st.state().transfer(d, Some(r.to), r.amount)?;
                 Ok(G_WRITE)
             }
+            Call::setIssuer(r) => {
+                if me != platform(st)? {
+                    return Err("only the platform keeps the issuer list (bootstrap phase)".into());
+                }
+                st.set_u64(slot("owner.issuerOk", &[r.issuer.as_slice()]), r.on as u64)?;
+                Ok(G_WRITE)
+            }
+            Call::banOwner(r) => {
+                if me != platform(st)? {
+                    return Err("only the platform bans owners".into());
+                }
+                st.set_u64(slot("owner.banned", &[&r.ownerId.to_be_bytes()]), r.banned as u64)?;
+                Ok(G_WRITE)
+            }
             Call::anchor(r) => {
                 if !is_drone(st)? || status(st, me)? == STATUS_DEAD as u64 {
                     return Err("only a living drone anchors".into());
                 }
                 st.set_b256(store::acct(me, Field::AnchorHead), r.head)?;
                 st.set_acct_u64(me, Field::AnchorEvents, r.events)?;
+                let b = st.get_u64(slot("block", &[]))?;
+                st.set_acct_u64(me, Field::AnchorBlock, b)?;
                 log(st, &I::Anchored { drone: me, head: r.head, events: r.events });
                 Ok(G_WRITE)
             }
@@ -691,9 +819,17 @@ impl BorgProtocol {
                 if st.acct_u64(r.drone, Field::Kind)? != KIND_DRONE as u64 {
                     return Err("not a drone".into());
                 }
-                check_credential(st, c.chain_id, r.drone, r.newOwner, r.nullifier, &r.credential)?;
+                let iss = check_credential(
+                    st,
+                    c.chain_id,
+                    r.drone,
+                    r.newOwner,
+                    r.nullifier,
+                    &r.credential,
+                )?;
                 let id =
                     if r.newOwner.is_zero() { 0 } else { bind_owner(st, r.newOwner, r.nullifier)? };
+                note_issuer(st, id, iss)?;
                 st.set_acct_u64(r.drone, Field::OwnerId, id)?;
                 // The previous owner's control ends now.
                 st.set_addr(store::acct(r.drone, Field::Controller), Address::ZERO)?;
@@ -735,13 +871,7 @@ impl BorgProtocol {
                 Ok(G_WRITE)
             }
             Call::registerLocutus(r) => {
-                let free = !param(st, "locutus.free")?.is_zero();
-                if !free && !r.isPrivate {
-                    return Err(
-                        "public Locutus staking arrives in C2; development chains use locutus.free"
-                            .into(),
-                    );
-                }
+                // Anyone registers; paid channels need a stake (C2, `locutus::serves`).
                 let op = me.as_slice();
                 let idx = slot("loc.index", &[op]);
                 if st.get_u64(idx)? == 0 {
@@ -889,6 +1019,7 @@ impl ProtocolHooks for BorgProtocol {
         // System-transaction quota (CHAIN.md §4.3): zero-fee register, activate and anchor.
         let free_call = match selector {
             Some(s) if s == I::registerCall::SELECTOR => kind == 0,
+            Some(s) if s == I::registerDeviceCall::SELECTOR => kind == 0,
             Some(s) if s == I::activateCall::SELECTOR || s == I::anchorCall::SELECTOR => {
                 kind == KIND_DRONE as u64
             }

@@ -15,7 +15,7 @@
 | 結算失敗時出塊照常、再生費與獎勵一起延後、期間無人死亡 | ✅ | `a_halted_settlement_defers_fees_and_rewards_and_nobody_dies`（以 `settle.halt` 模擬；恢復後依序補算） |
 | 成熟期 14 天後開始收費 | ✅ | C1 `drone_lifecycle`（改為延後結算後仍通過） |
 | 暫停：主人每次 ≤ 30 期、每 365 期 ≤ 60 期；平台不受限；暫停期間不收費、不判死亡 | ✅ | `pauses_stop_the_fee_within_their_limits` |
-| 成熟期預支：`activate()` 時記 144 可用額度，放款時先扣回已用的部分 | ◐ | 額度與扣回已實作；鎖進推論通道在第三段（`InferChannel`） |
+| 成熟期預支：`activate()` 時記 144 可用額度，鎖進推論通道時鑄造，放款時先扣回已用的部分 | ✅ | 第三段 `a_channel_runs_on_the_maturation_credit_and_redeems_after_the_floor` |
 | 花費上限（平台與主人取較低者）、轉出下限 | ✅ | C1 |
 | 換金鑰不換地址（控制者或 drone 自己） | ✅ | `a_rotated_key_keeps_the_address_and_the_old_key_is_refused`；做法見 `docs/decisions/2026-11-09-key-rotation.md` |
 | 社交復原：5 位守護者中 3 位、48 小時延遲、期間可取消、復原期間暫停再生費；沒有守護者時由平台 | ✅ | `guardians_recover_a_drone_after_the_delay` |
@@ -50,3 +50,33 @@
 - 仲裁費由敗方付給仲裁者、`flag` 申訴期間凍結獎勵、平台停權與申訴：之後補上。
 - 族譜距離的迴避（鏈上還沒有族譜）、有未結案件者的迴避。
 - 檢查題的案件在鏈上看得出是檢查題（有承諾的答案）：陪審可以分辨，之後要改成看不出來。
+
+## 第三段：`InferChannel`、Locutus 質押與稽核、`DeviceRegistry`、`Hire`、`OwnerRegistry`
+
+| 項目 | 狀態 | 測試或說明 |
+|---|---|---|
+| Locutus 質押：任何帳戶都能登記；公開 Locutus 要有 `locutus.stake` 才能收付費通道（或平台的引導 Locutus、`locutus.free` 的開發鏈）；取消質押後 `locutus.unbond` 期才能領回，期間仍可罰沒 | ✅ | `fraud_reports_slash_and_delist_and_unstaking_waits` |
+| `InferChannel`：鎖定是託管（不受轉出下限）、同一付款人對同一 Locutus 只有一個通道、同主人不能開、成熟期預支只能鎖進通道、累計憑證每期兌付一次、下限期間的憑證延後兌付、死亡付款人的憑證失效、關閉延遲後退回、未用的預支銷毀並恢復額度 | ✅ | `a_channel_runs_on_the_maturation_credit_and_redeems_after_the_floor` |
+| 憑證驗章認得換過的金鑰 | ✅ | 以 `keys::resolve_sender` 比對付款人 |
+| 不符的檢舉：由其他質押中的公開 Locutus 抽 3 位判定（上訴到 7 位 good standing 的 drone）；成立第一次罰沒 50%、第二次 100% 並除名；一半給提出者、一半銷毀；寫入 `incidents` | ✅ | `fraud_reports_slash_and_delist_and_unstaking_waits` |
+| `DeviceRegistry`：設備以管理者的主人憑證自動登記（免費系統交易）、上限（登記與 `activate()` 時檢查）、解鎖（全部啟動中的 drone 滿 `device.unlock_days` 且期間沒有 incident、兩次解鎖的間隔、最多 `device.drone_max`）、`flag`／`bad_faith` 成立時重置 | ✅ | `device_caps_unlock_and_hosts_of_ownerless_drones`（重置未另外測試） |
+| 搬家：drone 選設備、設備接收，計入新設備的上限 | ✅ | 同上 |
+| 無主 drone 的宿主：`host.share` 預設 10%、上限 20%、只能調低；委託與雇用的報酬扣 2% 後分給宿主；移除要先通知 `host.notice`；沒有通知卻超過一天沒有錨定可被檢舉，設備 90 期不能解鎖 | ✅ | 同上 |
+| `Hire`：要約鎖定日薪 × 天數與推論預算；無主且 good standing、或主人指令 `allow_hire = true` 的 drone 才能接受；同時只有一個；同主人不能成立；每期結算放一天（2% 銷毀、宿主分成）；推論預算開通道（退款給雇主）；任一方結束要 `hire.notice`；drone 死亡、暫停或停止時退回未放款的日薪 | ✅ | `hiring_by_the_day_pays_daily_funds_inference_and_refunds_on_end` |
+| 雇用的當天爭議：該天的日薪暫扣，交 k=3 陪審依比例裁定 | ◐ | 已實作，與委託仲裁共用陪審；沒有獨立的測試 |
+| `OwnerRegistry`：平台維護的發行者清單（引導期）、每位主人每天新增 drone 的上限、封禁（同一證件不能再登記、名下 drone 視為無主、設備停止解鎖） | ✅ | `issuers_daily_limits_and_bans` |
+
+### 尚未包含（第三段）
+
+- 引導 Locutus 的收入上限 `bootstrap.locutus_share` 與退場；每期以信標指定稽核者（目前鏈下自行安排）；價格修改下一期才生效。
+- 憑證的期限 `owner.credential_ttl`（目前憑證沒有日期）、發行者被移除後的 30 天寬限期與編號轉移、零知識憑證的 precompile。
+- 兌付交易列入 Locutus 帳戶的免費配額。
+- 雇用的工作紀錄目前只記天數（`HiredDays`），沒有接到 `workRecord`。
+
+## C2 的驗收（CHAIN.md §6）對照
+
+| 驗收 | 狀態 |
+|---|---|
+| 100 個身份運行 14 天的整體模擬 | ⏳ 尚未做（各規則都有單獨的測試；下一步以開發鏈加速時間跑一次） |
+| 每天交 5 個垃圾單元的身份在 30 天內被作廢或餓死 | ⏳ 同上，需要陪審實際判定的模擬 |
+| 其餘各項 | 見上方三段的表 |

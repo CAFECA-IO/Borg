@@ -49,6 +49,9 @@
 | 金鑰託管 | `escrow` | `borg-protocol/src/escrow.rs` |
 | 結算、身份獎勵、發行與分配、暫停 | `economy`（`TRAINING_POOL`、`SUBSIDY_POOL`、`add_score`） | `borg-protocol/src/economy.rs` |
 | 陪審案件、good standing、conflict、incidents、ask／bad_faith | `jury::open`、`good_standing`、`conflict`、`add_incident` | `borg-protocol/src/jury.rs` |
+| Locutus 質押、推論通道、憑證、罰沒 | `locutus::serves`、`open_channel`、`voucher_digest`、`sign_voucher` | `borg-protocol/src/locutus.rs` |
+| 設備、上限、宿主分成、付給 drone 的報酬（2% 銷毀＋宿主） | `device::pay_earned`、`host_of`、`check_activate` | `borg-protocol/src/device.rs` |
+| 按天雇用 | `hire::settle` | `borg-protocol/src/hire.rs` |
 | 委託、工作紀錄 | `commission::work_record` | `borg-protocol/src/commission.rs` |
 | 協定內扣款（保證金、報酬鎖定）與延後銷毀 | `spend`、`burn_from_protocol` | `borg-protocol/src/lib.rs` |
 | 換金鑰、社交復原、簽署者對應 | `keys::resolve_sender`、`keys::check_signer` | `borg-protocol/src/keys.rs` |

@@ -464,6 +464,7 @@ fn settle_epoch(st: &mut Store<'_>, ended: u64) -> Result<(), String> {
     let mk = slot("eco.minted", &[]);
     let total = st.get(mk)?;
     st.set(mk, total + minted)?;
+    crate::hire::settle(st, ended)?;
     log(st, &I::Settled { epoch: ended, minted, burned, rewarded, died });
     Ok(())
 }

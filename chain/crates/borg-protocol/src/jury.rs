@@ -28,6 +28,8 @@ pub const KIND_AUDIT: u8 = 1;
 pub const KIND_COMMISSION: u8 = 2;
 pub const KIND_BAD_FAITH: u8 = 3;
 pub const KIND_REPORT: u8 = 4;
+/// A Locutus fraud report (options: `locutus::MATCH`, `locutus::MISMATCH`).
+pub const KIND_LOCUTUS: u8 = 5;
 
 /// Audit options.
 pub const ACCEPT: u8 = 1;
@@ -44,6 +46,7 @@ const STATUS_CLOSED: u64 = 3;
 /// Incident kinds.
 pub const INCIDENT_FLAG: u8 = 1;
 pub const INCIDENT_BAD_FAITH: u8 = 2;
+pub const INCIDENT_FRAUD: u8 = 3;
 
 const LEVEL_K: [u64; 3] = [3, 7, 0];
 
@@ -89,6 +92,11 @@ fn incident_epoch(st: &mut Store<'_>, a: Address) -> Result<Option<u64>, String>
     Ok(Some(st.get_u64(slot("inc", &[a.as_slice(), &(n - 1).to_be_bytes(), b"epoch"]))?))
 }
 
+/// Whether `a` has an incident recorded at or after epoch `since`.
+pub(crate) fn incident_since(st: &mut Store<'_>, a: Address, since: u64) -> Result<bool, String> {
+    Ok(matches!(incident_epoch(st, a)?, Some(i) if i >= since))
+}
+
 /// CHAIN.md §4.10.
 pub fn good_standing(st: &mut Store<'_>, a: Address) -> Result<bool, String> {
     if st.acct_u64(a, Field::Kind)? != KIND_DRONE as u64
@@ -122,6 +130,9 @@ pub(crate) fn add_incident(
     st.set_u64(f(b"epoch"), e)?;
     st.set_u64(f(b"case"), case)?;
     st.set_u64(nk, n + 1)?;
+    if kind == INCIDENT_FLAG || kind == INCIDENT_BAD_FAITH {
+        crate::device::on_incident(st, a)?;
+    }
     // A second bad_faith within a year goes to the platform for a suspension review.
     let mut recent = 0;
     for i in 0..=n {
@@ -253,8 +264,14 @@ pub(crate) fn open(
         }
         p = st.get_u64(c(p, "parent"))?;
     }
+    let raw = if kind == KIND_LOCUTUS && level == 1 {
+        // A fraud report is checked by other staked public Locutus.
+        crate::locutus::auditors(st, parties[1])?.into_iter().map(|a| (a, U256::from(1))).collect()
+    } else {
+        pool(st, kind, k)?
+    };
     let candidates: Vec<(Address, U256)> =
-        pool(st, kind, k)?.into_iter().filter(|(a, _)| !exclude.contains(a)).collect();
+        raw.into_iter().filter(|(a, _)| !exclude.contains(a)).collect();
     let total: U256 = candidates.iter().map(|(_, w)| *w).fold(U256::ZERO, |s, w| s + w);
     let mut chosen: Vec<Address> = Vec::new();
     let mut ownerless = false;
@@ -286,7 +303,8 @@ pub(crate) fn open(
                 bad = true;
             }
         }
-        let no_owner = st.acct_u64(pick, Field::OwnerId)? == 0;
+        let no_owner = st.acct_u64(pick, Field::Kind)? == KIND_DRONE as u64
+            && st.acct_u64(pick, Field::OwnerId)? == 0;
         if bad || (no_owner && ownerless) {
             continue;
         }
@@ -447,7 +465,11 @@ fn effects(st: &mut Store<'_>, root: u64, outcome: u8) -> Result<(), String> {
     let (a, b) = (st.get_addr(c(root, "a"))?, st.get_addr(c(root, "b"))?);
     match kind {
         KIND_AUDIT => crate::economy::audit_result(st, a, subject, outcome, root),
+        KIND_COMMISSION if crate::hire::is_hire_subject(subject) => {
+            crate::hire::dispute_result(st, subject, outcome)
+        }
         KIND_COMMISSION => crate::commission::dispute_result(st, subject, outcome),
+        KIND_LOCUTUS => crate::locutus::fraud_result(st, a, b, outcome, root),
         KIND_BAD_FAITH => {
             if outcome == BAD_FAITH {
                 add_incident(st, b, INCIDENT_BAD_FAITH, root)?;
@@ -743,6 +765,16 @@ pub(crate) fn default_param(name: &str) -> Option<U256> {
 /// Opens a k = 3 audit of a sampled unit (economy).
 pub(crate) fn open_audit(st: &mut Store<'_>, account: Address, unit: B256) -> Result<u64, String> {
     open(st, KIND_AUDIT, unit, [account, Address::ZERO], 1, 0, B256::ZERO)
+}
+
+/// Opens a fraud report against Locutus `op` (other Locutus judge it).
+pub(crate) fn open_fraud(
+    st: &mut Store<'_>,
+    subject: B256,
+    reporter: Address,
+    op: Address,
+) -> Result<u64, String> {
+    open(st, KIND_LOCUTUS, subject, [reporter, op], 1, 0, B256::ZERO)
 }
 
 /// Opens a k = 3 commission dispute (work-record jurors).

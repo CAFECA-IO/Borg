@@ -337,16 +337,18 @@ fn locutus_registry() {
         n.proto(&p, I::setParamCall { name: "locutus.free".into(), value: U256::ZERO }, false)
             .unwrap()
     );
+    // C2: anyone registers; without a stake a public Locutus serves no paid channels.
     let op2 = fresh();
     n.exec(&p, op2.address(), nanite(1), vec![], false).unwrap();
     assert!(
-        !n.proto(
+        n.proto(
             &op2,
             I::registerLocutusCall { endpoint: "x".into(), isPrivate: false, vision: false },
             false
         )
         .unwrap()
     );
+    assert!(!n.call(I::locutusOfCall { operator: op2.address() }).serves);
     assert!(
         n.proto(
             &op2,

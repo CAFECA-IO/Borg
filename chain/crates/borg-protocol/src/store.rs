@@ -66,6 +66,18 @@ pub enum Field {
     AuditBoostUntil = 30,
     /// Last epoch with a sampled unit (at least one a week).
     LastSampled = 31,
+    /// The device hosting the drone, and the one it chose (two-step move).
+    Device = 32,
+    DeviceWanted = 33,
+    /// An ownerless drone's host share (percent).
+    HostShare = 34,
+    /// Epoch from which the host's removal notice takes effect.
+    RemovalAt = 35,
+    /// Block of the last anchor (downtime reports).
+    AnchorBlock = 36,
+    /// The drone's active hire, and days hired in total.
+    Hired = 37,
+    HiredDays = 38,
 }
 
 /// Account field slot.

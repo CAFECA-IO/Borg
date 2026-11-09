@@ -37,8 +37,8 @@ pub trait StateAccess {
     /// Moves `amount` from `from` to `to`; `to = None` burns it. Fails without effect when the
     /// balance is short.
     fn transfer(&mut self, from: Address, to: Option<Address>, amount: U256) -> Result<(), String>;
-    /// Creates `amount` in `to` (the protocol's issuance at settlement). Only the start-of-block
-    /// state supports it.
+    /// Creates `amount` in `to` (the protocol's issuance: settlement, the maturation credit).
+    /// The start-of-block state and calls support it.
     fn mint(&mut self, _to: Address, _amount: U256) -> Result<(), String> {
         Err("minting is not available here".into())
     }
@@ -294,6 +294,12 @@ impl<CTX: ContextTr> StateAccess for JournalAccess<'_, CTX> {
     fn balance(&mut self, address: Address) -> Result<U256, String> {
         let j = self.0.journal_mut();
         Ok(j.load_account(address).map_err(|e| format!("{e:?}"))?.data.info.balance)
+    }
+
+    fn mint(&mut self, to: Address, amount: U256) -> Result<(), String> {
+        let j = self.0.journal_mut();
+        j.load_account(to).map_err(|e| format!("{e:?}"))?;
+        j.balance_incr(to, amount).map_err(|e| format!("{e:?}"))
     }
 
     fn transfer(&mut self, from: Address, to: Option<Address>, amount: U256) -> Result<(), String> {

@@ -82,9 +82,7 @@ fn pay_provider(st: &mut Store<'_>, id: u64, amount: U256) -> Result<(), String>
         return Ok(());
     }
     let p = st.get_addr(k(id, "provider"))?;
-    let fee = (amount * U256::from(2) / U256::from(100)).max(U256::from(NANITE / 10)).min(amount);
-    crate::burn_from_protocol(st, fee)?;
-    pay_out(st, p, amount - fee)?;
+    let fee = crate::device::pay_earned(st, p, amount)?;
     let e = crate::epoch(st)?;
     let n = st.get_u64(wr(p, e, "n"))?;
     st.set_u64(wr(p, e, "n"), n + 1)?;

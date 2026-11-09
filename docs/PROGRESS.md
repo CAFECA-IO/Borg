@@ -34,7 +34,7 @@
 | 金鑰保存（`borg-keystore`，PLAN §11.5） | ◐ 測試網完成 | `borg-keystore`：TPM 2.0 封存（直接對 `/dev/tpmrm0`，不需 libtss2）、v3 keystore、行程保護；`borg-chain` 與 `locutusd` 改用，正式鏈拒絕明文與命令列金鑰。三台測試網機器與三台的 Locutus（含供應 sinobee.ai 的 .147）已轉換並刪除明文。剩：libp2p `node.key`、`droned`／`borg-host` 整合（M7） |
 | 鏈 C2 ① 結算、再生、發行、花費上限、換金鑰、社交復原、成熟期預支、冪等鍵 | ✅ | `docs/C2-STATUS.md`。換金鑰採簽署者對應（`docs/decisions/2026-11-09-key-rotation.md`）。成熟期預支鎖進推論通道留到 ③；測試網尚未升級到這個版本 |
 | 鏈 C2 ② `Commission`、陪審、good standing、`ask`／`bad_faith`、`incidents` | ✅ | 含抽樣審核與推估扣減（`docs/C2-STATUS.md`）；使用分潤、仲裁費、停權申訴尚未做 |
-| 鏈 C2 ③ `InferChannel`、Locutus 質押與稽核、`DeviceRegistry`、`Hire`、`OwnerRegistry` | ⏳ | |
+| 鏈 C2 ③ `InferChannel`、Locutus 質押與稽核、`DeviceRegistry`、`Hire`、`OwnerRegistry` | ✅ | `docs/C2-STATUS.md`；剩整體模擬（100 個身份 14 天、垃圾單元）與少數細項 |
 | M4 其餘：8 階段與心跳、驅力與議程、上下文預算、`delegate`、唯讀平行、決策紀錄、睡眠反思、經驗試用區、失敗管線其餘 | ⏳ | |
 | M5 前沿檢查 | ⏳ | M4 之後 |
 
@@ -42,7 +42,8 @@
 
 | 日期 | 內容 | commit |
 |---|---|---|
-| 2026-11-09 | 鏈 C2 ②：陪審原語、good standing、`Commission`、`ask`／`bad_faith`、抽樣審核 | 本次 |
+| 2026-11-09 | 鏈 C2 ③：推論通道、Locutus 質押與罰沒、設備與宿主、按天雇用、主人登錄 | 本次 |
+| 2026-11-09 | 鏈 C2 ②：陪審原語、good standing、`Commission`、`ask`／`bad_faith`、抽樣審核 | 8f0a98e |
 | 2026-11-09 | 鏈 C2 ①：結算、身份獎勵、發行與分配、暫停、延後結算、換金鑰與社交復原 | 08a401f |
 | 2026-11-09 | .147 Locutus（sinobee.ai）改用 keystore | d9ee490 |
 | 2026-11-09 | 金鑰保存：`borg-keystore`（TPM 封存、v3）、`borg-chain`／`locutusd` 改用，測試網轉換完成 | 2e3aa4c |
