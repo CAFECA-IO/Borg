@@ -37,6 +37,7 @@ sha2.workspace = true
 ureq = { version = "2.12", features = ["json"] }
 rand = "0.8"
 bolt-net.workspace = true
+borg-keystore = { path = "../../../crates/borg-keystore" }
 
 [dev-dependencies]
 bolt-chain.workspace = true

@@ -131,25 +131,25 @@ pub fn genesis(a: &GenesisArgs) -> Result<serde_json::Value> {
         accts
     } else {
         match a.validators {
-        Some(n) => {
-            let vs = g["devValidators"].as_array_mut().context("template devValidators")?;
-            if n > vs.len() {
-                bail!("--validators {n}: the template has {} development validators", vs.len());
+            Some(n) => {
+                let vs = g["devValidators"].as_array_mut().context("template devValidators")?;
+                if n > vs.len() {
+                    bail!("--validators {n}: the template has {} development validators", vs.len());
+                }
+                vs.truncate(n);
+                let accounts = (0..n)
+                    .map(|i| {
+                        borg_protocol::address_of(&dev_validator_key(i)).map_err(anyhow::Error::msg)
+                    })
+                    .collect::<Result<Vec<Address>>>()?;
+                // The block producer the protocol records is the fee recipient: make it the account
+                // that signs receipts, so faults land on the validator that receipted.
+                for (v, a) in vs.iter_mut().zip(&accounts) {
+                    v["feeRecipient"] = format!("{a:#x}").into();
+                }
+                accounts
             }
-            vs.truncate(n);
-            let accounts = (0..n)
-                .map(|i| {
-                    borg_protocol::address_of(&dev_validator_key(i)).map_err(anyhow::Error::msg)
-                })
-                .collect::<Result<Vec<Address>>>()?;
-            // The block producer the protocol records is the fee recipient: make it the account
-            // that signs receipts, so faults land on the validator that receipted.
-            for (v, a) in vs.iter_mut().zip(&accounts) {
-                v["feeRecipient"] = format!("{a:#x}").into();
-            }
-            accounts
-        }
-        None => Vec::new(),
+            None => Vec::new(),
         }
     };
     let storage = borg_protocol::genesis_storage_with(platform, issuer, &refs, &accounts)

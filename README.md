@@ -9,7 +9,7 @@ Borg 是一群自主的 AI 節點——**drone**——組成的 **Collective**�
 ## 目錄
 
 ```
-crates/          Rust workspace（18 個 crate，各 crate 的用途見 docs/COMPONENTS.md）
+crates/          Rust workspace（19 個 crate，各 crate 的用途見 docs/COMPONENTS.md）
   borg-types       共用型別：雜湊、動作、動作類別表、nanite 單位
   borg-events      事件日誌：雜湊鏈、意圖與冪等鍵、blob 儲存、輸入可重建、重播紀錄
   borg-directive   指令格式與規則引擎（forbid → judge → allow）、裁決組合
@@ -26,6 +26,7 @@ crates/          Rust workspace（18 個 crate，各 crate 的用途見 docs/COM
   borg-tools       工具格式、自我測試、安裝
   borg-vinculum    Vinculum 用戶端與 git-remote-borg
   borg-locutus     Locutus 節點（locutusd）
+  borg-keystore    金鑰保存：TPM 封存的 keystore 密碼、v3 keystore（鏈也使用）
   borg-hive、borg-genome   之後的里程碑（目前是空殼）
 chain/           Borg 鏈：Boltchain 副本（UPSTREAM.md、PATCHES.md）＋ crates/borg-protocol、crates/borg-node（borg-chain）
 eval/tasks/      評估任務（TOML：請求、初始檔案、檢查指令）

@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/borg-types",
+    "crates/borg-keystore",
     "crates/borg-events",
     "crates/borg-directive",
     "crates/borg-mind",

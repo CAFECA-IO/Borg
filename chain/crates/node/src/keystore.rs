@@ -24,6 +24,9 @@ type Aes128Ctr = ctr::Ctr128BE<aes::Aes128>;
 /// Reads the password for `what` (e.g. "validator key v1.json"); `confirm` asks twice on a
 /// terminal (for new files).
 pub fn password(what: &str, confirm: bool) -> Result<String> {
+    if let Some(p) = PRESET.get() {
+        return Ok(p.clone());
+    }
     if let Ok(path) = std::env::var("BOLT_PASSWORD_FILE") {
         let s = std::fs::read_to_string(&path).with_context(|| format!("reading {path}"))?;
         return Ok(s.trim_end_matches(['\n', '\r']).to_string());
@@ -43,6 +46,14 @@ pub fn password(what: &str, confirm: bool) -> Result<String> {
         ensure!(p == again, "the passwords differ");
     }
     Ok(p)
+}
+
+static PRESET: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// Sets the password every keystore of this process opens with, ahead of the variables and the
+/// prompt (Borg: unsealed from the machine's TPM, so it never sits in a file or the environment).
+pub fn set_password(p: String) {
+    let _ = PRESET.set(p);
 }
 
 static LAST: parking_lot::Mutex<Option<String>> = parking_lot::Mutex::new(None);

@@ -1,6 +1,6 @@
 # Borg 測試網（.146、.147、.149）
 
-> 2026-11-09 建立。三台實體機器組成的輕量 Borg 鏈，給 Locutus 節點登記、drone 與 Vinculum 的實機測試用。開發用：BLS 與帳戶金鑰以明文存在各機器，信標分片經命令列參數傳入，不放有價值的東西。這是 PLAN §11.5 允許的開發鏈例外；正式的金鑰保存在 M7 實作。
+> 2026-11-09 建立。三台實體機器組成的輕量 Borg 鏈，給 Locutus 節點登記、drone 與 Vinculum 的實機測試用。開發用，不放有價值的東西。2026-11-09 起金鑰都是 keystore、密碼封存在各機器的 TPM（PLAN §11.5，見「金鑰」一節），命令列上沒有任何祕密。
 
 ## 組成
 
@@ -24,7 +24,7 @@
 
 - `bin/borg-chain`：`cargo zigbuild --release --target x86_64-unknown-linux-gnu.2.31` 建出（mdbx 需要 `-Wno-date-time`、空的 `asm/cachectl.h`、連結 libgcc.a，見下）。
 - `genesis.json`：`deploy/testnet/genesis.sh` 產生，sha256 `aab26c91573e5dc9…`，三台相同。
-- `keys/`：`bls-*.json`（`borg-chain keys`）、`node.key`（libp2p）、`account.key`（secp256k1，`borg-chain account-new`）、`beacon-share`。
+- `keys/`：`password.seal`（封存在本機 TPM 的 keystore 密碼）、`bls-*.ks.json`（EIP-2335）、`account.json`（v3）、`beacon.json`（v3，含 `beaconIndex`）、.147 另有 `platform.json`、`issuer.json`；`node.key`（libp2p 身分，明文、0600）。
 - `data/`、`node.log`、`node.pid`。
 - `locutus-reg/locutus.toml`：Locutus 設定加上 `key_file` 與 `chain_url = "http://127.0.0.1:8555"`。
 
@@ -38,11 +38,21 @@ curl -s -XPOST -H content-type:application/json \
   --data '{"jsonrpc":"2.0","id":1,"method":"eth_blockNumber","params":[]}' http://127.0.0.1:8555
 ```
 
-平台操作在 .147（`borg-chain admin --key keys/platform.key --rpc http://127.0.0.1:8555 …`）：`beacon-committee --deal FILE`、`escrow-keys HEX…`、`param NAME VALUE`、`fund ADDRESS NANITE`。每個指令等到收據才回來。
+平台操作在 .147（`borg-chain --seal keys/password.seal admin --key keys/platform.json --rpc http://127.0.0.1:8555 …`）：`beacon-committee --deal FILE`、`escrow-keys HEX…`、`param NAME VALUE`、`fund ADDRESS NANITE`。每個指令等到收據才回來。
 
 - 行程以 `nohup` 啟動，**機器重開後不會自己起來**，要再執行 `start.sh`。要長期運作需改成 systemd 服務（尚未做，需主人同意）。
 - 同時重啟三台時共識會因 round 退避停約 3 分鐘再恢復；逐台重啟較快，但 .147 一停就少 2 席、整條鏈停住，直到它回來。
 - 換創世要清掉三台的 `data/` 並重新登記 Locutus。
+
+## 金鑰
+
+- 每台機器一個隨機密碼，以 `borg-chain seal-password` 封存在本機 TPM（`keys/password.seal`）；所有 keystore 都用它加密。封存檔複製到別台機器解不開（TPM 的 Load 會失敗）。
+- `borg` 使用者在 `tss` 群組（能讀寫 `/dev/tpmrm0`），2026-11-09 主人同意後加入。
+- 轉換：`deploy/testnet/migrate-keys.sh` 建立 keystore（保留明文），節點以 keystore 正常運作後 `migrate-keys.sh --remove-plain` 以 `shred` 刪除明文。三台都已完成；.147 的 `beacon-deal.json`（所有分片）也已刪除。
+- `start.sh` 以 `--seal keys/password.seal` 啟動，信標分片用 `--beacon-share-file`。
+- .146、.149 的 Locutus 金鑰改為 `/srv/locutus-vision/locutus.json`（v3），設定加上 `password_seal`；.146 的服務是 systemd 的 `borg-locutus-vision`，.149 以 `/srv/locutus-vision/start.sh` 啟動。
+- **TPM 被清除或主機板更換時金鑰無法還原**（測試網沒有離線備份）。
+- 尚未處理：.147 的 Locutus 金鑰（`/srv/locutus/locutus.key`，供應 sinobee.ai，重啟需要主人同意）；各機器的 libp2p `node.key` 仍是明文（身分金鑰，不涉及資金）。
 
 ## Locutus 登記
 

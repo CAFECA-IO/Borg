@@ -35,6 +35,7 @@
 | Locutus 協定（請求、回覆簽章、計量） | `LocutusRequest`、`LocutusReply`、`P2pLocutus`、`Meter` | `borg-locutus` |
 | 基本能力（sys、sense、mem） | `Executor`、`SandboxExecutor`、`sense_self`、`recall` | `borg-organs` |
 | 任務迴圈、裁決者、審查、重播 | `Kernel`、`KernelConfig`、`daemon::spawn` | `borg-kernel` |
+| 金鑰保存：TPM 封存密碼、v3 keystore、載入金鑰（正式鏈拒絕明文）、行程保護 | `SealedPassword`、`Sealed`、`v3::encrypt`／`decrypt`、`load_secret`、`Password`、`allow_plaintext`、`harden_process`、`write_new_private` | `borg-keystore`（鏈的 workspace 以路徑使用） |
 | 工具發布、安裝、勘誤 | `toolpkg::publish`／`install`／`check_errata` | `borg-bin` |
 
 ## 2. 鏈（`chain/`）
@@ -57,7 +58,8 @@
 | 重複的東西 | 出現在 | 方向 |
 |---|---|---|
 | `key_from_hex`、`parse_addr`、`address_of`、`addr_hex` | `borg-directive`、`borg-chain`、`borg-rpc`、`borg-locutus` | 金鑰保存（`borg-keystore`）完成時一起收進一個 crate |
-| 讀明文金鑰檔（`key_arg`、`drone.key`、`owner.key`） | `borg-bin`、`borg-node` | 改用 `borg-keystore`（PLAN §11.5） |
+| 讀明文金鑰檔（`drone.key`、`owner.key`） | `borg-bin` | M7 改用 `borg-keystore`（`borg-node`、`locutusd` 已改） |
+| v3 keystore | `borg-keystore::v3`、上游 `node/src/keystore.rs` | 上游的留給 BLS（EIP-2335）與上游指令；Borg 的程式用 `borg-keystore` |
 
 ## 4. 規則
 

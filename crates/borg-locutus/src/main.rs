@@ -9,7 +9,9 @@
 //! 設定（TOML）：
 //!
 //! ```toml
-//! key_file     = "locutus.key"                     # hex 私鑰，init 產生（權限 600）
+//! key_file     = "locutus.key"                     # 帳戶金鑰：v3 keystore（init 產生，權限 600）
+//! # password_seal = "password.seal"                 # 封存在本機 TPM 的 keystore 密碼（borg-chain seal-password）；
+//!                                                   # 沒有時在終端機輸入。明文 hex 只在開發鏈或沒有 chain_url 時接受（PLAN §11.5）
 //! listen       = ["/ip4/0.0.0.0/tcp/4710"]
 //! announce     = "/ip4/211.22.118.147/tcp/4710"     # 登記到鏈上的位址（會加上 /p2p/<節點 ID>）
 //! model        = "qwen3.8-flash-next-iq3_s"          # 服務的模型 id
@@ -57,6 +59,8 @@ use std::time::Duration;
 #[derive(Deserialize)]
 struct Cfg {
     key_file: PathBuf,
+    #[serde(default)]
+    password_seal: Option<PathBuf>,
     listen: Vec<String>,
     #[serde(default)]
     announce: Option<String>,
@@ -141,11 +145,43 @@ fn rel(base: &Path, p: &Path) -> PathBuf {
     }
 }
 
+fn password(cfg: &Cfg, base: &Path) -> Option<PathBuf> {
+    cfg.password_seal.as_ref().map(|s| rel(base, s))
+}
+
+/// Plaintext key files: without a chain (development) or on a development chain only.
+fn plaintext_ok(cfg: &Cfg) -> Result<bool, String> {
+    let Some(url) = &cfg.chain_url else {
+        return Ok(true);
+    };
+    let body = ureq::post(url)
+        .header("content-type", "application/json")
+        .send(r#"{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}"#)
+        .map_err(|e| format!("{url}: {e}"))?
+        .body_mut()
+        .read_to_string()
+        .map_err(|e| format!("{url}: {e}"))?;
+    let v: serde_json::Value = serde_json::from_str(&body).map_err(|e| format!("{url}: {e}"))?;
+    let id = v["result"]
+        .as_str()
+        .and_then(|s| u64::from_str_radix(s.trim_start_matches("0x"), 16).ok())
+        .ok_or(format!("{url}: no chain id"))?;
+    Ok(borg_keystore::allow_plaintext(id))
+}
+
 fn key(cfg: &Cfg, base: &Path) -> Result<Key, String> {
     let p = rel(base, &cfg.key_file);
     let text = std::fs::read_to_string(&p)
         .map_err(|e| format!("{}: {e} (run locutusd init)", p.display()))?;
-    Key::from_hex(text.trim()).map_err(|e| e.to_string())
+    let plain = !borg_keystore::is_keystore(&text) && plaintext_ok(cfg)?;
+    drop(text);
+    let seal = password(cfg, base);
+    let k = borg_keystore::load_secret(
+        &p,
+        &borg_keystore::Password::from_seal(seal.as_deref()),
+        plain,
+    )?;
+    Key::from_hex(&hex::encode(*k)).map_err(|e| e.to_string())
 }
 
 fn init(args: &[String]) -> Result<(), String> {
@@ -153,13 +189,18 @@ fn init(args: &[String]) -> Result<(), String> {
     let p = rel(&base, &cfg.key_file);
     if !p.exists() {
         let k = Key::generate().map_err(|e| e.to_string())?;
-        std::fs::write(&p, k.to_hex()).map_err(|e| e.to_string())?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600))
-                .map_err(|e| e.to_string())?;
-        }
+        let secret = unhex(&k.to_hex())?;
+        let addr = hex::decode(k.address().trim_start_matches("0x")).map_err(|e| e.to_string())?;
+        let pw = borg_keystore::Password::from_seal(password(&cfg, &base).as_deref())
+            .get(&format!("new key {}", p.display()))?;
+        let v = borg_keystore::v3::encrypt(
+            &secret,
+            &addr,
+            &pw,
+            borg_keystore::v3::LOG_N,
+            serde_json::json!({}),
+        )?;
+        borg_keystore::write_new_private(&p, format!("{v}\n").as_bytes())?;
     }
     let k = key(&cfg, &base)?;
     println!("address {}", k.address());
@@ -362,7 +403,12 @@ fn run(args: &[String]) -> Result<(), String> {
     }
 }
 
+fn unhex(h: &str) -> Result<Vec<u8>, String> {
+    hex::decode(h.trim_start_matches("0x")).map_err(|e| e.to_string())
+}
+
 fn main() -> ExitCode {
+    borg_keystore::harden_process();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let r = match args.first().map(String::as_str) {
         Some("init") => init(&args[1..]),

@@ -1,0 +1,21 @@
+# Versions are written out (no workspace inheritance): the chain workspace (`chain/`) uses this
+# crate by path as well.
+[package]
+name = "borg-keystore"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Key storage without plaintext on disk (PLAN §11.5): TPM 2.0 sealing, process hardening"
+
+[dependencies]
+hex = "0.4.3"
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+zeroize = "1.8"
+getrandom = "0.2"
+scrypt = { version = "0.11", default-features = false }
+aes = "0.8"
+ctr = "0.9"
+sha3 = "0.10.9"
+rpassword = "7"

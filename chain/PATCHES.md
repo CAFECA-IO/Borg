@@ -12,6 +12,7 @@
 | `crates/rpc/src/call.rs` | `eth_call`／`eth_estimateGas` 的 EVM 使用 `BoltPrecompiles` | 以 `eth_call` 讀取協定狀態 |
 | `crates/rpc/src/lib.rs` | `HeadState` 實作 `protocol_check`（對最新狀態執行 `validate_tx`） | 交易池收單時就套用帳戶規則 |
 | `crates/txpool/src/lib.rs` | `AccountState::protocol_check`（預設不檢查）、`AddError::Protocol`、`PooledTx::free`（免費交易的 tip 視為 0、成本只有 value） | 收單時拒絕違規交易；免費系統交易能排進區塊 |
+| `crates/node/src/keystore.rs` | `set_password()`：預先設定這個行程開啟 keystore 用的密碼，優先於 `BOLT_PASSWORD_FILE`、`BOLT_PASSWORD` 與終端機 | 金鑰保存（PLAN §11.5）：密碼由 TPM 解封，不放在檔案或環境變數 |
 | `crates/node/src/devnet.rs` | `DevnetArgs.host`（`#[arg(skip)]`），交給 RPC 的 `bolt_hostBlocks`／`bolt_getBlocks` | Vinculum 物件（C1.5）：`borg-chain devnet` 以 `<datadir>/objects/` 保存 git 物件區塊 |
 | `crates/node/src/validator.rs` | `Extension` 介面（`on_tx`、`on_message`、`on_tick`）、`Validator::run_with`（`run` 不變）、`ValidatorArgs.ext`／`.host`（`#[arg(skip)]`）；交易池收單（本機與 gossip）時交給擴充、共識主題上解不出共識訊息的交給擴充並可回送、約每秒一次加入擴充的交易 | 多驗證者節點的 Borg 擴充（C1.5）：收錄回執的交換與檢舉、信標分片自動送出；`borg-chain validator` 的 Vinculum 物件保存 |
 | `crates/node/src/follow.rs` | `ValidatorArgs` 加上兩個新欄位 | 同上 |

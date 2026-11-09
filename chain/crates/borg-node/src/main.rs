@@ -12,6 +12,11 @@
 //! borg-chain beacon-sign --share 0x… --epoch N
 //! borg-chain receipt-sign --key 0x… --tx 0x… --seen-block N
 //! ```
+//!
+//! Keys (PLAN §11.5): `seal-password` seals a random password to this machine's TPM; with
+//! `--seal FILE` every keystore (BLS EIP-2335, account and beacon-share v3) opens with it, so no
+//! password or key sits in a file, an argument or the environment. Plaintext keys and keys given
+//! on the command line are accepted on development chains only (`borg_keystore::DEV_CHAIN_IDS`).
 
 use alloy_primitives::{Address, B256};
 use anyhow::{Context, Result};
@@ -23,6 +28,10 @@ use clap::{Parser, Subcommand};
 #[derive(Debug, Parser)]
 #[command(name = "borg-chain", version, about = "Borg chain node (Boltchain + Borg protocol)")]
 struct Cli {
+    /// Keystore password sealed to this machine's TPM (`seal-password`). Without it encrypted
+    /// keys are asked for on the terminal.
+    #[arg(long, global = true)]
+    seal: Option<std::path::PathBuf>,
     #[command(subcommand)]
     command: Command,
 }
@@ -35,8 +44,26 @@ enum Command {
     Devnet(boltchain::devnet::DevnetArgs),
     /// Prints the development platform and issuer keys (insecure, public).
     DevKeys,
-    /// Prints the address of an account key (hex, or a file holding it).
+    /// Prints the address of an account key (a keystore, or a plain hex file / value).
     Address { key: String },
+    /// Makes a random keystore password, seals it to this machine's TPM and writes FILE. Use it
+    /// with `--seal FILE`; the sealed file opens on no other machine.
+    SealPassword {
+        #[arg(long)]
+        out: std::path::PathBuf,
+    },
+    /// Encrypts a plain account key (hex) or beacon share (`INDEX:HEX`, with `--beacon`) into a
+    /// v3 keystore. BLS keys: `keys encrypt`. Delete the plain file once the node runs with it.
+    EncryptKey {
+        /// Plain key file.
+        #[arg(long = "in")]
+        input: std::path::PathBuf,
+        #[arg(long)]
+        out: std::path::PathBuf,
+        /// The file holds a beacon share `INDEX:HEX`.
+        #[arg(long)]
+        beacon: bool,
+    },
     /// Prints the libp2p peer id of a node key (creating the key if missing), for `--bootnode`.
     NodeId {
         #[arg(long)]
@@ -45,15 +72,18 @@ enum Command {
     /// BLS validator keys (`new`, `show`, …), as `boltchain keys`.
     #[command(subcommand)]
     Keys(boltchain::keys::KeysCmd),
-    /// Writes a new random account key (secp256k1, hex, 0600) and prints its address and its
-    /// compressed public key (for `setEscrowKeys`).
+    /// Writes a new random account key (secp256k1; a v3 keystore, 0600) and prints its address
+    /// and its compressed public key (for `setEscrowKeys`).
     AccountNew {
         #[arg(long)]
         out: std::path::PathBuf,
+        /// Write plain hex instead (development chains only).
+        #[arg(long)]
+        plain: bool,
     },
     /// Platform administration on a running node (signed with the platform's key).
     Admin {
-        /// Platform account key (hex, or a file holding it).
+        /// Platform account key (a keystore; plain hex on development chains).
         #[arg(long)]
         key: String,
         /// JSON-RPC of a node.
@@ -157,8 +187,11 @@ fn admin_send_to(
         Ok(v["result"].clone())
     };
     let signer = alloy_signer_local::PrivateKeySigner::from_bytes(&B256::from(*key))?;
-    let hexu = |v: &serde_json::Value| u64::from_str_radix(v.as_str().unwrap_or("0x0").trim_start_matches("0x"), 16);
-    let nonce = hexu(&call("eth_getTransactionCount", serde_json::json!([signer.address(), "pending"]))?)?;
+    let hexu = |v: &serde_json::Value| {
+        u64::from_str_radix(v.as_str().unwrap_or("0x0").trim_start_matches("0x"), 16)
+    };
+    let nonce =
+        hexu(&call("eth_getTransactionCount", serde_json::json!([signer.address(), "pending"]))?)?;
     let chain_id = hexu(&call("eth_chainId", serde_json::json!([]))?)?;
     let price = hexu(&call("eth_gasPrice", serde_json::json!([]))?)?;
     let mut t = TxEip1559 {
@@ -199,15 +232,82 @@ struct BorgValidatorArgs {
     /// it the node validates blocks but takes no part in receipts or the beacon.
     #[arg(long)]
     account_key: Option<String>,
-    /// This node's beacon share, `INDEX:HEX` (from `beacon-deal`, index from 1).
+    /// This node's beacon share, `INDEX:HEX` (from `beacon-deal`, index from 1). Development
+    /// chains only: elsewhere use `--beacon-share-file`.
     #[arg(long)]
     beacon_share: Option<String>,
+    /// This node's beacon share as a keystore (`encrypt-key --beacon`).
+    #[arg(long, conflicts_with = "beacon_share")]
+    beacon_share_file: Option<std::path::PathBuf>,
 }
 
-fn key_arg(s: &str) -> Result<[u8; 32]> {
-    let t =
-        if std::path::Path::new(s).is_file() { std::fs::read_to_string(s)? } else { s.to_owned() };
-    hex32(&t)
+/// Loads a 32-byte key: a keystore file (opened with the sealed password or the terminal), or —
+/// on development chains (`plaintext_ok`) — a plain hex file or a hex value.
+fn key_arg(s: &str, seal: Option<&std::path::Path>, plaintext_ok: bool) -> Result<[u8; 32]> {
+    let p = std::path::Path::new(s);
+    if p.is_file() {
+        let k =
+            borg_keystore::load_secret(p, &borg_keystore::Password::from_seal(seal), plaintext_ok)
+                .map_err(anyhow::Error::msg)?;
+        return Ok(*k);
+    }
+    anyhow::ensure!(
+        plaintext_ok,
+        "a key on the command line is accepted on development chains only (PLAN §11.5); give a keystore file"
+    );
+    hex32(s)
+}
+
+fn plaintext_ok(chain_id: u64) -> bool {
+    borg_keystore::allow_plaintext(chain_id)
+}
+
+/// A beacon share keystore: the v3 secret plus `beaconIndex`.
+fn beacon_share_file(
+    p: &std::path::Path,
+    seal: Option<&std::path::Path>,
+    plain: bool,
+) -> Result<(u8, [u8; 32])> {
+    let text = std::fs::read_to_string(p).with_context(|| p.display().to_string())?;
+    if !borg_keystore::is_keystore(&text) {
+        anyhow::ensure!(
+            plain,
+            "{}: a plaintext beacon share; this chain accepts keystores only",
+            p.display()
+        );
+        let (i, h) = text.trim().split_once(':').context("INDEX:HEX")?;
+        return Ok((i.parse()?, hex32(h)?));
+    }
+    let v: serde_json::Value = serde_json::from_str(&text)?;
+    let i = v["beaconIndex"].as_u64().context("keystore has no beaconIndex")? as u8;
+    let s = borg_keystore::v3::decrypt(
+        &v,
+        &borg_keystore::Password::from_seal(seal)
+            .get(&p.display().to_string())
+            .map_err(anyhow::Error::msg)?,
+    )
+    .map_err(anyhow::Error::msg)?;
+    Ok((i, s.as_slice().try_into().context("a 32-byte share")?))
+}
+
+/// Writes a v3 keystore of `secret` (password from `--seal` or the terminal).
+fn write_keystore(
+    out: &std::path::Path,
+    secret: &[u8],
+    address: &[u8],
+    extra: serde_json::Value,
+    seal: Option<&std::path::Path>,
+) -> Result<()> {
+    let pw = borg_keystore::Password::from_seal(seal)
+        .get(&format!("new keystore {}", out.display()))
+        .map_err(anyhow::Error::msg)?;
+    let v = borg_keystore::v3::encrypt(secret, address, &pw, borg_keystore::v3::LOG_N, extra)
+        .map_err(anyhow::Error::msg)?;
+    borg_keystore::write_new_private(
+        out,
+        format!("{}\n", serde_json::to_string_pretty(&v)?).as_bytes(),
+    )
+    .map_err(anyhow::Error::msg)
 }
 
 fn hex32(s: &str) -> Result<[u8; 32]> {
@@ -223,7 +323,17 @@ fn main() -> Result<()> {
         )
         .with_ansi(std::io::IsTerminal::is_terminal(&std::io::stdout()))
         .init();
-    match Cli::parse().command {
+    let cli = Cli::parse();
+    borg_keystore::harden_process();
+    let seal = cli.seal.clone();
+    let seal = seal.as_deref();
+    if let Some(s) = seal {
+        // BLS keystores (upstream loader) open with the unsealed password too.
+        boltchain::keystore::set_password(
+            borg_keystore::SealedPassword::open(s).map_err(anyhow::Error::msg)?.to_string(),
+        );
+    }
+    match cli.command {
         Command::Genesis(a) => {
             let g = genesis(&a)?;
             let json = serde_json::to_string_pretty(&g)?;
@@ -246,19 +356,40 @@ fn main() -> Result<()> {
             borg_protocol::install();
             let objects = borg_node::objects::ObjectStore::open(&a.v.datadir.join("objects"))?;
             a.v.host = Some(std::sync::Arc::new(objects));
+            let genesis =
+                bolt_primitives::Genesis::from_json(&std::fs::read_to_string(&a.v.genesis)?)
+                    .context("genesis")?;
+            let chain_id = genesis.config.chain_id;
+            let plain = plaintext_ok(chain_id);
+            for k in &a.v.key {
+                let text = std::fs::read_to_string(k).with_context(|| k.display().to_string())?;
+                if !borg_keystore::is_keystore(&text) {
+                    anyhow::ensure!(
+                        plain,
+                        "{}: a plaintext BLS key; chain {chain_id} accepts keystores only (keys encrypt)",
+                        k.display()
+                    );
+                    eprintln!(
+                        "warning: {} is a plaintext key (development chains only)",
+                        k.display()
+                    );
+                }
+            }
             if let Some(k) = &a.account_key {
-                let genesis =
-                    bolt_primitives::Genesis::from_json(&std::fs::read_to_string(&a.v.genesis)?)
-                        .context("genesis")?;
-                let beacon = match &a.beacon_share {
-                    Some(b) => {
+                let beacon = match (&a.beacon_share, &a.beacon_share_file) {
+                    (Some(b), _) => {
+                        anyhow::ensure!(
+                            plain,
+                            "--beacon-share on the command line is for development chains; use --beacon-share-file"
+                        );
                         let (i, h) = b.split_once(':').context("--beacon-share INDEX:HEX")?;
                         Some((i.parse::<u8>()?, hex32(h)?))
                     }
-                    None => None,
+                    (None, Some(f)) => Some(beacon_share_file(f, seal, plain)?),
+                    (None, None) => None,
                 };
                 let side =
-                    borg_node::sidecar::Sidecar::new(key_arg(k)?, genesis.config.chain_id, beacon)
+                    borg_node::sidecar::Sidecar::new(key_arg(k, seal, plain)?, chain_id, beacon)
                         .map_err(anyhow::Error::msg)?;
                 println!("sidecar for validator account {}", side.address());
                 a.v.ext = Some(std::sync::Arc::new(side));
@@ -271,18 +402,52 @@ fn main() -> Result<()> {
         }
         Command::Keys(k) => boltchain::keys::run(k)?,
         Command::Address { key } => {
-            println!("{}", borg_protocol::address_of(&key_arg(&key)?).map_err(anyhow::Error::msg)?);
+            println!(
+                "{}",
+                borg_protocol::address_of(&key_arg(&key, seal, true)?)
+                    .map_err(anyhow::Error::msg)?
+            );
+        }
+        Command::SealPassword { out } => {
+            borg_keystore::SealedPassword::create(&out).map_err(anyhow::Error::msg)?;
+            println!("{}", out.display());
+            eprintln!("sealed to this machine's TPM; use --seal {}", out.display());
+        }
+        Command::EncryptKey { input, out, beacon } => {
+            let text =
+                std::fs::read_to_string(&input).with_context(|| input.display().to_string())?;
+            anyhow::ensure!(
+                !borg_keystore::is_keystore(&text),
+                "{} is already a keystore",
+                input.display()
+            );
+            if beacon {
+                let (i, h) = text.trim().split_once(':').context("INDEX:HEX")?;
+                let i: u8 = i.parse()?;
+                write_keystore(&out, &hex32(h)?, &[], serde_json::json!({"beaconIndex": i}), seal)?;
+                println!("beacon share {i} encrypted to {}", out.display());
+            } else {
+                let k = hex32(&text)?;
+                let addr = borg_protocol::address_of(&k).map_err(anyhow::Error::msg)?;
+                write_keystore(&out, &k, addr.as_slice(), serde_json::json!({}), seal)?;
+                println!("{addr} encrypted to {}", out.display());
+            }
+            eprintln!("delete {} once the node starts with the keystore", input.display());
         }
         Command::NodeId { node_key } => {
             println!("{}", bolt_net::load_or_create_key(&node_key)?.public().to_peer_id());
         }
-        Command::AccountNew { out } => {
+        Command::AccountNew { out, plain } => {
             use rand::RngCore;
             let mut k = [0u8; 32];
             rand::rngs::OsRng.fill_bytes(&mut k);
             let addr = borg_protocol::address_of(&k).map_err(anyhow::Error::msg)?;
             let pk = borg_node::sidecar::ecies::public_key(&k).map_err(anyhow::Error::msg)?;
-            boltchain::keys::write_secret(&out, &format!("0x{}", hex::encode(k)))?;
+            if plain {
+                boltchain::keys::write_secret(&out, &format!("0x{}", hex::encode(k)))?;
+            } else {
+                write_keystore(&out, &k, addr.as_slice(), serde_json::json!({}), seal)?;
+            }
             println!("address    {addr}");
             println!("public key 0x{}", hex::encode(pk));
             println!("saved to {} (keep it secret)", out.display());
@@ -290,16 +455,29 @@ fn main() -> Result<()> {
         Command::Admin { key, rpc, cmd } => {
             use alloy_sol_types::SolCall;
             use borg_protocol::abi::IBorgProtocol as I;
-            let k = key_arg(&key)?;
+            let chain_id: u64 = {
+                let v: serde_json::Value = ureq::post(&rpc)
+                    .send_json(serde_json::json!({"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}))?
+                    .into_json()?;
+                u64::from_str_radix(
+                    v["result"].as_str().context("eth_chainId")?.trim_start_matches("0x"),
+                    16,
+                )?
+            };
+            let k = key_arg(&key, seal, plaintext_ok(chain_id))?;
             if let AdminCmd::Fund { to, nanite } = cmd {
-                let v = alloy_primitives::U256::from(nanite) * alloy_primitives::U256::from(borg_protocol::NANITE);
+                let v = alloy_primitives::U256::from(nanite)
+                    * alloy_primitives::U256::from(borg_protocol::NANITE);
                 return admin_send_to(&rpc, &k, to, v, Vec::new());
             }
             let data = match cmd {
                 AdminCmd::BeaconCommittee { deal } => {
-                    let d: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(deal)?)?;
+                    let d: serde_json::Value =
+                        serde_json::from_str(&std::fs::read_to_string(deal)?)?;
                     let h = |f: &str| -> Result<Vec<u8>> {
-                        Ok(hex::decode(d[f].as_str().context(f.to_owned())?.trim_start_matches("0x"))?)
+                        Ok(hex::decode(
+                            d[f].as_str().context(f.to_owned())?.trim_start_matches("0x"),
+                        )?)
                     };
                     I::setBeaconCommitteeCall {
                         groupKey: h("groupKey")?.into(),

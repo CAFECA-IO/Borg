@@ -15,6 +15,7 @@ borg-types.workspace = true
 borg-llm.workspace = true
 borg-rpc.workspace = true
 borg-chain.workspace = true
+borg-keystore = { path = "../borg-keystore" }
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
