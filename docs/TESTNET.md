@@ -50,9 +50,9 @@ curl -s -XPOST -H content-type:application/json \
 - `borg` 使用者在 `tss` 群組（能讀寫 `/dev/tpmrm0`），2026-11-09 主人同意後加入。
 - 轉換：`deploy/testnet/migrate-keys.sh` 建立 keystore（保留明文），節點以 keystore 正常運作後 `migrate-keys.sh --remove-plain` 以 `shred` 刪除明文。三台都已完成；.147 的 `beacon-deal.json`（所有分片）也已刪除。
 - `start.sh` 以 `--seal keys/password.seal` 啟動，信標分片用 `--beacon-share-file`。
-- .146、.149 的 Locutus 金鑰改為 `/srv/locutus-vision/locutus.json`（v3），設定加上 `password_seal`；.146 的服務是 systemd 的 `borg-locutus-vision`，.149 以 `/srv/locutus-vision/start.sh` 啟動。
+- 三台的 Locutus 金鑰都是 v3 keystore，設定加上 `password_seal`：.146、.149 是 `/srv/locutus-vision/locutus.json`（.146 為 systemd 的 `borg-locutus-vision`，.149 以 `/srv/locutus-vision/start.sh` 啟動）；.147（供應 sinobee.ai）是 `/srv/locutus/locutus.json`，以 `/srv/locutus/start.sh` 啟動。
 - **TPM 被清除或主機板更換時金鑰無法還原**（測試網沒有離線備份）。
-- 尚未處理：.147 的 Locutus 金鑰（`/srv/locutus/locutus.key`，供應 sinobee.ai，重啟需要主人同意）；各機器的 libp2p `node.key` 仍是明文（身分金鑰，不涉及資金）。
+- 尚未處理：各機器的 libp2p `node.key` 仍是明文（身分金鑰，不涉及資金，0600）。
 
 ## Locutus 登記
 

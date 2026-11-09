@@ -31,7 +31,7 @@
 
 | 工作 | 狀態 | 備註 |
 |---|---|---|
-| 金鑰保存（`borg-keystore`，PLAN §11.5） | ◐ 測試網完成 | `borg-keystore`：TPM 2.0 封存（直接對 `/dev/tpmrm0`，不需 libtss2）、v3 keystore、行程保護；`borg-chain` 與 `locutusd` 改用，正式鏈拒絕明文與命令列金鑰。三台測試網機器與 .146、.149 的 Locutus 已轉換並刪除明文。剩：.147 Locutus（待主人同意重啟）、libp2p `node.key`、`droned`／`borg-host` 整合（M7） |
+| 金鑰保存（`borg-keystore`，PLAN §11.5） | ◐ 測試網完成 | `borg-keystore`：TPM 2.0 封存（直接對 `/dev/tpmrm0`，不需 libtss2）、v3 keystore、行程保護；`borg-chain` 與 `locutusd` 改用，正式鏈拒絕明文與命令列金鑰。三台測試網機器與三台的 Locutus（含供應 sinobee.ai 的 .147）已轉換並刪除明文。剩：libp2p `node.key`、`droned`／`borg-host` 整合（M7） |
 | 鏈 C2 ① 結算、再生、發行、花費上限、換金鑰、社交復原、成熟期預支、冪等鍵 | ⏳ | |
 | 鏈 C2 ② `Commission`、陪審、good standing、`ask`／`bad_faith`、`incidents` | ⏳ | |
 | 鏈 C2 ③ `InferChannel`、Locutus 質押與稽核、`DeviceRegistry`、`Hire`、`OwnerRegistry` | ⏳ | |
@@ -42,7 +42,8 @@
 
 | 日期 | 內容 | commit |
 |---|---|---|
-| 2026-11-09 | 金鑰保存：`borg-keystore`（TPM 封存、v3）、`borg-chain`／`locutusd` 改用，測試網轉換完成 | 本次 |
+| 2026-11-09 | .147 Locutus（sinobee.ai）改用 keystore | 本次 |
+| 2026-11-09 | 金鑰保存：`borg-keystore`（TPM 封存、v3）、`borg-chain`／`locutusd` 改用，測試網轉換完成 | 2e3aa4c |
 | 2026-11-09 | 專案文件：架構、目標、進度、設計語言、共用元件；`CLAUDE.md` | 6462c03 |
 | 2026-11-09 | 第 4 階段計畫 | 6462c03 |
 | 2026-11-09 | PLAN v0.55：金鑰保存（§11.5），M7 6 週 | 9485102 |
@@ -54,7 +55,6 @@
 - 法務：Qwen3.8 授權能否用於商業服務；第三方 Locutus 營運者的隱私、分潤與稽核。
 - 實機：8 GB 參考設備、離線後備模型的 4／8 GB 測試。
 - 測試網（暫不處理）：機器重開後不會自動啟動；.147 持有 2 席；.147 的 Locutus 只聽本機。
-- .147 的 Locutus（供應 sinobee.ai）金鑰仍是明文，轉換要重啟該服務：等主人同意。
 - 測試網金鑰綁在各機器的 TPM，沒有離線備份；TPM 清除時要重建測試網。
 
 ## 5. 更新方式
