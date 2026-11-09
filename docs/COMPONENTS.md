@@ -1,0 +1,68 @@
+# 通用元件
+
+> 開發時先找這裡有沒有現成的元件，**有就用，不要另寫一份**。新增可共用的元件時，放進表中對應的 crate 並更新這份文件。
+> 最後更新：2026-11-09
+
+## 1. 本體（`crates/`）
+
+| 需要做的事 | 用這個 | crate |
+|---|---|---|
+| 雜湊、動作、動作類別（可逆性、是否跨界） | `Hash32`、`sha256`、`sha256_parts`、`Action`、`ActionClass`、`ClassTraits` | `borg-types` |
+| 記錄事件、意圖與結果、冪等鍵 | `EventLog`、`EventBody`（`Intent`／`Outcome`…）、`idempotency_key`、`verify_chain` | `borg-events` |
+| 存大型內容（檔案、模型輸入） | `BlobStore` | `borg-events::blob` |
+| 記錄並重建模型輸入、重播 | `record_request`、`record_reply`、`reconstruct`、`verify_inputs` | `borg-events::model` |
+| **執行任何對外動作** | `Pipeline`（指令檢驗 → 裁決 → 意圖 → 執行 → 結果）、`Provider`、`Dispatcher` | `borg-exec::pipeline` |
+| 解析 shell 指令 | `ShellPlan`、`parse`（tree-sitter-bash） | `borg-exec::shell` |
+| 在沙箱執行程式 | `Sandbox`、`SandboxConfig`、`RunSpec`（含 `egress`） | `borg-exec::sandbox`、`runner` |
+| 對外網路（網域白名單、封鎖本機位址） | `EgressProxy`、`ProxyPolicy`、`local_addresses` | `borg-exec::proxy` |
+| 判定行動是否違反指令 | `Engine`、`Verdict`、`judge_plan` | `borg-directive` |
+| 指令簽章、驗章、根金鑰輪替 | `sign`、`verify_platform`、`verify_owner`、`certify_rotation` | `borg-directive::sig` |
+| 呼叫模型（選 Locutus、故障轉移、計費、快取） | `Pool`、`Locutus`（trait）、`LlmRequest`、`Prompt`、`Section`、`Price`、`Voucher` | `borg-llm` |
+| 遮蔽 secret | `SecretVault` | `borg-llm` |
+| 送出前分類與路由（私有、遠端） | `route`、`Route` | `borg-llm` |
+| embedding | `LlamaEmbedder`（本機）、`borg-memory::embed::Http` | `borg-llm`、`borg-memory` |
+| 與鏈互動 | `Chain`（trait）、`MockChain`（測試）、`RpcChain`（真節點）、`Abi`、`selector` | `borg-chain` |
+| 簽交易、RLP | `Tx1559`、`rlp_*`、`address_of`、`keccak` | `borg-chain` |
+| `borg_*` RPC 伺服器與用戶端、簽章與角色 | `Server`、`Client`、`Auth`、`Role`、`NonceGuard` | `borg-rpc` |
+| libp2p 上的 RPC | `P2pServer`、`P2pRequest` | `borg-rpc::p2p` |
+| 解析模型的行動 | `ModelAction`、`action_schema` | `borg-mind::action` |
+| playbook 比對與待辦 | `Playbook`、`select` | `borg-mind::playbook` |
+| 任務自檢、繼續／轉向／放棄的決定 | `Monitor`、`Signal`、`decide`、`Calibration`、`Handoff` | `borg-mind::selfcheck` |
+| 記憶與知識的檢索 | `Index`（FTS5＋embedding）、`Page`、`Hit` | `borg-memory` |
+| 臺灣用語檢查 | `tw::hint`、`tw::check` | `borg-memory::tw` |
+| 工具的格式、自我測試、安裝 | `Tools`、`ToolMeta`、`import_skill` | `borg-tools` |
+| Vinculum（推送、拉取、撤回、託管） | `Vinculum`、`Remote`、`Local`、`Format`、`escrow` | `borg-vinculum` |
+| Locutus 協定（請求、回覆簽章、計量） | `LocutusRequest`、`LocutusReply`、`P2pLocutus`、`Meter` | `borg-locutus` |
+| 基本能力（sys、sense、mem） | `Executor`、`SandboxExecutor`、`sense_self`、`recall` | `borg-organs` |
+| 任務迴圈、裁決者、審查、重播 | `Kernel`、`KernelConfig`、`daemon::spawn` | `borg-kernel` |
+| 工具發布、安裝、勘誤 | `toolpkg::publish`／`install`／`check_errata` | `borg-bin` |
+
+## 2. 鏈（`chain/`）
+
+| 需要做的事 | 用這個 | 位置 |
+|---|---|---|
+| 協定的 ABI（系統合約的呼叫與事件） | `abi::IBorgProtocol` | `borg-protocol/src/abi.rs` |
+| 協定狀態的讀寫 | `store` | `borg-protocol/src/store.rs` |
+| 隨機信標（發分片、組合、驗證） | `beacon::deal` 等 | `borg-protocol/src/beacon.rs` |
+| 收錄回執 | `inclusion` | `borg-protocol/src/inclusion.rs` |
+| 金鑰託管 | `escrow` | `borg-protocol/src/escrow.rs` |
+| 驗證者的 Borg 擴充 | `Sidecar`（`Extension` 的實作）、`ReceiptBook` | `borg-node/src/sidecar.rs`、`receipts.rs` |
+| Vinculum 物件保存 | `ObjectStore` | `borg-node/src/objects.rs` |
+| 創世檔 | `GenesisArgs`、`genesis_typed` | `borg-node/src/lib.rs` |
+| 加密的金鑰檔（EIP-2335、v3） | `keystore`（上游） | `node/src/keystore.rs` |
+| BLS 金鑰的產生與載入 | `keys::load_key_file` | `node/src/keys.rs` |
+
+## 3. 已知的重複（待整併）
+
+| 重複的東西 | 出現在 | 方向 |
+|---|---|---|
+| `key_from_hex`、`parse_addr`、`address_of`、`addr_hex` | `borg-directive`、`borg-chain`、`borg-rpc`、`borg-locutus` | 金鑰保存（`borg-keystore`）完成時一起收進一個 crate |
+| 讀明文金鑰檔（`key_arg`、`drone.key`、`owner.key`） | `borg-bin`、`borg-node` | 改用 `borg-keystore`（PLAN §11.5） |
+
+## 4. 規則
+
+- 對外動作一律經 `Pipeline`；不要在 provider 以外直接 `std::process::Command` 或開網路連線。
+- 時間由呼叫者傳入（`now`），讓 Kernel 與測試可重播；不要在核心邏輯裡讀系統時間。
+- 新的事件型別加在 `borg-events::EventBody`，並確認重播能處理。
+- 新的參數加在 `docs/design/PARAMS.md` 與鏈的 `Params`，不要寫死在程式裡。
+- 新的元件要有模組說明（`//!`）與至少一個測試，並加進這份文件。

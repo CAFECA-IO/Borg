@@ -4,19 +4,12 @@ Borg 是一群自主的 AI 節點——**drone**——組成的 **Collective**�
 
 這個倉庫是 Rust 重構版（前身是 Python 版的 SinoBee）。名詞對照見 [docs/NAMING.md](docs/NAMING.md)。
 
-> 狀態：**M1 大部分完成**。`droned` 可以接任何 OpenAI 相容的推論伺服器（llama-server、Ollama、vLLM）當開發用的 Locutus，
-> 透過 `borg` CLI 交辦任務、在 Landlock 沙箱內執行、全程記入可重播的事件日誌。驗收對照與尚未完成的項目見
-> [docs/M1-STATUS.md](docs/M1-STATUS.md)（Locutus 節點與視覺模型等待其他工作）。
->
-> **鏈 C1 完成**：`chain/` 是以 Boltchain 為基礎的 Borg 鏈，加上協定原生帳戶、主人登錄、指令、再生費、`Params` 與
-> `LocutusRegistry`；`borg-chain devnet` 是單機開發鏈，`droned init --chain devnet` 讓 drone 在鏈上登記、啟動、讀指令、
-> 經鏈上登記的 Locutus 思考。規格與驗收見 [docs/design/CHAIN-C0.md](docs/design/CHAIN-C0.md)。
-> **評估工具組** `borg-eval` 在不同 Locutus 與 GGUF 模型上跑同一組任務，比較成功率、步數、格式錯誤率與繁中純度。
+> **目前進度**見 [docs/PROGRESS.md](docs/PROGRESS.md)；架構、目標、寫法與共用元件見 [docs/README.md](docs/README.md)。開發守則見 [CLAUDE.md](CLAUDE.md)。
 
 ## 目錄
 
 ```
-crates/          Rust workspace（17 個 crate）
+crates/          Rust workspace（18 個 crate，各 crate 的用途見 docs/COMPONENTS.md）
   borg-types       共用型別：雜湊、動作、動作類別表、nanite 單位
   borg-events      事件日誌：雜湊鏈、意圖與冪等鍵、blob 儲存、輸入可重建、重播紀錄
   borg-directive   指令格式與規則引擎（forbid → judge → allow）、裁決組合
@@ -29,13 +22,17 @@ crates/          Rust workspace（17 個 crate）
   borg-rpc         borg_* JSON-RPC：secp256k1 簽章、防重放、角色
   borg-bin         droned（drone 常駐程式）與 borg（CLI）
   borg-eval        評估工具組：任務集 × Locutus／GGUF 模型的比較報告
-  borg-memory、borg-tools、borg-hive、borg-genome、borg-vinculum   之後的里程碑（目前是空殼）
+  borg-memory      記憶與知識的檢索（FTS5＋embedding）、臺灣用語檢查
+  borg-tools       工具格式、自我測試、安裝
+  borg-vinculum    Vinculum 用戶端與 git-remote-borg
+  borg-locutus     Locutus 節點（locutusd）
+  borg-hive、borg-genome   之後的里程碑（目前是空殼）
 chain/           Borg 鏈：Boltchain 副本（UPSTREAM.md、PATCHES.md）＋ crates/borg-protocol、crates/borg-node（borg-chain）
 eval/tasks/      評估任務（TOML：請求、初始檔案、檢查指令）
 genomes/seed/    種子基因組
 docs/design/     設計文件（PLAN 是總計劃）
 docs/spec/       格式與介面規格（事件日誌、指令、行動、RPC、沙箱）
-docs/M1-STATUS.md  M1 驗收對照
+docs/*-STATUS.md  各里程碑的驗收對照；docs/PROGRESS.md 目前進度
 docs/reference/  參考研究
 docs/history/    歷次審查與提案
 sim/             經濟與社群模擬的回歸測試（30 項）
