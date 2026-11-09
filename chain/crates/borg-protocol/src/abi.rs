@@ -69,6 +69,39 @@ alloy_sol_types::sol! {
         function recoveryOf(address drone) external view returns (address newKey, uint8 approvals, uint64 establishedAt, uint64 readyAt);
         function approvalsFor(address drone, address newKey) external view returns (uint8);
 
+        // Jury primitive, good standing, incidents, ask and bad_faith (CHAIN.md §4.10; C2).
+        function attest(uint64 caseId, uint8 option) external;
+        function finalizeCase(uint64 caseId) external;
+        function appeal(uint64 caseId) external;
+        function closeCase(uint64 caseId) external;
+        function rule(uint64 caseId, uint8 option) external;
+        function openCheck(uint8 kind, bytes32 subject, bytes32 answer) external;
+        function revealCheck(uint64 caseId, uint8 option, bytes32 salt) external;
+        function ask(address respondent, bytes32 about) external;
+        function claimBadFaith(address respondent, bytes32 about) external;
+        function report(bytes32 subject, address accused) external;
+        function caseOf(uint64 caseId) external view returns (uint8 kind, uint8 level, uint8 status, bytes32 subject, bytes jurors, bytes votes, uint64 deadline, uint8 outcome, uint64 appeal, uint8 finalOutcome);
+        function goodStanding(address account) external view returns (bool);
+        function conflictOf(address a, address b) external view returns (bool);
+        function incidentsOf(address account) external view returns (bytes);
+        function checksOf(address account) external view returns (uint8 answered, uint8 right);
+
+        // Commission (CHAIN.md §4.1; C2). `deposit` = type(uint256).max for the default.
+        function postCommission(bytes32 spec, uint256 reward, uint256 deposit, address assignee, uint64 deliverBlocks, bool humans) external;
+        function acceptCommission(uint64 id) external;
+        function declineCommission(uint64 id) external;
+        function reassignCommission(uint64 id, address assignee) external;
+        function deliverCommission(uint64 id, bytes32 result) external;
+        function approveCommission(uint64 id) external;
+        function completeCommission(uint64 id) external;
+        function rejectCommission(uint64 id) external;
+        function disputeCommission(uint64 id) external;
+        function settleRejected(uint64 id) external;
+        function reopenCommission(uint64 id) external;
+        function cancelCommission(uint64 id) external;
+        function commissionOf(uint64 id) external view returns (address client, address provider, address assignee, uint256 reward, uint256 deposit, uint8 status, bytes32 spec, bytes32 result, uint64 caseId, uint8 awardPct);
+        function workRecord(address account) external view returns (uint64 completed, uint256 feesBurnt);
+
         // Views.
         function accountOf(address account) external view returns (uint8 kind, uint8 status, uint64 ownerId, address owner, address controller, uint64 activatedEpoch, uint256 debt, uint256 floor, bytes32 anchorHead, uint64 anchorEvents);
         function limitsOf(address drone) external view returns (uint256 perTx, uint256 daily, uint256 spentThisEpoch);
@@ -117,5 +150,12 @@ alloy_sol_types::sol! {
         event KeyRotated(address indexed account, address newKey);
         event RecoveryEstablished(address indexed account, address newKey, uint64 readyAt);
         event RecoveryCancelled(address indexed account);
+        event CaseOpened(uint64 indexed caseId, uint8 kind, bytes32 subject, uint8 level, bytes jurors);
+        event CaseDecided(uint64 indexed caseId, uint8 outcome);
+        event CaseClosed(uint64 indexed caseId, uint8 outcome);
+        event Incident(address indexed account, uint8 kind, uint64 caseId, bool review);
+        event Asked(address indexed asker, address indexed respondent, bytes32 about);
+        event CommissionPosted(uint64 indexed id, address indexed client, uint256 reward, address assignee);
+        event CommissionState(uint64 indexed id, uint8 status);
     }
 }

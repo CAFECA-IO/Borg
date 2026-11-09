@@ -48,6 +48,9 @@
 | 收錄回執 | `inclusion` | `borg-protocol/src/inclusion.rs` |
 | 金鑰託管 | `escrow` | `borg-protocol/src/escrow.rs` |
 | 結算、身份獎勵、發行與分配、暫停 | `economy`（`TRAINING_POOL`、`SUBSIDY_POOL`、`add_score`） | `borg-protocol/src/economy.rs` |
+| 陪審案件、good standing、conflict、incidents、ask／bad_faith | `jury::open`、`good_standing`、`conflict`、`add_incident` | `borg-protocol/src/jury.rs` |
+| 委託、工作紀錄 | `commission::work_record` | `borg-protocol/src/commission.rs` |
+| 協定內扣款（保證金、報酬鎖定）與延後銷毀 | `spend`、`burn_from_protocol` | `borg-protocol/src/lib.rs` |
 | 換金鑰、社交復原、簽署者對應 | `keys::resolve_sender`、`keys::check_signer` | `borg-protocol/src/keys.rs` |
 | 驗證者的 Borg 擴充 | `Sidecar`（`Extension` 的實作）、`ReceiptBook` | `borg-node/src/sidecar.rs`、`receipts.rs` |
 | Vinculum 物件保存 | `ObjectStore` | `borg-node/src/objects.rs` |

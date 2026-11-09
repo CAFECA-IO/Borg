@@ -367,9 +367,9 @@ pub fn write(st: &mut Store<'_>, me: Address, call: &Call) -> Result<Option<u64>
             if prev != 0 {
                 let by = st.get_addr(us(b"by"))?;
                 let at = st.get_u64(us(b"epoch"))?;
-                crate::economy::add_score(st, by, at, -2)?;
+                crate::economy::remove_unit(st, by, at, r.unit)?;
             }
-            crate::economy::add_score(st, me, now, 2)?;
+            crate::economy::add_unit(st, me, now, r.unit)?;
             st.set_u64(us(b"epoch"), now)?;
             st.set_addr(us(b"by"), me)?;
             st.set_b256(us(b"repo"), r.repo)?;

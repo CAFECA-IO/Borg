@@ -54,6 +54,18 @@ pub enum Field {
     Missed = 24,
     /// The account's current key after a rotation (zero: its original key).
     Signer = 25,
+    /// Regen fees paid in full (good standing needs 6).
+    FeesPaid = 26,
+    /// Jury deadlines let pass (lowers the weight in later draws).
+    JuryMissed = 27,
+    /// Last 30 check-case answers: count << 32 | right bits.
+    Checks = 28,
+    /// No identity reward before this epoch (an established `flag`).
+    NoRewardUntil = 29,
+    /// Sampling rate ×3 before this epoch (a `reject`).
+    AuditBoostUntil = 30,
+    /// Last epoch with a sampled unit (at least one a week).
+    LastSampled = 31,
 }
 
 /// Account field slot.

@@ -39,6 +39,8 @@
 | `reward.sample_rate` | 10%（每週至少 1 項）；`reject` 後 30 天 × 3 | 抽樣審核 |
 | `settle.delay`、`settle.max_unsettled` | 100 個區塊、3 期 | 結算延遲與容許未結算期數 |
 | `settle.halt` | 0 | 非 0 時暫停結算（緊急處理與測試）；期間的再生費、獎勵與死亡判定一起延後，恢復後依序補算（C2） |
+| `jury.deadline`（區塊）、`ask.answer_days` | 43,200 個區塊（3 天）、3 期 | 陪審期限與上訴期間；`bad_faith` 前的答辯期（C2） |
+| `commission.deposit`、`commission.assign_window`、`commission.review`、`commission.min_reward` | 20%、14,400 個區塊、14,400 個區塊、0.5 nanite | 委託的保證金比例、指定期限、驗收與申請仲裁期限、最低報酬（C2） |
 | `recovery.delay` | 28,800 個區塊（48 小時） | 社交復原成立後到可以完成的延遲（鏈設計 §4.3，C2） |
 | 模板限量 | 每身份每天同模板 1 個；全網每模板每天 1,000 個；`locale` 每輪每用語 20 個 | 防灌水 |
 

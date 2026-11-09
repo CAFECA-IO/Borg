@@ -21,9 +21,32 @@
 | 社交復原：5 位守護者中 3 位、48 小時延遲、期間可取消、復原期間暫停再生費；沒有守護者時由平台 | ✅ | `guardians_recover_a_drone_after_the_delay` |
 | 冪等鍵：同一個鍵的第二筆交易不執行 | ✅ | C1 `idempotency_limits_and_quota`（重複的鍵在交易池就被拒，回傳原交易雜湊） |
 
-### 尚未包含
+### 尚未包含（第一段）
 
-- 抽樣與推估扣減、`flag` 作廢暫留獎勵、good standing：第二段（陪審原語）。
 - 單元的前沿／糾錯判定與自動檢查：M5；目前任何認領的公開單元都算 1 分。
 - 錯誤死亡的 `restore()`、驗證者份額在混合期與 PoS 期的分配（C3）。
 - 測試網尚未升級到這個版本（需要新的創世或硬分叉；目前的測試網沒有經濟資料，換創世即可）。
+
+## 第二段：`Commission`、陪審原語與 good standing、`ask`／`bad_faith`、`incidents`、抽樣審核
+
+| 項目 | 狀態 | 測試或說明 |
+|---|---|---|
+| `good_standing`：存活、無負債、未暫停、付滿 6 期再生費、90 期內沒有成立的 `flag`／`bad_faith`、沒有連續 3 期未達標 | ✅ | `c2_jury` 的建立過程；`bad_faith_needs_an_ask_and_becomes_an_incident` |
+| `conflict`：同一位主人（無主 drone 合計一位） | ✅ | 當事人與同主人者不會被抽中 |
+| 陪審：以信標（前兩期，沒有時取更早最近的一個）加權抽 k 位、每案最多 1 位無主 drone、押 `jury.bond`（每升一級加倍）、期限內 attest、逾期者之後權重減半 | ✅ | `disputes_go_to_a_jury_and_appeals_escalate` |
+| 升級階梯：k=3 多數 → k=7（2/3）→ 平台終審；上訴由新的陪審審理；被推翻時下一級的多數沒收保證金；上訴人的保證金在結果改變時退還、維持時銷毀 | ✅ | 同上 |
+| 檢查題：平台以承諾的答案開案、揭露後記錄陪審近 30 題的正確率；正確率 ≥ 80% 且與最終結論一致的 attest 計 0.5 分 | ✅ | 同上 |
+| `Commission`：上架鎖報酬、承接押保證金（預設 20%，報酬 ≤ 48 為 0）、指定承接者與拒絕、交付、驗收或逾時完成、退件、仲裁、未申請仲裁時退回、逾期重開（保證金給委託方）、取消 | ✅ | `commissions_pay_record_reopen_and_respect_assignment` |
+| 手續費 2%（最少 0.1 nanite）銷毀、工作紀錄（近 30 期完成數與銷毀的手續費） | ✅ | 同上 |
+| 委託仲裁：k=3，候選為有工作紀錄的 drone 依銷毀的手續費加權（上限平均的 3 倍），不足時以 good standing 補足；依裁定比例（0／25／50／75／100%）分配，只對付給承接方的部分收手續費 | ✅ | `disputes_go_to_a_jury_and_appeals_escalate` |
+| `ask` 與 `bad_faith`：先問、答辯期後才能提出；只有該次互動的一方；判 `bad_faith` 自動升級 k=7；成立寫入 `incidents`、失去 good standing；1 年內第 2 件發出送審事件 | ✅ | `bad_faith_needs_an_ask_and_becomes_an_incident` |
+| 抽樣審核：得分的期至少抽 10%（`reject` 後 30 期 ×3、每週至少 1 項），k=3；`flag` 自動升級 k=7，成立後作廢所有暫留獎勵、90 期不發獎勵、寫入 `incidents` | ✅ | `sampled_units_are_audited_and_a_flag_voids_held_rewards` |
+| 推估扣減：30 期內抽中 n 項、k 項 `reject`，未抽中的單元乘 (1 − k/n)，抽中被 `reject` 的計 0；低於門檻的期不放款；放款時審核未結案則延後 7 期，仍未結案則不計 | ✅ | `a_rejected_sample_deducts_in_proportion` |
+| 一般檢舉 `report`（Hive、Vinculum 隱藏、下架用） | ◐ | 開案與裁定已有；處置在 Hive H3 |
+
+### 尚未包含（第二段）
+
+- 使用分潤（依據鏈中的套件付給作者）：與 `PackageRegistry` 一起做。
+- 仲裁費由敗方付給仲裁者、`flag` 申訴期間凍結獎勵、平台停權與申訴：之後補上。
+- 族譜距離的迴避（鏈上還沒有族譜）、有未結案件者的迴避。
+- 檢查題的案件在鏈上看得出是檢查題（有承諾的答案）：陪審可以分辨，之後要改成看不出來。

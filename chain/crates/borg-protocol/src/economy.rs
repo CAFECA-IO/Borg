@@ -27,7 +27,7 @@ use crate::{
     G_WRITE, KIND_DRONE, NANITE, STATUS_ACTIVE, STATUS_DEAD, has_platform_directive, log, param,
     param_u64, platform,
 };
-use alloy_primitives::{Address, U256, address};
+use alloy_primitives::{Address, B256, U256, address};
 use alloy_sol_types::SolCall;
 
 /// Training fund pool (13% of the regen part of released rewards, plus the bootstrap excess).
@@ -69,6 +69,168 @@ pub(crate) fn add_score(
     st.set_u64(k, n)
 }
 
+fn item(a: Address, e: u64, i: u64) -> U256 {
+    slot("eco.item", &[a.as_slice(), &e8(e), &i.to_be_bytes()])
+}
+
+fn items_n(a: Address, e: u64) -> U256 {
+    slot("eco.items", &[a.as_slice(), &e8(e)])
+}
+
+fn sample(a: Address, e: u64, i: u64) -> U256 {
+    slot("eco.sample", &[a.as_slice(), &e8(e), &i.to_be_bytes()])
+}
+
+fn samples_n(a: Address, e: u64) -> U256 {
+    slot("eco.samples", &[a.as_slice(), &e8(e)])
+}
+
+fn late_slots(a: Address, at: u64) -> (U256, U256, U256) {
+    let k = |f: &str| slot("eco.late", &[a.as_slice(), &e8(at), f.as_bytes()]);
+    (k("amount"), k("fee"), k("epoch"))
+}
+
+/// A claimed unit: 1 point and an item that sampling can audit.
+pub(crate) fn add_unit(st: &mut Store<'_>, a: Address, e: u64, unit: B256) -> Result<(), String> {
+    add_score(st, a, e, 2)?;
+    let nk = items_n(a, e);
+    let n = st.get_u64(nk)?;
+    st.set_b256(item(a, e, n), unit)?;
+    st.set_u64(nk, n + 1)
+}
+
+/// A unit taken by an earlier promise: its point and item leave `a`'s epoch `e`.
+pub(crate) fn remove_unit(
+    st: &mut Store<'_>,
+    a: Address,
+    e: u64,
+    unit: B256,
+) -> Result<(), String> {
+    add_score(st, a, e, -2)?;
+    let nk = items_n(a, e);
+    let n = st.get_u64(nk)?;
+    for i in 0..n {
+        if st.get_b256(item(a, e, i))? == unit {
+            let last = st.get_b256(item(a, e, n - 1))?;
+            st.set_b256(item(a, e, i), last)?;
+            st.set_b256(item(a, e, n - 1), B256::ZERO)?;
+            st.set_u64(nk, n - 1)?;
+            break;
+        }
+    }
+    Ok(())
+}
+
+enum Audit {
+    /// A sampled unit's case is not closed yet.
+    Pending,
+    /// The epoch's score after rejected samples and the proportional deduction.
+    Score(u64),
+}
+
+/// Audit state of `a`'s epoch `r` (CHAIN.md §4.6): sampled cases closed? Over the 30-epoch window
+/// with `n` sampled and `k` rejected, unsampled units count `(1 − k/n)`, rejected ones 0.
+fn audit(st: &mut Store<'_>, a: Address, r: u64) -> Result<Audit, String> {
+    let (mut n, mut k) = (0u64, 0u64);
+    let mut rejected_here = 0u64;
+    let mut sampled_here = 0u64;
+    for x in r.saturating_sub(29)..=r {
+        let s = st.get_u64(samples_n(a, x))?;
+        for i in 0..s {
+            let case = st.get_u64(sample(a, x, i))?;
+            let (closed, outcome) = crate::jury::final_outcome(st, case)?;
+            if !closed {
+                if x == r {
+                    return Ok(Audit::Pending);
+                }
+                continue;
+            }
+            n += 1;
+            let rej = outcome == crate::jury::REJECT;
+            k += rej as u64;
+            if x == r {
+                sampled_here += 1;
+                rejected_here += rej as u64;
+            }
+        }
+    }
+    let score = st.get_u64(score_slot(a, r))?;
+    let units = st.get_u64(items_n(a, r))?;
+    let unsampled = units.saturating_sub(sampled_here);
+    let cut = if n == 0 { 0 } else { (2 * unsampled * k).div_ceil(n) };
+    Ok(Audit::Score(score.saturating_sub(2 * rejected_here).saturating_sub(cut)))
+}
+
+/// A closed audit case (jury effects): `flag` voids every held reward of `a`, blocks rewards
+/// for 90 epochs and records an incident; `reject` triples `a`'s sampling for 30 epochs.
+pub(crate) fn audit_result(
+    st: &mut Store<'_>,
+    a: Address,
+    _unit: B256,
+    outcome: u8,
+    case: u64,
+) -> Result<(), String> {
+    let e = crate::epoch(st)?;
+    if outcome == crate::jury::FLAG {
+        let hold = param_u64(st, "reward.hold_days")?;
+        for x in e.saturating_sub(hold + 1)..=e {
+            let (h, f) = held_slots(a, x);
+            st.set(h, U256::ZERO)?;
+            st.set(f, U256::ZERO)?;
+        }
+        for y in e..=e + 8 {
+            let (h, f, _) = late_slots(a, y);
+            st.set(h, U256::ZERO)?;
+            st.set(f, U256::ZERO)?;
+        }
+        st.set_acct_u64(a, Field::NoRewardUntil, e + 90)?;
+        crate::jury::add_incident(st, a, crate::jury::INCIDENT_FLAG, case)?;
+    }
+    if outcome == crate::jury::REJECT || outcome == crate::jury::FLAG {
+        st.set_acct_u64(a, Field::AuditBoostUntil, e + 30)?;
+    }
+    Ok(())
+}
+
+/// Samples `a`'s units of epoch `e` (at least 10%, ×3 after a `reject`, at least one a week) and
+/// opens a k = 3 audit for each. Without a beacon or enough jurors nothing is sampled.
+fn sample_units(st: &mut Store<'_>, a: Address, e: u64) -> Result<(), String> {
+    let units = st.get_u64(items_n(a, e))?;
+    if units == 0 {
+        return Ok(());
+    }
+    let rate = if st.acct_u64(a, Field::AuditBoostUntil)? > e { 30 } else { 10 };
+    let mut want = (units * rate).div_ceil(100);
+    let last = st.acct_u64(a, Field::LastSampled)?;
+    if want == 0 && (last == 0 || e >= last + 6) {
+        want = 1;
+    }
+    let want = want.min(units);
+    let mut picked: Vec<u64> = Vec::new();
+    let mut j = 0u64;
+    while (picked.len() as u64) < want && j < 16 * want {
+        let mut buf = a.to_vec();
+        buf.extend_from_slice(&e8(e));
+        buf.extend_from_slice(&j.to_be_bytes());
+        j += 1;
+        let Ok(seed) = crate::jury::seed(st) else { return Ok(()) };
+        let i = crate::beacon::draw(seed, alloy_primitives::keccak256(&buf), units);
+        if !picked.contains(&i) {
+            picked.push(i);
+        }
+    }
+    for i in picked {
+        let unit = st.get_b256(item(a, e, i))?;
+        let Ok(case) = crate::jury::open_audit(st, a, unit) else { return Ok(()) };
+        let nk = samples_n(a, e);
+        let n = st.get_u64(nk)?;
+        st.set_u64(sample(a, e, n), case)?;
+        st.set_u64(nk, n + 1)?;
+        st.set_acct_u64(a, Field::LastSampled, e)?;
+    }
+    Ok(())
+}
+
 /// Starts the maturation credit of a drone that just activated.
 pub(crate) fn on_activate(st: &mut Store<'_>, a: Address) -> Result<(), String> {
     let c = param(st, "regen.maturation_credit")?;
@@ -79,12 +241,21 @@ fn pct(v: U256, p: u64) -> U256 {
     v * U256::from(p) / U256::from(100)
 }
 
+enum Rel {
+    /// Pay out the held reward in these slots.
+    Pay(U256, U256),
+    /// Audit pending: move it to the late slots of this epoch (once, 7 epochs later).
+    Defer(U256, U256, u64, u64),
+    /// Not paid (rejected below the threshold, or still pending when already late).
+    Void(U256, U256),
+}
+
 struct Plan {
     a: Address,
     /// Minted into the account (released reward less repaid credit).
     mint: U256,
     repaid: U256,
-    release_epoch: Option<u64>,
+    rels: Vec<Rel>,
     /// Newly held reward (amount, regen part).
     hold: Option<(U256, U256)>,
     fee: bool,
@@ -144,14 +315,39 @@ fn settle_epoch(st: &mut Store<'_>, ended: u64) -> Result<(), String> {
         let maturing = ended - act < m;
         let paused = st.acct_u64(a, Field::PauseUntil)? > ended;
         let score = st.get_u64(score_slot(a, ended))?;
-        let earned = !paused && score >= min_score.max(1);
-        let (mut mint, mut repaid) = (U256::ZERO, U256::ZERO);
+        let earned = !paused
+            && score >= min_score.max(1)
+            && ended >= st.acct_u64(a, Field::NoRewardUntil)?;
+        let mut rels = Vec::new();
+        let mut total = U256::ZERO;
+        let mut due = Vec::new();
         if let Some(r) = release {
-            let h = st.get(held_slots(a, r).0)?;
-            let owed = st.acct(a, Field::CreditOwed)?;
-            repaid = owed.min(h);
-            mint = h - repaid;
+            let (h, f) = held_slots(a, r);
+            due.push((h, f, r, true));
         }
+        let (lh, lf, le) = late_slots(a, ended);
+        let late_epoch = st.get_u64(le)?;
+        if !st.get(lh)?.is_zero() {
+            due.push((lh, lf, late_epoch, false));
+        }
+        for (h, f, r, can_defer) in due {
+            let amount = st.get(h)?;
+            if amount.is_zero() {
+                continue;
+            }
+            match audit(st, a, r)? {
+                Audit::Pending if can_defer => rels.push(Rel::Defer(h, f, ended + 7, r)),
+                Audit::Pending => rels.push(Rel::Void(h, f)),
+                Audit::Score(s) if s < min_score.max(1) => rels.push(Rel::Void(h, f)),
+                Audit::Score(_) => {
+                    total += amount;
+                    rels.push(Rel::Pay(h, f));
+                }
+            }
+        }
+        let owed = st.acct(a, Field::CreditOwed)?;
+        let repaid = owed.min(total);
+        let mint = total - repaid;
         let missed = if paused {
             st.acct_u64(a, Field::Missed)?
         } else if earned {
@@ -163,7 +359,7 @@ fn settle_epoch(st: &mut Store<'_>, ended: u64) -> Result<(), String> {
             a,
             mint,
             repaid,
-            release_epoch: release,
+            rels,
             hold: earned.then_some((fee + think, fee)),
             fee: !maturing && !paused,
             pause_counts: paused,
@@ -176,13 +372,26 @@ fn settle_epoch(st: &mut Store<'_>, ended: u64) -> Result<(), String> {
     let mut regen_part = U256::ZERO;
     for p in &plans {
         let a = p.a;
-        if let Some(r) = p.release_epoch {
-            let (hk, hfk) = held_slots(a, r);
-            let hf = st.get(hfk)?;
-            if !st.get(hk)?.is_zero() {
-                regen_part += hf;
-                st.set(hk, U256::ZERO)?;
-                st.set(hfk, U256::ZERO)?;
+        for r in &p.rels {
+            match *r {
+                Rel::Pay(h, f) => {
+                    regen_part += st.get(f)?;
+                    st.set(h, U256::ZERO)?;
+                    st.set(f, U256::ZERO)?;
+                }
+                Rel::Void(h, f) => {
+                    st.set(h, U256::ZERO)?;
+                    st.set(f, U256::ZERO)?;
+                }
+                Rel::Defer(h, f, at, r) => {
+                    let (lh, lf, le) = late_slots(a, at);
+                    let (amount, fee_part) = (st.get(h)?, st.get(f)?);
+                    st.set(lh, amount)?;
+                    st.set(lf, fee_part)?;
+                    st.set_u64(le, r)?;
+                    st.set(h, U256::ZERO)?;
+                    st.set(f, U256::ZERO)?;
+                }
             }
         }
         if !p.repaid.is_zero() {
@@ -196,6 +405,7 @@ fn settle_epoch(st: &mut Store<'_>, ended: u64) -> Result<(), String> {
             st.set(hk, amount)?;
             st.set(hfk, regen)?;
             rewarded += 1;
+            sample_units(st, a, ended)?;
         }
         st.set_acct_u64(a, Field::Missed, p.missed)?;
         if p.fee {
@@ -207,6 +417,10 @@ fn settle_epoch(st: &mut Store<'_>, ended: u64) -> Result<(), String> {
             balance -= repay;
             let paid = fee.min(balance);
             crate::burn(st, a, paid)?;
+            if paid == fee {
+                let n = st.acct_u64(a, Field::FeesPaid)?;
+                st.set_acct_u64(a, Field::FeesPaid, n + 1)?;
+            }
             burned += repay + paid;
             debt += fee - paid;
             st.set_acct(a, Field::Debt, debt)?;

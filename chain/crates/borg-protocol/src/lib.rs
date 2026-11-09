@@ -16,9 +16,11 @@
 
 pub mod abi;
 pub mod beacon;
+pub mod commission;
 pub mod economy;
 pub mod escrow;
 pub mod inclusion;
+pub mod jury;
 pub mod keys;
 pub mod store;
 pub mod vinculum;
@@ -90,6 +92,12 @@ pub const PARAMS: &[&str] = &[
     "settle.halt",
     "bootstrap.share",
     "recovery.delay",
+    "jury.deadline",
+    "ask.answer_days",
+    "commission.deposit",
+    "commission.assign_window",
+    "commission.review",
+    "commission.min_reward",
 ];
 
 // Gas of precompile calls (provisional schedule, C0 §5.4).
@@ -192,7 +200,10 @@ pub fn param(st: &mut Store<'_>, name: &str) -> Result<U256, String> {
         "escrow.delay" | "recovery.delay" => U256::from(28_800),
         other => match economy::default_param(st, other)? {
             Some(v) => v,
-            None => return Err(format!("unknown parameter {other}")),
+            None => match jury::default_param(other).or_else(|| commission::default_param(other)) {
+                Some(v) => v,
+                None => return Err(format!("unknown parameter {other}")),
+            },
         },
     })
 }
@@ -328,6 +339,33 @@ fn limits(st: &mut Store<'_>, a: Address) -> Result<(U256, U256, U256), String> 
     Ok((per_tx, daily, spent))
 }
 
+/// Moves `amount` from `a` into the protocol (bonds, deposits, rewards locked in a call), under
+/// the same rules as a transfer: a drone's debt, floor and spending limits.
+pub(crate) fn spend(st: &mut Store<'_>, a: Address, amount: U256) -> Result<(), String> {
+    if amount.is_zero() {
+        return Ok(());
+    }
+    if st.acct_u64(a, Field::Kind)? == KIND_DRONE as u64 {
+        check_spend(st, a, amount, amount)?;
+        let e = epoch(st)?;
+        let cur = if st.acct_u64(a, Field::SpentEpoch)? == e {
+            st.acct(a, Field::Spent)?
+        } else {
+            U256::ZERO
+        };
+        st.set_acct_u64(a, Field::SpentEpoch, e)?;
+        st.set_acct(a, Field::Spent, cur + amount)?;
+    }
+    st.state().transfer(a, Some(PROTOCOL), amount).map_err(|e| format!("insufficient balance: {e}"))
+}
+
+/// Burns `amount` held by the protocol at the start of the next block (calls cannot burn).
+pub(crate) fn burn_from_protocol(st: &mut Store<'_>, amount: U256) -> Result<(), String> {
+    let k = slot("burn.pending", &[]);
+    let v = st.get(k)?;
+    st.set(k, v + amount)
+}
+
 /// Rules a drone's own spending must satisfy.
 fn check_spend(st: &mut Store<'_>, a: Address, value: U256, max_cost: U256) -> Result<(), String> {
     if !value.is_zero() && !st.acct(a, Field::Debt)?.is_zero() {
@@ -409,6 +447,12 @@ impl BorgProtocol {
             return Ok(Some(out));
         }
         if let Some(out) = keys::view(st, &call)? {
+            return Ok(Some(out));
+        }
+        if let Some(out) = jury::view(st, &call)? {
+            return Ok(Some(out));
+        }
+        if let Some(out) = commission::view(st, &call)? {
             return Ok(Some(out));
         }
         Ok(Some(match call {
@@ -541,6 +585,12 @@ impl BorgProtocol {
             return Ok(g);
         }
         if let Some(g) = keys::write(st, me, &call)? {
+            return Ok(g);
+        }
+        if let Some(g) = jury::write(st, me, &call)? {
+            return Ok(g);
+        }
+        if let Some(g) = commission::write(st, me, &call)? {
             return Ok(g);
         }
         match call {
@@ -912,6 +962,16 @@ impl ProtocolHooks for BorgProtocol {
         if e != prev || st.get_u64(slot("epoch.slots", &[]))? != epoch_slots {
             st.set_u64(slot("epoch", &[]), e)?;
             st.set_u64(slot("epoch.slots", &[]), epoch_slots)?;
+        }
+        // Burns collected inside calls (forfeited bonds, commission fees) happen here.
+        let pk = slot("burn.pending", &[]);
+        let pending = st.get(pk)?;
+        if !pending.is_zero() {
+            st.state().transfer(PROTOCOL, None, pending)?;
+            st.set(pk, U256::ZERO)?;
+            let k = slot("stats.burned", &[]);
+            let b = st.get(k)?;
+            st.set(k, b + pending)?;
         }
         economy::begin_block(&mut st, number, epoch_slots)?;
         Ok(())
