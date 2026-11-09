@@ -57,7 +57,7 @@ pub fn after_tx(st: &mut Store<'_>, tx: &TxInfo<'_>) -> Result<(), String> {
     Ok(())
 }
 
-fn validators(st: &mut Store<'_>) -> Result<Vec<Address>, String> {
+pub(crate) fn validators(st: &mut Store<'_>) -> Result<Vec<Address>, String> {
     let b = st.get_bytes(slot("inc.validators", &[]))?;
     Ok(b.chunks(20).map(Address::from_slice).collect())
 }

@@ -47,6 +47,8 @@
 | 隨機信標（發分片、組合、驗證） | `beacon::deal` 等 | `borg-protocol/src/beacon.rs` |
 | 收錄回執 | `inclusion` | `borg-protocol/src/inclusion.rs` |
 | 金鑰託管 | `escrow` | `borg-protocol/src/escrow.rs` |
+| 結算、身份獎勵、發行與分配、暫停 | `economy`（`TRAINING_POOL`、`SUBSIDY_POOL`、`add_score`） | `borg-protocol/src/economy.rs` |
+| 換金鑰、社交復原、簽署者對應 | `keys::resolve_sender`、`keys::check_signer` | `borg-protocol/src/keys.rs` |
 | 驗證者的 Borg 擴充 | `Sidecar`（`Extension` 的實作）、`ReceiptBook` | `borg-node/src/sidecar.rs`、`receipts.rs` |
 | Vinculum 物件保存 | `ObjectStore` | `borg-node/src/objects.rs` |
 | 創世檔 | `GenesisArgs`、`genesis_typed` | `borg-node/src/lib.rs` |

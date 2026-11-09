@@ -47,6 +47,28 @@ alloy_sol_types::sol! {
         function requestRecovery(bytes32 repo, bytes requesterKey) external;
         function releaseShare(bytes32 repo, uint8 index, bytes share) external;
 
+        // Settlement, issuance and pauses (CHAIN.md §4.6, §4.8, §5.2–§5.3; C2).
+        function pause(address drone, uint64 epochs) external;
+        function unpause(address drone) external;
+        function settlement() external view returns (uint64 nextEpoch, uint64 pending, bool halted);
+        function scoreOf(address account, uint64 epoch) external view returns (uint64 halfPoints);
+        function heldOf(address account, uint64 epoch) external view returns (uint256 amount, uint256 feePart);
+        function creditOf(address drone) external view returns (uint256 available, uint256 owed);
+        function pauseOf(address drone) external view returns (uint64 until, uint64 ownerUsed, uint64 missed);
+        function pools() external view returns (uint256 minted, uint256 training, uint256 subsidy, uint256 validators);
+
+        // Key rotation and social recovery (CHAIN.md §4.3; C2). `guardians` is 5 packed addresses.
+        function setGuardians(bytes guardians) external;
+        function rotateKey(address drone, address newKey) external;
+        function setNodeId(bytes nodeId) external;
+        function approveRecovery(address drone, address newKey) external;
+        function cancelRecovery(address drone) external;
+        function completeRecovery(address drone) external;
+        function keysOf(address account) external view returns (address signer, bytes guardians);
+        function accountOfKey(address key) external view returns (address account);
+        function recoveryOf(address drone) external view returns (address newKey, uint8 approvals, uint64 establishedAt, uint64 readyAt);
+        function approvalsFor(address drone, address newKey) external view returns (uint8);
+
         // Views.
         function accountOf(address account) external view returns (uint8 kind, uint8 status, uint64 ownerId, address owner, address controller, uint64 activatedEpoch, uint256 debt, uint256 floor, bytes32 anchorHead, uint64 anchorEvents);
         function limitsOf(address drone) external view returns (uint256 perTx, uint256 daily, uint256 spentThisEpoch);
@@ -90,5 +112,10 @@ alloy_sol_types::sol! {
         event BeaconProduced(uint64 indexed epoch, bytes32 value);
         event Retracted(bytes32 indexed repo, bytes32 commit, string reason);
         event UnitClaimed(bytes32 indexed unit, address indexed contributor, bytes32 repo, bytes32 commit);
+        event Settled(uint64 indexed epoch, uint256 minted, uint256 burned, uint64 rewarded, uint64 died);
+        event Paused(address indexed drone, uint64 until);
+        event KeyRotated(address indexed account, address newKey);
+        event RecoveryEstablished(address indexed account, address newKey, uint64 readyAt);
+        event RecoveryCancelled(address indexed account);
     }
 }

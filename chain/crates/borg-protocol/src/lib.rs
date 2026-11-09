@@ -16,8 +16,10 @@
 
 pub mod abi;
 pub mod beacon;
+pub mod economy;
 pub mod escrow;
 pub mod inclusion;
+pub mod keys;
 pub mod store;
 pub mod vinculum;
 
@@ -80,6 +82,14 @@ pub const PARAMS: &[&str] = &[
     "locutus.free",
     "vinculum.inclusion_blocks",
     "escrow.delay",
+    "reward.think",
+    "reward.min_score",
+    "reward.hold_days",
+    "settle.delay",
+    "settle.max_unsettled",
+    "settle.halt",
+    "bootstrap.share",
+    "recovery.delay",
 ];
 
 // Gas of precompile calls (provisional schedule, C0 §5.4).
@@ -179,8 +189,11 @@ pub fn param(st: &mut Store<'_>, name: &str) -> Result<U256, String> {
         "locutus.free" => U256::ZERO,
         "vinculum.inclusion_blocks" => U256::from(20),
         // 48 hours of 6-second slots (CHAIN.md §4.3)
-        "escrow.delay" => U256::from(28_800),
-        other => return Err(format!("unknown parameter {other}")),
+        "escrow.delay" | "recovery.delay" => U256::from(28_800),
+        other => match economy::default_param(st, other)? {
+            Some(v) => v,
+            None => return Err(format!("unknown parameter {other}")),
+        },
     })
 }
 
@@ -220,7 +233,7 @@ fn owner_address(st: &mut Store<'_>, id: u64) -> Result<Address, String> {
     st.get_addr(slot("owner.addr", &[&id.to_be_bytes()]))
 }
 
-fn owner_of(st: &mut Store<'_>, drone: Address) -> Result<Address, String> {
+pub(crate) fn owner_of(st: &mut Store<'_>, drone: Address) -> Result<Address, String> {
     let id = st.acct_u64(drone, Field::OwnerId)?;
     owner_address(st, id)
 }
@@ -346,14 +359,14 @@ fn dir_slots(kind: u8, drone: Address) -> (U256, U256, U256, U256) {
     (slot("dir.v", &k), slot("dir.b", &k), slot("dir.t", &k), slot("dir.last", &k))
 }
 
-fn has_platform_directive(st: &mut Store<'_>) -> Result<bool, String> {
+pub(crate) fn has_platform_directive(st: &mut Store<'_>) -> Result<bool, String> {
     let (v, ..) = dir_slots(DIRECTIVE_PLATFORM, Address::ZERO);
     Ok(st.get_u64(v)? != 0)
 }
 
 // ---------------------------------------------------------------- regen
 
-fn burn(st: &mut Store<'_>, a: Address, amount: U256) -> Result<(), String> {
+pub(crate) fn burn(st: &mut Store<'_>, a: Address, amount: U256) -> Result<(), String> {
     if amount.is_zero() {
         return Ok(());
     }
@@ -361,42 +374,6 @@ fn burn(st: &mut Store<'_>, a: Address, amount: U256) -> Result<(), String> {
     let k = slot("stats.burned", &[]);
     let b = st.get(k)?;
     st.set(k, b + amount)
-}
-
-/// Settles the epoch that just ended for every active drone (CHAIN.md §4.8).
-fn settle(st: &mut Store<'_>, new_epoch: u64) -> Result<(), String> {
-    if !has_platform_directive(st)? {
-        return Ok(()); // no valid platform directive: nobody pays, nobody dies
-    }
-    let ended = new_epoch - 1;
-    let fee = param(st, "regen.fee")?;
-    let m = param_u64(st, "regen.maturation")?;
-    let death = param(st, "regen.death_line")?;
-    let n = st.get_u64(slot("active.len", &[]))?;
-    for i in 0..n {
-        let a = st.get_addr(slot("active", &[&i.to_be_bytes()]))?;
-        if st.acct_u64(a, Field::Status)? != STATUS_ACTIVE as u64 {
-            continue;
-        }
-        let act = st.acct_u64(a, Field::Activated)?;
-        if ended < act || ended - act < m {
-            continue; // maturation
-        }
-        let mut balance = st.state().balance(a)?;
-        let mut debt = st.acct(a, Field::Debt)?;
-        let repay = debt.min(balance);
-        burn(st, a, repay)?;
-        debt -= repay;
-        balance -= repay;
-        let paid = fee.min(balance);
-        burn(st, a, paid)?;
-        debt += fee - paid;
-        st.set_acct(a, Field::Debt, debt)?;
-        if debt > death {
-            st.set_acct_u64(a, Field::Status, STATUS_DEAD as u64)?;
-        }
-    }
-    Ok(())
 }
 
 // ---------------------------------------------------------------- precompile
@@ -426,6 +403,12 @@ impl BorgProtocol {
             return Ok(Some(out));
         }
         if let Some(out) = escrow::view(st, &call)? {
+            return Ok(Some(out));
+        }
+        if let Some(out) = economy::view(st, &call)? {
+            return Ok(Some(out));
+        }
+        if let Some(out) = keys::view(st, &call)? {
             return Ok(Some(out));
         }
         Ok(Some(match call {
@@ -554,6 +537,12 @@ impl BorgProtocol {
         if let Some(g) = escrow::write(st, me, &call)? {
             return Ok(g);
         }
+        if let Some(g) = economy::write(st, me, &call)? {
+            return Ok(g);
+        }
+        if let Some(g) = keys::write(st, me, &call)? {
+            return Ok(g);
+        }
         match call {
             Call::register(r) => {
                 if st.acct_u64(me, Field::Kind)? != 0 {
@@ -585,6 +574,7 @@ impl BorgProtocol {
                 let n = st.get_u64(len)?;
                 st.set_addr(slot("active", &[&n.to_be_bytes()]), me)?;
                 st.set_u64(len, n + 1)?;
+                economy::on_activate(st, me)?;
                 log(st, &I::Activated { drone: me, epoch: e });
                 Ok(G_WRITE * 2)
             }
@@ -808,9 +798,18 @@ impl ProtocolHooks for BorgProtocol {
         }
     }
 
+    fn resolve_sender(
+        &self,
+        state: &mut dyn StateAccess,
+        signer: Address,
+    ) -> Result<Address, String> {
+        keys::resolve_sender(&mut Store::new(state), signer)
+    }
+
     fn validate_tx(&self, state: &mut dyn StateAccess, tx: &TxInfo<'_>) -> Result<TxClass, String> {
         let mut st = Store::new(state);
         let sender = tx.sender;
+        keys::check_signer(&mut st, sender, tx.signer)?;
         let kind = st.acct_u64(sender, Field::Kind)?;
         let calldata = strip_idem(tx.input);
         let selector: Option<[u8; 4]> = calldata.get(..4).and_then(|s| s.try_into().ok());
@@ -914,9 +913,7 @@ impl ProtocolHooks for BorgProtocol {
             st.set_u64(slot("epoch", &[]), e)?;
             st.set_u64(slot("epoch.slots", &[]), epoch_slots)?;
         }
-        if number > 1 && (number - 1).is_multiple_of(epoch_slots) {
-            settle(&mut st, e)?;
-        }
+        economy::begin_block(&mut st, number, epoch_slots)?;
         Ok(())
     }
 }

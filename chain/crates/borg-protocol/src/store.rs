@@ -41,6 +41,19 @@ pub enum Field {
     FreeEpoch = 16,
     FreeCount = 17,
     NodeId = 18,
+    /// Maturation credit still available to lock into an inference channel (C2 ③).
+    CreditAvail = 19,
+    /// Maturation credit used and not yet repaid from released rewards.
+    CreditOwed = 20,
+    /// Paused through the epoch before this one (owner or platform pause).
+    PauseUntil = 21,
+    /// Epochs of owner pause in the current 365-epoch window, and the window's start.
+    PauseUsed = 22,
+    PauseWindow = 23,
+    /// Consecutive settled epochs below the score threshold (good standing, C2 ②).
+    Missed = 24,
+    /// The account's current key after a rotation (zero: its original key).
+    Signer = 25,
 }
 
 /// Account field slot.

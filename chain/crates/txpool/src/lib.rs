@@ -127,8 +127,10 @@ pub enum AddError {
 pub struct PooledTx {
     /// The transaction.
     pub tx: TxEnvelope,
-    /// Recovered sender.
+    /// The account it acts for (the recovered signer, or the account of a rotated key).
     pub sender: Address,
+    /// Recovered signer (Borg patch: differs from `sender` after a key rotation).
+    pub signer: Address,
     /// Hash.
     pub hash: B256,
     /// Encoded size.
@@ -164,8 +166,18 @@ pub trait AccountState {
 
     /// Borg patch: the installed protocol's pre-EVM rules. `Ok(true)` admits a zero-fee
     /// transaction under the system-transaction quota; an error rejects the transaction.
-    fn protocol_check(&self, _tx: &TxEnvelope, _sender: &Address) -> Result<bool, String> {
+    fn protocol_check(
+        &self,
+        _tx: &TxEnvelope,
+        _sender: &Address,
+        _signer: &Address,
+    ) -> Result<bool, String> {
         Ok(false)
+    }
+
+    /// Borg patch: the account a transaction signed by `signer` acts for (key rotation).
+    fn resolve_sender(&self, signer: &Address) -> Address {
+        *signer
     }
 }
 
@@ -251,8 +263,9 @@ impl TxPool {
         if gas < needed {
             return Err(AddError::IntrinsicGas(needed));
         }
-        let sender = tx.recover_signer().map_err(|_| AddError::Signature)?;
-        let free = state.protocol_check(&tx, &sender).map_err(AddError::Protocol)?
+        let signer = tx.recover_signer().map_err(|_| AddError::Signature)?;
+        let sender = state.resolve_sender(&signer);
+        let free = state.protocol_check(&tx, &sender, &signer).map_err(AddError::Protocol)?
             && tx.max_fee_per_gas() == 0;
         if !free
             && (tx.max_fee_per_gas() < u128::from(c.min_base_fee)
@@ -300,7 +313,7 @@ impl TxPool {
         inner.by_sender.entry(sender).or_default().insert(nonce, hash);
         inner.by_hash.insert(
             hash,
-            Arc::new(PooledTx { tx, sender, hash, size, admitted: Instant::now(), free }),
+            Arc::new(PooledTx { tx, sender, signer, hash, size, admitted: Instant::now(), free }),
         );
         bolt_primitives::metrics::TXS_ADMITTED.inc();
         Ok(hash)
@@ -337,7 +350,7 @@ impl TxPool {
         let mut out = Vec::new();
         while let Some((_, Reverse(i), j)) = heap.pop() {
             let p = &runs[i][j];
-            out.push((p.tx.clone(), p.sender));
+            out.push((p.tx.clone(), p.signer));
             if let Some(next) = runs[i].get(j + 1) {
                 heap.push((next.tip(base_fee).unwrap_or(0), Reverse(i), j + 1));
             }

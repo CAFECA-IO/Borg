@@ -109,8 +109,21 @@ impl Net {
         self.chain.head().unwrap().number
     }
 
-    /// Produces blocks until the given epoch has started.
+    /// Produces blocks until the given epoch has started and the epochs before it are settled
+    /// (settlement runs `settle.delay` blocks into the next epoch; not while it is halted).
     pub fn until_epoch(&self, e: u64) {
+        self.until_epoch_started(e);
+        loop {
+            let s = self.call(borg_protocol::abi::IBorgProtocol::settlementCall {});
+            if s.nextEpoch >= e || s.halted {
+                break;
+            }
+            self.block();
+        }
+    }
+
+    /// Produces blocks until the given epoch has started (settlement may still be due).
+    pub fn until_epoch_started(&self, e: u64) {
         while self.epoch() < e {
             self.block();
         }
@@ -139,9 +152,22 @@ impl Net {
         data: Vec<u8>,
         free: bool,
     ) -> TxEnvelope {
+        self.sign_for(k, k.address(), to, value, data, free)
+    }
+
+    /// Signs with `k` for `account` (its nonce): a rotated key acting for its account.
+    pub fn sign_for(
+        &self,
+        k: &PrivateKeySigner,
+        account: Address,
+        to: Address,
+        value: U256,
+        data: Vec<u8>,
+        free: bool,
+    ) -> TxEnvelope {
         let mut t = TxEip1559 {
             chain_id: self.chain_id,
-            nonce: self.nonce(k.address()),
+            nonce: self.nonce(account),
             gas_limit: if to == PROTOCOL { 500_000 } else { 100_000 },
             max_fee_per_gas: if free { 0 } else { 1_000_000_000 },
             max_priority_fee_per_gas: 0,

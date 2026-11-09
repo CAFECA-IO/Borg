@@ -989,3 +989,195 @@ index ce46497..c318019 100644
  static LAST: parking_lot::Mutex<Option<String>> = parking_lot::Mutex::new(None);
  
  /// Opens an encrypted file with `open`, reusing the password that opened the previous one (a
+--- a/crates/exec/src/hooks.rs
++++ b/crates/exec/src/hooks.rs
+@@ -37,6 +37,11 @@
+     /// Moves `amount` from `from` to `to`; `to = None` burns it. Fails without effect when the
+     /// balance is short.
+     fn transfer(&mut self, from: Address, to: Option<Address>, amount: U256) -> Result<(), String>;
++    /// Creates `amount` in `to` (the protocol's issuance at settlement). Only the start-of-block
++    /// state supports it.
++    fn mint(&mut self, _to: Address, _amount: U256) -> Result<(), String> {
++        Err("minting is not available here".into())
++    }
+     /// Emits a log (ignored outside the EVM).
+     fn log(&mut self, _log: Log) {}
+ }
+@@ -46,8 +51,11 @@
+ pub struct TxInfo<'a> {
+     /// Transaction hash.
+     pub hash: B256,
+-    /// Recovered sender.
++    /// The account the transaction acts for: the recovered signer, or the account a rotated key
++    /// signs for ([`ProtocolHooks::resolve_sender`]).
+     pub sender: Address,
++    /// The key that signed it (equals `sender` unless the account's key was rotated).
++    pub signer: Address,
+     /// Recipient (`None` for contract creation).
+     pub to: Option<Address>,
+     /// Value sent.
+@@ -121,6 +129,15 @@
+     fn address(&self) -> Address;
+     /// Runs a call to the precompile.
+     fn call(&self, state: &mut dyn StateAccess, call: &CallInfo<'_>) -> CallResult;
++    /// The account a transaction signed by `signer` acts for (key rotation: a new key keeps the
++    /// account's address). Default: the signer itself.
++    fn resolve_sender(
++        &self,
++        _state: &mut dyn StateAccess,
++        signer: Address,
++    ) -> Result<Address, String> {
++        Ok(signer)
++    }
+     /// Validates a transaction before the EVM (pool admission and block building). An error
+     /// rejects the transaction.
+     fn validate_tx(&self, state: &mut dyn StateAccess, tx: &TxInfo<'_>) -> Result<TxClass, String>;
+--- a/crates/exec/src/block.rs
++++ b/crates/exec/src/block.rs
+@@ -341,8 +341,16 @@
+     pub fn add(
+         &mut self,
+         tx: TxEnvelope,
+-        sender: Address,
++        signer: Address,
+     ) -> Result<Result<&ReceiptEnvelope, TxRejection>, BlockError<D::Error>> {
++        // Borg patch: a rotated key acts for its account (crate::hooks).
++        let hooks = crate::hooks::installed();
++        let sender = match hooks {
++            Some(h) => {
++                h.resolve_sender(&mut StateDb(&mut self.state), signer).map_err(BlockError::Evm)?
++            }
++            None => signer,
++        };
+         let env = match tx_env(&tx, sender) {
+             Ok(e) => e,
+             Err(r) => return Ok(Err(r)),
+@@ -359,10 +367,10 @@
+         }
+ 
+         // Borg patch: protocol validation before the EVM (crate::hooks).
+-        let hooks = crate::hooks::installed();
+         let info = crate::hooks::TxInfo {
+             hash: *tx.tx_hash(),
+             sender,
++            signer,
+             to: tx.kind().to().copied(),
+             value: tx.value(),
+             input: tx.input(),
+@@ -506,6 +514,16 @@
+         }
+         Ok(())
+     }
++
++    fn mint(&mut self, to: Address, amount: U256) -> Result<(), String> {
++        if amount.is_zero() {
++            return Ok(());
++        }
++        let mut t = self.info(to)?;
++        t.balance = t.balance.checked_add(amount).ok_or("balance overflow")?;
++        self.commit_info(to, t);
++        Ok(())
++    }
+ }
+ 
+ /// Why a view call failed.
+--- a/crates/txpool/src/lib.rs
++++ b/crates/txpool/src/lib.rs
+@@ -127,8 +127,10 @@
+ pub struct PooledTx {
+     /// The transaction.
+     pub tx: TxEnvelope,
+-    /// Recovered sender.
++    /// The account it acts for (the recovered signer, or the account of a rotated key).
+     pub sender: Address,
++    /// Recovered signer (Borg patch: differs from `sender` after a key rotation).
++    pub signer: Address,
+     /// Hash.
+     pub hash: B256,
+     /// Encoded size.
+@@ -164,9 +166,19 @@
+ 
+     /// Borg patch: the installed protocol's pre-EVM rules. `Ok(true)` admits a zero-fee
+     /// transaction under the system-transaction quota; an error rejects the transaction.
+-    fn protocol_check(&self, _tx: &TxEnvelope, _sender: &Address) -> Result<bool, String> {
++    fn protocol_check(
++        &self,
++        _tx: &TxEnvelope,
++        _sender: &Address,
++        _signer: &Address,
++    ) -> Result<bool, String> {
+         Ok(false)
+     }
++
++    /// Borg patch: the account a transaction signed by `signer` acts for (key rotation).
++    fn resolve_sender(&self, signer: &Address) -> Address {
++        *signer
++    }
+ }
+ 
+ #[derive(Debug, Default)]
+@@ -251,8 +263,9 @@
+         if gas < needed {
+             return Err(AddError::IntrinsicGas(needed));
+         }
+-        let sender = tx.recover_signer().map_err(|_| AddError::Signature)?;
+-        let free = state.protocol_check(&tx, &sender).map_err(AddError::Protocol)?
++        let signer = tx.recover_signer().map_err(|_| AddError::Signature)?;
++        let sender = state.resolve_sender(&signer);
++        let free = state.protocol_check(&tx, &sender, &signer).map_err(AddError::Protocol)?
+             && tx.max_fee_per_gas() == 0;
+         if !free
+             && (tx.max_fee_per_gas() < u128::from(c.min_base_fee)
+@@ -300,7 +313,7 @@
+         inner.by_sender.entry(sender).or_default().insert(nonce, hash);
+         inner.by_hash.insert(
+             hash,
+-            Arc::new(PooledTx { tx, sender, hash, size, admitted: Instant::now(), free }),
++            Arc::new(PooledTx { tx, sender, signer, hash, size, admitted: Instant::now(), free }),
+         );
+         bolt_primitives::metrics::TXS_ADMITTED.inc();
+         Ok(hash)
+@@ -337,7 +350,7 @@
+         let mut out = Vec::new();
+         while let Some((_, Reverse(i), j)) = heap.pop() {
+             let p = &runs[i][j];
+-            out.push((p.tx.clone(), p.sender));
++            out.push((p.tx.clone(), p.signer));
+             if let Some(next) = runs[i].get(j + 1) {
+                 heap.push((next.tip(base_fee).unwrap_or(0), Reverse(i), j + 1));
+             }
+--- a/crates/rpc/src/lib.rs
++++ b/crates/rpc/src/lib.rs
+@@ -99,10 +99,24 @@
+     }
+ 
+     // Borg patch: the installed protocol's pre-EVM rules against the head state.
++    fn resolve_sender(&self, signer: &Address) -> Address {
++        let Some(h) = bolt_exec::hooks::installed() else {
++            return *signer;
++        };
++        let mut state = bolt_exec::hooks::ReadOnly {
++            storage: |a: Address, slot: U256| {
++                self.0.storage(&a, &B256::from(slot)).map_err(|e| e.to_string())
++            },
++            balance: |a: Address| Ok(self.nonce_balance(&a).1),
++        };
++        h.resolve_sender(&mut state, *signer).unwrap_or(*signer)
++    }
++
+     fn protocol_check(
+         &self,
+         tx: &alloy_consensus::TxEnvelope,
+         sender: &Address,
++        signer: &Address,
+     ) -> Result<bool, String> {
+         use alloy_consensus::Transaction;
+         let Some(h) = bolt_exec::hooks::installed() else {
+@@ -111,6 +125,7 @@
+         let info = bolt_exec::hooks::TxInfo {
+             hash: *tx.tx_hash(),
+             sender: *sender,
++            signer: *signer,
+             to: tx.kind().to().copied(),
+             value: tx.value(),
+             input: tx.input(),

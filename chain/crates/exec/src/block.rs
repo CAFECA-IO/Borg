@@ -341,8 +341,16 @@ where
     pub fn add(
         &mut self,
         tx: TxEnvelope,
-        sender: Address,
+        signer: Address,
     ) -> Result<Result<&ReceiptEnvelope, TxRejection>, BlockError<D::Error>> {
+        // Borg patch: a rotated key acts for its account (crate::hooks).
+        let hooks = crate::hooks::installed();
+        let sender = match hooks {
+            Some(h) => {
+                h.resolve_sender(&mut StateDb(&mut self.state), signer).map_err(BlockError::Evm)?
+            }
+            None => signer,
+        };
         let env = match tx_env(&tx, sender) {
             Ok(e) => e,
             Err(r) => return Ok(Err(r)),
@@ -359,10 +367,10 @@ where
         }
 
         // Borg patch: protocol validation before the EVM (crate::hooks).
-        let hooks = crate::hooks::installed();
         let info = crate::hooks::TxInfo {
             hash: *tx.tx_hash(),
             sender,
+            signer,
             to: tx.kind().to().copied(),
             value: tx.value(),
             input: tx.input(),
@@ -504,6 +512,16 @@ where
             t.balance = t.balance.checked_add(amount).ok_or("balance overflow")?;
             self.commit_info(to, t);
         }
+        Ok(())
+    }
+
+    fn mint(&mut self, to: Address, amount: U256) -> Result<(), String> {
+        if amount.is_zero() {
+            return Ok(());
+        }
+        let mut t = self.info(to)?;
+        t.balance = t.balance.checked_add(amount).ok_or("balance overflow")?;
+        self.commit_info(to, t);
         Ok(())
     }
 }

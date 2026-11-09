@@ -361,6 +361,16 @@ pub fn write(st: &mut Store<'_>, me: Address, call: &Call) -> Result<Option<u64>
                 let by = st.get_addr(us(b"by"))?;
                 return Err(format!("unit already claimed by {by} with an earlier promise"));
             }
+            // Score (CHAIN.md §4.6): a unit is 1 point (2 half-points) in the epoch it is claimed;
+            // a claim with an earlier promise takes the point from the one it displaces.
+            let now = crate::epoch(st)?;
+            if prev != 0 {
+                let by = st.get_addr(us(b"by"))?;
+                let at = st.get_u64(us(b"epoch"))?;
+                crate::economy::add_score(st, by, at, -2)?;
+            }
+            crate::economy::add_score(st, me, now, 2)?;
+            st.set_u64(us(b"epoch"), now)?;
             st.set_addr(us(b"by"), me)?;
             st.set_b256(us(b"repo"), r.repo)?;
             st.set_b256(us(b"commit"), r.commit)?;

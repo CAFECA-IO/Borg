@@ -37,6 +37,11 @@ pub trait StateAccess {
     /// Moves `amount` from `from` to `to`; `to = None` burns it. Fails without effect when the
     /// balance is short.
     fn transfer(&mut self, from: Address, to: Option<Address>, amount: U256) -> Result<(), String>;
+    /// Creates `amount` in `to` (the protocol's issuance at settlement). Only the start-of-block
+    /// state supports it.
+    fn mint(&mut self, _to: Address, _amount: U256) -> Result<(), String> {
+        Err("minting is not available here".into())
+    }
     /// Emits a log (ignored outside the EVM).
     fn log(&mut self, _log: Log) {}
 }
@@ -46,8 +51,11 @@ pub trait StateAccess {
 pub struct TxInfo<'a> {
     /// Transaction hash.
     pub hash: B256,
-    /// Recovered sender.
+    /// The account the transaction acts for: the recovered signer, or the account a rotated key
+    /// signs for ([`ProtocolHooks::resolve_sender`]).
     pub sender: Address,
+    /// The key that signed it (equals `sender` unless the account's key was rotated).
+    pub signer: Address,
     /// Recipient (`None` for contract creation).
     pub to: Option<Address>,
     /// Value sent.
@@ -121,6 +129,15 @@ pub trait ProtocolHooks: Send + Sync + std::fmt::Debug {
     fn address(&self) -> Address;
     /// Runs a call to the precompile.
     fn call(&self, state: &mut dyn StateAccess, call: &CallInfo<'_>) -> CallResult;
+    /// The account a transaction signed by `signer` acts for (key rotation: a new key keeps the
+    /// account's address). Default: the signer itself.
+    fn resolve_sender(
+        &self,
+        _state: &mut dyn StateAccess,
+        signer: Address,
+    ) -> Result<Address, String> {
+        Ok(signer)
+    }
     /// Validates a transaction before the EVM (pool admission and block building). An error
     /// rejects the transaction.
     fn validate_tx(&self, state: &mut dyn StateAccess, tx: &TxInfo<'_>) -> Result<TxClass, String>;

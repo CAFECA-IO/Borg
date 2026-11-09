@@ -99,10 +99,24 @@ impl AccountState for HeadState<'_, '_> {
     }
 
     // Borg patch: the installed protocol's pre-EVM rules against the head state.
+    fn resolve_sender(&self, signer: &Address) -> Address {
+        let Some(h) = bolt_exec::hooks::installed() else {
+            return *signer;
+        };
+        let mut state = bolt_exec::hooks::ReadOnly {
+            storage: |a: Address, slot: U256| {
+                self.0.storage(&a, &B256::from(slot)).map_err(|e| e.to_string())
+            },
+            balance: |a: Address| Ok(self.nonce_balance(&a).1),
+        };
+        h.resolve_sender(&mut state, *signer).unwrap_or(*signer)
+    }
+
     fn protocol_check(
         &self,
         tx: &alloy_consensus::TxEnvelope,
         sender: &Address,
+        signer: &Address,
     ) -> Result<bool, String> {
         use alloy_consensus::Transaction;
         let Some(h) = bolt_exec::hooks::installed() else {
@@ -111,6 +125,7 @@ impl AccountState for HeadState<'_, '_> {
         let info = bolt_exec::hooks::TxInfo {
             hash: *tx.tx_hash(),
             sender: *sender,
+            signer: *signer,
             to: tx.kind().to().copied(),
             value: tx.value(),
             input: tx.input(),
