@@ -205,6 +205,18 @@ pub enum EventBody {
         to_step: u32,
         reason: String,
     },
+    /// 這一步派出 fresh 子任務 `child`（PLAN §6.1；只有一層）。
+    Delegated {
+        child: String,
+    },
+    /// 子任務結束：消毒後注入父任務的摘要（blob）、狀態與花費（計入父任務）。父任務之後的上下文
+    /// 視為含不可信內容。
+    DelegateResult {
+        child: String,
+        status: String,
+        summary: Hash32,
+        spent: MicroNanite,
+    },
     TaskEnd {
         outcome: TaskOutcome,
     },

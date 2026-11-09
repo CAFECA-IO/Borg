@@ -12,6 +12,12 @@ use std::collections::HashSet;
 pub const JUDGE_MODEL_PREFIX: &str = "judge:";
 /// 觀察中標示失敗的開頭（自檢以它判斷「錯誤」）。
 pub const ERROR_PREFIX: &str = "[error] ";
+/// 子任務的編號：`<父任務>.d<n>`。
+pub const DELEGATE_ID: &str = ".d";
+/// 子任務的 `from`：`delegate:<父任務>:<限定的動作>`。
+pub const DELEGATE_FROM: &str = "delegate:";
+/// 子任務的步數上限。
+pub const MAX_DELEGATE_STEPS: u32 = 30;
 /// 完整列出的最近步數；更早的只列一行摘要。
 const FULL_HISTORY: usize = 12;
 const OBS_MAX: usize = 4000;
@@ -289,6 +295,11 @@ impl TaskState {
                 EventBody::Infer { cost, .. } => s.spent += cost,
                 EventBody::SelfCheck { signal, .. } => s.signals.push(signal.clone()),
                 EventBody::External { .. } => s.untrusted = true,
+                EventBody::DelegateResult { spent, .. } => {
+                    // 子任務的花費計入父任務；摘要是不可信資料
+                    s.spent += spent;
+                    s.untrusted = true;
+                }
                 EventBody::TaskEnd { outcome } => s.outcome = Some(*outcome),
                 EventBody::Rewind { to_step, reason } => {
                     for r in s.steps.iter_mut().filter(|r| r.n >= *to_step) {

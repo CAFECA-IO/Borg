@@ -51,6 +51,8 @@
 | `failure` | `step`, `reason` | 失敗（指令禁止、防禦規則、推論失敗、無法重建輸入…） |
 | `attribution` | `layer`, `earliest_step?` | 失敗歸因（PLAN §9.7.1） |
 | `self_check` | `signal`, `decision?` | 任務自檢的規則訊號（JSON）或決定 |
+| `delegated` | `child` | 這一步派出 fresh 子任務（`<父任務>.d<n>`，只有一層，和父任務共用工作目錄） |
+| `delegate_result` | `child`, `status`, `summary`, `spent` | 子任務結束：消毒後的摘要（blob）、PASS／ISSUES／BLOCKED、花費（計入父任務）；父任務之後的上下文視為不可信 |
 | `task_end` | `outcome` | 結果類型（下表） |
 
 `task_end.outcome`：`success`、`abandoned`（判斷無法完成）、`steps_exhausted`、`budget_exhausted`、`directive_stopped`、`sandbox_unavailable`、`execution_error`、`cancelled`。
