@@ -26,6 +26,7 @@
 | `borg_*` RPC 伺服器與用戶端、簽章與角色 | `Server`、`Client`、`Auth`、`Role`、`NonceGuard` | `borg-rpc` |
 | libp2p 上的 RPC | `P2pServer`、`P2pRequest` | `borg-rpc::p2p` |
 | 解析模型的行動 | `ModelAction`、`action_schema` | `borg-mind::action` |
+| 經驗條目（試用、升級、期限、重測、上下文段落） | `experience::Entry`、`context_section` | `borg-mind::experience` |
 | 子任務說明與摘要消毒（不可信資料） | `delegate::child_brief`、`parse_summary`、`sanitize`、`wrap` | `borg-mind::delegate` |
 | playbook 比對與待辦 | `Playbook`、`select` | `borg-mind::playbook` |
 | 任務自檢、繼續／轉向／放棄的決定 | `Monitor`、`Signal`、`decide`、`Calibration`、`Handoff` | `borg-mind::selfcheck` |

@@ -2913,3 +2913,141 @@ fn a_subtask_cannot_delegate_or_step_outside_its_tools() {
         "{obs:?}"
     );
 }
+
+fn experiences_of(k: &Kernel) -> Vec<borg_mind::experience::Entry> {
+    k.experiences()
+}
+
+/// 經驗（PLAN §9）：成功的任務留下試用中的 playbook 草稿；同範圍的任務上下文帶著它（標「未驗證」）；
+/// 2 次採用都成功才升為正式；事後被申訴的採用讓它丟棄。
+#[test]
+fn experience_stays_on_trial_until_two_good_uses_and_complaints_discard_it() {
+    let task = |n: usize| {
+        vec![
+            format!(r#"{{"action":"write","path":"r{n}.txt","content":"ok"}}"#),
+            format!(r#"{{"action":"run","argv":["cat","r{n}.txt"]}}"#),
+            r#"{"action":"done","summary":"寫好了"}"#.to_string(),
+        ]
+    };
+    let replies: Vec<String> = (1..=4).flat_map(task).collect();
+    let refs: Vec<&str> = replies.iter().map(String::as_str).collect();
+    let loc = Script::new("loc-a", &refs);
+    let seen = loc.seen.clone();
+    let mut k = kernel(
+        "experience",
+        chain_with_directive(),
+        vec![loc],
+        Box::new(LocalExecutor),
+    );
+    let a = k.create_task(1, "整理週報", "owner", None, None).unwrap();
+    k.run_task(|| 2, &a).unwrap();
+    let xs = experiences_of(&k);
+    assert_eq!(xs.len(), 1);
+    let first = xs[0].id.clone();
+    assert_eq!(xs[0].status, borg_mind::experience::Status::Trial);
+    assert!(xs[0].text.contains("cat r1.txt"), "{}", xs[0].text);
+
+    let b = k.create_task(3, "整理月報", "owner", None, None).unwrap();
+    k.run_task(|| 4, &b).unwrap();
+    assert!(seen
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|p| p.contains("過去的經驗") && p.contains("未驗證")));
+    let e = experiences_of(&k)
+        .into_iter()
+        .find(|e| e.id == first)
+        .unwrap();
+    assert_eq!(
+        e.status,
+        borg_mind::experience::Status::Trial,
+        "one use is not enough"
+    );
+    let c = k.create_task(5, "整理季報", "owner", None, None).unwrap();
+    k.run_task(|| 6, &c).unwrap();
+    let e = experiences_of(&k)
+        .into_iter()
+        .find(|e| e.id == first)
+        .unwrap();
+    assert_eq!(
+        e.status,
+        borg_mind::experience::Status::Active,
+        "two good uses"
+    );
+
+    // A later complaint about a task that used the second draft discards that draft.
+    let second = experiences_of(&k)
+        .into_iter()
+        .find(|e| e.source.starts_with(&b))
+        .unwrap()
+        .id;
+    let d = k.create_task(7, "整理年報", "owner", None, None).unwrap();
+    k.run_task(|| 8, &d).unwrap();
+    assert!(k.report_complaint(&d).unwrap() >= 1);
+    let e = experiences_of(&k)
+        .into_iter()
+        .find(|e| e.id == second)
+        .unwrap();
+    assert_eq!(e.status, borg_mind::experience::Status::Discarded);
+}
+
+/// 睡眠反思：唯讀的子任務回顧當天的任務；引用的事件不屬於當天任務的項目不採用；採納的成為試用中的
+/// 教訓；過了有效期而沒有在用的條目過期；轉向時走不通的路記在工作筆記。
+#[test]
+fn sleep_reflects_with_checked_citations_and_expires_unused_entries() {
+    let loc = Script::new(
+        "loc-a",
+        &[
+            r#"{"action":"pivot","facts":["沒有資料檔"],"dead_ends":["直接讀 data.csv：檔案不存在"],"next":["先列出目錄"]}"#,
+            r#"{"action":"run","argv":["ls"]}"#,
+            r#"{"action":"done","summary":"目錄是空的"}"#,
+        ],
+    );
+    let replies = loc.replies.clone();
+    let mut k = kernel(
+        "sleep",
+        chain_with_directive(),
+        vec![loc],
+        Box::new(LocalExecutor),
+    );
+    let a = k.create_task(1, "分析資料", "owner", None, None).unwrap();
+    k.run_task(|| 2, &a).unwrap();
+    let notes = std::fs::read_to_string(k.workdir(&a).join("NOTES.md")).unwrap();
+    assert!(notes.contains("走不通：直接讀 data.csv"), "{notes}");
+    let seq = k
+        .log()
+        .events()
+        .iter()
+        .find(|e| e.task.as_deref() == Some(a.as_str()))
+        .unwrap()
+        .seq;
+    let summary = format!(
+        r#"{{\"adopted\":[{{\"item\":\"讀檔前先列出目錄\",\"events\":[{seq}]}},{{\"item\":\"捏造的\",\"events\":[99999]}}],\"rejected\":[{{\"item\":\"改用別的語言\",\"reason\":\"沒有必要\",\"events\":[{seq}]}}],\"todo\":[]}}"#
+    );
+    replies
+        .lock()
+        .unwrap()
+        .push_back(format!(r#"{{"action":"done","summary":"{summary}"}}"#));
+    let day = 86_400;
+    let r = k.sleep(100 * day).unwrap();
+    assert_eq!(
+        (r.adopted, r.rejected, r.bad_citations),
+        (1, 1, 1),
+        "{}",
+        r.text
+    );
+    let xs = experiences_of(&k);
+    let lesson = xs
+        .iter()
+        .find(|e| e.text.contains("先列出目錄") && e.source.starts_with("sleep"))
+        .unwrap();
+    assert_eq!(lesson.status, borg_mind::experience::Status::Trial);
+    // The draft from the task (90 days old, unused) expired at this sleep.
+    assert!(xs
+        .iter()
+        .any(|e| e.source.starts_with(&a) && e.status == borg_mind::experience::Status::Expired));
+    assert!(r.text.contains("成長報告"));
+    // The sleep task could only recall.
+    let st = k.task(&r.task).unwrap();
+    assert!(st.from.starts_with("delegate:sleep"));
+}

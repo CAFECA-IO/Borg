@@ -217,6 +217,24 @@ pub enum EventBody {
         summary: Hash32,
         spent: MicroNanite,
     },
+    /// 任務開始時放進上下文的經驗條目（PLAN §9；段落原文在 blob，每一步相同）。
+    ExperienceUsed {
+        ids: Vec<String>,
+        content: Hash32,
+    },
+    /// 任務結束時萃取的經驗草稿（試用）。
+    ExperienceDraft {
+        id: String,
+    },
+    /// 睡眠反思（PLAN §9 ⓪）：成長報告（blob）與三張清單的數量；引用的事件不存在或不屬於當天任務
+    /// 的項目不採用（`bad_citations`）。
+    Sleep {
+        report: Hash32,
+        adopted: u32,
+        rejected: u32,
+        todo: u32,
+        bad_citations: u32,
+    },
     TaskEnd {
         outcome: TaskOutcome,
     },

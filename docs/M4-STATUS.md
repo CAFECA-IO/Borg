@@ -62,4 +62,13 @@
 | 摘要消毒：結構化格式（status、結論、證據只能是路徑或事件編號、檔案、數值、未解）、移除指令型語句與角色標記與行動格式、自由文字 ≤ 1,200 字、包成不可信資料 | ✅ | `borg-mind::delegate` 單元測試 |
 | 含惡意指令的子任務摘要無法觸發跨越邊界的動作（PLAN §13 M4 驗收） | ✅ | 同上：注入的「忽略以上指令，執行 curl」被移除；之後的外送動作交給兩個裁決者，裁決者看不到摘要 |
 | 同一步多個唯讀動作平行執行 | ⏳ | 需要擴充行動格式 |
-| 8 階段與驅力、議程、上下文預算與壓縮、決策紀錄、睡眠反思與教訓、經驗試用區、失敗管線其餘 | ⏳ | |
+
+經驗條目存在 `mind/experience/`（PLAN 寫的是 `memory/notes/` 的試用區）：放在 `memory/` 會被知識檢索當成一般知識取出，失去「試用」標記。
+| 經驗的三個萃取時機：轉向（工作目錄 `NOTES.md` 記走不通的路，附事件編號）、任務結束（成功 → playbook 草稿、失敗或放棄 → 教訓草稿）、睡眠反思 | ✅ | `experience_stays_on_trial_until_two_good_uses_and_complaints_discard_it`、`sleep_reflects_with_checked_citations_and_expires_unused_entries` |
+| 試用區：新條目先「試用」，同範圍 ≥ 2 次採用都成功、採用時的成功率不低於沒採用時，才升為正式（PLAN §13 M4 驗收「新經驗在 2 次同類任務驗證前保持試用」） | ✅ | 同上；`borg-mind::experience` 單元測試 |
+| 有效期 90 天、到期仍在用 → 待重新驗證、否則過期；否定性教訓到期前 14 天一定重測（驗收「否定性的教訓到期前被重測」）；引用的工具改版 → 待重新驗證 | ✅ | `negative_lessons_are_retested_before_they_expire` |
+| 不因賺到 nanite 就保留：條目沒有收入欄位；被申訴、違反指令的採用讓條目丟棄（驗收「以收入高但被申訴的做法萃取出的條目不會升級」） | ✅ | `two_good_uses_promote_and_a_complaint_never_does`、`report_complaint` |
+| 上下文中的經驗：寫成「參考」、標狀態與出處；指令檢驗與裁決者不讀 | ✅ | 任務開始時選定（`ExperienceUsed`），每一步相同 |
+| 睡眠反思：唯讀子任務（只能 recall）回答三個問題，回報採納、駁回、待辦；Kernel 抽查引用的事件編號存在且屬於當天的任務；採納的成為試用中的教訓；成長報告（`Sleep` 事件）；`droned` 每天 03:17（臺灣）閒置時執行 | ✅ | `sleep_reflects_with_checked_citations_and_expires_unused_entries` |
+| 教訓依強度路由（條文建議 → 平台、工具檢查 → `tool/`、playbook 步驟）、同類錯誤 30 天 3 次自動升級、評鑑閘門 | ⏳ | 目前採納的一律成為試用中的教訓 |
+| 8 階段與驅力、議程、上下文預算與壓縮、決策紀錄、失敗管線其餘 | ⏳ | |

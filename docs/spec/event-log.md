@@ -53,6 +53,9 @@
 | `self_check` | `signal`, `decision?` | 任務自檢的規則訊號（JSON）或決定 |
 | `delegated` | `child` | 這一步派出 fresh 子任務（`<父任務>.d<n>`，只有一層，和父任務共用工作目錄） |
 | `delegate_result` | `child`, `status`, `summary`, `spent` | 子任務結束：消毒後的摘要（blob）、PASS／ISSUES／BLOCKED、花費（計入父任務）；父任務之後的上下文視為不可信 |
+| `experience_used` | `ids`, `content` | 任務開始時放進上下文的經驗條目與段落（blob） |
+| `experience_draft` | `id` | 任務結束時萃取的經驗草稿（試用） |
+| `sleep` | `report`, `adopted`, `rejected`, `todo`, `bad_citations` | 睡眠反思與成長報告（blob） |
 | `task_end` | `outcome` | 結果類型（下表） |
 
 `task_end.outcome`：`success`、`abandoned`（判斷無法完成）、`steps_exhausted`、`budget_exhausted`、`directive_stopped`、`sandbox_unavailable`、`execution_error`、`cancelled`。

@@ -6,6 +6,7 @@
 //! [`Kernel`] 本身是同步的、以參數傳入時間，方便測試與重播；常駐程式的工作執行緒在 [`daemon`]。
 
 pub mod daemon;
+pub mod experience;
 pub mod providers;
 pub mod task;
 
@@ -74,6 +75,8 @@ pub struct KernelConfig {
     pub assess_progress: bool,
     /// 主人交辦任務的價值（micro-nanite），依優先級：低、中、高（主人決定，2026-11-07）。
     pub task_values: [MicroNanite; 3],
+    /// 每天睡眠反思的時間（UTC 午夜後幾秒；預設 19:17 UTC = 臺灣 03:17，PLAN §9）；None 不自動睡眠。
+    pub sleep_at: Option<u64>,
 }
 
 impl KernelConfig {
@@ -99,6 +102,7 @@ impl KernelConfig {
             tool_bin: None,
             assess_progress: true,
             task_values: [10 * NANITE, 50 * NANITE, 200 * NANITE],
+            sleep_at: Some(19 * 3600 + 17 * 60),
             chain_id: sig::DEV_CHAIN_ID,
             platform_root: sig::PLATFORM_ROOT.into(),
         }
@@ -774,10 +778,16 @@ impl Kernel {
                 priority,
             },
         )?;
-        if let Some((pid, text)) = self.select_playbook(request) {
-            let content = self.blobs.put(text.as_bytes())?;
-            self.log
-                .append(now, Some(&id), EventBody::Playbook { id: pid, content })?;
+        // 子任務與睡眠任務不套 playbook，也不帶經驗
+        if !from.starts_with(DELEGATE_FROM) {
+            let mut scope = "general".to_owned();
+            if let Some((pid, text)) = self.select_playbook(request) {
+                let content = self.blobs.put(text.as_bytes())?;
+                scope = pid.clone();
+                self.log
+                    .append(now, Some(&id), EventBody::Playbook { id: pid, content })?;
+            }
+            self.attach_experience(now, &id, &scope)?;
         }
         std::fs::create_dir_all(self.workdir(&id))?;
         Ok(())
@@ -884,6 +894,7 @@ impl Kernel {
     fn end(&mut self, now: u64, id: &str, outcome: TaskOutcome) -> Result<StepResult, KernelError> {
         self.log
             .append(now, Some(id), EventBody::TaskEnd { outcome })?;
+        self.finish_experience(now, id, outcome)?;
         self.cancels
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -1046,6 +1057,14 @@ impl Kernel {
                 name: "knowledge".into(),
                 private: true,
                 text: k,
+            });
+        }
+        if let Some((_, text)) = &state.experience {
+            // 過去的經驗（PLAN §9）：任務開始時選定，每一步相同；標明「參考」與狀態
+            prefix.push(InputSection {
+                name: "experience".into(),
+                private: true,
+                text: text.clone(),
             });
         }
         let input = state.build_input(&self.cfg.model, &prefix, self.owner_text().as_deref());
@@ -2184,11 +2203,15 @@ impl Kernel {
                 None,
                 None,
             )),
-            ModelAction::Pivot { .. } => Ok((
-                "已轉向：之後的上下文只放這份摘要與轉向後的步驟。".into(),
-                None,
-                None,
-            )),
+            ModelAction::Pivot { dead_ends, .. } => {
+                // 經驗的第一個萃取時機（PLAN §9）：走不通的路記在工作筆記
+                self.note_pivot(id, &dead_ends)?;
+                Ok((
+                    "已轉向：之後的上下文只放這份摘要與轉向後的步驟。".into(),
+                    None,
+                    None,
+                ))
+            }
             ModelAction::Abandon { reason, tried, next } => {
                 // 判斷無法完成（PLAN §6.1）：交接包寫進工作目錄，主人交辦的交還主人
                 let h = state.handoff(&reason, &tried, &next);

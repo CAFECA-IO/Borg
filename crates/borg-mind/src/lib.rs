@@ -5,6 +5,7 @@
 
 pub mod action;
 pub mod delegate;
+pub mod experience;
 pub mod playbook;
 pub mod selfcheck;
 

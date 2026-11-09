@@ -207,6 +207,8 @@ pub struct TaskState {
     pub rewinds: Vec<(u32, String)>,
     /// 最近一次進度評估：(第幾步之後, 給模型看的結論)。
     pub assessment: Option<(u32, String)>,
+    /// 任務開始時選定的經驗條目與它們在上下文中的段落（PLAN §9）。
+    pub experience: Option<(Vec<String>, String)>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -309,6 +311,9 @@ impl TaskState {
                 }
                 EventBody::Assessment { step, report, .. } => {
                     s.assessment = Some((*step, text(blobs, report)?));
+                }
+                EventBody::ExperienceUsed { ids, content } => {
+                    s.experience = Some((ids.clone(), text(blobs, content)?));
                 }
                 EventBody::Playbook { content, .. } => {
                     s.playbook = borg_mind::Playbook::parse(&text(blobs, content)?).ok();

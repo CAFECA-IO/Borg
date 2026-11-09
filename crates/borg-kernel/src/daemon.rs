@@ -217,6 +217,7 @@ fn worker(k: &mut Kernel, rx: Receiver<Command>, heartbeat: Duration, shared: &S
     publish(k, shared, &active);
     let mut next_hb = Instant::now() + heartbeat;
     let mut waiting: HashMap<String, Instant> = HashMap::new();
+    let mut last_sleep_try: Option<Instant> = None;
     loop {
         loop {
             match rx.try_recv() {
@@ -255,6 +256,17 @@ fn worker(k: &mut Kernel, rx: Receiver<Command>, heartbeat: Duration, shared: &S
                 }
             }
             publish(k, shared, &[t]);
+            continue;
+        }
+        // 閒置時每天睡眠一次（PLAN §9）
+        if k.standstill().is_none()
+            && !k.is_paused()
+            && k.sleep_due(now_s())
+            && last_sleep_try.is_none_or(|t: Instant| t.elapsed() > Duration::from_secs(600))
+        {
+            last_sleep_try = Some(Instant::now());
+            let _ = k.sleep(now_s());
+            publish(k, shared, &[]);
             continue;
         }
         let wait = next_hb
