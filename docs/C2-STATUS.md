@@ -63,7 +63,7 @@
 | 搬家：drone 選設備、設備接收，計入新設備的上限 | ✅ | 同上 |
 | 無主 drone 的宿主：`host.share` 預設 10%、上限 20%、只能調低；委託與雇用的報酬扣 2% 後分給宿主；移除要先通知 `host.notice`；沒有通知卻超過一天沒有錨定可被檢舉，設備 90 期不能解鎖 | ✅ | 同上 |
 | `Hire`：要約鎖定日薪 × 天數與推論預算；無主且 good standing、或主人指令 `allow_hire = true` 的 drone 才能接受；同時只有一個；同主人不能成立；每期結算放一天（2% 銷毀、宿主分成）；推論預算開通道（退款給雇主）；任一方結束要 `hire.notice`；drone 死亡、暫停或停止時退回未放款的日薪 | ✅ | `hiring_by_the_day_pays_daily_funds_inference_and_refunds_on_end` |
-| 雇用的當天爭議：該天的日薪暫扣，交 k=3 陪審依比例裁定 | ◐ | 已實作，與委託仲裁共用陪審；沒有獨立的測試 |
+| 雇用的當天爭議：雇主對當天提出，k=3 陪審（排除雙方）依比例裁定該天的日薪；陪審在該天結算之前結案時，裁定先記下、結算時照比例分；結算之後結案時，日薪暫扣到結案 | ✅ | `a_disputed_hire_day_is_split_by_the_jury_before_or_after_settlement`（2026-11-14 修正：原本陪審比結算早結案時，該天的日薪會永遠暫扣） |
 | `OwnerRegistry`：平台維護的發行者清單（引導期）、每位主人每天新增 drone 的上限、封禁（同一證件不能再登記、名下 drone 視為無主、設備停止解鎖） | ✅ | `issuers_daily_limits_and_bans` |
 
 ### 尚未包含（第三段）

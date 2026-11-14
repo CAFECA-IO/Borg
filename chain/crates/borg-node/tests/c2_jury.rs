@@ -485,3 +485,89 @@ fn a_rejected_sample_deducts_in_proportion() {
     // Two fees, no reward: the voided epoch paid nothing.
     assert_eq!(before - n.balance(d.address()), nanite(96));
 }
+
+/// A hired drone owned by `owner` that allows hiring.
+fn hireable(s: &Society) -> PrivateKeySigner {
+    let n = &s.n;
+    let (d, owner) = (fresh(), fresh());
+    assert!(n.register(&d, owner.address(), keccak256(owner.address())).unwrap());
+    n.exec(&platform(), d.address(), nanite(200), vec![], false).unwrap();
+    n.exec(&platform(), owner.address(), nanite(5), vec![], false).unwrap();
+    assert!(n.proto(&d, I::activateCall {}, true).unwrap());
+    let allow = I::publishDirectiveCall {
+        kind: 1,
+        drone: d.address(),
+        version: 1,
+        text: "[meta]\nkind = \"owner\"\nallow_hire = true\n".into(),
+    };
+    assert!(s.ok(&owner, allow));
+    d
+}
+
+/// A disputed hire day goes to 3 jurors; the award splits that day's pay whether the jury closes
+/// before the day is settled (the outcome waits for settlement) or after (the pay waits in custody).
+#[test]
+fn a_disputed_hire_day_is_split_by_the_jury_before_or_after_settlement() {
+    let s = Society::new();
+    let n = &s.n;
+    let employer = human();
+    let daily = nanite(10);
+    let hire = |drone: &PrivateKeySigner, id: u64| {
+        let offer = I::offerHireCall {
+            drone: drone.address(),
+            days: 1,
+            daily,
+            scope: keccak256(b"scope"),
+            budget: U256::ZERO,
+        };
+        assert!(s.ok(&employer, offer));
+        assert!(s.ok(drone, I::acceptHireCall { id }));
+        assert!(!s.ok(&s.drones[3], I::disputeHireDayCall { id }), "only the employer");
+        assert!(s.ok(&employer, I::disputeHireDayCall { id }));
+        assert!(!s.ok(&employer, I::disputeHireDayCall { id }), "once a day");
+        let case = s.last_case();
+        for j in s.jurors(case) {
+            assert!(j.address() != drone.address() && j.address() != employer.address());
+        }
+        case
+    };
+    let close = |case: u64, opts: &[u8]| {
+        s.vote(case, opts);
+        assert!(s.ok(&s.drones[0], I::finalizeCaseCall { caseId: case }));
+        s.blocks(21);
+        assert!(s.ok(&s.drones[0], I::closeCaseCall { caseId: case }));
+    };
+
+    // 1. Settlement is halted: the jury (50%, option 3) closes before the day is settled.
+    let a = hireable(&s);
+    let case = hire(&a, 1);
+    let eb = n.balance(employer.address());
+    close(case, &[3, 3, 3]);
+    assert_eq!(n.balance(employer.address()), eb, "nothing to split yet");
+    set_param(n, "settle.halt", U256::ZERO);
+    let e = n.epoch();
+    for x in e..e + 4 {
+        n.until_epoch_started(x);
+        s.everyone(None);
+    }
+    n.until_epoch(e + 3);
+    assert_eq!(n.call(I::hireOfCall { id: 1 }).status, 3, "the one day was settled");
+    assert_eq!(n.balance(employer.address()) - eb, daily / U256::from(2), "half back");
+
+    // 2. Settlement running: the jury votes (75%) at once, the day is settled while the appeal
+    //    period runs, and its pay waits in custody until the case closes.
+    let b = hireable(&s);
+    let case = hire(&b, 2);
+    s.vote(case, &[4, 4, 4]);
+    assert!(s.ok(&s.drones[0], I::finalizeCaseCall { caseId: case }));
+    let e = n.epoch();
+    for x in e..e + 4 {
+        n.until_epoch_started(x);
+        s.everyone(None);
+    }
+    n.until_epoch(e + 3);
+    assert_eq!(n.call(I::hireOfCall { id: 2 }).status, 3);
+    let eb = n.balance(employer.address());
+    assert!(s.ok(&s.drones[0], I::closeCaseCall { caseId: case }));
+    assert_eq!(n.balance(employer.address()) - eb, daily / U256::from(4), "a quarter back");
+}
