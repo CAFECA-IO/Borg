@@ -3451,3 +3451,63 @@ fn a_recall_only_subtask_cannot_run_commands_through_batch() {
         .unwrap()
         .contains("只能使用：recall"));
 }
+
+/// 主張分級（PLAN §6.4）：實測要有能解析的證據、不能引用沒讀過的網址，否則 done 被退回；
+/// knowledge 頁標 verified 卻不是全部由實測支持時，睡眠把它降為 unverified。
+#[test]
+fn measured_claims_need_evidence_and_verified_pages_need_measured_claims() {
+    let loc = Script::new(
+        "loc-a",
+        &[
+            r#"{"action":"write","path":"report.csv","content":"a\nb\nc\n"}"#,
+            r#"{"action":"run","argv":["cat","report.csv"]}"#,
+            r#"{"action":"done","summary":"共 3 列〔實測：#99999〕"}"#,
+            r#"{"action":"done","summary":"共 3 列〔實測：report.csv:3〕，格式依 https://spec.example/csv〔推論〕"}"#,
+            r#"{"action":"done","summary":"共 3 列〔實測：report.csv:3〕；應該夠用〔猜測〕"}"#,
+            r#"{"action":"done","summary":"{\"adopted\":[],\"rejected\":[],\"todo\":[]}"}"#,
+        ],
+    );
+    let mut k = kernel(
+        "claims",
+        chain_with_directive(),
+        vec![loc],
+        Box::new(LocalExecutor),
+    );
+    let id = k.create_task(1, "產生報表", "owner", None, None).unwrap();
+    assert_eq!(
+        k.run_task(|| 2, &id).unwrap(),
+        StepResult::Finished(TaskOutcome::Success)
+    );
+    let obs = observations(&k, &id);
+    assert!(
+        obs[2].contains("主張分級不合格") && obs[2].contains("#99999"),
+        "{}",
+        obs[2]
+    );
+    assert!(
+        obs[3].contains("沒有讀過的網址 https://spec.example/csv"),
+        "{}",
+        obs[3]
+    );
+    assert!(obs[4].starts_with("共 3 列"), "{}", obs[4]);
+    // verified 頁
+    let dir = k.cfg.genome_dir.join("knowledge/x");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("bad.md"),
+        "---\ntitle: 壞的\nstatus: verified\n---\n稅率是 6%\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("good.md"),
+        "---\ntitle: 好的\nstatus: verified\n---\n稅率是 5%〔實測：#1〕\n",
+    )
+    .unwrap();
+    let r = k.sleep(86_400).unwrap();
+    assert_eq!(r.lessons.downgraded, vec!["knowledge/x/bad.md"]);
+    let bad = std::fs::read_to_string(dir.join("bad.md")).unwrap();
+    assert!(bad.contains("status: unverified"));
+    assert!(std::fs::read_to_string(dir.join("good.md"))
+        .unwrap()
+        .contains("status: verified"));
+}

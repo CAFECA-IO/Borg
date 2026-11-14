@@ -37,6 +37,10 @@ pub struct StepRecord {
 
 /// 完成前驗證（M4 任務自檢的第一步）：提醒一次的訊息開頭，用來判斷這個任務是否已經提醒過。
 pub const VERIFY_NUDGE: &str = "宣告完成前請先檢查結果";
+/// 主張分級不合格時 done 的回覆開頭（PLAN §6.4）。
+pub const CLAIMS_INVALID: &str = "主張分級不合格";
+/// 主張分級不合格最多退回幾次（之後照常接受，並在結果註明）。
+pub const MAX_CLAIM_REJECTIONS: usize = 2;
 /// 刪除沒有快照的資料、但還沒有唯讀預覽時的訊息開頭。
 pub const DELETE_NEEDS_PREVIEW: &str = "刪除工作目錄外、沒有快照的資料前，需要先預覽";
 /// 沒有可用的視覺 Locutus 時 `look` 的訊息開頭。
@@ -686,6 +690,14 @@ impl TaskState {
     }
 
     /// 這個任務已經提醒過完成前驗證。
+    /// done 因主張分級不合格被退回的次數。
+    pub fn claim_rejections(&self) -> usize {
+        self.visible()
+            .filter_map(|r| r.observation.as_deref())
+            .filter(|o| o.starts_with(&format!("{ERROR_PREFIX}{CLAIMS_INVALID}")))
+            .count()
+    }
+
     pub fn verify_nudged(&self) -> bool {
         self.steps.iter().any(|s| {
             s.observation

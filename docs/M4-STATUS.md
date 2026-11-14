@@ -81,7 +81,7 @@
 | 工具超過 30 個時不列全表，改用 `tool find <關鍵字>`；常駐說明 ≤ 200 字元 | ✅ | `borg-tools` 單元測試 |
 | 決策紀錄（PLAN §6.4）：超過 50 步、超過 6 小時或無人看守（`drive…`、`duty…`）的任務結束時，Kernel 從日誌推導（階段、決策、理由、證據事件編號、結果），寫 `DECISIONS.md` 並以 `DecisionLog` 事件記下雜湊；自我稽核刪除證據解析不到的列 | ✅ | `unattended_tasks_leave_a_decision_log_derived_from_events` |
 | 委託報酬 ≥ 480 nanite 的跨模型審閱 | ⏳ | 需要鏈上的委託報酬，隨 M6 |
-| 主張分級（實測、推論、猜測；實測必須附證據） | ⏳ | |
+| 主張分級（PLAN §6.4）：主張後面標〔實測：#事件、檔案:行號、commit〕〔推論〕〔猜測〕；done 時 Kernel 檢查實測的證據能解析（事件屬於這個任務或它的子任務、檔案在工作目錄且有那一行）、引用的網址是這個任務讀過的，不合格退回（最多 2 次，之後交付時註明）；knowledge 頁標 `verified` 卻不是全部由實測支持時，睡眠降為 `unverified` | ✅ | `measured_claims_need_evidence_and_verified_pages_need_measured_claims`；`borg-mind::claims` 單元測試。Vinculum commit 在 M7 才能查，先接受格式正確的；子任務的摘要另有消毒，不檢查 |
 | 8 階段與驅力、議程、失敗管線其餘 | ⏳ | |
 
 上下文預算的說明：

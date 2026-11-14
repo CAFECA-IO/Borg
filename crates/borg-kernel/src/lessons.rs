@@ -36,6 +36,8 @@ pub struct LessonReport {
     pub unrecorded: Vec<String>,
     pub unimplemented: Vec<String>,
     pub instance_only: Vec<String>,
+    /// 標為 `verified` 但不是全部由實測主張支持、因此降為 `unverified` 的 knowledge 頁（PLAN §6.4）。
+    pub downgraded: Vec<String>,
 }
 
 impl LessonReport {
@@ -68,6 +70,12 @@ impl LessonReport {
             list(&self.unimplemented),
             list(&self.instance_only)
         ));
+        if !self.downgraded.is_empty() {
+            s.push_str(&format!(
+                "\n## 主張分級\n\n標為 verified 但不是全部由實測支持，降為 unverified：{}\n",
+                self.downgraded.join("、")
+            ));
+        }
         s
     }
 }
@@ -387,6 +395,43 @@ impl Kernel {
             }
         }
         rep.instance_only.sort();
+
+        // 5. knowledge 的 verified 只能來自實測主張
+        let root = self.cfg.genome_dir.join("knowledge");
+        let mut stack = vec![root.clone()];
+        while let Some(d) = stack.pop() {
+            for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    stack.push(p);
+                    continue;
+                }
+                if p.extension().is_none_or(|x| x != "md") {
+                    continue;
+                }
+                let Ok(md) = std::fs::read_to_string(&p) else {
+                    continue;
+                };
+                if field(&md, "status") != Some("verified") {
+                    continue;
+                }
+                let body = md
+                    .strip_prefix("---\n")
+                    .and_then(|r| r.split_once("\n---").map(|(_, b)| b))
+                    .unwrap_or(&md);
+                if !borg_mind::claims::verified_ok(body) {
+                    let fixed = md.replacen("status: verified", "status: unverified", 1);
+                    std::fs::write(&p, fixed)?;
+                    rep.downgraded.push(
+                        p.strip_prefix(&self.cfg.genome_dir)
+                            .unwrap_or(&p)
+                            .display()
+                            .to_string(),
+                    );
+                }
+            }
+        }
+        rep.downgraded.sort();
         Ok(rep)
     }
 }
