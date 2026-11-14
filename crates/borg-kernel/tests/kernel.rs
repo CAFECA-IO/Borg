@@ -3273,3 +3273,59 @@ fn repeated_errors_escalate_and_lessons_are_routed_by_strength() {
         .count();
     assert_eq!(escalated, 1);
 }
+
+/// 決策紀錄（PLAN §6.4）：無人看守的任務結束時，Kernel 從日誌推導決策紀錄（每列都有可解析的事件編號），
+/// 寫進工作目錄並以事件記下雜湊；有人看守的短任務不寫。
+#[test]
+fn unattended_tasks_leave_a_decision_log_derived_from_events() {
+    let loc = Script::new(
+        "loc-a",
+        &[
+            r#"{"action":"pivot","facts":["沒有資料檔"],"dead_ends":["直接讀 data.csv：檔案不存在"],"next":["先列出目錄"]}"#,
+            r#"{"action":"run","argv":["ls"]}"#,
+            r#"{"action":"done","summary":"目錄是空的"}"#,
+            r#"{"action":"done","summary":"好了"}"#,
+        ],
+    );
+    let mut k = kernel(
+        "decisions",
+        chain_with_directive(),
+        vec![loc],
+        Box::new(LocalExecutor),
+    );
+    let id = k
+        .create_task(1, "檢查資料", "drive:curiosity", None, None)
+        .unwrap();
+    assert_eq!(
+        k.run_task(|| 2, &id).unwrap(),
+        StepResult::Finished(TaskOutcome::Success)
+    );
+    let text = std::fs::read_to_string(k.workdir(&id).join("DECISIONS.md")).unwrap();
+    for stage in ["| 接受 |", "| 轉向 |", "| 交付 |", "| 結束 |"] {
+        assert!(text.contains(stage), "{stage}\n{text}");
+    }
+    assert!(text.contains("走不通：直接讀 data.csv"));
+    let (rows, dropped) = k.decision_log(&id).unwrap();
+    assert_eq!(dropped, 0);
+    let own: Vec<u64> = k
+        .log()
+        .events()
+        .iter()
+        .filter(|e| e.task.as_deref() == Some(id.as_str()))
+        .map(|e| e.seq)
+        .collect();
+    assert!(rows
+        .iter()
+        .all(|r| r.evidence.iter().all(|e| own.contains(e))));
+    let logged = k.log().events().iter().find_map(|e| match &e.body {
+        EventBody::DecisionLog { content, rows } => Some((*content, *rows)),
+        _ => None,
+    });
+    let (content, n) = logged.unwrap();
+    assert_eq!(n as usize, rows.len());
+    assert_eq!(k.blobs().get(&content).unwrap(), text.as_bytes());
+    // 主人交辦的短任務不寫
+    let short = k.create_task(3, "看一下", "owner", None, None).unwrap();
+    k.run_task(|| 4, &short).unwrap();
+    assert!(!k.workdir(&short).join("DECISIONS.md").exists());
+}

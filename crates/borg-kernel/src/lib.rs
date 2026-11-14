@@ -6,6 +6,7 @@
 //! [`Kernel`] 本身是同步的、以參數傳入時間，方便測試與重播；常駐程式的工作執行緒在 [`daemon`]。
 
 pub mod daemon;
+pub mod decisions;
 pub mod experience;
 pub mod lessons;
 pub mod providers;
@@ -904,6 +905,7 @@ impl Kernel {
         self.log
             .append(now, Some(id), EventBody::TaskEnd { outcome })?;
         self.finish_experience(now, id, outcome)?;
+        self.write_decision_log(now, id)?;
         self.cancels
             .lock()
             .unwrap_or_else(|e| e.into_inner())

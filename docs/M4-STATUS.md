@@ -79,7 +79,10 @@
 | 壓縮後重新附上最近用過的工具說明（`tools-recent` 段落，最多 3 個） | ✅ | `compression_reattaches_recently_used_tools`；重播照記錄的說明文字，工具改版不影響重現 |
 | 同一個大輸出讓壓縮連續失敗 3 次就停止任務並交接（`abandoned`，交接包寫明原因） | ✅ | `the_same_huge_output_stops_the_task_after_three_failed_compressions` |
 | 工具超過 30 個時不列全表，改用 `tool find <關鍵字>`；常駐說明 ≤ 200 字元 | ✅ | `borg-tools` 單元測試 |
-| 8 階段與驅力、議程、決策紀錄、失敗管線其餘 | ⏳ | |
+| 決策紀錄（PLAN §6.4）：超過 50 步、超過 6 小時或無人看守（`drive…`、`duty…`）的任務結束時，Kernel 從日誌推導（階段、決策、理由、證據事件編號、結果），寫 `DECISIONS.md` 並以 `DecisionLog` 事件記下雜湊；自我稽核刪除證據解析不到的列 | ✅ | `unattended_tasks_leave_a_decision_log_derived_from_events` |
+| 委託報酬 ≥ 480 nanite 的跨模型審閱 | ⏳ | 需要鏈上的委託報酬，隨 M6 |
+| 主張分級（實測、推論、猜測；實測必須附證據） | ⏳ | |
+| 8 階段與驅力、議程、失敗管線其餘 | ⏳ | |
 
 上下文預算的說明：
 - token 以估算為準（中文 1 字 1 token、ASCII 4 字元 1 token），只用來決定截斷；計費仍看 Locutus 回報的數字。

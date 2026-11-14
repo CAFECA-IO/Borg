@@ -232,6 +232,11 @@ pub enum EventBody {
         id: String,
         route: String,
     },
+    /// 決策紀錄（PLAN §6.4）：由 Kernel 從日誌推導的表格（blob）與列數；委託交付時附上 `content`。
+    DecisionLog {
+        content: Hash32,
+        rows: u32,
+    },
     /// 同類錯誤 30 天內出現在 3 個任務：自動升級為修改建議（PLAN §9「自動升級」）；`events` 是證據。
     Escalated {
         key: String,
