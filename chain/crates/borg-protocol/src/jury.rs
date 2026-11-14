@@ -437,6 +437,71 @@ fn close(st: &mut Store<'_>, last: u64, outcome: u8) -> Result<u64, String> {
     Ok(root)
 }
 
+/// Arbiters of a closed chain rooted at `root`: the jurors of its final level who voted for the final
+/// outcome (none when the platform ruled).
+pub(crate) fn arbiters(st: &mut Store<'_>, root: u64) -> Result<Vec<Address>, String> {
+    let last = top(st, root)?;
+    if st.get_u64(c(last, "level"))? == 3 {
+        return Ok(vec![]);
+    }
+    let outcome = st.get_u64(c(root, "final"))?;
+    let k = st.get_u64(c(last, "k"))?;
+    let mut out = Vec::new();
+    for i in 0..k {
+        if st.get_u64(ci(last, "vote", i))? == outcome && outcome != 0 {
+            out.push(st.get_addr(ci(last, "juror", i))?);
+        }
+    }
+    Ok(out)
+}
+
+/// The arbitration fee of a dispute over `amount` (CHAIN.md §4.1; owner decision 2026-11-15: a share
+/// of the disputed amount, `commission.arbitration_fee` basis points). The losing side pays in
+/// proportion to what it lost: `a` (who keeps `1 − won` of the amount) and `b` (who gets `won`
+/// quarters of four). Taken from what each side receives from custody first, then from its balance
+/// (under the usual spending rules); what cannot be collected is waived. Paid to the arbiters in
+/// equal parts (the remainder burnt). Returns (taken from a's custody share, from b's custody share).
+pub(crate) fn arbitration_fee(
+    st: &mut Store<'_>,
+    root: u64,
+    amount: U256,
+    won_quarters: u64,
+    a: (Address, U256),
+    b: (Address, U256),
+) -> Result<(U256, U256), String> {
+    let arb = arbiters(st, root)?;
+    let bps = crate::param(st, "commission.arbitration_fee")?;
+    let fee = amount * bps / U256::from(10_000);
+    if arb.is_empty() || fee.is_zero() {
+        return Ok((U256::ZERO, U256::ZERO));
+    }
+    // b won `won_quarters`/4 of the amount: a lost that much, b lost the rest
+    let fee_a = fee * U256::from(won_quarters) / U256::from(4);
+    let fee_b = fee - fee_a;
+    let mut collected = U256::ZERO;
+    let mut take =
+        |st: &mut Store<'_>, who: Address, due: U256, custody: U256| -> Result<U256, String> {
+            let from_custody = due.min(custody);
+            collected += from_custody;
+            let rest = due - from_custody;
+            if !rest.is_zero() && crate::spend(st, who, rest).is_ok() {
+                collected += rest;
+            }
+            Ok(from_custody)
+        };
+    let ta = take(st, a.0, fee_a, a.1)?;
+    let tb = take(st, b.0, fee_b, b.1)?;
+    let each = collected / U256::from(arb.len());
+    for j in &arb {
+        st.state().transfer(crate::PROTOCOL, Some(*j), each)?;
+    }
+    let rem = collected - each * U256::from(arb.len());
+    if !rem.is_zero() {
+        crate::burn_from_protocol(st, rem)?;
+    }
+    Ok((ta, tb))
+}
+
 /// Last 30 check answers: (answered, right).
 fn checks(st: &mut Store<'_>, a: Address) -> Result<(u32, u32), String> {
     let h = st.acct(a, Field::Checks)?;
@@ -466,9 +531,9 @@ fn effects(st: &mut Store<'_>, root: u64, outcome: u8) -> Result<(), String> {
     match kind {
         KIND_AUDIT => crate::economy::audit_result(st, a, subject, outcome, root),
         KIND_COMMISSION if crate::hire::is_hire_subject(subject) => {
-            crate::hire::dispute_result(st, subject, outcome)
+            crate::hire::dispute_result(st, subject, outcome, root)
         }
-        KIND_COMMISSION => crate::commission::dispute_result(st, subject, outcome),
+        KIND_COMMISSION => crate::commission::dispute_result(st, subject, outcome, root),
         KIND_LOCUTUS => crate::locutus::fraud_result(st, a, b, outcome, root),
         KIND_BAD_FAITH => {
             if outcome == BAD_FAITH {

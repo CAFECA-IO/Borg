@@ -113,6 +113,7 @@ pub const PARAMS: &[&str] = &[
     "owner.new_drones_per_day",
     "owner.credential_ttl",
     "bootstrap.locutus_share",
+    "commission.arbitration_fee",
     "bootstrap.locutus_exit_days",
     "owner.issuer_grace",
 ];

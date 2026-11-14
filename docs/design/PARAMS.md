@@ -47,6 +47,7 @@
 | `owner.new_drones_per_day` | 5 | 每位主人每天新增的 drone（C2） |
 | `owner.credential_ttl` | 365 | 主人驗證的有效期數（期）（C2） |
 | `bootstrap.locutus_share` | 50 × `regen.fee` | 引導 Locutus 每天兌付的上限（C2） |
+| `commission.arbitration_fee` | 500 bp | 仲裁費：爭議金額的比例，雙方依輸掉的比例分擔（C2，主人決定 2026-11-15） |
 | `bootstrap.locutus_exit_days` | 14 | 公開 Locutus 兌付量連續幾期不少於引導 Locutus 時，引導 Locutus 退場（C2） |
 | `owner.issuer_grace` | 30 | 發行者被移除後，其主人以其他發行者重新驗證的寬限期數（C2） |
 | `recovery.delay` | 28,800 個區塊（48 小時） | 社交復原成立後到可以完成的延遲（鏈設計 §4.3，C2） |

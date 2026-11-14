@@ -349,9 +349,15 @@ fn disputes_go_to_a_jury_and_appeals_escalate() {
     assert_eq!(n.call(I::caseOfCall { caseId: case }).finalOutcome, 2);
     let c = n.call(I::commissionOfCall { id });
     assert_eq!((c.status, c.awardPct), (8, 25));
-    // Provider: 10 − 2% (0.2) = 9.8; client: 30 back and its appeal bond (the result changed).
-    assert_eq!(n.balance(provider.address()) - pb, nanite(10) - nanite(10) / U256::from(50));
-    assert_eq!(n.balance(client.address()) - cb, nanite(30) + nanite(2));
+    // Arbitration fee 5% of 40 = 2, paid by what each side lost: the client lost 25% (0.5), the
+    // provider 75% (1.5, out of its award). Provider: (10 − 1.5) − 2% = 8.33; client: 30 − 0.5 back
+    // and its appeal bond (the result changed). The 5 majority jurors share the fee.
+    let award = nanite(10) - nanite(3) / U256::from(2);
+    assert_eq!(n.balance(provider.address()) - pb, award - award / U256::from(50));
+    assert_eq!(
+        n.balance(client.address()) - cb,
+        nanite(30) - nanite(1) / U256::from(2) + nanite(2)
+    );
     // First-level majority (option 4) lost its bonds; the dissenter got its bond back.
     for (j, b) in jurors.iter().zip(&before) {
         let v = n.call(I::caseOfCall { caseId: case }).votes
@@ -552,7 +558,13 @@ fn a_disputed_hire_day_is_split_by_the_jury_before_or_after_settlement() {
     }
     n.until_epoch(e + 3);
     assert_eq!(n.call(I::hireOfCall { id: 1 }).status, 3, "the one day was settled");
-    assert_eq!(n.balance(employer.address()) - eb, daily / U256::from(2), "half back");
+    // Half back less the employer's part of the 5% arbitration fee (half of it: it lost 50%)
+    let fee = daily / U256::from(20);
+    assert_eq!(
+        n.balance(employer.address()) - eb,
+        daily / U256::from(2) - fee / U256::from(2),
+        "half back"
+    );
 
     // 2. Settlement running: the jury votes (75%) at once, the day is settled while the appeal
     //    period runs, and its pay waits in custody until the case closes.
@@ -568,6 +580,21 @@ fn a_disputed_hire_day_is_split_by_the_jury_before_or_after_settlement() {
     n.until_epoch(e + 3);
     assert_eq!(n.call(I::hireOfCall { id: 2 }).status, 3);
     let eb = n.balance(employer.address());
+    let jurors = s.jurors(case);
+    let jb: Vec<U256> = jurors.iter().map(|j| n.balance(j.address())).collect();
+    let closer = jurors.iter().all(|j| j.address() != s.drones[0].address());
     assert!(s.ok(&s.drones[0], I::closeCaseCall { caseId: case }));
-    assert_eq!(n.balance(employer.address()) - eb, daily / U256::from(4), "a quarter back");
+    // The three arbiters get their bond back and share the fee (the drone paid its quarter: 0.125
+    // from its 7.5, the employer three quarters: 0.375).
+    if closer {
+        for (j, b) in jurors.iter().zip(&jb) {
+            assert_eq!(n.balance(j.address()) - b, nanite(1) + fee / U256::from(3));
+        }
+    }
+    // A quarter back less 3/4 of the fee (the employer lost 75%)
+    assert_eq!(
+        n.balance(employer.address()) - eb,
+        daily / U256::from(4) - fee * U256::from(3) / U256::from(4),
+        "a quarter back"
+    );
 }

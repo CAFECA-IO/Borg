@@ -99,7 +99,8 @@ pub(crate) fn settle(st: &mut Store<'_>, ended: u64) -> Result<(), String> {
             let decided = st.get_u64(day_key(id, ended, "outcome"))?;
             if decided != 0 {
                 // The jury already decided before this day was settled.
-                award(st, id, daily, decided as u8 - 1)?;
+                let root = st.get_u64(day_key(id, ended, "case"))?;
+                award(st, id, daily, decided as u8 - 1, root)?;
             } else {
                 // Disputed: the day's pay waits in custody for the jury.
                 st.set(day_key(id, ended, "held"), daily)?;
@@ -121,7 +122,12 @@ pub(crate) fn settle(st: &mut Store<'_>, ended: u64) -> Result<(), String> {
 /// A closed dispute about one day: option 1..5 gives the drone 0..100% of that day's pay.
 /// The jury can close before the disputed day is settled (settlement runs `settle.delay` epochs
 /// later); the outcome is then recorded and applied when the day settles.
-pub(crate) fn dispute_result(st: &mut Store<'_>, s: B256, outcome: u8) -> Result<(), String> {
+pub(crate) fn dispute_result(
+    st: &mut Store<'_>,
+    s: B256,
+    outcome: u8,
+    root: u64,
+) -> Result<(), String> {
     let Some((id, e)) = parse_subject(s) else { return Ok(()) };
     st.set_u64(day_key(id, e, "outcome"), outcome as u64 + 1)?;
     let held = st.get(day_key(id, e, "held"))?;
@@ -129,17 +135,26 @@ pub(crate) fn dispute_result(st: &mut Store<'_>, s: B256, outcome: u8) -> Result
         return Ok(());
     }
     st.set(day_key(id, e, "held"), U256::ZERO)?;
-    award(st, id, held, outcome)
+    award(st, id, held, outcome, root)
 }
 
 /// Splits a disputed day's pay: option 1..5 gives the drone 0..100% (no decision: half).
-fn award(st: &mut Store<'_>, id: u64, amount: U256, outcome: u8) -> Result<(), String> {
+/// The arbitration fee is paid by each side in proportion to what it lost (CHAIN.md §4.1).
+fn award(st: &mut Store<'_>, id: u64, amount: U256, outcome: u8, root: u64) -> Result<(), String> {
     let share = if outcome == 0 { 2 } else { outcome as u64 - 1 };
     let to_drone = amount * U256::from(share) / U256::from(4);
     let drone = st.get_addr(hk(id, "drone"))?;
-    crate::device::pay_earned(st, drone, to_drone)?;
     let employer = st.get_addr(hk(id, "employer"))?;
-    st.state().transfer(crate::PROTOCOL, Some(employer), amount - to_drone)
+    let (from_employer, from_drone) = crate::jury::arbitration_fee(
+        st,
+        root,
+        amount,
+        share,
+        (employer, amount - to_drone),
+        (drone, to_drone),
+    )?;
+    crate::device::pay_earned(st, drone, to_drone - from_drone)?;
+    st.state().transfer(crate::PROTOCOL, Some(employer), amount - to_drone - from_employer)
 }
 
 /// Whether `s` is a hire-day subject (jury effects dispatch).

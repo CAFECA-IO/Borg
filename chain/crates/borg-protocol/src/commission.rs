@@ -100,8 +100,14 @@ fn complete(st: &mut Store<'_>, id: u64) -> Result<(), String> {
 }
 
 /// Applies a jury's award: option 1..5 gives the provider 0, 25, 50, 75 or 100% of the reward
-/// (no finding: 50%); the rest returns to the client and the deposit to the provider.
-pub(crate) fn dispute_result(st: &mut Store<'_>, subject: B256, outcome: u8) -> Result<(), String> {
+/// (no finding: 50%); the rest returns to the client and the deposit to the provider. The
+/// arbitration fee (a share of the reward) is paid by each side in proportion to what it lost.
+pub(crate) fn dispute_result(
+    st: &mut Store<'_>,
+    subject: B256,
+    outcome: u8,
+    root: u64,
+) -> Result<(), String> {
     let id = id_of(subject);
     if status(st, id)? != DISPUTED {
         return Ok(());
@@ -109,12 +115,22 @@ pub(crate) fn dispute_result(st: &mut Store<'_>, subject: B256, outcome: u8) -> 
     let share = if outcome == 0 { 2 } else { outcome as u64 - 1 };
     let reward = st.get(k(id, "reward"))?;
     let to_provider = reward * U256::from(share) / U256::from(4);
-    pay_provider(st, id, to_provider)?;
     let client = st.get_addr(k(id, "client"))?;
-    pay_out(st, client, reward - to_provider)?;
     let p = st.get_addr(k(id, "provider"))?;
     let dep = st.get(k(id, "deposit"))?;
-    pay_out(st, p, dep)?;
+    let (from_client, from_provider) = crate::jury::arbitration_fee(
+        st,
+        root,
+        reward,
+        share,
+        (client, reward - to_provider),
+        (p, to_provider + dep),
+    )?;
+    // The provider's part comes out of its award first, then its deposit.
+    let from_award = from_provider.min(to_provider);
+    pay_provider(st, id, to_provider - from_award)?;
+    pay_out(st, client, reward - to_provider - from_client)?;
+    pay_out(st, p, dep - (from_provider - from_award))?;
     st.set_u64(k(id, "award"), share * 25)?;
     set_status(st, id, RESOLVED)
 }
@@ -346,6 +362,8 @@ pub(crate) fn default_param(name: &str) -> Option<U256> {
         // 24 hours of 6-second slots
         "commission.assign_window" | "commission.review" => U256::from(14_400),
         "commission.min_reward" => U256::from(NANITE / 2),
+        // basis points of the disputed amount (owner decision 2026-11-15)
+        "commission.arbitration_fee" => U256::from(500),
         _ => return None,
     })
 }

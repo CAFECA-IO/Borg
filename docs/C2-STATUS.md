@@ -47,7 +47,8 @@
 ### 尚未包含（第二段）
 
 - 使用分潤（依據鏈中的套件付給作者）：與 `PackageRegistry` 一起做。
-- 仲裁費由敗方付給仲裁者、`flag` 申訴期間凍結獎勵、平台停權與申訴：之後補上。
+- `flag` 申訴期間凍結獎勵、平台停權與申訴：之後補上。
+- 使用分潤：M7 與檔案市場一起做（`docs/decisions/2026-11-15-arbitration-fee.md`）。
 - 族譜距離的迴避（鏈上還沒有族譜）、有未結案件者的迴避。
 - 檢查題的案件在鏈上看得出是檢查題（有承諾的答案）：陪審可以分辨，之後要改成看不出來。
 
@@ -65,6 +66,7 @@
 | `Hire`：要約鎖定日薪 × 天數與推論預算；無主且 good standing、或主人指令 `allow_hire = true` 的 drone 才能接受；同時只有一個；同主人不能成立；每期結算放一天（2% 銷毀、宿主分成）；推論預算開通道（退款給雇主）；任一方結束要 `hire.notice`；drone 死亡、暫停或停止時退回未放款的日薪 | ✅ | `hiring_by_the_day_pays_daily_funds_inference_and_refunds_on_end` |
 | 雇用的當天爭議：雇主對當天提出，k=3 陪審（排除雙方）依比例裁定該天的日薪；陪審在該天結算之前結案時，裁定先記下、結算時照比例分；結算之後結案時，日薪暫扣到結案 | ✅ | `a_disputed_hire_day_is_split_by_the_jury_before_or_after_settlement`（2026-11-14 修正：原本陪審比結算早結案時，該天的日薪會永遠暫扣） |
 | `OwnerRegistry`：平台維護的發行者清單（引導期）、每位主人每天新增 drone 的上限、封禁（同一證件不能再登記、名下 drone 視為無主、設備停止解鎖） | ✅ | `issuers_daily_limits_and_bans` |
+| 仲裁費：爭議金額的 `commission.arbitration_fee`（500 bp），雙方依輸掉的比例分擔（先扣託管、再扣餘額），付給最後一層投給最終結果的陪審；委託與雇用爭議都適用 | ✅ | `disputes_go_to_a_jury_and_appeals_escalate`、`a_disputed_hire_day_is_split_by_the_jury_before_or_after_settlement`；`docs/decisions/2026-11-15-arbitration-fee.md` |
 | 引導 Locutus：不需質押；每天兌付上限 `bootstrap.locutus_share`（50 × 再生費），超過的部分留到之後幾天兌付；公開 Locutus 兌付量連續 `bootstrap.locutus_exit_days`（14）期不少於引導 Locutus 時，引導 Locutus 退場（不再開新的付費通道，已簽的憑證仍可兌付）；`bootstrapLocutus` 查詢 | ✅ | `bootstrap_locutus_income_is_capped_and_they_retire`。「全網一半」以兌付量計：公開 ≥ 引導 |
 | 憑證期限與發行者移除：驗證後 `owner.credential_ttl`（365 期）內有效，任何新的憑證都會更新；發行者被移除時其主人進入 `owner.issuer_grace`（30 期）寬限期，以其他發行者重新驗證得到新編號取代舊編號（`replacedBy`），封禁狀態跟著新編號、名下 drone 保留舊編號照常運行；`ownerStatus` 查詢有效、過期、寬限、封禁、已取代 | ✅ | `credentials_expire_and_a_removed_issuer_has_a_grace_period`。憑證的簽章範圍包含 drone 地址，每次新增 drone 或設備都要發行者重新簽章，所以期限由登記時間起算、不必改憑證格式 |
 
