@@ -10,6 +10,8 @@ D=$(date +%Y-%m-%d)
 OUT=$E/nightly/$D
 mkdir -p "$OUT"
 cd "$E" || exit 1
+# 另一個評估（例如里程碑驗收，執行時建立 $E/BUSY）正在跑就略過，避免兩者搶 GPU、互相干擾計時
+[ -e "$E/BUSY" ] && { echo "$D skipped: another evaluation is running" >> nightly/REGRESSIONS.log; exit 0; }
 # 別人正在用 GPU（超過 8 GB）就延後到明天
 used=$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits | head -1)
 if [ "${used:-0}" -gt 8192 ] && ! pgrep -f strata >/dev/null; then
