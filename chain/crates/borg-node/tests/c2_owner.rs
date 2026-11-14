@@ -70,3 +70,59 @@ fn issuers_daily_limits_and_bans() {
     assert!(!n.register(&fresh(), owner.address(), null).unwrap(), "banned");
     let _ = U256::ZERO;
 }
+
+/// Credential expiry and issuer removal (CHAIN.md §4.3): a verification lasts
+/// `owner.credential_ttl` epochs and any new credential renews it; when its issuer is removed the
+/// owner has `owner.issuer_grace` epochs, and re-verifying with another issuer gives a new id that
+/// replaces the old one and keeps its ban.
+#[test]
+fn credentials_expire_and_a_removed_issuer_has_a_grace_period() {
+    let n = Net::new(GenesisArgs {
+        params: vec!["owner.credential_ttl=3".into(), "owner.issuer_grace=2".into()],
+        ..GenesisArgs::dev(16)
+    });
+    n.block();
+    n.platform_directive(1);
+    let (a, b) = (fresh(), fresh());
+    for i in [&a, &b] {
+        assert!(
+            n.proto(&platform(), I::setIssuerCall { issuer: i.address(), on: true }, false)
+                .unwrap()
+        );
+    }
+    let owner = fresh();
+    let st = |id: u64| n.call(I::ownerStatusCall { ownerId: id });
+    assert!(register_with(&n, &a, &fresh(), owner.address(), keccak256(b"passport-a")));
+    let e = n.epoch();
+    assert_eq!((st(1).status, st(1).expiresEpoch), (1, e + 3));
+    // Expiry; a new credential from the same issuer renews it under the same id.
+    n.until_epoch(e + 3);
+    assert_eq!(st(1).status, 2, "expired");
+    assert!(register_with(&n, &a, &fresh(), owner.address(), keccak256(b"passport-a")));
+    assert_eq!(n.call(I::ownerIdOfCall { owner: owner.address() }), 1);
+    assert_eq!(st(1).status, 1, "renewed");
+    // The issuer is removed: grace period, then lapsed.
+    assert!(
+        n.proto(&platform(), I::setIssuerCall { issuer: a.address(), on: false }, false).unwrap()
+    );
+    let r = n.epoch();
+    assert_eq!((st(1).status, st(1).expiresEpoch), (3, r + 2));
+    assert!(
+        !register_with(&n, &a, &fresh(), owner.address(), keccak256(b"passport-a")),
+        "removed issuer"
+    );
+    n.until_epoch(r + 2);
+    assert_eq!(st(1).status, 2);
+    // Re-verification with the other issuer (a different nullifier) replaces the id.
+    assert!(register_with(&n, &b, &fresh(), owner.address(), keccak256(b"passport-b")));
+    assert_eq!(n.call(I::ownerIdOfCall { owner: owner.address() }), 2);
+    assert_eq!((st(1).status, st(1).replacedBy), (5, 2));
+    assert_eq!(st(2).status, 1);
+    // A ban on the new id also covers drones still under the old id.
+    assert!(n.proto(&platform(), I::banOwnerCall { ownerId: 2, banned: true }, false).unwrap());
+    assert_eq!(st(1).status, 4);
+    // Another owner cannot use the replacement path while its issuer is still listed.
+    let other = fresh();
+    assert!(register_with(&n, &b, &fresh(), other.address(), keccak256(b"o-1")));
+    assert!(!register_with(&n, &b, &fresh(), other.address(), keccak256(b"o-2")));
+}

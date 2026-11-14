@@ -142,6 +142,8 @@ alloy_sol_types::sol! {
         function setIssuer(address issuer, bool on) external;
         function banOwner(uint64 ownerId, bool banned) external;
         function ownerInfo(uint64 ownerId) external view returns (address owner, address issuer, uint64 verifiedEpoch, bool banned, uint64 newToday);
+        // status: 1 valid, 2 expired, 3 issuer removed (grace), 4 banned, 5 replaced by `replacedBy`.
+        function ownerStatus(uint64 ownerId) external view returns (uint8 status, uint64 expiresEpoch, uint64 replacedBy);
         function isIssuer(address issuer) external view returns (bool);
 
         // Views.

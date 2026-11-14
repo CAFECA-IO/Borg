@@ -45,6 +45,8 @@
 | `device.drone_cap`、`device.unlock_days`、`device.drone_max`、`device.downtime_blocks`、`host.notice` | 5、= 成熟期 ＋ 遞減期、20、14,400 個區塊、7 期 | 設備上限與解鎖、停機檢舉、宿主移除通知（C2） |
 | `hire.max_days`、`hire.notice` | 30、1 期 | 按天雇用（C2） |
 | `owner.new_drones_per_day` | 5 | 每位主人每天新增的 drone（C2） |
+| `owner.credential_ttl` | 365 | 主人驗證的有效期數（期）（C2） |
+| `owner.issuer_grace` | 30 | 發行者被移除後，其主人以其他發行者重新驗證的寬限期數（C2） |
 | `recovery.delay` | 28,800 個區塊（48 小時） | 社交復原成立後到可以完成的延遲（鏈設計 §4.3，C2） |
 | 模板限量 | 每身份每天同模板 1 個；全網每模板每天 1,000 個；`locale` 每輪每用語 20 個 | 防灌水 |
 

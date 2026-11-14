@@ -111,6 +111,8 @@ pub const PARAMS: &[&str] = &[
     "hire.max_days",
     "hire.notice",
     "owner.new_drones_per_day",
+    "owner.credential_ttl",
+    "owner.issuer_grace",
 ];
 
 // Gas of precompile calls (provisional schedule, C0 §5.4).
@@ -222,6 +224,9 @@ pub fn param(st: &mut Store<'_>, name: &str) -> Result<U256, String> {
         // 48 hours of 6-second slots (CHAIN.md §4.3)
         "escrow.delay" | "recovery.delay" => U256::from(28_800),
         "owner.new_drones_per_day" => U256::from(5),
+        // epochs (days): a verification is valid for a year; owners of a removed issuer have 30 days
+        "owner.credential_ttl" => U256::from(365),
+        "owner.issuer_grace" => U256::from(30),
         other => match economy::default_param(st, other)?.or(device::default_param(st, other)?) {
             Some(v) => v,
             None => match jury::default_param(other)
@@ -281,8 +286,65 @@ pub(crate) fn owner_of(st: &mut Store<'_>, drone: Address) -> Result<Address, St
     owner_address(st, id)
 }
 
+/// Banned, directly or through the id that replaced it (re-verification after an issuer was removed
+/// carries the ban over, CHAIN.md §4.3).
 pub(crate) fn owner_banned(st: &mut Store<'_>, id: u64) -> Result<bool, String> {
-    Ok(st.get_u64(slot("owner.banned", &[&id.to_be_bytes()]))? != 0)
+    let mut id = id;
+    for _ in 0..8 {
+        if st.get_u64(slot("owner.banned", &[&id.to_be_bytes()]))? != 0 {
+            return Ok(true);
+        }
+        let next = st.get_u64(slot("owner.replaced", &[&id.to_be_bytes()]))?;
+        if next == 0 {
+            break;
+        }
+        id = next;
+    }
+    Ok(false)
+}
+
+/// Whether `a` is an accepted issuer now.
+fn issuer_ok(st: &mut Store<'_>, a: Address) -> Result<bool, String> {
+    Ok((a == issuer(st)? && !a.is_zero())
+        || st.get_u64(slot("owner.issuerOk", &[a.as_slice()]))? != 0)
+}
+
+pub const OWNER_VALID: u8 = 1;
+pub const OWNER_EXPIRED: u8 = 2;
+/// The issuer was removed; the owner must re-verify with another issuer within the grace period.
+pub const OWNER_GRACE: u8 = 3;
+pub const OWNER_BANNED: u8 = 4;
+/// Re-verified under a new id (`replacedBy`).
+pub const OWNER_REPLACED: u8 = 5;
+
+/// (status, epoch the verification lapses, replacing id) of owner `id` (CHAIN.md §4.3 OwnerRegistry):
+/// a verification lasts `owner.credential_ttl` epochs and is renewed by any new credential; when its
+/// issuer is removed it lapses `owner.issuer_grace` epochs later at the latest. An expired owner
+/// cannot add drones or devices without a new credential; existing ones keep running.
+pub fn owner_status(st: &mut Store<'_>, id: u64) -> Result<(u8, u64, u64), String> {
+    let idb = id.to_be_bytes();
+    let replaced = st.get_u64(slot("owner.replaced", &[&idb]))?;
+    let verified = st.get_u64(slot("owner.verified", &[&idb]))?.saturating_sub(1);
+    let mut expires = verified + param_u64(st, "owner.credential_ttl")?;
+    let iss = st.get_addr(slot("owner.issuer", &[&idb]))?;
+    let removed = st.get_u64(slot("owner.issuerRemoved", &[iss.as_slice()]))?;
+    let in_grace = removed != 0 && !issuer_ok(st, iss)?;
+    if in_grace {
+        expires = expires.min(removed - 1 + param_u64(st, "owner.issuer_grace")?);
+    }
+    let e = epoch(st)?;
+    let status = if owner_banned(st, id)? {
+        OWNER_BANNED
+    } else if replaced != 0 {
+        OWNER_REPLACED
+    } else if e >= expires {
+        OWNER_EXPIRED
+    } else if in_grace {
+        OWNER_GRACE
+    } else {
+        OWNER_VALID
+    };
+    Ok((status, expires, replaced))
 }
 
 /// Records which issuer verified owner `id` and when (OwnerRegistry, CHAIN.md §4.3).
@@ -327,8 +389,18 @@ pub(crate) fn bind_owner(
         }
         return Ok(known);
     }
-    if st.get_u64(by_addr)? != 0 {
-        return Err("owner address already has another identity".into());
+    let old = st.get_u64(by_addr)?;
+    if old != 0 {
+        // Re-verification with another issuer after the old one was removed: a new id replaces the
+        // old one; the ban and the drones (which keep the old id) follow.
+        let iss = st.get_addr(slot("owner.issuer", &[&old.to_be_bytes()]))?;
+        let removed = st.get_u64(slot("owner.issuerRemoved", &[iss.as_slice()]))? != 0;
+        if !removed || issuer_ok(st, iss)? {
+            return Err("owner address already has another identity".into());
+        }
+        if owner_banned(st, old)? {
+            return Err("this owner is banned".into());
+        }
     }
     let next = slot("owner.next", &[]);
     let id = st.get_u64(next)? + 1;
@@ -336,6 +408,9 @@ pub(crate) fn bind_owner(
     st.set_u64(by_null, id)?;
     st.set_u64(by_addr, id)?;
     st.set_addr(slot("owner.addr", &[&id.to_be_bytes()]), owner)?;
+    if old != 0 {
+        st.set_u64(slot("owner.replaced", &[&old.to_be_bytes()]), id)?;
+    }
     if st.acct_u64(owner, Field::Kind)? == 0 {
         st.set_acct_u64(owner, Field::Kind, KIND_HUMAN as u64)?;
     }
@@ -647,6 +722,14 @@ impl BorgProtocol {
                 };
                 I::ownerInfoCall::abi_encode_returns(&ret)
             }
+            Call::ownerStatus(c) => {
+                let (status, expires, replaced) = owner_status(st, c.ownerId)?;
+                I::ownerStatusCall::abi_encode_returns(&I::ownerStatusReturn {
+                    status,
+                    expiresEpoch: expires,
+                    replacedBy: replaced,
+                })
+            }
             Call::isIssuer(c) => {
                 let ok = (c.issuer == issuer(st)? && !c.issuer.is_zero())
                     || st.get_u64(slot("owner.issuerOk", &[c.issuer.as_slice()]))? != 0;
@@ -792,6 +875,9 @@ impl BorgProtocol {
                     return Err("only the platform keeps the issuer list (bootstrap phase)".into());
                 }
                 st.set_u64(slot("owner.issuerOk", &[r.issuer.as_slice()]), r.on as u64)?;
+                // Owners it verified enter the grace period from now (cleared when re-listed)
+                let mark = if r.on { 0 } else { epoch(st)? + 1 };
+                st.set_u64(slot("owner.issuerRemoved", &[r.issuer.as_slice()]), mark)?;
                 Ok(G_WRITE)
             }
             Call::banOwner(r) => {

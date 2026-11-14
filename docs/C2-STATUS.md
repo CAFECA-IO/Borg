@@ -65,11 +65,12 @@
 | `Hire`：要約鎖定日薪 × 天數與推論預算；無主且 good standing、或主人指令 `allow_hire = true` 的 drone 才能接受；同時只有一個；同主人不能成立；每期結算放一天（2% 銷毀、宿主分成）；推論預算開通道（退款給雇主）；任一方結束要 `hire.notice`；drone 死亡、暫停或停止時退回未放款的日薪 | ✅ | `hiring_by_the_day_pays_daily_funds_inference_and_refunds_on_end` |
 | 雇用的當天爭議：雇主對當天提出，k=3 陪審（排除雙方）依比例裁定該天的日薪；陪審在該天結算之前結案時，裁定先記下、結算時照比例分；結算之後結案時，日薪暫扣到結案 | ✅ | `a_disputed_hire_day_is_split_by_the_jury_before_or_after_settlement`（2026-11-14 修正：原本陪審比結算早結案時，該天的日薪會永遠暫扣） |
 | `OwnerRegistry`：平台維護的發行者清單（引導期）、每位主人每天新增 drone 的上限、封禁（同一證件不能再登記、名下 drone 視為無主、設備停止解鎖） | ✅ | `issuers_daily_limits_and_bans` |
+| 憑證期限與發行者移除：驗證後 `owner.credential_ttl`（365 期）內有效，任何新的憑證都會更新；發行者被移除時其主人進入 `owner.issuer_grace`（30 期）寬限期，以其他發行者重新驗證得到新編號取代舊編號（`replacedBy`），封禁狀態跟著新編號、名下 drone 保留舊編號照常運行；`ownerStatus` 查詢有效、過期、寬限、封禁、已取代 | ✅ | `credentials_expire_and_a_removed_issuer_has_a_grace_period`。憑證的簽章範圍包含 drone 地址，每次新增 drone 或設備都要發行者重新簽章，所以期限由登記時間起算、不必改憑證格式 |
 
 ### 尚未包含（第三段）
 
 - 引導 Locutus 的收入上限 `bootstrap.locutus_share` 與退場；每期以信標指定稽核者（目前鏈下自行安排）；價格修改下一期才生效。
-- 憑證的期限 `owner.credential_ttl`（目前憑證沒有日期）、發行者被移除後的 30 天寬限期與編號轉移、零知識憑證的 precompile。
+- 零知識憑證的 precompile。
 - 兌付交易列入 Locutus 帳戶的免費配額。
 - 雇用的工作紀錄目前只記天數（`HiredDays`），沒有接到 `workRecord`。
 
