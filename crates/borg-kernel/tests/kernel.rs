@@ -3511,3 +3511,71 @@ fn measured_claims_need_evidence_and_verified_pages_need_measured_claims() {
         .unwrap()
         .contains("status: verified"));
 }
+
+/// 失敗管線與 knowledge 的真值維護（PLAN §9.7.1、§9.7.2）：植入的錯誤 knowledge 在任務中被用到，
+/// 進度評估把錯誤歸到 knowledge 後，睡眠把那一頁與它的下游標為 disputed；到期的頁標為 stale；
+/// 之後檢索時它們排在後面並註明。
+#[test]
+fn a_planted_wrong_knowledge_page_is_disputed_with_its_downstream() {
+    let r = root("truth");
+    let g = r.join("drone");
+    for (p, t) in [
+        ("mind/playbooks/convert.md", "---\nid: convert\nkeywords: [轉檔, 編碼]\nstall_steps: 3\n---\n# 轉檔\n\n1. 轉換\n"),
+        ("knowledge/tw/big5.md", "---\ntitle: 轉檔編碼\nuse_when: 把檔案轉檔成 UTF-8 編碼時\nstatus: verified\n---\n舊檔一律是 Big5 編碼，直接轉換即可。\n"),
+        ("knowledge/tw/legacy.md", "---\ntitle: 舊系統匯出\nderived_from: knowledge/tw/big5.md\n---\n舊系統的匯出檔照 big5 頁處理。\n"),
+        ("knowledge/tw/rate.md", "---\ntitle: 匯率\nreverify_after: 1970-01-02\n---\n美元匯率 32 元\n"),
+    ] {
+        std::fs::create_dir_all(g.join(p).parent().unwrap()).unwrap();
+        std::fs::write(g.join(p), t).unwrap();
+    }
+    let loc = Script::new(
+        "loc-a",
+        &[
+            r#"{"action":"write","path":"keep.txt","content":"input"}"#,
+            r#"{"action":"write","path":"out.txt","content":"WRONG"}"#,
+            r#"{"action":"write","path":"tmp/extra.txt","content":"x"}"#,
+            r#"{"p_continue":0.2,"p_pivot":0.8,"remaining_steps":3,"obstacle":"knowledge 說一律是 Big5","must_abandon":false,"viable_next":true,"advice":"先偵測編碼","earliest_error_step":2,"error_layer":"knowledge","error":"照 knowledge/tw/big5.md 假設 Big5"}"#,
+            r#"{"action":"write","path":"out.txt","content":"ok","subgoal":{"step":1,"status":"done","note":"out.txt"}}"#,
+            r#"{"action":"done","summary":"out.txt"}"#,
+            r#"{"action":"done","summary":"{\"adopted\":[],\"rejected\":[],\"todo\":[]}"}"#,
+        ],
+    );
+    let mut cfg = KernelConfig::new("drone-1", &r);
+    cfg.checklist_before_done = false;
+    cfg.verify_before_done = false;
+    let mut pool = Pool::new(Box::new(ApproxTokenizer));
+    pool.add(Box::new(loc), None);
+    let mut k = Kernel::with_parts(
+        cfg,
+        EventLog::in_memory(),
+        BlobStore::in_memory(),
+        Box::new(chain_with_directive()),
+        pool,
+        Box::new(LocalExecutor),
+    );
+    k.refresh_directives(1).unwrap();
+    let id = k
+        .create_task(10, "把 a.txt 轉檔成 UTF-8 編碼", "owner", None, None)
+        .unwrap();
+    k.run_task(|| 11, &id).unwrap();
+    assert!(k
+        .knowledge_used(&id)
+        .contains(&"knowledge/tw/big5.md".to_owned()));
+    let rep = k.sleep(5 * 86_400).unwrap();
+    let truth = rep.lessons.truth.join("\n");
+    let read = |p: &str| std::fs::read_to_string(g.join(p)).unwrap();
+    assert!(
+        read("knowledge/tw/big5.md").contains("status: disputed"),
+        "{truth}"
+    );
+    assert!(
+        read("knowledge/tw/legacy.md").contains("status: disputed"),
+        "{truth}"
+    );
+    assert!(
+        read("knowledge/tw/rate.md").contains("status: stale"),
+        "{truth}"
+    );
+    assert!(rep.text.contains("knowledge 的真值維護"));
+    assert!(truth.contains("歸到 knowledge"), "{truth}");
+}

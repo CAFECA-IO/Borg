@@ -35,6 +35,7 @@
 | playbook 比對與待辦 | `Playbook`、`select` | `borg-mind::playbook` |
 | 任務自檢、繼續／轉向／放棄的決定 | `Monitor`、`Signal`、`decide`、`Calibration`、`Handoff` | `borg-mind::selfcheck` |
 | 記憶與知識的檢索 | `Index`（FTS5＋embedding）、`Page`、`Hit` | `borg-memory` |
+| knowledge 的真值維護：過期、標記錯誤並傳播到下游、矛盾偵測 | `truth::expire`、`mark`、`contradictions`、`set_status`、`facts` | `borg-memory::truth` |
 | 臺灣用語檢查 | `tw::hint`、`tw::check` | `borg-memory::tw` |
 | 工具的格式、自我測試、安裝、搜尋 | `Tools`（`context_list`、`find`）、`ToolMeta`、`import_skill` | `borg-tools` |
 | Vinculum（推送、拉取、撤回、託管） | `Vinculum`、`Remote`、`Local`、`Format`、`escrow` | `borg-vinculum` |

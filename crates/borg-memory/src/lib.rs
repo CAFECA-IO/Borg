@@ -9,6 +9,7 @@
 //! - **觸發**：觀察到的文字（指令輸出、錯誤訊息）符合某頁的 `triggers` 時，那一頁應該出現在提示裡。
 
 pub mod embed;
+pub mod truth;
 pub mod tw;
 
 use rusqlite::{params, Connection};
@@ -25,6 +26,12 @@ pub struct Page {
     pub triggers: Vec<String>,
     pub tags: Vec<String>,
     pub body: String,
+    /// 真值維護（PLAN §9.7.2）：`verified`、`unverified`、`disputed`、`stale`、`retracted`；沒寫是空字串。
+    pub status: String,
+    /// 到期要重新驗證的時間（秒；frontmatter 寫 `YYYY-MM-DD` 或秒數；`valid_until` 同義）。
+    pub reverify_after: Option<u64>,
+    /// 這一頁根據哪些頁整理出來（以 `|` 或 `,` 分隔的路徑）。
+    pub derived_from: Vec<String>,
 }
 
 /// 解析一頁：frontmatter（可省略）與內文。沒有 title 時用第一個 `#` 標題，再沒有就用檔名。
@@ -56,6 +63,15 @@ pub fn parse(path: &str, text: &str) -> Page {
                     "use_when" => p.use_when = v.clone(),
                     "questions" => p.questions = list(),
                     "triggers" => p.triggers = list(),
+                    "status" => p.status = v.clone(),
+                    "reverify_after" | "valid_until" => p.reverify_after = truth::parse_time(&v),
+                    "derived_from" => {
+                        p.derived_from = v
+                            .split([',', '|'])
+                            .map(|s| s.trim().to_owned())
+                            .filter(|s| !s.is_empty())
+                            .collect()
+                    }
                     "tags" => {
                         p.tags = v
                             .split([',', '|'])
@@ -227,7 +243,7 @@ impl Index {
     pub fn search_hybrid(&self, query: &str, limit: usize) -> Result<Vec<Hit>, String> {
         let text = self.search(query, limit * 3)?;
         let Some(em) = &self.embedder else {
-            return Ok(text.into_iter().take(limit).collect());
+            return Ok(self.annotate(text, limit));
         };
         let q = em
             .embed(&[query.to_owned()])?
@@ -277,8 +293,30 @@ impl Index {
             })
             .collect();
         out.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.path.cmp(&b.path)));
-        out.truncate(limit);
-        Ok(out)
+        Ok(self.annotate(out, limit))
+    }
+
+    /// 真值維護（PLAN §9.7.2）：已撤回的頁不出現；過期、有爭議的排到後面並在摘要前註明。
+    fn annotate(&self, hits: Vec<Hit>, limit: usize) -> Vec<Hit> {
+        let (mut good, mut weak) = (Vec::new(), Vec::new());
+        for mut h in hits {
+            let status = self.page(&h.path).map(|p| p.status).unwrap_or_default();
+            match status.as_str() {
+                "retracted" => continue,
+                "stale" => {
+                    h.snippet = format!("（可能過期，待重新驗證）{}", h.snippet);
+                    weak.push(h);
+                }
+                "disputed" => {
+                    h.snippet = format!("（有爭議，待確認）{}", h.snippet);
+                    weak.push(h);
+                }
+                _ => good.push(h),
+            }
+        }
+        good.extend(weak);
+        good.truncate(limit);
+        good
     }
 
     /// 依檔案更新索引：新增、改過（內容雜湊不同）、刪除的頁。回傳更新了幾頁。
@@ -481,6 +519,9 @@ impl Index {
             let Some(p) = self.page(&h.path) else {
                 continue;
             };
+            if p.status == "retracted" {
+                continue;
+            }
             if shares(&p.title) || shares(&p.use_when) || p.questions.iter().any(|q| shares(q)) {
                 out.push(p);
             }

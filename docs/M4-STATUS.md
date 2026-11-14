@@ -82,7 +82,9 @@
 | 決策紀錄（PLAN §6.4）：超過 50 步、超過 6 小時或無人看守（`drive…`、`duty…`）的任務結束時，Kernel 從日誌推導（階段、決策、理由、證據事件編號、結果），寫 `DECISIONS.md` 並以 `DecisionLog` 事件記下雜湊；自我稽核刪除證據解析不到的列 | ✅ | `unattended_tasks_leave_a_decision_log_derived_from_events` |
 | 委託報酬 ≥ 480 nanite 的跨模型審閱 | ⏳ | 需要鏈上的委託報酬，隨 M6 |
 | 主張分級（PLAN §6.4）：主張後面標〔實測：#事件、檔案:行號、commit〕〔推論〕〔猜測〕；done 時 Kernel 檢查實測的證據能解析（事件屬於這個任務或它的子任務、檔案在工作目錄且有那一行）、引用的網址是這個任務讀過的，不合格退回（最多 2 次，之後交付時註明）；knowledge 頁標 `verified` 卻不是全部由實測支持時，睡眠降為 `unverified` | ✅ | `measured_claims_need_evidence_and_verified_pages_need_measured_claims`；`borg-mind::claims` 單元測試。Vinculum commit 在 M7 才能查，先接受格式正確的；子任務的摘要另有消毒，不檢查 |
-| 8 階段與驅力、議程、失敗管線其餘 | ⏳ | |
+| knowledge 的真值維護（PLAN §9.7.2）：frontmatter 的 `status`、`reverify_after`（或 `valid_until`）、`derived_from`；到期 → `stale`；歸到 knowledge 的錯誤 → 任務用過的頁標 `disputed` 並依 `derived_from` 傳播到所有下游；互相檢索得到的兩頁同一個「名稱＋數值」不同 → 兩頁 `disputed`；檢索時 `retracted` 不出現、`stale`／`disputed` 排後面並註明 | ✅ | `a_planted_wrong_knowledge_page_is_disputed_with_its_downstream`；`borg-memory::truth` 單元測試。睡眠時執行，結果寫進成長報告 |
+| 失敗管線其餘：重現、逐層替換、修正閘門（修正後指標變差自動退回） | ⏳ | 下一步 |
+| 8 階段與驅力、議程 | ⏳ | |
 
 上下文預算的說明：
 - token 以估算為準（中文 1 字 1 token、ASCII 4 字元 1 token），只用來決定截斷；計費仍看 Locutus 回報的數字。

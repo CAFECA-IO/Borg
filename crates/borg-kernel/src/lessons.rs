@@ -38,6 +38,8 @@ pub struct LessonReport {
     pub instance_only: Vec<String>,
     /// 標為 `verified` 但不是全部由實測主張支持、因此降為 `unverified` 的 knowledge 頁（PLAN §6.4）。
     pub downgraded: Vec<String>,
+    /// knowledge 的真值維護（PLAN §9.7.2）：過期、矛盾、歸因到 knowledge 的頁與它們的下游。
+    pub truth: Vec<String>,
 }
 
 impl LessonReport {
@@ -70,6 +72,16 @@ impl LessonReport {
             list(&self.unimplemented),
             list(&self.instance_only)
         ));
+        if !self.truth.is_empty() {
+            s.push_str(&format!(
+                "\n## knowledge 的真值維護\n\n{}\n",
+                self.truth
+                    .iter()
+                    .map(|t| format!("- {t}"))
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            ));
+        }
         if !self.downgraded.is_empty() {
             s.push_str(&format!(
                 "\n## 主張分級\n\n標為 verified 但不是全部由實測支持，降為 unverified：{}\n",
@@ -108,6 +120,52 @@ fn error_line(obs: &str) -> String {
 }
 
 impl Kernel {
+    /// 任務用過的 knowledge 頁：任務開始時附上的知識、recall 與讀檔的結果裡出現的 `knowledge/….md`。
+    pub fn knowledge_used(&self, task: &str) -> Vec<String> {
+        let mut texts: Vec<String> = Vec::new();
+        for e in self
+            .log
+            .events()
+            .iter()
+            .filter(|e| e.task.as_deref() == Some(task))
+        {
+            match &e.body {
+                EventBody::ModelRequest { sections, .. } => {
+                    for s in sections.iter().filter(|s| s.name == "knowledge") {
+                        if let Ok(b) = self.blobs.get(&s.blob) {
+                            texts.push(String::from_utf8_lossy(&b).into_owned());
+                        }
+                    }
+                }
+                EventBody::Observation { content, .. } => {
+                    if let Ok(b) = self.blobs.get(content) {
+                        texts.push(String::from_utf8_lossy(&b).into_owned());
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut out: Vec<String> = Vec::new();
+        for t in &texts {
+            for (i, _) in t.match_indices("knowledge/") {
+                let rest = &t[i..];
+                let Some(end) = rest.find(".md") else {
+                    continue;
+                };
+                let p = &rest[..end + 3];
+                if !p.contains(char::is_whitespace)
+                    && !p.contains(['（', '「', ')', '）'])
+                    && !out.iter().any(|x| x == p)
+                {
+                    out.push(p.to_owned());
+                }
+            }
+        }
+        out.retain(|p| self.cfg.genome_dir.join(p).is_file());
+        out.sort();
+        out
+    }
+
     fn proposals_dir(&self) -> PathBuf {
         self.cfg.genome_dir.join("mind/proposals")
     }
@@ -432,6 +490,42 @@ impl Kernel {
             }
         }
         rep.downgraded.sort();
+
+        // 6. knowledge 的真值維護（PLAN §9.7.2）
+        let root = self.cfg.genome_dir.clone();
+        let mut changes = Vec::new();
+        for e in self.log.events().iter().filter(|e| e.seq >= since) {
+            if let (Some(t), EventBody::Attribution { layer, .. }) = (e.task.as_deref(), &e.body) {
+                if layer != "knowledge" {
+                    continue;
+                }
+                for p in self.knowledge_used(t) {
+                    let why = format!("任務 {t} 的錯誤歸到 knowledge（#{}）", e.seq);
+                    changes.extend(
+                        borg_memory::truth::mark(&root, &p, "disputed", &why)
+                            .map_err(KernelError::Invalid)?,
+                    );
+                }
+            }
+        }
+        changes.extend(borg_memory::truth::expire(&root, now).map_err(KernelError::Invalid)?);
+        if let Some(ix) = self.memory_index() {
+            changes.extend(
+                borg_memory::truth::contradictions(&ix, &root).map_err(KernelError::Invalid)?,
+            );
+        }
+        rep.truth = changes
+            .into_iter()
+            .map(|c| {
+                format!(
+                    "{}：{} → {}（{}）",
+                    c.path,
+                    if c.from.is_empty() { "未標" } else { &c.from },
+                    c.to,
+                    c.reason
+                )
+            })
+            .collect();
         Ok(rep)
     }
 }
