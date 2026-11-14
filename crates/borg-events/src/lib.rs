@@ -232,6 +232,12 @@ pub enum EventBody {
         id: String,
         route: String,
     },
+    /// 認知循環的一個階段（PLAN §6）：理解目的、思考策略、判斷可行性、指令檢驗、計畫、反思、創新；
+    /// `report` 是模型的回覆或 Kernel 的決定（blob）。
+    Stage {
+        name: String,
+        report: Hash32,
+    },
     /// 經過修正閘門的基因組修改（PLAN §9.7.8）：修改前（沒有是 None）、後的內容與判斷指標的範圍。
     GenomeChange {
         id: String,

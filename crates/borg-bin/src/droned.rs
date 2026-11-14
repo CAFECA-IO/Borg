@@ -639,6 +639,7 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
     kc.default_max_steps = cfg.max_steps;
     kc.owner_forbids_public = cfg.owner_forbids_public;
     kc.context = cfg.context.clone();
+    kc.stages = cfg.stages;
     kc.embed = cfg.embed.as_ref().map(|e| (e.url.clone(), e.model.clone()));
     kc.tool_bin = borg_kernel::tool_bin_dir();
     let owner = cfg

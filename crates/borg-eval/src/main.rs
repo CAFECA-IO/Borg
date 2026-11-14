@@ -308,6 +308,9 @@ fn run() -> Result<(), String> {
     if args.iter().any(|a| a == "--no-seed") {
         borg_eval::SEED.store(false, std::sync::atomic::Ordering::Relaxed);
     }
+    if args.iter().any(|a| a == "--no-stages") {
+        borg_eval::STAGES.store(false, std::sync::atomic::Ordering::Relaxed);
+    }
     if args.iter().any(|a| a == "--no-checklist") {
         borg_eval::CHECKLIST.store(false, std::sync::atomic::Ordering::Relaxed);
     }

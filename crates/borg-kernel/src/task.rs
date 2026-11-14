@@ -214,6 +214,8 @@ pub struct TaskState {
     pub assessment: Option<(u32, String)>,
     /// 任務開始時選定的經驗條目與它們在上下文中的段落（PLAN §9）。
     pub experience: Option<(Vec<String>, String)>,
+    /// 認知循環各階段的結果（PLAN §6；名稱 → 內容）。
+    pub stages: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -319,6 +321,9 @@ impl TaskState {
                 }
                 EventBody::ExperienceUsed { ids, content } => {
                     s.experience = Some((ids.clone(), text(blobs, content)?));
+                }
+                EventBody::Stage { name, report } => {
+                    s.stages.insert(name.clone(), text(blobs, report)?);
                 }
                 EventBody::Playbook { content, .. } => {
                     s.playbook = borg_mind::Playbook::parse(&text(blobs, content)?).ok();

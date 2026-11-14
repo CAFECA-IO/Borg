@@ -12,6 +12,7 @@ pub mod failure;
 pub mod gate;
 pub mod lessons;
 pub mod providers;
+pub mod stages;
 pub mod task;
 
 use borg_chain::{Chain, DirectiveKind, Tx, TxKind};
@@ -82,6 +83,9 @@ pub struct KernelConfig {
     pub task_values: [MicroNanite; 3],
     /// 每天睡眠反思的時間（UTC 午夜後幾秒；預設 19:17 UTC = 臺灣 03:17，PLAN §9）；None 不自動睡眠。
     pub sleep_at: Option<u64>,
+    /// 認知循環的 8 個階段（PLAN §6；主人決定 2026-11-14 完整實作）：行動前的理解目的、思考策略、判斷可行性、
+    /// 指令檢驗，結束時的反思與尋找創新。簡單任務只走理解目的。預設開啟。
+    pub stages: bool,
     /// 上下文各段的 token 預算（PLAN §6.1；`droned.toml` 的 `[context]`）。
     pub context: borg_mind::context::Budget,
 }
@@ -111,6 +115,7 @@ impl KernelConfig {
             task_values: [10 * NANITE, 50 * NANITE, 200 * NANITE],
             sleep_at: Some(19 * 3600 + 17 * 60),
             context: borg_mind::context::Budget::default(),
+            stages: true,
             chain_id: sig::DEV_CHAIN_ID,
             platform_root: sig::PLATFORM_ROOT.into(),
         }
@@ -911,6 +916,7 @@ impl Kernel {
         self.log
             .append(now, Some(id), EventBody::TaskEnd { outcome })?;
         self.finish_experience(now, id, outcome)?;
+        self.post_stages(now, id, outcome)?;
         self.write_decision_log(now, id)?;
         self.cancels
             .lock()
@@ -1064,9 +1070,16 @@ impl Kernel {
         if self.paused {
             return Ok(StepResult::Waiting("paused".into()));
         }
-        let state = self.task(id)?;
+        let mut state = self.task(id)?;
         if let Some(o) = state.outcome {
             return Ok(StepResult::Finished(o));
+        }
+        // 認知循環的前幾個階段（PLAN §6）：第一個行動之前做一次
+        if self.stages_apply(&state) && !state.stages.contains_key(borg_mind::stages::PLAN) {
+            if let Some(r) = self.pre_stages(now, id, &state)? {
+                return Ok(r);
+            }
+            state = self.task(id)?;
         }
         if state.steps_exhausted() {
             // 步數用盡也留下交接包，讓主人或下一個任務接手
@@ -1095,6 +1108,18 @@ impl Kernel {
                 name: "knowledge".into(),
                 private: true,
                 text: k,
+            });
+        }
+        if let Some(plan) = state
+            .stages
+            .get(borg_mind::stages::PLAN)
+            .filter(|p| !p.is_empty())
+        {
+            // 目標、驗收清單與選定的做法：任務內每一步相同
+            prefix.push(InputSection {
+                name: "goal".into(),
+                private: true,
+                text: plan.clone(),
             });
         }
         if let Some((_, text)) = &state.experience {

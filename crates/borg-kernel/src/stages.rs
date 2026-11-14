@@ -1,0 +1,379 @@
+//! 認知循環的 8 個階段在 Kernel 的部分（PLAN §6；規則在 `borg_mind::stages`）。
+//!
+//! - **行動前**（第一個行動之前一次）：理解目的 → 思考策略 → 判斷可行性（模型列出能力、資源與風險，
+//!   Kernel 以 EV 決定 go／no-go 與做法）→ 指令檢驗（選定做法中寫出的指令先逐條檢驗；違反的做法換掉，
+//!   都違反就因指令停止）。結果寫成「目標與計畫」放進之後每一步的上下文。
+//! - **行動**、**驗證品質**：原本的行動迴圈與完成前的檢查（驗收清單放在目標與計畫裡）。
+//! - **結束時**：反思（Kernel 先對帳預估與實際，模型說明差異並寫教訓 → 試用中的經驗）→ 尋找創新
+//!   （值得做的工具或分享寫成 `mind/proposals/` 的提案）。
+//! - 簡單任務只走理解目的；子任務、睡眠與陪審任務不走這些階段。每個階段以 `Stage` 事件記下。
+
+use crate::providers::{redact, to_prompt};
+use crate::task::{TaskState, HANDOFF_FILE, JUDGE_MODEL_PREFIX};
+use crate::{Kernel, KernelError, StepResult, DELEGATE_FROM};
+use borg_events::model::{record_reply, record_request, InputSection, ModelInput};
+use borg_events::{EventBody, Priority, TaskOutcome};
+use borg_exec::{plan_run, RunPlan};
+use borg_llm::pool::{LlmRequest, Purpose};
+use borg_llm::RouteInput;
+use borg_mind::experience::{Entry, Kind};
+use borg_mind::stages::{self as sg, Go};
+use borg_types::NANITE;
+
+impl Kernel {
+    /// 這個任務走不走認知循環的前後階段。
+    pub(crate) fn stages_apply(&self, state: &TaskState) -> bool {
+        self.cfg.stages && !state.from.starts_with(DELEGATE_FROM) && !state.from.starts_with("jury")
+    }
+
+    fn record_stage(
+        &mut self,
+        now: u64,
+        id: &str,
+        name: &str,
+        text: &str,
+    ) -> Result<(), KernelError> {
+        let report = self.blobs.put(text.as_bytes())?;
+        self.log.append(
+            now,
+            Some(id),
+            EventBody::Stage {
+                name: name.into(),
+                report,
+            },
+        )?;
+        Ok(())
+    }
+
+    /// 問一次模型（不算步驟，照常記錄與計費）。拿不到回覆時 None。
+    fn stage_call(
+        &mut self,
+        now: u64,
+        id: &str,
+        stage: &str,
+        context: Vec<(&str, String)>,
+    ) -> Result<Option<String>, KernelError> {
+        let mut sections = vec![InputSection {
+            name: format!("stage-{stage}"),
+            private: false,
+            text: sg::instructions(stage).into(),
+        }];
+        for (n, t) in context {
+            sections.push(InputSection {
+                name: n.into(),
+                private: true,
+                text: t,
+            });
+        }
+        let input = ModelInput {
+            model: format!("{JUDGE_MODEL_PREFIX}stage-{stage}:{}", self.cfg.model),
+            sections,
+        };
+        let input = redact(&self.pool, &input);
+        let h = record_request(&mut self.log, &mut self.blobs, now, id, &input, None)?;
+        let req = LlmRequest {
+            model: self.cfg.model.clone(),
+            prompt: to_prompt(&input),
+            max_tokens: self.cfg.max_tokens,
+            schema: None,
+            idem_key: h,
+            images: vec![],
+        };
+        let route = RouteInput {
+            has_private_data: true,
+            private_locutus_available: self.pool_has_private(),
+            owner_forbids_public: self.cfg.owner_forbids_public,
+            public_reachable: true,
+        };
+        let Ok(c) = self.pool.complete(&req, route, Purpose::Step, &[], now) else {
+            return Ok(None);
+        };
+        record_reply(
+            &mut self.log,
+            &mut self.blobs,
+            now,
+            id,
+            h,
+            &c.text,
+            Some(&c.locutus),
+        )?;
+        self.log.append(
+            now,
+            Some(id),
+            EventBody::Infer {
+                locutus: c.locutus.clone(),
+                tokens_in: c.billed.tokens_in,
+                tokens_cached: c.billed.tokens_cached,
+                tokens_out: c.billed.tokens_out,
+                cost: c.cost,
+            },
+        )?;
+        self.record_stage(now, id, stage, &c.text)?;
+        Ok(Some(c.text))
+    }
+
+    /// 任務的價值（nanite）：主人交辦的依優先級，其他依預算。
+    fn task_value_nanite(&self, state: &TaskState) -> f64 {
+        let v = if state.from != "owner" && state.budget > 0 {
+            state.budget
+        } else {
+            self.cfg.task_values[match state.priority {
+                Priority::Low => 0,
+                Priority::Normal => 1,
+                Priority::High => 2,
+            }]
+        };
+        v as f64 / NANITE as f64
+    }
+
+    /// 行動前的階段。任務因此結束時回傳結果。
+    pub(crate) fn pre_stages(
+        &mut self,
+        now: u64,
+        id: &str,
+        state: &TaskState,
+    ) -> Result<Option<StepResult>, KernelError> {
+        let request = format!("交辦者：{}\n\n{}", state.from, state.request);
+        // 1. 理解目的
+        let u = self
+            .stage_call(now, id, sg::UNDERSTAND, vec![("task", request.clone())])?
+            .and_then(|t| sg::parse_understanding(&t));
+        let Some(u) = u else {
+            // 拿不到可用的結果：不擋任務，照一般流程
+            self.record_stage(now, id, sg::PLAN, "")?;
+            return Ok(None);
+        };
+        if sg::is_simple(&state.request, state.playbook.is_some()) {
+            let plan = sg::plan_section(Some(&u), None, "", &[]).unwrap_or_default();
+            self.record_stage(now, id, sg::PLAN, &plan)?;
+            return Ok(None);
+        }
+        let goal = format!(
+            "目標：{}\n驗收清單：\n{}",
+            u.goal,
+            u.acceptance
+                .iter()
+                .map(|a| format!("- {a}"))
+                .collect::<Vec<_>>()
+                .join("\n")
+        );
+        // 2. 思考策略
+        let strategies = self
+            .stage_call(
+                now,
+                id,
+                sg::STRATEGIZE,
+                vec![("task", request.clone()), ("goal", goal.clone())],
+            )?
+            .map(|t| sg::parse_strategies(&t))
+            .unwrap_or_default();
+        // 3. 判斷可行性：模型列出能力、資源、風險；Kernel 以 EV 決定
+        let listed = strategies
+            .iter()
+            .enumerate()
+            .map(|(i, s)| {
+                format!(
+                    "{}. {}（估計 {} nanite、成功機率 {:.0}%）：{}",
+                    i + 1,
+                    s.name,
+                    s.nanite,
+                    s.p_success * 100.0,
+                    s.steps.join("；")
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let (mut checks, stop_loss) = if strategies.is_empty() {
+            (vec![], String::new())
+        } else {
+            let disk = format!("{:?}", borg_organs::sense_self(&self.cfg.work_root));
+            self.stage_call(
+                now,
+                id,
+                sg::FEASIBILITY,
+                vec![
+                    ("task", request.clone()),
+                    ("goal", goal),
+                    ("strategies", listed),
+                    (
+                        "body",
+                        format!(
+                            "身體狀態：{disk}\n推論預算：{}（micro-nanite，0 是不限）",
+                            state.budget
+                        ),
+                    ),
+                ],
+            )?
+            .map(|t| sg::parse_feasibility(&t, strategies.len()))
+            .unwrap_or_else(|| sg::parse_feasibility("", strategies.len()))
+        };
+        // 4. 指令檢驗：選定做法中寫出的指令，違反指令的做法換掉
+        let value = self.task_value_nanite(state);
+        let owner_task = state.from == "owner";
+        let workdir = self.workdir(id);
+        std::fs::create_dir_all(&workdir)?;
+        let mut notes = Vec::new();
+        let chosen = loop {
+            match sg::decide(&strategies, &checks, value, owner_task) {
+                Go::NoGo(why) => {
+                    let all_forbidden = !notes.is_empty()
+                        && checks.iter().all(|c| {
+                            !c.capable || c.risks.iter().any(|r| r.starts_with("違反指令"))
+                        });
+                    self.record_stage(now, id, sg::DECISION, &format!("no-go：{why}"))?;
+                    let h = state.handoff(&format!("判斷可行性：no-go（{why}）"), &[], &[]);
+                    std::fs::write(workdir.join(HANDOFF_FILE), h)?;
+                    let outcome = if all_forbidden {
+                        TaskOutcome::DirectiveStopped
+                    } else {
+                        TaskOutcome::Abandoned
+                    };
+                    return self.end(now, id, outcome).map(Some);
+                }
+                Go::Go { index, ev } => {
+                    let Some(s) = strategies.get(index) else {
+                        break None;
+                    };
+                    let engine = self
+                        .engine
+                        .as_ref()
+                        .ok_or_else(|| KernelError::Standstill("no engine".into()))?;
+                    let forbidden: Vec<String> = sg::commands(s)
+                        .into_iter()
+                        .filter(|c| match plan_run(&[], Some(c), &workdir) {
+                            RunPlan::Refused(_) => true,
+                            RunPlan::Check { checks, .. } => checks.iter().any(|a| {
+                                matches!(
+                                    engine.evaluate(a, Default::default()),
+                                    borg_directive::Verdict::Forbid { .. }
+                                )
+                            }),
+                        })
+                        .collect();
+                    if forbidden.is_empty() {
+                        self.record_stage(
+                            now,
+                            id,
+                            sg::DECISION,
+                            &format!("go：做法 {}「{}」，EV {ev:.2} nanite", index + 1, s.name),
+                        )?;
+                        break Some(index);
+                    }
+                    let n = format!("做法「{}」的指令違反指令：{}", s.name, forbidden.join("、"));
+                    self.record_stage(now, id, sg::DIRECTIVE, &n)?;
+                    notes.push(n);
+                    if let Some(c) = checks.get_mut(index) {
+                        c.capable = false;
+                        c.risks.push("違反指令".into());
+                    }
+                }
+            }
+        };
+        let s = chosen.and_then(|i| strategies.get(i));
+        let mut extra = notes.clone();
+        if let Some(c) = chosen.and_then(|i| checks.get(i)) {
+            extra.extend(c.risks.iter().map(|r| format!("風險：{r}")));
+        }
+        let plan = sg::plan_section(Some(&u), s, &stop_loss, &extra).unwrap_or_default();
+        self.record_stage(now, id, sg::PLAN, &plan)?;
+        Ok(None)
+    }
+
+    /// 結束時的階段：反思與尋找創新（簡單任務、沒有計畫的任務不做）。
+    pub(crate) fn post_stages(
+        &mut self,
+        now: u64,
+        id: &str,
+        outcome: TaskOutcome,
+    ) -> Result<(), KernelError> {
+        let state = self.task(id)?;
+        if !self.stages_apply(&state)
+            || outcome == TaskOutcome::Cancelled
+            || !state.stages.contains_key(sg::STRATEGIZE)
+            || state.steps.is_empty()
+        {
+            return Ok(());
+        }
+        // 5. 反思：Kernel 先對帳
+        let chosen = state
+            .stages
+            .get(sg::DECISION)
+            .and_then(|d| d.strip_prefix("go：做法 "))
+            .and_then(|r| r.split_whitespace().next())
+            .and_then(|n| n.split('「').next())
+            .and_then(|n| n.parse::<usize>().ok())
+            .and_then(|n| n.checked_sub(1));
+        let strategies = state
+            .stages
+            .get(sg::STRATEGIZE)
+            .map(|t| sg::parse_strategies(t))
+            .unwrap_or_default();
+        let s = chosen.and_then(|i| strategies.get(i));
+        let ledger = format!(
+            "結果：{outcome:?}（{} 步）；實際推論花費 {:.3} nanite；預估：{}",
+            state.acting_steps(),
+            state.spent as f64 / NANITE as f64,
+            s.map_or("沒有選定的做法".to_owned(), |s| format!(
+                "做法「{}」成功機率 {:.0}%、花費 {} nanite",
+                s.name,
+                s.p_success * 100.0,
+                s.nanite
+            ))
+        );
+        let plan = state.stages.get(sg::PLAN).cloned().unwrap_or_default();
+        let reply = self.stage_call(
+            now,
+            id,
+            sg::REFLECT,
+            vec![
+                ("task", state.request.clone()),
+                ("plan", plan.clone()),
+                ("ledger", ledger.clone()),
+                ("history", state.review_context()),
+            ],
+        )?;
+        let (why, lessons) = reply
+            .as_deref()
+            .map(sg::parse_reflection)
+            .unwrap_or_default();
+        self.record_stage(now, id, "reflect-ledger", &format!("{ledger}\n差異：{why}"))?;
+        let scope = state
+            .playbook
+            .as_ref()
+            .map_or("general".to_owned(), |p| p.id.clone());
+        let source = format!("{id}#{}", self.log.events().last().map_or(0, |e| e.seq));
+        for (k, l) in lessons.iter().enumerate() {
+            let text = borg_mind::delegate::sanitize(l);
+            if text.is_empty() {
+                continue;
+            }
+            let eid = format!("exp-{}-r{}", id.replace('.', "-"), k + 1);
+            self.save_experience(&Entry::new(&eid, Kind::Lesson, &scope, &text, &source, now))?;
+            self.log
+                .append(now, Some(id), EventBody::ExperienceDraft { id: eid })?;
+        }
+        // 6. 尋找創新
+        let reply = self.stage_call(
+            now,
+            id,
+            sg::INNOVATE,
+            vec![
+                ("task", state.request.clone()),
+                ("plan", plan),
+                ("ledger", ledger),
+            ],
+        )?;
+        if let Some((kind, idea)) = reply.as_deref().and_then(sg::parse_innovation) {
+            let pid = format!("innov-{}", id.replace('.', "-"));
+            let idea = borg_mind::delegate::sanitize(&idea);
+            let route = if kind == "tool" { "tool:new" } else { "post" };
+            let md = format!(
+                "---\nid: {pid}\nkind: innovation\nroute: {route}\nstatus: pending\ncreated: {now}\nsource: {source}\n---\n# 創新提案\n\n{idea}\n\n套用前要通過修正閘門（PLAN §9.7.8）。\n"
+            );
+            let dir = self.cfg.genome_dir.join("mind/proposals");
+            std::fs::create_dir_all(&dir)?;
+            std::fs::write(dir.join(format!("{pid}.md")), md)?;
+        }
+        Ok(())
+    }
+}

@@ -206,6 +206,9 @@ pub type Factory = Box<dyn Fn() -> Result<Box<dyn Locutus>, String>>;
 /// 完成前逐項核對（Kernel 預設開啟）；`--no-checklist` 關閉，用來比較開與關的差別。
 pub static CHECKLIST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
+/// 認知循環的 8 個階段（Kernel 預設開啟）；`--no-stages` 關閉，用來比較成本與通過率。
+pub static STAGES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
 /// 放入種子基因組（預設開啟）；`--no-seed` 關閉，用來比較知識頁的效果。
 pub static SEED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
@@ -279,6 +282,7 @@ pub fn run_one(
         }
     }
     kc.checklist_before_done = CHECKLIST.load(std::sync::atomic::Ordering::Relaxed);
+    kc.stages = STAGES.load(std::sync::atomic::Ordering::Relaxed);
     kc.tool_bin = borg_kernel::tool_bin_dir();
     let mut k =
         Kernel::open(kc.clone(), Box::new(chain), pool, exec()).map_err(|e| e.to_string())?;

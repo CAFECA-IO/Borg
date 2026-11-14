@@ -11,6 +11,7 @@ pub mod experience;
 pub mod lessons;
 pub mod playbook;
 pub mod selfcheck;
+pub mod stages;
 
 pub use action::{action_schema, attached_subgoal, ActionError, ModelAction, SubgoalStatus};
 pub use playbook::{Playbook, PlaybookStep};

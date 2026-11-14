@@ -486,6 +486,7 @@ fn subject(name: &str, plans: Vec<(&'static str, Vec<&'static str>)>) -> Subject
 #[test]
 fn suite_compares_subjects() {
     borg_eval::CHECKLIST.store(false, std::sync::atomic::Ordering::Relaxed);
+    borg_eval::STAGES.store(false, std::sync::atomic::Ordering::Relaxed);
     let mut tasks = load_tasks(&tasks_dir()).unwrap();
     tasks.retain(|t| t.id == "hello-file" || t.id == "zh-summary");
     let good = subject(
@@ -706,6 +707,7 @@ impl Locutus for Reviewer {
 #[test]
 fn the_judge_reviews_done_and_rescues_a_wrong_answer() {
     borg_eval::CHECKLIST.store(false, std::sync::atomic::Ordering::Relaxed);
+    borg_eval::STAGES.store(false, std::sync::atomic::Ordering::Relaxed);
     let mut tasks = load_tasks(&tasks_dir()).unwrap();
     tasks.retain(|t| t.id == "hello-file");
     let mut s = subject(

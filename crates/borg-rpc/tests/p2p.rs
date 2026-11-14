@@ -78,7 +78,8 @@ fn another_borg_calls_by_node_id() {
             )
             .unwrap();
     }
-    let cfg = KernelConfig::new("drone-1", &root);
+    let mut cfg = KernelConfig::new("drone-1", &root);
+    cfg.stages = false;
     let mut pool = Pool::new(Box::new(ApproxTokenizer));
     pool.add(Box::new(Done), None);
     let k = Kernel::open(cfg.clone(), Box::new(chain), pool, Box::new(LocalExecutor)).unwrap();

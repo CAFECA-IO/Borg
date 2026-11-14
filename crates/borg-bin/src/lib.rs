@@ -132,6 +132,9 @@ pub struct DronedConfig {
     /// `[context]`：上下文各段的 token 預算（PLAN §6.1；`header = 400`、`history = 6000`…）。
     #[serde(default)]
     pub context: borg_kernel::ContextBudget,
+    /// 認知循環的 8 個階段（PLAN §6；預設開啟）。
+    #[serde(default = "d_true")]
+    pub stages: bool,
 }
 
 /// `[embed]`：`url = "http://127.0.0.1:11434/v1"`、`model = "qwen3-embedding:0.6b"`。
@@ -438,6 +441,7 @@ pub fn init(o: &InitOptions) -> Result<PathBuf, String> {
         },
         embed: None,
         context: Default::default(),
+        stages: true,
     };
     let path = o.root.join("droned.toml");
     if !path.exists() {

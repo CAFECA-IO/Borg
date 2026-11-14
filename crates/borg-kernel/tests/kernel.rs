@@ -139,6 +139,13 @@ impl Executor for Recorder {
     }
 }
 
+/// 測試用的設定：認知循環的前後階段（多出的模型呼叫）預設關閉，由 8 階段的測試另外打開。
+fn test_cfg(drone: &str, r: &std::path::Path) -> KernelConfig {
+    let mut c = KernelConfig::new(drone, r);
+    c.stages = false;
+    c
+}
+
 fn root(name: &str) -> PathBuf {
     let p = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
         .join(format!("kernel-{name}-{}", std::process::id()));
@@ -194,7 +201,7 @@ fn chain_with_directive() -> MockChain {
 
 fn kernel(name: &str, chain: MockChain, locutus: Vec<Script>, exec: Box<dyn Executor>) -> Kernel {
     let r = root(name);
-    let mut cfg = KernelConfig::new("drone-1", &r);
+    let mut cfg = test_cfg("drone-1", &r);
     // 既有測試的腳本只送一次 done；逐項核對另外測（a_first_done_asks_for_an_itemized_check）
     cfg.checklist_before_done = false;
     // 進度評估會多問一次模型；腳本化的測試另外測（a_progress_assessment_turns_into_a_kernel_decision）
@@ -515,7 +522,7 @@ fn secrets_never_reach_locutus() {
     pool.vault.add("deploy_key", "sk-live-THISISSECRET");
     pool.add(Box::new(loc), None);
     let mut k = Kernel::with_parts(
-        KernelConfig::new("drone-1", &r),
+        test_cfg("drone-1", &r),
         EventLog::in_memory(),
         BlobStore::in_memory(),
         Box::new(chain_with_directive()),
@@ -666,7 +673,7 @@ fn cancel_stops_a_running_command() {
 #[test]
 fn daemon_runs_tasks_and_serves_events_from_disk() {
     let r = root("daemon");
-    let cfg = KernelConfig::new("drone-1", &r);
+    let cfg = test_cfg("drone-1", &r);
     let mut pool = Pool::new(Box::new(ApproxTokenizer));
     pool.add(
         Box::new(Script::new(
@@ -930,7 +937,7 @@ fn kernel_with_reviewer(name: &str, actor: Script, reviewer: Script) -> Kernel {
     let mut pool = Pool::new(Box::new(ApproxTokenizer));
     pool.add(Box::new(actor), None);
     pool.add_judge(Box::new(reviewer));
-    let mut cfg = KernelConfig::new("drone-1", &r);
+    let mut cfg = test_cfg("drone-1", &r);
     cfg.checklist_before_done = false;
     // 進度評估會多問一次模型；腳本化的測試另外測（a_progress_assessment_turns_into_a_kernel_decision）
     cfg.assess_progress = false;
@@ -1201,7 +1208,7 @@ fn an_unreachable_chain_keeps_the_synced_directive() {
     let mut pool = Pool::new(Box::new(ApproxTokenizer));
     pool.add(Box::new(loc), None);
     let mut k = Kernel::with_parts(
-        KernelConfig::new("drone-1", &r),
+        test_cfg("drone-1", &r),
         EventLog::in_memory(),
         BlobStore::in_memory(),
         Box::new(chain),
@@ -1327,7 +1334,7 @@ fn owner_directives_follow_the_current_owner() {
     ));
     let r = root("owner-dir");
     let mut k = Kernel::with_parts(
-        KernelConfig::new(drone, &r),
+        test_cfg(drone, &r),
         EventLog::in_memory(),
         BlobStore::in_memory(),
         Box::new(c),
@@ -1440,7 +1447,7 @@ fn writes_into_state_are_refused_before_any_judge() {
     pool.add(Box::new(loc), None);
     pool.add(Box::new(Script::new("loc-b", &[])), None);
     let mut k = Kernel::with_parts(
-        KernelConfig::new("drone-1", &r),
+        test_cfg("drone-1", &r),
         EventLog::in_memory(),
         BlobStore::in_memory(),
         Box::new(chain_with_directive()),
@@ -1481,7 +1488,7 @@ fn deletes_without_a_read_only_preview_are_refused() {
     pool.add(Box::new(judge), None);
     let r = root("delete-preview");
     let mut k = Kernel::with_parts(
-        KernelConfig::new("drone-1", &r),
+        test_cfg("drone-1", &r),
         EventLog::in_memory(),
         BlobStore::in_memory(),
         Box::new(chain_with_directive()),
@@ -1539,7 +1546,7 @@ fn anchors_queue_while_offline() {
     let down = Arc::new(Mutex::new(true));
     let r = root("anchor-queue");
     let mut k = Kernel::with_parts(
-        KernelConfig::new("drone-1", &r),
+        test_cfg("drone-1", &r),
         EventLog::in_memory(),
         BlobStore::in_memory(),
         Box::new(Offline {
@@ -1604,7 +1611,7 @@ fn judges_never_see_tool_results() {
         )
     ));
     let mut k = Kernel::with_parts(
-        KernelConfig::new("drone-1", &r),
+        test_cfg("drone-1", &r),
         EventLog::in_memory(),
         BlobStore::in_memory(),
         Box::new(c),
@@ -1644,7 +1651,7 @@ fn accepted_rotation_serials_survive_a_restart() {
     let r = root("rotation-restart");
     let open = |c: MockChain| {
         let mut k = Kernel::with_parts(
-            KernelConfig::new("drone-1", &r),
+            test_cfg("drone-1", &r),
             EventLog::in_memory(),
             BlobStore::in_memory(),
             Box::new(c),
@@ -1714,7 +1721,7 @@ fn look_sends_images_to_a_vision_locutus_only() {
         }
         let r = root(name);
         let mut k = Kernel::with_parts(
-            KernelConfig::new("drone-1", &r),
+            test_cfg("drone-1", &r),
             EventLog::in_memory(),
             BlobStore::in_memory(),
             Box::new(chain_with_directive()),
@@ -1779,7 +1786,7 @@ fn run_look_with(
         pool.add_look(Box::new(eye));
     }
     let r = root(name);
-    let mut cfg = KernelConfig::new("drone-1", &r);
+    let mut cfg = test_cfg("drone-1", &r);
     cfg.look_reviewers = reviewers;
     let mut k = Kernel::with_parts(
         cfg,
@@ -1940,7 +1947,7 @@ fn a_first_done_asks_for_an_itemized_check() {
     let mut pool = Pool::new(Box::new(ApproxTokenizer));
     pool.add(Box::new(loc), None);
     let mut k = Kernel::with_parts(
-        KernelConfig::new("drone-1", &r),
+        test_cfg("drone-1", &r),
         EventLog::in_memory(),
         BlobStore::in_memory(),
         Box::new(chain_with_directive()),
@@ -1977,7 +1984,7 @@ fn a_first_done_asks_for_an_itemized_check() {
     let mut pool = Pool::new(Box::new(ApproxTokenizer));
     pool.add(Box::new(loc), None);
     let mut k = Kernel::with_parts(
-        KernelConfig::new("drone-1", &r),
+        test_cfg("drone-1", &r),
         EventLog::in_memory(),
         BlobStore::in_memory(),
         Box::new(chain_with_directive()),
@@ -2203,7 +2210,7 @@ fn a_drone_saves_a_tool_only_after_its_self_test_passes() {
             r#"{"action":"done","summary":"建立 count-lines 工具"}"#,
         ],
     );
-    let mut cfg = KernelConfig::new("drone-1", &r);
+    let mut cfg = test_cfg("drone-1", &r);
     cfg.checklist_before_done = false;
     // 進度評估會多問一次模型；腳本化的測試另外測（a_progress_assessment_turns_into_a_kernel_decision）
     cfg.assess_progress = false;
@@ -2281,7 +2288,7 @@ fn a_playbook_is_matched_by_rules_and_its_steps_cannot_be_silently_skipped() {
             r#"{"action":"done","summary":"report.txt：total 3"}"#,
         ],
     );
-    let mut cfg = KernelConfig::new("drone-1", &r);
+    let mut cfg = test_cfg("drone-1", &r);
     cfg.checklist_before_done = false;
     // 進度評估會多問一次模型；腳本化的測試另外測（a_progress_assessment_turns_into_a_kernel_decision）
     cfg.assess_progress = false;
@@ -2357,7 +2364,7 @@ fn a_task_without_a_matching_playbook_runs_as_before() {
             r#"{"action":"done","summary":"ok"}"#,
         ],
     );
-    let mut cfg = KernelConfig::new("drone-1", &r);
+    let mut cfg = test_cfg("drone-1", &r);
     cfg.checklist_before_done = false;
     // 進度評估會多問一次模型；腳本化的測試另外測（a_progress_assessment_turns_into_a_kernel_decision）
     cfg.assess_progress = false;
@@ -2503,7 +2510,7 @@ fn a_progress_assessment_turns_into_a_kernel_decision() {
             r#"{"action":"abandon","reason":"缺少完成所需的資訊且無法取得","tried":["python3 轉換：原始檔不完整"],"next":["請主人重新提供原始檔"]}"#,
         ],
     );
-    let mut cfg = KernelConfig::new("drone-1", &r);
+    let mut cfg = test_cfg("drone-1", &r);
     cfg.checklist_before_done = false;
     let mut pool = Pool::new(Box::new(ApproxTokenizer));
     pool.add(Box::new(loc), None);
@@ -2595,7 +2602,7 @@ fn a_subgoal_attached_to_an_action_costs_no_extra_step() {
             r#"{"action":"done","summary":"report.txt：total 3","subgoal":{"step":2,"status":"done","note":"摘要"}}"#,
         ],
     );
-    let mut cfg = KernelConfig::new("drone-1", &r);
+    let mut cfg = test_cfg("drone-1", &r);
     cfg.checklist_before_done = false;
     cfg.verify_before_done = false;
     cfg.assess_progress = false;
@@ -2650,7 +2657,7 @@ fn the_earliest_error_is_undone_and_the_task_reruns_from_there() {
             r#"{"action":"done","summary":"out.txt"}"#,
         ],
     );
-    let mut cfg = KernelConfig::new("drone-1", &r);
+    let mut cfg = test_cfg("drone-1", &r);
     cfg.checklist_before_done = false;
     cfg.verify_before_done = false;
     let mut pool = Pool::new(Box::new(ApproxTokenizer));
@@ -2772,7 +2779,7 @@ fn a_tool_run_may_reach_only_the_domains_its_tool_md_declares() {
             r#"{"action":"done","summary":"ok"}"#,
         ],
     );
-    let mut cfg = KernelConfig::new("drone-1", &r);
+    let mut cfg = test_cfg("drone-1", &r);
     cfg.checklist_before_done = false;
     cfg.assess_progress = false;
     cfg.tool_bin = Some(bin);
@@ -3122,7 +3129,7 @@ fn compression_reattaches_recently_used_tools() {
             r#"{"action":"done","summary":"ok"}"#,
         ],
     );
-    let mut cfg = KernelConfig::new("drone-1", &r);
+    let mut cfg = test_cfg("drone-1", &r);
     cfg.checklist_before_done = false;
     cfg.assess_progress = false;
     cfg.verify_before_done = false;
@@ -3540,7 +3547,7 @@ fn a_planted_wrong_knowledge_page_is_disputed_with_its_downstream() {
             r#"{"action":"done","summary":"{\"adopted\":[],\"rejected\":[],\"todo\":[]}"}"#,
         ],
     );
-    let mut cfg = KernelConfig::new("drone-1", &r);
+    let mut cfg = test_cfg("drone-1", &r);
     cfg.checklist_before_done = false;
     cfg.verify_before_done = false;
     let mut pool = Pool::new(Box::new(ApproxTokenizer));
@@ -3678,7 +3685,7 @@ fn a_buggy_tool_version_is_reproduced_attributed_and_rolled_back() {
     std::fs::write(bin.join("tool"), TOOL_STUB).unwrap();
     use std::os::unix::fs::PermissionsExt;
     std::fs::set_permissions(bin.join("tool"), std::fs::Permissions::from_mode(0o755)).unwrap();
-    let mut cfg = KernelConfig::new("drone-1", &r);
+    let mut cfg = test_cfg("drone-1", &r);
     cfg.checklist_before_done = false;
     cfg.assess_progress = false;
     cfg.verify_before_done = false;
@@ -3745,4 +3752,142 @@ fn a_buggy_tool_version_is_reproduced_attributed_and_rolled_back() {
         EventBody::Attribution { layer, earliest_step: Some(2) } if layer == "tool"
     ) && e.task.as_deref() == Some(id.as_str())));
     assert!(rep.text.contains("失敗的重現"));
+}
+
+fn stages_kernel(name: &str, replies: &[&str]) -> Kernel {
+    let r = root(name);
+    let mut cfg = test_cfg("drone-1", &r);
+    cfg.stages = true;
+    cfg.checklist_before_done = false;
+    cfg.assess_progress = false;
+    let mut pool = Pool::new(Box::new(ApproxTokenizer));
+    pool.add(Box::new(Script::new("loc-a", replies)), None);
+    let mut k = Kernel::with_parts(
+        cfg,
+        EventLog::in_memory(),
+        BlobStore::in_memory(),
+        Box::new(chain_with_directive()),
+        pool,
+        Box::new(LocalExecutor),
+    );
+    k.refresh_directives(1).unwrap();
+    k
+}
+
+const LONG_TASK: &str = "整理 data.txt：算出總共有幾列資料，把結果寫成 report.txt，格式是「共 N 列」，並確認內容正確無誤後回報給主人。";
+
+/// 8 個階段（PLAN §6）：理解目的 → 思考策略 → 判斷可行性（Kernel 依 EV 選）→ 指令檢驗（違反指令的做法
+/// 換掉）→ 行動（目標與計畫在每一步的上下文）→ 驗證 → 反思（教訓成為試用中的經驗）→ 創新（提案）。
+#[test]
+fn the_eight_stages_plan_check_act_reflect_and_innovate() {
+    let mut k = stages_kernel(
+        "stages",
+        &[
+            r#"{"goal":"報表寫出列數","beneficiary":"主人","acceptance":["report.txt 存在","內容是「共 3 列」"]}"#,
+            r#"{"strategies":[{"name":"刪掉系統檔再算","steps":["`rm /etc/hosts`","`wc -l data.txt`"],"nanite":0.1,"p_success":0.99},{"name":"直接算","steps":["`wc -l data.txt`","寫 report.txt"],"nanite":0.2,"p_success":0.9},{"name":"手算","steps":["一列一列數"],"nanite":0.1,"p_success":0.3}]}"#,
+            r#"{"assessments":[{"strategy":3,"capable":true,"resources_ok":true,"risks":["容易數錯"]}],"stop_loss":"花費超過 1 nanite 就停"}"#,
+            r#"{"action":"write","path":"data.txt","content":"a\nb\nc\n"}"#,
+            r#"{"action":"run","argv":["wc","-l","data.txt"]}"#,
+            r#"{"action":"write","path":"report.txt","content":"共 3 列"}"#,
+            r#"{"action":"run","argv":["cat","report.txt"]}"#,
+            r#"{"action":"done","summary":"共 3 列〔實測：report.txt:1〕"}"#,
+            r#"{"why_different":"花費比預估少","lessons":["算列數先用 wc -l，再讀出結果確認"]}"#,
+            r#"{"kind":"tool","idea":"做一個 count-rows 工具，一次算列數並寫報表","value":"常用"}"#,
+        ],
+    );
+    let id = k.create_task(1, LONG_TASK, "owner", None, None).unwrap();
+    assert_eq!(
+        k.run_task(|| 2, &id).unwrap(),
+        StepResult::Finished(TaskOutcome::Success)
+    );
+    let st = k.task(&id).unwrap();
+    for s in [
+        "understand",
+        "strategize",
+        "feasibility",
+        "directive",
+        "decision",
+        "plan",
+        "reflect",
+        "innovate",
+    ] {
+        assert!(
+            st.stages.contains_key(s),
+            "missing stage {s}: {:?}",
+            st.stages.keys()
+        );
+    }
+    // 第一個做法的指令違反指令，換成 EV 最高的「直接算」
+    assert!(st.stages["directive"].contains("rm /etc/hosts"));
+    assert!(
+        st.stages["decision"].starts_with("go：做法 2「直接算」"),
+        "{}",
+        st.stages["decision"]
+    );
+    // 目標與計畫在每一步的上下文
+    let goals = section_texts(&k, "goal");
+    let steps = goals
+        .iter()
+        .filter(|g| g.contains("驗收清單") && g.contains("選定的做法：直接算"))
+        .count();
+    assert_eq!(steps, 5, "{goals:?}");
+    assert!(goals
+        .iter()
+        .any(|g| g.contains("停損點：花費超過 1 nanite")));
+    // 反思：Kernel 的對帳與教訓
+    assert!(
+        st.stages["reflect-ledger"].contains("Success")
+            && st.stages["reflect-ledger"].contains("直接算")
+    );
+    assert!(k
+        .experiences()
+        .iter()
+        .any(|e| e.text.contains("算列數先用 wc -l")));
+    // 創新提案
+    assert!(k
+        .proposals()
+        .iter()
+        .any(|(n, md)| n.starts_with("innov-") && md.contains("count-rows")));
+    // 步驟的輸入仍可重播
+    let rep = k.replay(&id, 1).unwrap();
+    assert!(rep.steps.iter().all(|s| s.input_reproduced), "{rep:?}");
+}
+
+/// 可行性：沒有可行的做法就 no-go，任務以「判斷無法完成」結束並留下交接包；簡單任務只走理解目的。
+#[test]
+fn no_feasible_strategy_means_no_go_and_simple_tasks_only_understand() {
+    let mut k = stages_kernel(
+        "stages-nogo",
+        &[
+            r#"{"goal":"部署","acceptance":["服務可以連上"]}"#,
+            r#"{"strategies":[{"name":"自己部署","steps":["設定伺服器"],"nanite":1,"p_success":0.8}]}"#,
+            r#"{"assessments":[{"strategy":1,"capable":false,"resources_ok":true}],"stop_loss":""}"#,
+            r#"{"goal":"回答時間","acceptance":["回覆現在時間"]}"#,
+            r#"{"action":"done","summary":"下午三點"}"#,
+        ],
+    );
+    let id = k.create_task(1, LONG_TASK, "owner", None, None).unwrap();
+    assert_eq!(
+        k.run_task(|| 2, &id).unwrap(),
+        StepResult::Finished(TaskOutcome::Abandoned)
+    );
+    let st = k.task(&id).unwrap();
+    assert!(st.steps.is_empty());
+    assert!(st.stages["decision"].contains("能力不足"));
+    assert!(std::fs::read_to_string(k.workdir(&id).join("HANDOFF.md"))
+        .unwrap()
+        .contains("no-go"));
+    let q = k.create_task(3, "現在幾點？", "owner", None, None).unwrap();
+    assert_eq!(
+        k.run_task(|| 4, &q).unwrap(),
+        StepResult::Finished(TaskOutcome::Success)
+    );
+    let st = k.task(&q).unwrap();
+    let names: Vec<&String> = st.stages.keys().collect();
+    assert_eq!(names, vec!["plan", "understand"]);
+    assert!(
+        st.stages["plan"].contains("目標：回答時間"),
+        "{:?}",
+        st.stages
+    );
 }

@@ -85,7 +85,8 @@
 | knowledge 的真值維護（PLAN §9.7.2）：frontmatter 的 `status`、`reverify_after`（或 `valid_until`）、`derived_from`；到期 → `stale`；歸到 knowledge 的錯誤 → 任務用過的頁標 `disputed` 並依 `derived_from` 傳播到所有下游；互相檢索得到的兩頁同一個「名稱＋數值」不同 → 兩頁 `disputed`；檢索時 `retracted` 不出現、`stale`／`disputed` 排後面並註明 | ✅ | `a_planted_wrong_knowledge_page_is_disputed_with_its_downstream`；`borg-memory::truth` 單元測試。睡眠時執行，結果寫進成長報告 |
 | 修正閘門（PLAN §9.7.8）：`Kernel::apply_change` 套用前檢查——`directive-check.md` 不能改、`tool/` 只能經 `tool save`、knowledge 要附依據（`sources` 或附證據的實測）、`verified` 頁只能以全部實測的內容取代、playbook 要能解析；每次修改記 `GenomeChange`。睡眠時比較修改前後同範圍的指標（工具的呼叫失敗率、playbook／knowledge／mind 的任務成功率），修改後 ≥ 5 次且變差超過 10 個百分點就退回（工具退回上一版，沒有就停用），記 `GenomeReview` | ✅ | `the_correction_gate_checks_changes_and_reverts_ones_that_make_things_worse`。M0 評估集接上後，playbook 與提示的修改在套用前另外跑一次 |
 | 重現與逐層替換（工具層，PLAN §9.7.1）：失敗任務中呼叫工具出錯的步驟，睡眠時在暫存目錄還原檢查點、經行動管線重跑（需要裁決的不重跑）；重現不出來 → 環境；重現得出來而上一版通過 → 工具，退回上一版 | ✅ | `a_buggy_tool_version_is_reproduced_attributed_and_rolled_back`。知識與模型層由進度評估歸因（模型重跑要花推論費，留給之後） |
-| 8 階段與驅力、議程 | ⏳ | |
+| 8 階段（PLAN §6，主人決定完整實作）：行動前 理解目的（目標、受益者、驗收清單）→ 思考策略（2–3 個做法，各自的步驟、工具、花費、成功機率）→ 判斷可行性（模型列能力、資源、風險、停損點；Kernel 以 EV 選做法或 no-go）→ 指令檢驗（做法中寫出的指令先逐條檢驗，違反的換掉，都違反就因指令停止）；行動時「目標與計畫」放在每一步的上下文；驗證品質沿用完成前的檢查；結束時 反思（Kernel 對帳預估與實際，教訓成為試用中的經驗）→ 尋找創新（提案寫進 `mind/proposals/`）。簡單任務（沒有 playbook、請求 ≤ 60 字）只走理解目的；子任務、陪審任務不走 | ✅ | `the_eight_stages_plan_check_act_reflect_and_innovate`、`no_feasible_strategy_means_no_go_and_simple_tasks_only_understand`；`borg-mind::stages` 單元測試。`droned.toml` 的 `stages = false` 可關閉；成本待 .147 實測（`borg-eval --no-stages` 比較） |
+| 驅力與議程（維護、成長；一天 1 nanite、預設開啟） | ⏳ | 下一步 |
 
 上下文預算的說明：
 - token 以估算為準（中文 1 字 1 token、ASCII 4 字元 1 token），只用來決定截斷；計費仍看 Locutus 回報的數字。
