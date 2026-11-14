@@ -33,6 +33,7 @@ pub struct SleepReport {
     pub bad_citations: u32,
     pub reviewed: usize,
     pub text: String,
+    pub lessons: crate::lessons::LessonReport,
 }
 
 #[derive(serde::Deserialize, Default)]
@@ -72,7 +73,7 @@ impl Kernel {
         out
     }
 
-    fn save_experience(&self, e: &Entry) -> Result<(), KernelError> {
+    pub(crate) fn save_experience(&self, e: &Entry) -> Result<(), KernelError> {
         std::fs::create_dir_all(self.exp_dir())?;
         std::fs::write(self.exp_dir().join(format!("{}.md", e.id)), e.to_markdown())?;
         Ok(())
@@ -357,6 +358,9 @@ impl Kernel {
             }
         }
 
+        // 教訓的路由、自動升級與反模式檢查（確定性）
+        let lessons = self.process_lessons(now, since_last)?;
+
         // 2. 當天的任務（上一次睡眠之後結束的）
         let records = self.task_records();
         let mut day: Vec<(String, u64)> = Vec::new();
@@ -507,14 +511,15 @@ impl Kernel {
         let count = |s: Status| all.iter().filter(|e| e.status == s).count();
         let text = format!(
             "# 成長報告（{task}）\n\n今天結束的任務 {} 件。\n\n## 反思\n\n採納 {adopted}、駁回 {rejected}、待辦 {todo}；引用的事件不符而不採用 {bad}。\n\n\
-## 經驗\n\n試用 {}、已驗證 {}、待重新驗證 {}、過期 {}、丟棄 {}。\n\n## 變更\n\n{}\n",
+## 經驗\n\n試用 {}、已驗證 {}、待重新驗證 {}、過期 {}、丟棄 {}。\n\n## 變更\n\n{}\n\n{}",
             day.len(),
             count(Status::Trial),
             count(Status::Active),
             count(Status::Reverify),
             count(Status::Expired),
             count(Status::Discarded),
-            if changes.is_empty() { "（沒有）".into() } else { changes.join("\n") }
+            if changes.is_empty() { "（沒有）".into() } else { changes.join("\n") },
+            lessons.markdown()
         );
         let report = self.blobs.put(text.as_bytes())?;
         self.log.append(
@@ -536,6 +541,7 @@ impl Kernel {
             bad_citations: bad,
             reviewed,
             text,
+            lessons,
         })
     }
 }

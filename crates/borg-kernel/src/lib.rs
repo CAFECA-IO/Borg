@@ -7,6 +7,7 @@
 
 pub mod daemon;
 pub mod experience;
+pub mod lessons;
 pub mod providers;
 pub mod task;
 

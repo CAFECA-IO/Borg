@@ -7,6 +7,7 @@ pub mod action;
 pub mod context;
 pub mod delegate;
 pub mod experience;
+pub mod lessons;
 pub mod playbook;
 pub mod selfcheck;
 

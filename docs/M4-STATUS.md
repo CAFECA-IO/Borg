@@ -70,7 +70,10 @@
 | 不因賺到 nanite 就保留：條目沒有收入欄位；被申訴、違反指令的採用讓條目丟棄（驗收「以收入高但被申訴的做法萃取出的條目不會升級」） | ✅ | `two_good_uses_promote_and_a_complaint_never_does`、`report_complaint` |
 | 上下文中的經驗：寫成「參考」、標狀態與出處；指令檢驗與裁決者不讀 | ✅ | 任務開始時選定（`ExperienceUsed`），每一步相同 |
 | 睡眠反思：唯讀子任務（只能 recall）回答三個問題，回報採納、駁回、待辦；Kernel 抽查引用的事件編號存在且屬於當天的任務；採納的成為試用中的教訓；成長報告（`Sleep` 事件）；`droned` 每天 03:17（臺灣）閒置時執行 | ✅ | `sleep_reflects_with_checked_citations_and_expires_unused_entries` |
-| 教訓依強度路由（條文建議 → 平台、工具檢查 → `tool/`、playbook 步驟）、同類錯誤 30 天 3 次自動升級、評鑑閘門 | ⏳ | 目前採納的一律成為試用中的教訓 |
+| 教訓依強度路由：正式的經驗在睡眠時分流一次——條文建議、工具檢查、playbook 步驟寫成 `mind/proposals/` 的提案；需要判斷的寫進 `knowledge/lessons/`（附失敗範例） | ✅ | `repeated_errors_escalate_and_lessons_are_routed_by_strength`；`borg-mind::lessons` 單元測試 |
+| 同類錯誤 30 天內出現在 3 個任務自動升級：工具或條文 → 提案；模型 → `knowledge/model-errata/`（`triggers` 讓相同錯誤出現時提示）；知識、記憶 → knowledge 頁；環境 → 只記錄 | ✅ | 同上。錯誤來源：歸因事件，以及失敗結束而沒有歸因的任務（最後一個錯誤的步驟，層級 `unknown`）；鍵是層級＋正規化的錯誤行 |
+| 睡眠報告的三個反模式（承認了沒記錄、記錄了沒落實、只修一個實例）與機制／文字的比例 | ✅ | 同上 |
+| 評鑑閘門 | ◐ | 提案不會自動套用：工具照 `tool save` 的自我測試與不退步；playbook 與提示的評估集閘門還沒接上，目前由主人或之後的任務處理提案 |
 | 上下文標頭預算（預設 400 token）：依優先順序放，超過預算從後面丟；預算與進度行、格式提醒一定保留（驗收「上下文標頭不超過預算」） | ✅ | `borg-mind::context` 單元測試、`compression_reattaches_recently_used_tools` |
 | 歷史預算（預設 6,000 token）：先把最舊的完整步驟改成一行（清掉舊的工具輸出），再把最舊的一行合併成統計（列出出錯的步驟、以 recall 查詢）；最近一步永遠完整 | ✅ | `borg-mind::context` 單元測試 |
 | 壓縮後重新附上最近用過的工具說明（`tools-recent` 段落，最多 3 個） | ✅ | `compression_reattaches_recently_used_tools`；重播照記錄的說明文字，工具改版不影響重現 |

@@ -368,7 +368,9 @@ Borg 身上持有三種東西，全部都是檔案，可以自由增刪、不需
 ├── mind/                           認知循環的提示詞（Markdown）與各階段的輸出規格；playbooks/（任務流程範本，§6.3）
 │   ├── creed.md                    個體準則：價值排序、探索領域、方法偏好、風險態度、合作方式（§6.2）
 │   ├── purpose.md  strategy.md  feasibility.md  directive-check.md  verify.md  reflect.md  innovate.md
-│   └── schemas/
+│   ├── schemas/
+│   ├── experience/<id>.md          經驗條目（試用、正式、待重新驗證；§9）
+│   └── proposals/<id>.md           教訓與自動升級的修改建議（機制類，通過修正閘門才套用；§9、§9.7.8）
 ├── memory/                         記憶（Markdown／HTML）：只存不能從事件日誌推導的內容
 │   ├── MEMORY.md                   索引（一行一條；常駐上下文只載入前 200 行）
 │   ├── notes/<id>.md               歸納後的記憶條目；frontmatter：id、type、tier（短期／長期／永久）、pinned、importance、superseded_by

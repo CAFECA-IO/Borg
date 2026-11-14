@@ -3163,3 +3163,113 @@ fn compression_reattaches_recently_used_tools() {
     let rep = k.replay(&id, 1).unwrap();
     assert!(rep.steps.iter().all(|s| s.input_reproduced), "{rep:?}");
 }
+
+/// 教訓路由與自動升級（PLAN §9）：同類錯誤 30 天內出現在 3 個任務就升級成修改建議；升級後又出現時，
+/// 報告「只修一個實例」；提案放太久沒處理時報告「記錄了但沒落實」；正式的經驗依強度路由一次。
+#[test]
+fn repeated_errors_escalate_and_lessons_are_routed_by_strength() {
+    let task = |n: u32| {
+        vec![
+            format!(r#"{{"action":"run","argv":["cat","missing-{n}.csv"]}}"#),
+            r#"{"action":"abandon","reason":"缺少完成所需的資訊且無法取得：資料檔不存在","tried":["讀資料檔：檔案不存在"],"next":["請交辦者提供資料檔"]}"#.to_owned(),
+        ]
+    };
+    let empty = r#"{"action":"done","summary":"{\"adopted\":[],\"rejected\":[],\"todo\":[]}"}"#;
+    let mut replies: Vec<String> = (1..=3).flat_map(task).collect();
+    replies.push(empty.into());
+    let refs: Vec<&str> = replies.iter().map(String::as_str).collect();
+    let loc = Script::new("loc-a", &refs);
+    let queue = loc.replies.clone();
+    let mut k = kernel(
+        "lessons",
+        chain_with_directive(),
+        vec![loc],
+        Box::new(LocalExecutor),
+    );
+    // 兩個已驗證的經驗：一個能做成工具檢查，一個只能寫成文字
+    let dir = k.cfg.genome_dir.join("mind/experience");
+    std::fs::create_dir_all(&dir).unwrap();
+    for (id, text) in [
+        ("exp-a", "執行 `tool csv-sum` 前先檢查欄位名稱"),
+        ("exp-b", "民國年要加 1911 才是西元年"),
+    ] {
+        let mut e = borg_mind::experience::Entry::new(
+            id,
+            borg_mind::experience::Kind::Lesson,
+            "general",
+            text,
+            "t0#1",
+            1,
+        );
+        e.status = borg_mind::experience::Status::Active;
+        std::fs::write(dir.join(format!("{id}.md")), e.to_markdown()).unwrap();
+    }
+    for n in 0..3u64 {
+        let id = k
+            .create_task(10 + n, &format!("整理第 {n} 份資料"), "owner", None, None)
+            .unwrap();
+        assert_eq!(
+            k.run_task(|| 11 + n, &id).unwrap(),
+            StepResult::Finished(TaskOutcome::Abandoned)
+        );
+    }
+    let day = 86_400;
+    let r = k.sleep(day).unwrap();
+    assert_eq!(r.lessons.escalated.len(), 1, "{}", r.text);
+    assert_eq!(r.lessons.escalated[0].1, "tool:new");
+    assert!(
+        r.lessons.escalated[0].0.contains("no such file"),
+        "{:?}",
+        r.lessons
+    );
+    let props = k.proposals();
+    let esc = props.iter().find(|(n, _)| n.starts_with("esc-")).unwrap();
+    assert!(
+        esc.1.contains("status: pending") && esc.1.contains("3 個任務"),
+        "{}",
+        esc.1
+    );
+    // 路由：工具檢查 → 提案；需要判斷的 → knowledge（附失敗範例）
+    assert!(props
+        .iter()
+        .any(|(n, md)| n == "lesson-exp-a.md" && md.contains("route: tool:csv-sum")));
+    let page =
+        std::fs::read_to_string(k.cfg.genome_dir.join("knowledge/lessons/exp-b.md")).unwrap();
+    assert!(
+        page.contains("民國年要加 1911") && page.contains("失敗範例"),
+        "{page}"
+    );
+    assert_eq!(
+        (r.lessons.mechanism, r.lessons.text),
+        (2, 1),
+        "{:?}",
+        r.lessons
+    );
+    assert!(r.text.contains("教訓的落實") && r.text.contains("反模式檢查"));
+    assert!(r.lessons.unrecorded.is_empty() && r.lessons.instance_only.is_empty());
+
+    // 升級後同類錯誤又出現在新任務：只修了實例；8 天後提案還沒處理：沒有落實
+    for s in task(4) {
+        queue.lock().unwrap().push_back(s);
+    }
+    queue.lock().unwrap().push_back(empty.into());
+    let id = k
+        .create_task(2 * day, "整理第 4 份資料", "owner", None, None)
+        .unwrap();
+    k.run_task(|| 2 * day + 1, &id).unwrap();
+    let r2 = k.sleep(9 * day).unwrap();
+    assert!(
+        r2.lessons.escalated.is_empty() && r2.lessons.routed.is_empty(),
+        "{:?}",
+        r2.lessons
+    );
+    assert_eq!(r2.lessons.instance_only.len(), 1, "{:?}", r2.lessons);
+    assert!(r2.lessons.unimplemented.len() >= 2, "{:?}", r2.lessons);
+    let escalated = k
+        .log()
+        .events()
+        .iter()
+        .filter(|e| matches!(e.body, EventBody::Escalated { .. }))
+        .count();
+    assert_eq!(escalated, 1);
+}

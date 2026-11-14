@@ -28,6 +28,7 @@
 | 解析模型的行動 | `ModelAction`、`action_schema` | `borg-mind::action` |
 | 經驗條目（試用、升級、期限、重測、上下文段落） | `experience::Entry`、`context_section` | `borg-mind::experience` |
 | 上下文預算：token 估算、標頭截斷、歷史壓縮、找出用過的工具 | `context::Budget`、`estimate_tokens`、`fit_header`、`compress_history`、`tools_used`、`clip_middle` | `borg-mind::context` |
+| 教訓路由、同類錯誤的鍵、自動升級、提案與登錄簿頁面 | `lessons::route_lesson`、`key`、`escalations`、`trigger`、`proposal_markdown`、`errata_page` | `borg-mind::lessons` |
 | 子任務說明與摘要消毒（不可信資料） | `delegate::child_brief`、`parse_summary`、`sanitize`、`wrap` | `borg-mind::delegate` |
 | playbook 比對與待辦 | `Playbook`、`select` | `borg-mind::playbook` |
 | 任務自檢、繼續／轉向／放棄的決定 | `Monitor`、`Signal`、`decide`、`Calibration`、`Handoff` | `borg-mind::selfcheck` |

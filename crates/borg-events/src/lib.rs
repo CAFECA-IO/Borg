@@ -226,6 +226,18 @@ pub enum EventBody {
     ExperienceDraft {
         id: String,
     },
+    /// 正式的經驗依強度路由（PLAN §9「教訓結構化」）：`route` 是 `tool:<名稱>`、`playbook:<id>`、
+    /// `directive`、`knowledge`…；機制類寫成 `mind/proposals/` 的提案。
+    LessonRouted {
+        id: String,
+        route: String,
+    },
+    /// 同類錯誤 30 天內出現在 3 個任務：自動升級為修改建議（PLAN §9「自動升級」）；`events` 是證據。
+    Escalated {
+        key: String,
+        route: String,
+        events: Vec<u64>,
+    },
     /// 睡眠反思（PLAN §9 ⓪）：成長報告（blob）與三張清單的數量；引用的事件不存在或不屬於當天任務
     /// 的項目不採用（`bad_citations`）。
     Sleep {
