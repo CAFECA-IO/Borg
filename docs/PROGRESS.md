@@ -34,15 +34,17 @@
 | 金鑰保存（`borg-keystore`，PLAN §11.5） | ◐ 測試網完成 | `borg-keystore`：TPM 2.0 封存（直接對 `/dev/tpmrm0`，不需 libtss2）、v3 keystore、行程保護；`borg-chain` 與 `locutusd` 改用，正式鏈拒絕明文與命令列金鑰。三台測試網機器與三台的 Locutus（含供應 sinobee.ai 的 .147）已轉換並刪除明文。剩：libp2p `node.key`、`droned`／`borg-host` 整合（M7） |
 | 鏈 C2 ① 結算、再生、發行、花費上限、換金鑰、社交復原、成熟期預支、冪等鍵 | ✅ | `docs/C2-STATUS.md`。換金鑰採簽署者對應（`docs/decisions/2026-11-09-key-rotation.md`）。成熟期預支鎖進推論通道留到 ③；測試網尚未升級到這個版本 |
 | 鏈 C2 ② `Commission`、陪審、good standing、`ask`／`bad_faith`、`incidents` | ✅ | 含抽樣審核與推估扣減（`docs/C2-STATUS.md`）；使用分潤、仲裁費、停權申訴尚未做 |
-| 鏈 C2 ③ `InferChannel`、Locutus 質押與稽核、`DeviceRegistry`、`Hire`、`OwnerRegistry` | ✅ | `docs/C2-STATUS.md`；整體模擬（100 個身份 14 天、垃圾單元）通過；剩少數細項 |
-| M4 其餘：8 階段與心跳、驅力與議程、上下文預算、`delegate`、唯讀平行、決策紀錄、睡眠反思、經驗試用區、失敗管線其餘 | ◐ | `delegate`、經驗試用區、睡眠反思、上下文預算與壓縮、教訓路由與自動升級、決策紀錄、唯讀平行完成（`docs/M4-STATUS.md`）；下一步：主張分級、8 階段與驅力、議程、失敗管線其餘 |
+| 鏈 C2 ③ `InferChannel`、Locutus 質押與稽核、`DeviceRegistry`、`Hire`、`OwnerRegistry` | ✅ | `docs/C2-STATUS.md`；整體模擬（100 個身份 14 天、垃圾單元）通過 |
+| 鏈 C2 剩餘細項：bootstrap 分成上限、憑證有效期與寬限期、使用分潤、仲裁費、雇用爭議測試 | ⏳ | 穿插在 M4 各項之間（2026-11-14 主人決定） |
+| M4 其餘：8 階段與心跳、驅力與議程、上下文預算、`delegate`、唯讀平行、決策紀錄、睡眠反思、經驗試用區、失敗管線其餘 | ◐ | `delegate`、經驗試用區、睡眠反思、上下文預算與壓縮、教訓路由與自動升級、決策紀錄、唯讀平行完成（`docs/M4-STATUS.md`）；範圍與順序見 `docs/decisions/2026-11-14-m4-scope.md`：主張分級 → 失敗管線其餘與修正閘門 → 8 階段（完整）→ 維護與成長驅力（一天 1 nanite、預設開啟）→ 驗收 |
 | M5 前沿檢查 | ⏳ | M4 之後 |
 
 ## 3. 最近的變更
 
 | 日期 | 內容 | commit |
 |---|---|---|
-| 2026-11-14 | M4：同一步的唯讀動作平行執行（`batch`） | 本次 |
+| 2026-11-14 | M4 其餘的範圍與順序（主人決定） | 本次 |
+| 2026-11-14 | M4：同一步的唯讀動作平行執行（`batch`） | 05e1a48 |
 | 2026-11-14 | M4：決策紀錄（從日誌推導、自我稽核） | 560264f |
 | 2026-11-14 | M4：教訓依強度路由、同類錯誤自動升級、模型錯誤登錄簿、睡眠報告的反模式檢查 | 06f2b5e |
 | 2026-11-14 | M4：上下文標頭與歷史的 token 預算、壓縮、重新附上工具說明、`tool find` | b58de76 |

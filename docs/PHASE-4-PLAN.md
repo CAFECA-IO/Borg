@@ -35,6 +35,8 @@ M6 要等 C2（9 週），M7 要等 C2.5（7 週）、Hive、設備。本體能�
 | 2 | **M5 前沿檢查**（M4 之後，2 週） | 信標指定 2 個 Locutus × 3 次、排除規則與模板限量、`tool contribute` | PLAN §13 M5 |
 | 1（先做） | **金鑰保存提前** | `borg-keystore` 先做（PLAN §11.5），測試網的驗證者、信標分片與 Locutus 改用；M7 只剩 `droned`／`borg-host` 整合 | 測試網三台機器上找不到明文私鑰；信標分片不在命令列 |
 
+2026-11-14 主人決定 M4 其餘的範圍與順序（8 階段完整實作、主動議程先開維護與成長、一天 1 nanite 預設開啟、C2 細項穿插）：`docs/decisions/2026-11-14-m4-scope.md`。
+
 ### 不在本階段
 
 鏈 C2.5 以後、M6–M7、設備 D1–D3、Hive、Locutus 的其他生成式服務（LOCUTUS.md §15）。
