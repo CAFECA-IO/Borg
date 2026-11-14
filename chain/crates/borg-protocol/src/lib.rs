@@ -112,6 +112,8 @@ pub const PARAMS: &[&str] = &[
     "hire.notice",
     "owner.new_drones_per_day",
     "owner.credential_ttl",
+    "bootstrap.locutus_share",
+    "bootstrap.locutus_exit_days",
     "owner.issuer_grace",
 ];
 
@@ -219,6 +221,10 @@ pub fn param(st: &mut Store<'_>, name: &str) -> Result<U256, String> {
         "tx.idem_ttl" => U256::from(30),
         "commission.free_below" | "jury.bond" => fee(st)?,
         "locutus.stake" => fee(st)? * U256::from(30),
+        // a bootstrap Locutus redeems at most 50 regeneration fees a day (CHAIN.md §4.6)
+        "bootstrap.locutus_share" => fee(st)? * U256::from(50),
+        // the bootstrap Locutus retire after public ones served half the network this many epochs
+        "bootstrap.locutus_exit_days" => U256::from(14),
         "locutus.free" => U256::ZERO,
         "vinculum.inclusion_blocks" => U256::from(20),
         // 48 hours of 6-second slots (CHAIN.md §4.3)

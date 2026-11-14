@@ -235,3 +235,80 @@ fn fraud_reports_slash_and_delist_and_unstaking_waits() {
     assert!(n.proto(o, I::withdrawStakeCall {}, false).unwrap());
     assert!(n.balance(o.address()) + nanite(1) > b + nanite(1440));
 }
+
+/// Bootstrap Locutus (CHAIN.md §4.6): no stake needed, but income capped at
+/// `bootstrap.locutus_share` a day (the rest of a voucher redeems later); once public Locutus
+/// served at least half the network for `bootstrap.locutus_exit_days` epochs in a row, the
+/// bootstrap ones retire and open no new paid channels.
+#[test]
+fn bootstrap_locutus_income_is_capped_and_they_retire() {
+    let params = [
+        "regen.maturation=1",
+        "account.floor_decay=1",
+        "locutus.free=0",
+        "bootstrap.locutus_exit_days=2",
+    ];
+    let mut ps: Vec<String> = params.iter().map(|s| s.to_string()).collect();
+    ps.push(format!("bootstrap.locutus_share={}", nanite(10)));
+    let n = Net::new(GenesisArgs { params: ps, ..GenesisArgs::dev(12) });
+    n.block();
+    n.platform_directive(1);
+    let drone = |seed: u8| {
+        let d = fresh();
+        assert!(n.register(&d, fresh().address(), B256::repeat_byte(seed)).unwrap());
+        assert!(n.proto(&d, I::activateCall {}, true).unwrap());
+        n.exec(&platform(), d.address(), nanite(1000), vec![], false).unwrap();
+        d
+    };
+    let (a, b) = (drone(1), drone(2));
+    let boot = locutus(&n, false);
+    assert!(
+        n.proto(
+            &platform(),
+            I::setBootstrapLocutusCall { operator: boot.address(), on: true },
+            false
+        )
+        .unwrap()
+    );
+    let public = locutus(&n, true);
+    let open = |d: &PrivateKeySigner, o: Address| {
+        n.proto(
+            d,
+            I::openChannelCall { operator: o, amount: nanite(100), credit: U256::ZERO },
+            false,
+        )
+        .unwrap()
+    };
+    assert!(open(&a, boot.address()), "a bootstrap Locutus needs no stake");
+    let e = n.epoch();
+    n.until_epoch(e + 3);
+    let ch = n.call(I::channelIdCall { payer: a.address(), operator: boot.address() });
+    let redeem = |op: &PrivateKeySigner, d: &PrivateKeySigner, id: u64, amount| {
+        let sig = sign_voucher(&key_of(d), n.chain_id, id, amount).unwrap();
+        n.proto(op, I::redeemCall { id, cumulative: amount, sig: sig.to_vec().into() }, false)
+            .unwrap()
+    };
+    // A 25-nanite voucher pays 10 today and the rest on later days.
+    let before = n.balance(boot.address());
+    assert!(redeem(&boot, &a, ch, nanite(25)));
+    let got = n.balance(boot.address()) + nanite(1) - before;
+    assert!(got >= nanite(10) && got < nanite(11), "{got}");
+    n.until_epoch(n.epoch() + 1);
+    assert!(redeem(&boot, &a, ch, nanite(25)));
+    assert!(!n.call(I::bootstrapLocutusCall {}).retired);
+    // Public Locutus carry the network for two epochs: the bootstrap ones retire.
+    assert!(open(&b, public.address()));
+    let pc = n.call(I::channelIdCall { payer: b.address(), operator: public.address() });
+    let mut paid = nanite(0);
+    for _ in 0..3 {
+        paid += nanite(30);
+        assert!(redeem(&public, &b, pc, paid));
+        n.until_epoch(n.epoch() + 1);
+    }
+    let s = n.call(I::bootstrapLocutusCall {});
+    assert!(s.retired, "streak {}", s.halfStreak);
+    assert!(!n.call(I::locutusOfCall { operator: boot.address() }).serves);
+    assert!(!open(&b, boot.address()), "retired: no new channels");
+    // Vouchers already signed still redeem.
+    assert!(redeem(&boot, &a, ch, nanite(25)));
+}

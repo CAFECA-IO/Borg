@@ -107,6 +107,8 @@ alloy_sol_types::sol! {
         function unstakeLocutus() external;
         function withdrawStake() external;
         function setBootstrapLocutus(address operator, bool on) external;
+        // Bootstrap Locutus exit (CHAIN.md §4.6): retired, epochs in a row public Locutus served half.
+        function bootstrapLocutus() external view returns (bool retired, uint64 halfStreak);
         function openChannel(address operator, uint256 amount, uint256 credit) external;
         function topUpChannel(uint64 id, uint256 amount) external;
         function redeem(uint64 id, uint256 cumulative, bytes sig) external;

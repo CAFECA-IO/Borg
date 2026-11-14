@@ -70,7 +70,9 @@ pub(crate) fn serves(st: &mut Store<'_>, op: Address) -> Result<bool, String> {
     {
         return Ok(false);
     }
-    Ok(st.get_u64(lk(op, "bootstrap"))? != 0
+    let bootstrap =
+        st.get_u64(lk(op, "bootstrap"))? != 0 && st.get_u64(slot("loc.bootRetired", &[]))? == 0;
+    Ok(bootstrap
         || !param(st, "locutus.free")?.is_zero()
         || st.get(lk(op, "stake"))? >= param(st, "locutus.stake")?)
 }
@@ -206,6 +208,12 @@ pub fn view(st: &mut Store<'_>, call: &Call) -> Result<Option<Vec<u8>>, String> 
         Call::channelId(x) => {
             I::channelIdCall::abi_encode_returns(&st.get_u64(of_key(x.payer, x.operator))?)
         }
+        Call::bootstrapLocutus(_) => {
+            I::bootstrapLocutusCall::abi_encode_returns(&I::bootstrapLocutusReturn {
+                retired: st.get_u64(slot("loc.bootRetired", &[]))? != 0,
+                halfStreak: st.get_u64(slot("loc.halfStreak", &[]))?,
+            })
+        }
         Call::locutusOf(x) => {
             let op = x.operator;
             let s = serves(st, op)?;
@@ -331,10 +339,30 @@ pub fn write(
             if total <= redeemed {
                 return Err("nothing new to redeem".into());
             }
-            st.set(ck(id, "redeemed"), total)?;
+            let mut amount = total - redeemed;
+            let boot = st.get_u64(lk(me, "bootstrap"))? != 0
+                && st.get(lk(me, "stake"))? < param(st, "locutus.stake")?;
+            if boot {
+                // A bootstrap Locutus earns at most `bootstrap.locutus_share` a day; the rest of the
+                // voucher stays redeemable on later days.
+                let k = slot("loc.bootEarned", &[me.as_slice(), &e.to_be_bytes()]);
+                let earned = st.get(k)?;
+                let cap = param(st, "bootstrap.locutus_share")?;
+                if earned >= cap {
+                    return Err("this bootstrap Locutus reached today's income cap".into());
+                }
+                amount = amount.min(cap - earned);
+                st.set(k, earned + amount)?;
+            }
+            // Service volume per epoch, for the bootstrap exit
+            let sk =
+                slot(if boot { "loc.servedBoot" } else { "loc.servedPublic" }, &[&e.to_be_bytes()]);
+            let served = st.get(sk)?;
+            st.set(sk, served + amount)?;
+            st.set(ck(id, "redeemed"), redeemed + amount)?;
             st.set_u64(ck(id, "lastEpoch"), e + 1)?;
-            st.state().transfer(PROTOCOL, Some(me), total - redeemed)?;
-            log(st, &I::Redeemed { id, amount: total - redeemed });
+            st.state().transfer(PROTOCOL, Some(me), amount)?;
+            log(st, &I::Redeemed { id, amount });
             G_WRITE * 3
         }
         Call::requestClose(x) => {
@@ -371,6 +399,22 @@ pub fn write(
 }
 
 /// Default parameters (CHAIN.md §5.3).
+/// Epoch end: once public Locutus have redeemed at least half of the network's inference volume
+/// for `bootstrap.locutus_exit_days` epochs in a row, the bootstrap Locutus retire (CHAIN.md §4.6):
+/// they open no new paid channels; vouchers already signed stay redeemable.
+pub(crate) fn settle(st: &mut Store<'_>, ended: u64) -> Result<(), String> {
+    let e = ended.to_be_bytes();
+    let public = st.get(slot("loc.servedPublic", &[&e]))?;
+    let boot = st.get(slot("loc.servedBoot", &[&e]))?;
+    let sk = slot("loc.halfStreak", &[]);
+    let streak = if !public.is_zero() && public >= boot { st.get_u64(sk)? + 1 } else { 0 };
+    st.set_u64(sk, streak)?;
+    if streak >= param_u64(st, "bootstrap.locutus_exit_days")? {
+        st.set_u64(slot("loc.bootRetired", &[]), 1)?;
+    }
+    Ok(())
+}
+
 pub(crate) fn default_param(name: &str) -> Option<U256> {
     Some(match name {
         "locutus.unbond" => U256::from(14),
