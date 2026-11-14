@@ -129,6 +129,9 @@ pub struct DronedConfig {
     /// 語意檢索的 embedding（PLAN §4.3）：本機的 OpenAI 相容端點，例如 Ollama。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub embed: Option<EmbedConfig>,
+    /// `[context]`：上下文各段的 token 預算（PLAN §6.1；`header = 400`、`history = 6000`…）。
+    #[serde(default)]
+    pub context: borg_kernel::ContextBudget,
 }
 
 /// `[embed]`：`url = "http://127.0.0.1:11434/v1"`、`model = "qwen3-embedding:0.6b"`。
@@ -434,6 +437,7 @@ pub fn init(o: &InitOptions) -> Result<PathBuf, String> {
             listen: vec!["/ip4/0.0.0.0/tcp/4001".into()],
         },
         embed: None,
+        context: Default::default(),
     };
     let path = o.root.join("droned.toml");
     if !path.exists() {

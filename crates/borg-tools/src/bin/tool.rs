@@ -36,6 +36,12 @@ fn main() -> ExitCode {
             }
             Ok(0)
         }
+        Some("find") => {
+            for m in t.find(&args[1..]) {
+                println!("{}\t{}\t{}", m.name, m.version, m.purpose);
+            }
+            Ok(0)
+        }
         Some("help") => args.get(1).ok_or("tool help <name>".into()).and_then(|n| t.meta(n)).map(|m| {
             println!("{} {}\n{}\n參數：{}\n網路：{}\n\n{}", m.name, m.version, m.purpose, m.params, if m.network.is_empty() { "不連網".into() } else { m.network.join(", ") }, m.body);
             0

@@ -3051,3 +3051,115 @@ fn sleep_reflects_with_checked_citations_and_expires_unused_entries() {
     let st = k.task(&r.task).unwrap();
     assert!(st.from.starts_with("delegate:sleep"));
 }
+
+fn section_texts(k: &Kernel, name: &str) -> Vec<String> {
+    k.log()
+        .events()
+        .iter()
+        .filter_map(|e| match &e.body {
+            EventBody::ModelRequest { sections, .. } => Some(
+                sections
+                    .iter()
+                    .find(|s| s.name == name)
+                    .map(|s| String::from_utf8(k.blobs().get(&s.blob).unwrap()).unwrap())
+                    .unwrap_or_default(),
+            ),
+            _ => None,
+        })
+        .collect()
+}
+
+/// 上下文預算（PLAN §6.1）：歷史超過預算時壓縮；同一個大輸出讓壓縮連續失敗 3 次就停止任務並交接。
+#[test]
+fn the_same_huge_output_stops_the_task_after_three_failed_compressions() {
+    let big = "資料".repeat(1_500);
+    let write = serde_json::json!({"action":"write","path":"big.txt","content":big}).to_string();
+    let cat = r#"{"action":"run","argv":["cat","big.txt"]}"#;
+    let loc = Script::new("loc-a", &[&write, cat, cat, cat, cat]);
+    let mut k = kernel(
+        "ctx-fail",
+        chain_with_directive(),
+        vec![loc],
+        Box::new(LocalExecutor),
+    );
+    k.cfg.context.history = 800;
+    let id = k
+        .create_task(10, "讀出 big.txt", "owner", None, None)
+        .unwrap();
+    let r = k.run_task(|| 11, &id).unwrap();
+    assert_eq!(r, StepResult::Finished(TaskOutcome::Abandoned));
+    // 寫入一步、讀了 3 次之後停下（第 4 次 cat 沒有送出）
+    assert_eq!(k.task(&id).unwrap().steps.len(), 4);
+    let hist = section_texts(&k, "history");
+    assert!(hist.last().unwrap().contains("已截斷"), "{:?}", hist.last());
+    assert!(hist
+        .iter()
+        .all(|h| borg_mind::context::estimate_tokens(h) <= 900));
+    let handoff = std::fs::read_to_string(k.workdir(&id).join("HANDOFF.md")).unwrap();
+    assert!(handoff.contains(borg_kernel::COMPRESSION_FAILED));
+    // 壓縮過的輸入仍然可以重播
+    let rep = k.replay(&id, 1).unwrap();
+    assert!(rep.steps.iter().all(|s| s.input_reproduced), "{rep:?}");
+}
+
+/// 壓縮清掉了用過工具的步驟後，重新附上那些工具的說明；標頭不超過預算。
+#[test]
+fn compression_reattaches_recently_used_tools() {
+    let r = root("ctx-tools");
+    let bin = r.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    std::fs::write(bin.join("tool"), TOOL_STUB).unwrap();
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(bin.join("tool"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let loc = Script::new(
+        "loc-a",
+        &[
+            r#"{"action":"run","shell":"tool count-lines /etc/hostname"}"#,
+            r#"{"action":"run","argv":["echo","a"]}"#,
+            r#"{"action":"run","argv":["echo","b"]}"#,
+            r#"{"action":"done","summary":"ok"}"#,
+        ],
+    );
+    let mut cfg = KernelConfig::new("drone-1", &r);
+    cfg.checklist_before_done = false;
+    cfg.assess_progress = false;
+    cfg.verify_before_done = false;
+    cfg.tool_bin = Some(bin);
+    cfg.context.full_steps = 1;
+    let tool = cfg.genome_dir.join("tool/count-lines");
+    std::fs::create_dir_all(&tool).unwrap();
+    std::fs::write(
+        tool.join("TOOL.md"),
+        "---\nname: count-lines\npurpose: 計算檔案的行數\nversion: 1.0.0\nparams: <檔案>\n---\n",
+    )
+    .unwrap();
+    let mut pool = Pool::new(Box::new(ApproxTokenizer));
+    pool.add(Box::new(loc), None);
+    let mut k = Kernel::with_parts(
+        cfg,
+        EventLog::in_memory(),
+        BlobStore::in_memory(),
+        Box::new(chain_with_directive()),
+        pool,
+        Box::new(LocalExecutor),
+    );
+    k.refresh_directives(1).unwrap();
+    let id = k.create_task(10, "數行數", "owner", None, None).unwrap();
+    assert_eq!(
+        k.run_task(|| 11, &id).unwrap(),
+        StepResult::Finished(TaskOutcome::Success)
+    );
+    let recent = section_texts(&k, "tools-recent");
+    // 第 1、2 步的輸入還沒有壓縮；第 3 步起第 1 步改成一行，附上工具說明
+    assert!(recent[0].is_empty() && recent[1].is_empty(), "{recent:?}");
+    assert!(
+        recent[2].contains("count-lines：計算檔案的行數（參數：<檔案>）"),
+        "{recent:?}"
+    );
+    let status = section_texts(&k, "status");
+    assert!(status.iter().all(|s| s.starts_with("預算：步數")));
+    let rep = k.replay(&id, 1).unwrap();
+    assert!(rep.steps.iter().all(|s| s.input_reproduced), "{rep:?}");
+}

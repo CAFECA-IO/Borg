@@ -4,6 +4,7 @@
 //! 這裡先實作可以獨立測試、而且 M1 就需要的部分。
 
 pub mod action;
+pub mod context;
 pub mod delegate;
 pub mod experience;
 pub mod playbook;

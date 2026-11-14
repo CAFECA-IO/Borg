@@ -168,20 +168,53 @@ impl Tools {
         out
     }
 
-    /// 給模型的工具清單：每個工具一行用途（`drive_or_owner` 的不列）。
-    pub fn context_list(&self) -> Option<String> {
-        let tools: Vec<String> = self
+    /// 給模型的工具清單：每個工具一行用途（`drive_or_owner` 的不列；用途最多 `purpose_chars` 字元）。
+    /// 超過 `max` 個時不列全表，改請模型以 `tool find <關鍵字>` 搜尋（PLAN §6.1「上下文預算」）。
+    pub fn context_list(&self, max: usize, purpose_chars: usize) -> Option<String> {
+        let tools: Vec<ToolMeta> = self
             .list()
             .into_iter()
             .filter(|t| t.trigger == "model")
-            .map(|t| format!("- {}：{}", t.name, t.purpose))
             .collect();
-        (!tools.is_empty()).then(|| {
-            format!(
-                "可用的工具（以 run 執行 `tool <名稱> <參數>`；`tool help <名稱>` 看說明；重複出現的工作可以 `tool new` 建立新工具）：\n{}",
-                tools.join("\n")
-            )
-        })
+        if tools.is_empty() {
+            return None;
+        }
+        if tools.len() > max {
+            return Some(format!(
+                "已安裝 {} 個工具（以 run 執行 `tool <名稱> <參數>`）：以 `tool find <關鍵字>` 搜尋，`tool help <名稱>` 看說明；\
+重複出現的工作可以 `tool new` 建立新工具。",
+                tools.len()
+            ));
+        }
+        let clip = |s: &str| {
+            let first = s.lines().next().unwrap_or("");
+            if first.chars().count() <= purpose_chars {
+                first.to_owned()
+            } else {
+                format!("{}…", first.chars().take(purpose_chars).collect::<String>())
+            }
+        };
+        let lines: Vec<String> = tools
+            .iter()
+            .map(|t| format!("- {}：{}", t.name, clip(&t.purpose)))
+            .collect();
+        Some(format!(
+            "可用的工具（以 run 執行 `tool <名稱> <參數>`；`tool help <名稱>` 看說明；重複出現的工作可以 `tool new` 建立新工具）：\n{}",
+            lines.join("\n")
+        ))
+    }
+
+    /// 以關鍵字搜尋工具（名稱與用途，不分大小寫；全部關鍵字都要出現）。
+    pub fn find(&self, words: &[String]) -> Vec<ToolMeta> {
+        let words: Vec<String> = words.iter().map(|w| w.to_lowercase()).collect();
+        self.list()
+            .into_iter()
+            .filter(|t| t.trigger == "model")
+            .filter(|t| {
+                let hay = format!("{} {}", t.name, t.purpose).to_lowercase();
+                words.iter().all(|w| hay.contains(w.as_str()))
+            })
+            .collect()
     }
 
     pub fn meta(&self, name: &str) -> Result<ToolMeta, String> {
@@ -431,9 +464,14 @@ mod tests {
         assert_eq!(tools.rollback("csv-sum").unwrap(), "1.0.0");
         assert_eq!(tools.meta("csv-sum").unwrap().version, "1.0.0");
         assert!(tools
-            .context_list()
+            .context_list(30, 200)
             .unwrap()
             .contains("csv-sum：加總 CSV 的某一欄"));
+        // 超過上限時不列全表，改用 tool find
+        let l = tools.context_list(0, 200).unwrap();
+        assert!(l.contains("tool find") && !l.contains("csv-sum"));
+        assert_eq!(tools.find(&["CSV".into()]).len(), 1);
+        assert!(tools.find(&["csv".into(), "pdf".into()]).is_empty());
     }
 
     #[test]
@@ -447,6 +485,7 @@ mod tests {
         .unwrap();
         let t = Tools::new(&g);
         assert_eq!(t.list().len(), 1);
-        assert!(t.context_list().is_none());
+        assert!(t.context_list(30, 200).is_none());
+        assert!(t.find(&[]).is_empty());
     }
 }

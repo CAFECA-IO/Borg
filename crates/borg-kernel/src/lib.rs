@@ -30,6 +30,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use task::{truncate, TaskState, DELEGATE_FROM, DELEGATE_ID, ERROR_PREFIX};
 
+pub use borg_mind::context::Budget as ContextBudget;
 pub use borg_tools::bin_dir as tool_bin_dir;
 
 #[derive(Clone, Debug)]
@@ -77,6 +78,8 @@ pub struct KernelConfig {
     pub task_values: [MicroNanite; 3],
     /// 每天睡眠反思的時間（UTC 午夜後幾秒；預設 19:17 UTC = 臺灣 03:17，PLAN §9）；None 不自動睡眠。
     pub sleep_at: Option<u64>,
+    /// 上下文各段的 token 預算（PLAN §6.1；`droned.toml` 的 `[context]`）。
+    pub context: borg_mind::context::Budget,
 }
 
 impl KernelConfig {
@@ -103,6 +106,7 @@ impl KernelConfig {
             assess_progress: true,
             task_values: [10 * NANITE, 50 * NANITE, 200 * NANITE],
             sleep_at: Some(19 * 3600 + 17 * 60),
+            context: borg_mind::context::Budget::default(),
             chain_id: sig::DEV_CHAIN_ID,
             platform_root: sig::PLATFORM_ROOT.into(),
         }
@@ -236,8 +240,10 @@ fn tool_admin<'a>(argv: &'a [String], shell: Option<&'a str>) -> Option<(&'stati
 }
 
 /// 工具的說明與清單（PLAN §4.1）。
-fn tools_text(genome: &Path) -> String {
-    borg_tools::Tools::new(genome).context_list().unwrap_or_else(|| {
+fn tools_text(genome: &Path, b: &borg_mind::context::Budget) -> String {
+    borg_tools::Tools::new(genome)
+        .context_list(b.tool_list_max, b.purpose_chars)
+        .unwrap_or_else(|| {
         "工具：目前沒有已安裝的工具。重複出現的工作可以做成工具：`tool new <名稱>` 產生骨架（TOOL.md、run、tests/），\
 寫好後 `tool test <目錄>` 執行自我測試，`tool save <目錄>` 存入基因組；之後以 `tool <名稱> <參數>` 使用。"
             .into()
@@ -269,6 +275,8 @@ pub struct Kernel {
 
 /// `look` 一次最多幾張圖片、每張最大位元組數。
 const LOOK_MAX_IMAGES: usize = 4;
+/// 同一個大輸出讓上下文壓縮連續失敗而停止任務時的原因。
+pub const COMPRESSION_FAILED: &str = "同一個大輸出讓上下文壓縮連續失敗 3 次";
 const LOOK_MAX_BYTES: usize = 5 << 20;
 
 /// `look` 的固定審核準則（PLAN §3.3）。
@@ -943,7 +951,7 @@ impl Kernel {
             v.push(InputSection {
                 name: "tools".into(),
                 private: false,
-                text: tools_text(&self.cfg.genome_dir),
+                text: tools_text(&self.cfg.genome_dir, &self.cfg.context),
             });
         }
         v
@@ -1001,6 +1009,27 @@ impl Kernel {
         ));
         // `tool save`／`rollback` 只能由 Kernel 代為執行（見 tool_admin）
         env.push(("BORG_TOOL_KERNEL".into(), "1".into()));
+    }
+
+    /// 壓縮清掉了用過工具的步驟時，重新附上那些工具的說明（PLAN §6.1）。
+    fn recent_tools_text(&self, state: &TaskState) -> Option<String> {
+        self.cfg.tool_bin.as_ref()?;
+        let tools = borg_tools::Tools::new(&self.cfg.genome_dir);
+        let lines: Vec<String> = state
+            .compressed_tools(&self.cfg.context)
+            .into_iter()
+            .filter_map(|t| tools.meta(&t).ok())
+            .map(|m| {
+                format!(
+                    "- {}：{}（參數：{}）",
+                    m.name,
+                    borg_mind::context::one_line(&m.purpose, self.cfg.context.purpose_chars),
+                    m.params
+                )
+            })
+            .collect();
+        (!lines.is_empty())
+            .then(|| format!("最近用過的工具（較早的步驟已壓縮）：\n{}", lines.join("\n")))
     }
 
     fn owner_text(&self) -> Option<String> {
@@ -1067,7 +1096,30 @@ impl Kernel {
                 text: text.clone(),
             });
         }
-        let input = state.build_input(&self.cfg.model, &prefix, self.owner_text().as_deref());
+        // 同一個大輸出讓壓縮連續失敗 3 次：停止任務並回報（PLAN §6.1「上下文預算」）
+        if state.compression_failures(&self.cfg.context)
+            >= borg_mind::context::MAX_COMPRESSION_FAILURES
+        {
+            let h = state.handoff(COMPRESSION_FAILED, &[], &[]);
+            let _ = std::fs::write(self.workdir(id).join(task::HANDOFF_FILE), h);
+            self.log.append(
+                now,
+                Some(id),
+                EventBody::Failure {
+                    step: n,
+                    reason: COMPRESSION_FAILED.into(),
+                },
+            )?;
+            return self.end(now, id, TaskOutcome::Abandoned);
+        }
+        let recent = self.recent_tools_text(&state);
+        let input = state.build_input(
+            &self.cfg.model,
+            &prefix,
+            self.owner_text().as_deref(),
+            &self.cfg.context,
+            recent.as_deref(),
+        );
         let input = redact(&self.pool, &input);
         let h = record_request(&mut self.log, &mut self.blobs, now, id, &input, None)?;
 
@@ -2771,6 +2823,12 @@ impl Kernel {
                 .iter()
                 .find(|s| s.name == "owner-directive")
                 .map(|s| s.text.clone());
+            // 工具說明讀自基因組（可能已更新）：照記錄的文字
+            let recent = recorded
+                .sections
+                .iter()
+                .find(|s| s.name == "tools-recent")
+                .map(|s| s.text.clone());
             // 只用這個請求之前的事件推導狀態
             let mut partial = EventLog::in_memory();
             for e in &evs[..ri] {
@@ -2785,6 +2843,8 @@ impl Kernel {
                     &recorded.model,
                     &recorded.sections[..split],
                     owner.as_deref(),
+                    &self.cfg.context,
+                    recent.as_deref(),
                 ),
             );
             let reproduced = rebuilt.hash() == recorded.hash();

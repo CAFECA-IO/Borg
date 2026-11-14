@@ -6,6 +6,7 @@
 use borg_events::blob::BlobStore;
 use borg_events::model::{InputSection, ModelInput};
 use borg_events::{EventBody, EventLog, TaskOutcome};
+use borg_mind::context::{self, Budget, HeaderItem, HistStep};
 use borg_types::{Hash32, MicroNanite};
 use std::collections::HashSet;
 
@@ -19,7 +20,7 @@ pub const DELEGATE_FROM: &str = "delegate:";
 /// 子任務的步數上限。
 pub const MAX_DELEGATE_STEPS: u32 = 30;
 /// 完整列出的最近步數；更早的只列一行摘要。
-const FULL_HISTORY: usize = 12;
+/// 獨立審查看到的結果上限（字元）。
 const OBS_MAX: usize = 4000;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -383,40 +384,77 @@ impl TaskState {
             .count()
     }
 
-    fn history(&self) -> String {
-        let mut out = String::new();
-        // 轉向之後只放轉向之後的步驟；之前的由摘要取代（PLAN §6.1「轉向時壓縮」）
+    /// 轉向之後、還在上下文裡的步驟（之前的由摘要取代，PLAN §6.1「轉向時壓縮」）。
+    fn context_steps(&self) -> Vec<&StepRecord> {
         let start = self.last_pivot().map_or(0, |i| i + 1);
-        let steps: Vec<&StepRecord> = self.steps[start..].iter().filter(|r| !r.hidden).collect();
-        let cut = steps.len().saturating_sub(FULL_HISTORY);
-        for (i, r) in steps.iter().enumerate() {
-            let action = r.action.as_deref().unwrap_or("(none)");
-            let obs = r.observation.as_deref().unwrap_or("(no result recorded)");
-            if i < cut {
-                let first = obs.lines().next().unwrap_or("");
-                out.push_str(&format!(
-                    "- 第 {} 步：{} → {}\n",
-                    r.n,
-                    truncate(action, 160),
-                    truncate(first, 160)
-                ));
+        self.steps[start..].iter().filter(|r| !r.hidden).collect()
+    }
+
+    /// 依上下文預算壓縮的歷史（PLAN §6.1「上下文預算」）。
+    pub fn history(&self, b: &Budget) -> context::History {
+        let steps = self.context_steps();
+        let hs: Vec<HistStep> = steps
+            .iter()
+            .map(|r| HistStep {
+                n: r.n,
+                action: r.action.as_deref().unwrap_or("(none)"),
+                observation: r.observation.as_deref().unwrap_or("(no result recorded)"),
+            })
+            .collect();
+        let mut h = context::compress_history(&hs, b);
+        if h.text.is_empty() {
+            h.text = if self.last_pivot().is_some() {
+                "（轉向之後尚未有任何步驟）".into()
             } else {
-                out.push_str(&format!(
-                    "### 第 {} 步\n動作：{}\n結果：\n{}\n\n",
-                    r.n,
-                    action,
-                    truncate(obs, OBS_MAX)
-                ));
+                "（尚未有任何步驟）".into()
+            };
+        }
+        h
+    }
+
+    /// 壓縮清掉了輸出的步驟裡用過的工具（由新到舊）：Kernel 重新附上這些工具的說明。
+    pub fn compressed_tools(&self, b: &Budget) -> Vec<String> {
+        let h = self.history(b);
+        if !h.compressed() {
+            return vec![];
+        }
+        let gone: Vec<u32> = h.summarized.iter().chain(&h.cleared).copied().collect();
+        let steps = self.context_steps();
+        let recent: Vec<&str> = steps.iter().filter_map(|r| r.action.as_deref()).collect();
+        // 只列被壓縮的步驟用過的工具，但依整體的使用順序（最近用過的優先）
+        let used = context::tools_used(recent.iter().copied(), usize::MAX);
+        let in_gone = context::tools_used(
+            steps
+                .iter()
+                .filter(|r| gone.contains(&r.n))
+                .filter_map(|r| r.action.as_deref()),
+            usize::MAX,
+        );
+        used.into_iter()
+            .filter(|t| in_gone.contains(t))
+            .take(b.recent_tools)
+            .collect()
+    }
+
+    /// 同一個大輸出讓壓縮連續失敗幾次：最近幾個步驟各自就超過歷史預算、而且結果完全相同。
+    pub fn compression_failures(&self, b: &Budget) -> usize {
+        let steps = self.context_steps();
+        let mut n = 0;
+        let mut same: Option<&str> = None;
+        for r in steps.iter().rev() {
+            let obs = r.observation.as_deref().unwrap_or("");
+            let one = [HistStep {
+                n: r.n,
+                action: r.action.as_deref().unwrap_or(""),
+                observation: obs,
+            }];
+            if !context::compress_history(&one, b).failed || same.is_some_and(|s| s != obs) {
+                break;
             }
+            same = Some(obs);
+            n += 1;
         }
-        if out.is_empty() {
-            out.push_str(if start > 0 {
-                "（轉向之後尚未有任何步驟）"
-            } else {
-                "（尚未有任何步驟）"
-            });
-        }
-        out
+        n
     }
 
     /// 交接包（PLAN §6.1，格式見「失敗處理」playbook）：原始請求、已完成的子目標、試過的方法與失敗原因、
@@ -661,6 +699,8 @@ impl TaskState {
         model: &str,
         prefix: &[InputSection],
         owner_directive: Option<&str>,
+        ctx: &Budget,
+        recent_tools: Option<&str>,
     ) -> ModelInput {
         let mut sections = prefix.to_vec();
         if let Some(o) = owner_directive {
@@ -702,8 +742,16 @@ impl TaskState {
         sections.push(InputSection {
             name: "history".into(),
             private: true,
-            text: self.history(),
+            text: self.history(ctx).text,
         });
+        if let Some(t) = recent_tools.filter(|t| !t.is_empty()) {
+            // 壓縮清掉了用過工具的步驟：重新附上那些工具的說明（PLAN §6.1）
+            sections.push(InputSection {
+                name: "tools-recent".into(),
+                private: false,
+                text: t.to_owned(),
+            });
+        }
         if !self.steers.is_empty() {
             let t = self
                 .steers
@@ -718,7 +766,8 @@ impl TaskState {
             });
         }
         let thinks = self.steps.len() as u32 - self.acting_steps();
-        let mut status = format!(
+        // 上下文標頭（PLAN §6.1）：依優先順序放，超過預算時從後面丟；預算與進度行、格式提醒一定保留
+        let mut items = vec![HeaderItem::keep(format!(
             "預算：步數 {}/{}{}、推論花費 {}/{}（micro-nanite）",
             self.acting_steps(),
             self.max_steps,
@@ -733,15 +782,15 @@ impl TaskState {
             } else {
                 self.budget.to_string()
             }
-        );
+        ))];
         if let Some(p) = &self.playbook {
             let done = self.subgoals();
             let skipped = done
                 .values()
                 .filter(|v| **v == borg_mind::SubgoalStatus::Skip)
                 .count();
-            status.push_str(&format!(
-                "\n進度：playbook 步驟 {}/{} 完成{}",
+            let mut progress = format!(
+                "進度：playbook 步驟 {}/{} 完成{}",
                 done.len() - skipped,
                 p.steps.len(),
                 if skipped > 0 {
@@ -749,22 +798,28 @@ impl TaskState {
                 } else {
                     String::new()
                 }
-            ));
+            );
             if let Some(next) = self.open_subgoals().first() {
-                status.push_str(&format!("；下一個：{}. {}", next.n, next.title));
+                progress.push_str(&format!("；下一個：{}. {}", next.n, next.title));
             }
-        }
-        if let Some((n, a)) = &self.assessment {
-            status.push_str(&format!("\n進度評估（第 {n} 步之後）：{a}"));
+            items.push(HeaderItem::keep(progress));
         }
         if !self.signals.is_empty() {
-            status.push_str(&format!("\n自檢訊號：{}", self.signals.join("；")));
-            status.push_str("\n請依「失敗處理」劇本決定：換方法、求助，或判斷無法完成並交接。");
+            items.push(HeaderItem::optional(format!(
+                "自檢訊號：{}\n請依「失敗處理」劇本決定：換方法、求助，或判斷無法完成並交接。",
+                self.signals.join("；")
+            )));
+        }
+        if let Some((n, a)) = &self.assessment {
+            items.push(HeaderItem::optional(format!(
+                "進度評估（第 {n} 步之後）：{a}"
+            )));
         }
         if self.inference_failures > 0 {
-            status.push_str(&format!("\n{SHORTER_REPLY}"));
+            items.push(HeaderItem::keep(SHORTER_REPLY));
         }
-        status.push_str("\n請只輸出一個符合行動格式的 JSON 物件。");
+        items.push(HeaderItem::keep("請只輸出一個符合行動格式的 JSON 物件。"));
+        let (status, _) = context::fit_header(&items, ctx.header);
         sections.push(InputSection {
             name: "status".into(),
             private: false,
@@ -876,12 +931,16 @@ mod tests {
         assert_eq!(st.steps[0].observation.as_deref(), Some("a.txt"));
         assert_eq!(st.spent, 7);
         assert_eq!(st.steers, vec![(1, "also check b".to_owned())]);
-        let input = st.build_input("m", &[], None);
+        let input = st.build_input("m", &[], None, &Budget::default(), None);
         assert!(input.sections.iter().any(|s| s.name == "steer"));
         // 同樣的日誌兩次推導出相同的輸入
-        let again = TaskState::load(&log, &blobs, "t1")
-            .unwrap()
-            .build_input("m", &[], None);
+        let again = TaskState::load(&log, &blobs, "t1").unwrap().build_input(
+            "m",
+            &[],
+            None,
+            &Budget::default(),
+            None,
+        );
         assert_eq!(input.hash(), again.hash());
         assert!(TaskState::load(&log, &blobs, "nope").is_err());
         let _ = sha256(b"");

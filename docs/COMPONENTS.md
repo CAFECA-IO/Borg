@@ -1,7 +1,7 @@
 # 通用元件
 
 > 開發時先找這裡有沒有現成的元件，**有就用，不要另寫一份**。新增可共用的元件時，放進表中對應的 crate 並更新這份文件。
-> 最後更新：2026-11-09
+> 最後更新：2026-11-14
 
 ## 1. 本體（`crates/`）
 
@@ -27,12 +27,13 @@
 | libp2p 上的 RPC | `P2pServer`、`P2pRequest` | `borg-rpc::p2p` |
 | 解析模型的行動 | `ModelAction`、`action_schema` | `borg-mind::action` |
 | 經驗條目（試用、升級、期限、重測、上下文段落） | `experience::Entry`、`context_section` | `borg-mind::experience` |
+| 上下文預算：token 估算、標頭截斷、歷史壓縮、找出用過的工具 | `context::Budget`、`estimate_tokens`、`fit_header`、`compress_history`、`tools_used`、`clip_middle` | `borg-mind::context` |
 | 子任務說明與摘要消毒（不可信資料） | `delegate::child_brief`、`parse_summary`、`sanitize`、`wrap` | `borg-mind::delegate` |
 | playbook 比對與待辦 | `Playbook`、`select` | `borg-mind::playbook` |
 | 任務自檢、繼續／轉向／放棄的決定 | `Monitor`、`Signal`、`decide`、`Calibration`、`Handoff` | `borg-mind::selfcheck` |
 | 記憶與知識的檢索 | `Index`（FTS5＋embedding）、`Page`、`Hit` | `borg-memory` |
 | 臺灣用語檢查 | `tw::hint`、`tw::check` | `borg-memory::tw` |
-| 工具的格式、自我測試、安裝 | `Tools`、`ToolMeta`、`import_skill` | `borg-tools` |
+| 工具的格式、自我測試、安裝、搜尋 | `Tools`（`context_list`、`find`）、`ToolMeta`、`import_skill` | `borg-tools` |
 | Vinculum（推送、拉取、撤回、託管） | `Vinculum`、`Remote`、`Local`、`Format`、`escrow` | `borg-vinculum` |
 | Locutus 協定（請求、回覆簽章、計量） | `LocutusRequest`、`LocutusReply`、`P2pLocutus`、`Meter` | `borg-locutus` |
 | 基本能力（sys、sense、mem） | `Executor`、`SandboxExecutor`、`sense_self`、`recall` | `borg-organs` |

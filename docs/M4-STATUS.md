@@ -71,4 +71,15 @@
 | 上下文中的經驗：寫成「參考」、標狀態與出處；指令檢驗與裁決者不讀 | ✅ | 任務開始時選定（`ExperienceUsed`），每一步相同 |
 | 睡眠反思：唯讀子任務（只能 recall）回答三個問題，回報採納、駁回、待辦；Kernel 抽查引用的事件編號存在且屬於當天的任務；採納的成為試用中的教訓；成長報告（`Sleep` 事件）；`droned` 每天 03:17（臺灣）閒置時執行 | ✅ | `sleep_reflects_with_checked_citations_and_expires_unused_entries` |
 | 教訓依強度路由（條文建議 → 平台、工具檢查 → `tool/`、playbook 步驟）、同類錯誤 30 天 3 次自動升級、評鑑閘門 | ⏳ | 目前採納的一律成為試用中的教訓 |
-| 8 階段與驅力、議程、上下文預算與壓縮、決策紀錄、失敗管線其餘 | ⏳ | |
+| 上下文標頭預算（預設 400 token）：依優先順序放，超過預算從後面丟；預算與進度行、格式提醒一定保留（驗收「上下文標頭不超過預算」） | ✅ | `borg-mind::context` 單元測試、`compression_reattaches_recently_used_tools` |
+| 歷史預算（預設 6,000 token）：先把最舊的完整步驟改成一行（清掉舊的工具輸出），再把最舊的一行合併成統計（列出出錯的步驟、以 recall 查詢）；最近一步永遠完整 | ✅ | `borg-mind::context` 單元測試 |
+| 壓縮後重新附上最近用過的工具說明（`tools-recent` 段落，最多 3 個） | ✅ | `compression_reattaches_recently_used_tools`；重播照記錄的說明文字，工具改版不影響重現 |
+| 同一個大輸出讓壓縮連續失敗 3 次就停止任務並交接（`abandoned`，交接包寫明原因） | ✅ | `the_same_huge_output_stops_the_task_after_three_failed_compressions` |
+| 工具超過 30 個時不列全表，改用 `tool find <關鍵字>`；常駐說明 ≤ 200 字元 | ✅ | `borg-tools` 單元測試 |
+| 8 階段與驅力、議程、決策紀錄、失敗管線其餘 | ⏳ | |
+
+上下文預算的說明：
+- token 以估算為準（中文 1 字 1 token、ASCII 4 字元 1 token），只用來決定截斷；計費仍看 Locutus 回報的數字。
+- 「再摘要」是 Kernel 依日誌產生的統計，不另外呼叫模型；需要模型摘要的情況已有轉向時壓縮（`pivot`）。
+- 各段預算在 `droned.toml` 的 `[context]`（PLAN 寫的 `body.toml`）：`header`、`history`、`full_steps`、`observation_chars`、`purpose_chars`、`tool_list_max`、`recent_tools`。
+- 標頭的順序改為：預算與進度行 → 自檢訊號 → 進度評估 → 格式提醒；舊日誌的輸入重播時會因此不一致（只影響 11-14 以前的紀錄）。
