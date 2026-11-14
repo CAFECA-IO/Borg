@@ -69,7 +69,18 @@ pub enum ModelAction {
     Done {
         summary: String,
     },
+    /// 同一步的多個唯讀動作（PLAN §6.1「平行執行」）：`commands` 是唯讀的 shell 指令（由 Kernel 以規則引擎
+    /// 確認是工作目錄內的讀取、不需要裁決），同時執行；`recalls` 是檢索。合計最多 [`MAX_BATCH`] 個。
+    Batch {
+        #[serde(default)]
+        commands: Vec<String>,
+        #[serde(default)]
+        recalls: Vec<String>,
+    },
 }
+
+/// `batch` 一次最多幾個動作。
+pub const MAX_BATCH: usize = 6;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -95,6 +106,8 @@ pub enum ActionError {
     },
     #[error("delegate needs max_steps >= 1")]
     DelegateSteps,
+    #[error("batch needs 1 to {MAX_BATCH} actions")]
+    BatchSize,
 }
 
 /// 去掉包住整個回覆的 Markdown 程式碼框（```json … ```）：有些模型（例如經 Ollama 的 Gemma 4）
@@ -143,6 +156,7 @@ impl ModelAction {
                 | ModelAction::Look { .. }
                 | ModelAction::Recall { .. }
                 | ModelAction::Subgoal { .. }
+                | ModelAction::Batch { .. }
         )
     }
 
@@ -229,6 +243,19 @@ impl ModelAction {
                 Ok(())
             }
             ModelAction::Done { summary } => text("summary", summary, MAX_TEXT),
+            ModelAction::Batch { commands, recalls } => {
+                let n = commands.len() + recalls.len();
+                if n == 0 || n > MAX_BATCH {
+                    return Err(ActionError::BatchSize);
+                }
+                for c in commands {
+                    text("command", c, MAX_TEXT)?;
+                }
+                for q in recalls {
+                    text("recall", q, MAX_TEXT)?;
+                }
+                Ok(())
+            }
         }
     }
 }
@@ -253,6 +280,7 @@ mod tests {
             r#"{"action":"pivot","facts":["a.csv 用 Big5"],"dead_ends":["pandas 讀取：編碼錯誤"],"next":["先轉成 UTF-8"]}"#,
             r#"{"action":"abandon","reason":"缺少資料且無法取得：伺服器拒絕連線","tried":["curl：連線被拒"],"next":["請主人提供帳號"]}"#,
             r#"{"action":"done","summary":"完成"}"#,
+            r#"{"action":"batch","commands":["wc -l a.csv","head -3 b.csv"],"recalls":["民國日期"]}"#,
         ];
         for c in cases {
             ModelAction::parse(c).unwrap_or_else(|e| panic!("{c}: {e}"));
@@ -374,6 +402,10 @@ pub fn action_schema() -> serde_json::Value {
                 "next": {"type": "array", "items": s(MAX_TEXT)}
             }), &["reason", "tried", "next"]),
             variant("done", json!({"summary": s(MAX_TEXT)}), &["summary"]),
+            variant("batch", json!({
+                "commands": {"type": "array", "items": s(MAX_TEXT)},
+                "recalls": {"type": "array", "items": s(MAX_TEXT)}
+            }), &["commands"]),
         ]
     })
 }

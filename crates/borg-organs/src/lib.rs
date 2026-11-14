@@ -18,6 +18,10 @@ pub trait Executor: Send {
     fn run(&mut self, spec: &RunSpec, cancel: &CancelToken) -> Result<ExecReport, String>;
     /// 指令以 `fs.allow` 授權的路徑（唯讀、可讀寫）。只有沙箱用得到；本機執行世界沒有邊界可放寬。
     fn set_fs_grants(&mut self, _ro: Vec<PathBuf>, _rw: Vec<PathBuf>) {}
+    /// 另一個同樣設定的執行器，讓唯讀指令可以同時執行（PLAN §6.1「平行執行」）；不支援時 None（依序執行）。
+    fn fork(&self) -> Option<Box<dyn Executor>> {
+        None
+    }
 }
 
 /// 直接在本機（drone 的容器）執行；環境變數照樣清除憑證。
@@ -26,6 +30,9 @@ pub struct LocalExecutor;
 impl Executor for LocalExecutor {
     fn name(&self) -> &str {
         "local"
+    }
+    fn fork(&self) -> Option<Box<dyn Executor>> {
+        Some(Box::new(LocalExecutor))
     }
     fn run(&mut self, spec: &RunSpec, cancel: &CancelToken) -> Result<ExecReport, String> {
         runner::run(spec, cancel, &Mutex::new(Dispatcher::new())).map_err(|e| e.to_string())
@@ -57,6 +64,17 @@ pub struct SandboxExecutor {
 impl Executor for SandboxExecutor {
     fn name(&self) -> &str {
         "sandbox"
+    }
+    fn fork(&self) -> Option<Box<dyn Executor>> {
+        // 每次執行的代理 socket 用唯一的暫存名稱，可以同時執行
+        Some(Box::new(SandboxExecutor {
+            sandbox: self.sandbox.clone(),
+            base: self.base.clone(),
+            policy: self.policy.clone(),
+            env: self.env.clone(),
+            grants_ro: self.grants_ro.clone(),
+            grants_rw: self.grants_rw.clone(),
+        }))
     }
     fn set_fs_grants(&mut self, ro: Vec<PathBuf>, rw: Vec<PathBuf>) {
         self.grants_ro = ro;

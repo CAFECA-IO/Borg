@@ -13,6 +13,7 @@
 | 記錄並重建模型輸入、重播 | `record_request`、`record_reply`、`reconstruct`、`verify_inputs` | `borg-events::model` |
 | **執行任何對外動作** | `Pipeline`（指令檢驗 → 裁決 → 意圖 → 執行 → 結果）、`Provider`、`Dispatcher` | `borg-exec::pipeline` |
 | 解析 shell 指令 | `ShellPlan`、`parse`（tree-sitter-bash） | `borg-exec::shell` |
+| 判斷 `run` 的檢驗計畫、是否唯讀 | `plan_run`、`RunPlan`、`read_only` | `borg-exec::classify` |
 | 在沙箱執行程式 | `Sandbox`、`SandboxConfig`、`RunSpec`（含 `egress`） | `borg-exec::sandbox`、`runner` |
 | 對外網路（網域白名單、封鎖本機位址） | `EgressProxy`、`ProxyPolicy`、`local_addresses` | `borg-exec::proxy` |
 | 判定行動是否違反指令 | `Engine`、`Verdict`、`judge_plan` | `borg-directive` |
@@ -37,7 +38,7 @@
 | 工具的格式、自我測試、安裝、搜尋 | `Tools`（`context_list`、`find`）、`ToolMeta`、`import_skill` | `borg-tools` |
 | Vinculum（推送、拉取、撤回、託管） | `Vinculum`、`Remote`、`Local`、`Format`、`escrow` | `borg-vinculum` |
 | Locutus 協定（請求、回覆簽章、計量） | `LocutusRequest`、`LocutusReply`、`P2pLocutus`、`Meter` | `borg-locutus` |
-| 基本能力（sys、sense、mem） | `Executor`、`SandboxExecutor`、`sense_self`、`recall` | `borg-organs` |
+| 基本能力（sys、sense、mem）；分出執行器平行執行 | `Executor`（`fork`）、`SandboxExecutor`、`sense_self`、`recall` | `borg-organs` |
 | 任務迴圈、裁決者、審查、重播 | `Kernel`、`KernelConfig`、`daemon::spawn` | `borg-kernel` |
 | 決策紀錄（從日誌推導）、錯誤的出現紀錄、提案 | `Kernel::decision_log`、`occurrences`、`proposals` | `borg-kernel::decisions`、`lessons` |
 | 金鑰保存：TPM 封存密碼、v3 keystore、載入金鑰（正式鏈拒絕明文）、行程保護 | `SealedPassword`、`Sealed`、`v3::encrypt`／`decrypt`、`load_secret`、`Password`、`allow_plaintext`、`harden_process`、`write_new_private` | `borg-keystore`（鏈的 workspace 以路徑使用） |

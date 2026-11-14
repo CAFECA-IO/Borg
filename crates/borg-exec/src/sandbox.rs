@@ -668,6 +668,7 @@ pub enum SandboxError {
 }
 
 /// Kernel 用的沙箱執行器。
+#[derive(Clone)]
 pub struct Sandbox {
     shim: PathBuf,
     /// 放代理 socket 的目錄（不能在隱藏清單內）。

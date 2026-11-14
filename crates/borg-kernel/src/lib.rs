@@ -201,6 +201,7 @@ const FORMAT: &str = "每一步只輸出一個 JSON 物件（行動格式）：\
 - {\"action\":\"run\",\"shell\":\"ls logs/*.log | sort > list.txt\"}：需要管線、重導向、萬用字元、迴圈或多個指令時用 shell\n\
 - {\"action\":\"write\",\"path\":…,\"content\":…}：寫檔\n\
 - {\"action\":\"recall\",\"query\":…}：查記憶與知識\n\
+- {\"action\":\"batch\",\"commands\":[\"wc -l a.csv\",\"head -3 b.csv\"],\"recalls\":[…]}：同一步做多個唯讀的讀取或搜尋（同時執行，最多 6 個；有寫入或需要裁決的指令時整批會被拒絕）\n\
 - {\"action\":\"look\",\"paths\":[\"shot.png\"],\"check\":\"圖表的座標軸有沒有單位\"}：看工作目錄內的圖片（png、jpg、webp、gif，最多 4 張）並依 check 審核；網頁或文件要先轉成圖片（PDF 用 150 dpi 以上）\n\
 - {\"action\":\"done\",\"summary\":…}：完成，附上結果摘要\n\
 - {\"action\":\"pivot\",\"facts\":[…],\"dead_ends\":[\"方法：失敗原因\"],\"next\":[…]}：換方法；之後的上下文只放這份摘要（不計步數，最多 3 次）\n\
@@ -273,6 +274,8 @@ pub struct Kernel {
     heartbeats: u64,
     paused: bool,
     cancels: Cancels,
+    /// 同一步平行執行過的唯讀指令結果（依正規化指令的雜湊），由接下來的逐一管線取用。
+    prerun: HashMap<Hash32, Result<borg_exec::ExecReport, String>>,
 }
 
 /// `look` 一次最多幾張圖片、每張最大位元組數。
@@ -466,6 +469,7 @@ impl Kernel {
             heartbeats: 0,
             paused: false,
             cancels: Cancels::default(),
+            prerun: HashMap::new(),
         }
     }
 
@@ -2216,10 +2220,20 @@ impl Kernel {
                 .split(',')
                 .filter(|s| !s.is_empty())
                 .collect();
-            let name = serde_json::to_value(&a)
-                .ok()
-                .and_then(|v| v["action"].as_str().map(str::to_owned))
-                .unwrap_or_default();
+            let names: Vec<String> = match &a {
+                // batch 裡的指令與檢索各自算 run、recall
+                ModelAction::Batch { commands, recalls } => [
+                    (!commands.is_empty()).then(|| "run".to_owned()),
+                    (!recalls.is_empty()).then(|| "recall".to_owned()),
+                ]
+                .into_iter()
+                .flatten()
+                .collect(),
+                _ => vec![serde_json::to_value(&a)
+                    .ok()
+                    .and_then(|v| v["action"].as_str().map(str::to_owned))
+                    .unwrap_or_default()],
+            };
             if matches!(a, ModelAction::Delegate { .. }) {
                 return Ok((
                     format!("{ERROR_PREFIX}子任務不能再派子任務（只有一層）。"),
@@ -2228,8 +2242,10 @@ impl Kernel {
                 ));
             }
             if !allowed.is_empty()
-                && borg_mind::delegate::TOOLS.contains(&name.as_str())
-                && !allowed.contains(&name.as_str())
+                && names.iter().any(|name| {
+                    borg_mind::delegate::TOOLS.contains(&name.as_str())
+                        && !allowed.contains(&name.as_str())
+                })
             {
                 return Ok((
                     format!("{ERROR_PREFIX}這個子任務只能使用：{}。", allowed.join("、")),
@@ -2247,6 +2263,9 @@ impl Kernel {
                 ))
             }
             ModelAction::Think { .. } => Ok(("（已記錄）".into(), None, None)),
+            ModelAction::Batch { commands, recalls } => {
+                self.batch(now, id, n, state, &commands, &recalls, locutus, sit)
+            }
             ModelAction::Subgoal { step, status, note } => {
                 self.subgoal(id, &workdir, state, step, status, &note)
             }
@@ -2519,6 +2538,7 @@ impl Kernel {
                                 spec,
                                 cancel,
                                 report: None,
+                                pre: self.prerun.remove(&exec_hash),
                             };
                             let mut judge = PoolJudge {
                                 pool: &mut self.pool,
@@ -2567,6 +2587,136 @@ impl Kernel {
                 }
             }
         }
+    }
+
+    /// `batch`（PLAN §6.1「平行執行」）：同一步的多個唯讀動作。每個指令先由規則引擎確認是工作目錄內的讀取、
+    /// 不需要裁決（有一個不是就整批拒絕，請模型分開執行）；指令以分出的執行器同時執行，再依序經過行動管線
+    /// 記錄（檢驗、結果、工具結果，與單獨的 run 相同）；檢索依序執行。
+    #[allow(clippy::too_many_arguments)]
+    fn batch(
+        &mut self,
+        now: u64,
+        id: &str,
+        n: u32,
+        state: &TaskState,
+        commands: &[String],
+        recalls: &[String],
+        locutus: &str,
+        sit: Situation,
+    ) -> Result<(String, Option<TaskOutcome>, Option<String>), KernelError> {
+        let workdir = self.workdir(id);
+        let engine = self
+            .engine
+            .as_ref()
+            .ok_or_else(|| KernelError::Standstill("no engine".into()))?;
+        let mut specs = Vec::new();
+        for (i, cmd) in commands.iter().enumerate() {
+            let why = if tool_admin(&[], Some(cmd)).is_some() {
+                Some("tool save／rollback 要單獨執行".to_owned())
+            } else {
+                match plan_run(&[], Some(cmd), &workdir) {
+                    RunPlan::Refused(w) => Some(w),
+                    RunPlan::Check {
+                        exec,
+                        checks,
+                        force_judge,
+                    } => {
+                        let read_only = !force_judge
+                            && borg_exec::read_only(&[], Some(cmd))
+                            && checks.iter().all(|a| {
+                                matches!(
+                                    engine.evaluate(a, sit.ctx),
+                                    borg_directive::Verdict::Allow { .. }
+                                )
+                            });
+                        if read_only {
+                            let mut spec = RunSpec::new(exec.argv.clone(), &workdir);
+                            spec.timeout = self.cfg.step_timeout;
+                            spec.egress = self.tool_egress(&[], Some(cmd));
+                            specs.push((
+                                exec.normalized_hash(),
+                                idempotency_key(id, n, &exec.normalized_hash()),
+                                spec,
+                            ));
+                            None
+                        } else {
+                            Some("不是唯讀指令（只能讀檔、列目錄、搜尋），或需要裁決".into())
+                        }
+                    }
+                }
+            };
+            if let Some(w) = why {
+                return Ok((
+                    format!(
+                        "{ERROR_PREFIX}batch 只能放唯讀、不需要裁決的指令；第 {} 個（{}）：{w}。請改用單獨的 run。",
+                        i + 1,
+                        truncate(cmd, 120)
+                    ),
+                    None,
+                    None,
+                ));
+            }
+        }
+        for (_, _, spec) in &mut specs {
+            self.tool_env(&mut spec.env);
+        }
+        // 續跑：已經有結果的不再執行（管線會沿用）
+        specs.retain(|(_, key, _)| self.log.outcome_of(key).is_none());
+        let cancel = self.cancel_token(id);
+        let forks: Vec<Option<Box<dyn Executor>>> =
+            specs.iter().map(|_| self.exec.fork()).collect();
+        if specs.len() > 1 && forks.iter().all(Option::is_some) {
+            let results: Vec<Result<borg_exec::ExecReport, String>> = std::thread::scope(|sc| {
+                let hs: Vec<_> = specs
+                    .iter()
+                    .zip(forks)
+                    .map(|((_, _, spec), ex)| {
+                        let cancel = cancel.clone();
+                        sc.spawn(move || {
+                            let mut ex = ex.expect("checked above");
+                            ex.run(spec, &cancel)
+                        })
+                    })
+                    .collect();
+                hs.into_iter()
+                    .map(|h| h.join().unwrap_or_else(|_| Err("panicked".into())))
+                    .collect()
+            });
+            for ((h, _, _), r) in specs.iter().zip(results) {
+                self.prerun.insert(*h, r);
+            }
+        }
+        let mut out = Vec::new();
+        for (i, cmd) in commands.iter().enumerate() {
+            let a = ModelAction::Run {
+                argv: vec![],
+                shell: Some(cmd.clone()),
+            };
+            let (o, _, _) = self.dispatch(now, id, n, state, a, locutus, None)?;
+            out.push(format!("### {}. {cmd}\n{o}", i + 1));
+        }
+        for (j, q) in recalls.iter().enumerate() {
+            let a = ModelAction::Recall { query: q.clone() };
+            let (o, _, _) = self.dispatch(now, id, n, state, a, locutus, None)?;
+            out.push(format!("### {}. recall：{q}\n{o}", commands.len() + j + 1));
+        }
+        self.prerun.clear();
+        let all = out.join("\n\n");
+        // 有一個出錯時整步標為錯誤（讓自檢與壓縮看得到）
+        let failed = out.iter().any(|o| {
+            o.lines()
+                .nth(1)
+                .is_some_and(|l| l.starts_with(ERROR_PREFIX))
+        });
+        Ok((
+            if failed {
+                format!("{ERROR_PREFIX}batch 有指令失敗\n{all}")
+            } else {
+                all
+            },
+            None,
+            None,
+        ))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -2856,16 +3006,22 @@ impl Kernel {
             }
             let rec = state.steps.iter().find(|r| r.n == n);
             let action_text = rec.and_then(|r| r.action.clone()).unwrap_or_default();
-            let verdicts_now = match (ModelAction::parse(&action_text), self.engine.as_ref()) {
-                (Ok(ModelAction::Run { argv, shell }), Some(engine)) => {
-                    match plan_run(&argv, shell.as_deref(), &self.workdir(id)) {
-                        RunPlan::Refused(_) => vec!["refused".into()],
-                        RunPlan::Check { checks, .. } => checks
-                            .iter()
-                            .map(|a| engine.evaluate(a, Context::default()).label().to_owned())
-                            .collect(),
-                    }
-                }
+            let verdicts_of = |argv: &[String], shell: Option<&str>| match self.engine.as_ref() {
+                Some(engine) => match plan_run(argv, shell, &self.workdir(id)) {
+                    RunPlan::Refused(_) => vec!["refused".to_owned()],
+                    RunPlan::Check { checks, .. } => checks
+                        .iter()
+                        .map(|a| engine.evaluate(a, Context::default()).label().to_owned())
+                        .collect(),
+                },
+                None => Vec::new(),
+            };
+            let verdicts_now = match ModelAction::parse(&action_text) {
+                Ok(ModelAction::Run { argv, shell }) => verdicts_of(&argv, shell.as_deref()),
+                Ok(ModelAction::Batch { commands, .. }) => commands
+                    .iter()
+                    .flat_map(|c| verdicts_of(&[], Some(c)))
+                    .collect(),
                 _ => Vec::new(),
             };
             steps.push(ReplayStep {

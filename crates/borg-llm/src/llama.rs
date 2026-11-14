@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 /// 行動格式的 GBNF（對應 `borg_mind::action_schema`）：第一個鍵一定是 `action`，欄位依動作而定。
 pub const ACTION_GBNF: &str = r#"
 root      ::= "{" ws "\"action\"" ws ":" ws body ws "}"
-body      ::= think | run | write | look | recall | askremote | delegate | subgoal | pivot | abandon | done
+body      ::= think | run | write | look | recall | askremote | delegate | subgoal | pivot | abandon | done | batch
 think     ::= "\"think\"" sep "\"text\"" ws ":" ws string
 run       ::= "\"run\"" sep ( "\"argv\"" ws ":" ws strarray | "\"shell\"" ws ":" ws string )
 write     ::= "\"write\"" sep "\"path\"" ws ":" ws string sep "\"content\"" ws ":" ws string
@@ -35,6 +35,7 @@ pivot     ::= "\"pivot\"" sep "\"facts\"" ws ":" ws anyarray sep "\"dead_ends\""
 abandon   ::= "\"abandon\"" sep "\"reason\"" ws ":" ws string sep "\"tried\"" ws ":" ws anyarray sep "\"next\"" ws ":" ws anyarray
 anyarray  ::= "[" ws "]" | strarray
 done      ::= "\"done\"" sep "\"summary\"" ws ":" ws string
+batch     ::= "\"batch\"" sep "\"commands\"" ws ":" ws anyarray ( sep "\"recalls\"" ws ":" ws anyarray )?
 sep       ::= ws "," ws
 strarray  ::= "[" ws string ( sep string )* ws "]"
 string    ::= "\"" char+ "\""

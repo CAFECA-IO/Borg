@@ -29,6 +29,105 @@ const PKG_CMDS: &[&str] = &[
 ];
 const DEV_SINKS: &[&str] = &["/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty"];
 
+/// 只讀不寫的指令（PLAN §6.1「平行執行」）：沒有寫入、執行其他程式或網路的選項時才算。
+const READ_CMDS: &[&str] = &[
+    "cat",
+    "head",
+    "tail",
+    "wc",
+    "grep",
+    "egrep",
+    "fgrep",
+    "rg",
+    "ls",
+    "find",
+    "stat",
+    "file",
+    "du",
+    "df",
+    "sort",
+    "cut",
+    "tr",
+    "nl",
+    "diff",
+    "cmp",
+    "md5sum",
+    "sha1sum",
+    "sha256sum",
+    "shasum",
+    "jq",
+    "column",
+    "comm",
+    "basename",
+    "dirname",
+    "realpath",
+    "readlink",
+    "pwd",
+    "echo",
+    "printf",
+    "date",
+    "test",
+    "true",
+    "tree",
+    "xxd",
+    "od",
+    "hexdump",
+    "strings",
+    "iconv",
+    "zcat",
+    "pdftotext",
+];
+
+/// 讓唯讀指令寫檔或執行其他程式的選項。
+fn writes_or_execs(name: &str, args: &[String]) -> bool {
+    let any = |opts: &[&str]| {
+        args.iter().any(|a| {
+            opts.iter()
+                .any(|o| a == o || a.starts_with(&format!("{o}=")))
+        })
+    };
+    match name {
+        "find" => args.iter().any(|a| {
+            matches!(
+                a.as_str(),
+                "-exec" | "-execdir" | "-ok" | "-okdir" | "-delete"
+            ) || a.starts_with("-fprint")
+                || a == "-fls"
+        }),
+        "sort" => {
+            any(&["-o", "--output"]) || args.iter().any(|a| a.starts_with("-o") && a.len() > 2)
+        }
+        "tree" => any(&["-o"]),
+        "iconv" => any(&["-o", "--output"]),
+        // pdftotext 的第二個位置參數是輸出檔；只有輸出到 stdout（`-`）才算唯讀
+        "pdftotext" => {
+            args.iter().filter(|a| !a.starts_with('-')).count() > 1
+                && args.last().is_some_and(|a| a != "-")
+        }
+        "date" => any(&["-s", "--set"]),
+        _ => false,
+    }
+}
+
+/// 這次 `run` 是否只讀：每個指令都在唯讀清單、沒有寫入或執行其他程式的選項、沒有寫入的重導向、
+/// 沒有執行時才決定的部分。
+pub fn read_only(argv: &[String], shell_src: Option<&str>) -> bool {
+    let plan = match shell_src {
+        Some(src) => shell::parse(src),
+        None => shell::plan_argv(argv),
+    };
+    !plan.commands.is_empty()
+        && plan.opaque.is_empty()
+        && plan
+            .redirects
+            .iter()
+            .all(|r| !r.write || DEV_SINKS.contains(&r.target.as_str()))
+        && plan.commands.iter().all(|c| {
+            let name = basename(&c.argv[0]);
+            READ_CMDS.contains(&name) && !c.dynamic_args && !writes_or_execs(name, &c.argv[1..])
+        })
+}
+
 /// 由 argv 或 shell 文字產生檢驗計畫。`workdir` 是任務工作目錄（絕對路徑）。
 pub fn plan_run(argv: &[String], shell_src: Option<&str>, workdir: &Path) -> RunPlan {
     if shell_src.is_none() {
@@ -273,6 +372,24 @@ pub fn inside(workdir: &Path, p: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn read_only_commands_are_recognized() {
+        let sh = |s: &str| read_only(&[], Some(s));
+        assert!(sh("cat a.txt | wc -l"));
+        assert!(sh("grep -n foo *.csv 2>/dev/null | head -3"));
+        assert!(sh("find . -name '*.md'"));
+        assert!(!sh("find . -name x -delete"));
+        assert!(!sh("cat a > b"));
+        assert!(!sh("sort -o out.txt in.txt"));
+        assert!(!sh("cp a b"));
+        assert!(!sh("cat $(ls)"));
+        assert!(!sh("python3 x.py"));
+        assert!(read_only(
+            &["head".into(), "-n".into(), "3".into(), "a".into()],
+            None
+        ));
+    }
 
     fn v(a: &[&str]) -> Vec<String> {
         a.iter().map(|s| s.to_string()).collect()

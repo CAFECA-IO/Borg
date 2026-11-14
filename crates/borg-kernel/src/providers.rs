@@ -19,6 +19,8 @@ pub struct ExecProvider<'a> {
     pub spec: RunSpec,
     pub cancel: CancelToken,
     pub report: Option<ExecReport>,
+    /// 已經先執行過的結果（同一步的唯讀指令平行執行時）。
+    pub pre: Option<Result<ExecReport, String>>,
 }
 
 impl Provider for ExecProvider<'_> {
@@ -26,7 +28,10 @@ impl Provider for ExecProvider<'_> {
         false
     }
     fn execute(&mut self, _action: &Action, _key: &Hash32) -> Result<String, String> {
-        let r = self.exec.run(&self.spec, &self.cancel)?;
+        let r = match self.pre.take() {
+            Some(r) => r?,
+            None => self.exec.run(&self.spec, &self.cancel)?,
+        };
         let line = r.status_line();
         let passed = r.passed();
         self.report = Some(r);

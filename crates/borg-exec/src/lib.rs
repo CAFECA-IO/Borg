@@ -7,7 +7,7 @@ pub use pipeline::{
     ExecError, ExecResult, Judge, JudgeUnavailable, Opinion, Pipeline, Provider, Situation,
 };
 pub mod classify;
-pub use classify::{plan_run, RunPlan};
+pub use classify::{plan_run, read_only, RunPlan};
 pub mod runner;
 pub use runner::{run, CancelToken, Dispatcher, ExecReport, RunSpec};
 pub mod proxy;

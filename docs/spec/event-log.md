@@ -56,6 +56,9 @@
 | `experience_used` | `ids`, `content` | 任務開始時放進上下文的經驗條目與段落（blob） |
 | `experience_draft` | `id` | 任務結束時萃取的經驗草稿（試用） |
 | `sleep` | `report`, `adopted`, `rejected`, `todo`, `bad_citations` | 睡眠反思與成長報告（blob） |
+| `lesson_routed` | `id`, `route` | 正式的經驗依強度路由（`tool:<名稱>`、`playbook:<id>`、`directive`、`knowledge`） |
+| `escalated` | `key`, `route`, `events` | 同類錯誤 30 天內出現在 3 個任務，自動升級成修改建議 |
+| `decision_log` | `content`, `rows` | 由日誌推導的決策紀錄（blob） |
 | `task_end` | `outcome` | 結果類型（下表） |
 
 `task_end.outcome`：`success`、`abandoned`（判斷無法完成）、`steps_exhausted`、`budget_exhausted`、`directive_stopped`、`sandbox_unavailable`、`execution_error`、`cancelled`。

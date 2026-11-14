@@ -3329,3 +3329,125 @@ fn unattended_tasks_leave_a_decision_log_derived_from_events() {
     k.run_task(|| 4, &short).unwrap();
     assert!(!k.workdir(&short).join("DECISIONS.md").exists());
 }
+
+/// 慢的執行世界：每次執行 300 ms，記下同時執行的最大數量；可以分出新的執行器。
+#[derive(Clone, Default)]
+struct Slow {
+    now: Arc<Mutex<usize>>,
+    max: Arc<Mutex<usize>>,
+    ran: Arc<Mutex<Vec<String>>>,
+}
+
+impl Executor for Slow {
+    fn name(&self) -> &str {
+        "slow"
+    }
+    fn run(&mut self, spec: &RunSpec, _c: &CancelToken) -> Result<ExecReport, String> {
+        {
+            let mut n = self.now.lock().unwrap();
+            *n += 1;
+            let mut m = self.max.lock().unwrap();
+            *m = (*m).max(*n);
+        }
+        std::thread::sleep(Duration::from_millis(300));
+        *self.now.lock().unwrap() -= 1;
+        self.ran.lock().unwrap().push(spec.argv.join(" "));
+        Ok(ExecReport {
+            exit_code: Some(0),
+            stdout: format!("out of {}\n", spec.argv.join(" ")),
+            ..ExecReport::default()
+        })
+    }
+    fn fork(&self) -> Option<Box<dyn Executor>> {
+        Some(Box::new(self.clone()))
+    }
+}
+
+/// 唯讀平行（PLAN §6.1）：同一步的唯讀指令同時執行，結果依序經過管線記錄；含寫入的整批拒絕、不執行任何一個。
+#[test]
+fn read_only_actions_in_one_step_run_in_parallel() {
+    let loc = Script::new(
+        "loc-a",
+        &[
+            r#"{"action":"batch","commands":["cat a.txt","wc -l b.txt","grep -n x c.txt"],"recalls":["民國日期"]}"#,
+            r#"{"action":"batch","commands":["cat a.txt","cp a.txt d.txt"]}"#,
+            r#"{"action":"done","summary":"讀完了"}"#,
+        ],
+    );
+    let slow = Slow::default();
+    let mut k = kernel(
+        "batch",
+        chain_with_directive(),
+        vec![loc],
+        Box::new(slow.clone()),
+    );
+    let id = k.create_task(1, "讀三個檔", "owner", None, None).unwrap();
+    let t = std::time::Instant::now();
+    assert_eq!(k.step(2, &id).unwrap(), StepResult::Continue);
+    let took = t.elapsed();
+    assert_eq!(*slow.max.lock().unwrap(), 3, "ran together");
+    assert!(took < Duration::from_millis(850), "{took:?}");
+    let obs = observations(&k, &id);
+    assert!(
+        obs[0].contains("### 1. cat a.txt") && obs[0].contains("out of /bin/sh -c cat a.txt"),
+        "{}",
+        obs[0]
+    );
+    assert!(
+        obs[0].contains("### 3. grep -n x c.txt") && obs[0].contains("### 4. recall：民國日期")
+    );
+    // 每個指令都經過管線：各自的檢驗與工具結果
+    let results = k
+        .log()
+        .events()
+        .iter()
+        .filter(|e| matches!(e.body, EventBody::ToolResult { .. }))
+        .count();
+    assert_eq!(results, 3);
+    // 含寫入的整批拒絕
+    k.step(3, &id).unwrap();
+    let obs = observations(&k, &id);
+    assert!(
+        obs[1].contains("batch 只能放唯讀") && obs[1].contains("cp a.txt d.txt"),
+        "{}",
+        obs[1]
+    );
+    assert_eq!(slow.ran.lock().unwrap().len(), 3);
+    k.run_task(|| 4, &id).unwrap();
+    let rep = k.replay(&id, 1).unwrap();
+    assert!(rep.steps.iter().all(|s| s.input_reproduced));
+    assert_eq!(
+        rep.steps[0].verdicts_now, rep.steps[0].verdicts_recorded,
+        "{rep:?}"
+    );
+}
+
+/// 只能檢索的子任務（例如睡眠）不能用 batch 執行指令。
+#[test]
+fn a_recall_only_subtask_cannot_run_commands_through_batch() {
+    let loc = Script::new(
+        "loc-a",
+        &[
+            r#"{"action":"delegate","brief":"查資料","tools":["recall"],"max_steps":3,"budget":0}"#,
+            r#"{"action":"batch","commands":["cat /etc/hostname"]}"#,
+            r#"{"action":"done","summary":"{\"status\":\"PASS\",\"conclusion\":\"沒有\"}"}"#,
+            r#"{"action":"done","summary":"好"}"#,
+        ],
+    );
+    let slow = Slow::default();
+    let mut k = kernel(
+        "batch-sub",
+        chain_with_directive(),
+        vec![loc],
+        Box::new(slow.clone()),
+    );
+    let id = k.create_task(1, "查", "owner", None, None).unwrap();
+    k.run_task(|| 2, &id).unwrap();
+    assert!(slow.ran.lock().unwrap().is_empty());
+    let child = k.task(&format!("{id}.d1")).unwrap();
+    assert!(child.steps[0]
+        .observation
+        .as_deref()
+        .unwrap()
+        .contains("只能使用：recall"));
+}
