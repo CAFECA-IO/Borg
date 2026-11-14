@@ -233,7 +233,12 @@ fn worker(k: &mut Kernel, rx: Receiver<Command>, heartbeat: Duration, shared: &S
         if Instant::now() >= next_hb {
             let _ = k.heartbeat(now_s());
             next_hb = Instant::now() + heartbeat;
-            publish(k, shared, &[]);
+            // 主動議程（PLAN §5）：閒置時依驅力挑一件主動工作
+            let started = match k.agenda(now_s()) {
+                Ok(crate::agenda::Agenda::Started { task, .. }) => vec![task],
+                _ => vec![],
+            };
+            publish(k, shared, &started);
         }
         let now = Instant::now();
         let runnable = if k.standstill().is_none() && !k.is_paused() {

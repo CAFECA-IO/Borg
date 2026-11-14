@@ -86,7 +86,7 @@
 | 修正閘門（PLAN §9.7.8）：`Kernel::apply_change` 套用前檢查——`directive-check.md` 不能改、`tool/` 只能經 `tool save`、knowledge 要附依據（`sources` 或附證據的實測）、`verified` 頁只能以全部實測的內容取代、playbook 要能解析；每次修改記 `GenomeChange`。睡眠時比較修改前後同範圍的指標（工具的呼叫失敗率、playbook／knowledge／mind 的任務成功率），修改後 ≥ 5 次且變差超過 10 個百分點就退回（工具退回上一版，沒有就停用），記 `GenomeReview` | ✅ | `the_correction_gate_checks_changes_and_reverts_ones_that_make_things_worse`。M0 評估集接上後，playbook 與提示的修改在套用前另外跑一次 |
 | 重現與逐層替換（工具層，PLAN §9.7.1）：失敗任務中呼叫工具出錯的步驟，睡眠時在暫存目錄還原檢查點、經行動管線重跑（需要裁決的不重跑）；重現不出來 → 環境；重現得出來而上一版通過 → 工具，退回上一版 | ✅ | `a_buggy_tool_version_is_reproduced_attributed_and_rolled_back`。知識與模型層由進度評估歸因（模型重跑要花推論費，留給之後） |
 | 8 階段（PLAN §6，主人決定完整實作）：行動前 理解目的（目標、受益者、驗收清單）→ 思考策略（2–3 個做法，各自的步驟、工具、花費、成功機率）→ 判斷可行性（模型列能力、資源、風險、停損點；Kernel 以 EV 選做法或 no-go）→ 指令檢驗（做法中寫出的指令先逐條檢驗，違反的換掉，都違反就因指令停止）；行動時「目標與計畫」放在每一步的上下文；驗證品質沿用完成前的檢查；結束時 反思（Kernel 對帳預估與實際，教訓成為試用中的經驗）→ 尋找創新（提案寫進 `mind/proposals/`）。簡單任務（沒有 playbook、請求 ≤ 60 字）只走理解目的；子任務、陪審任務不走 | ✅ | `the_eight_stages_plan_check_act_reflect_and_innovate`、`no_feasible_strategy_means_no_go_and_simple_tasks_only_understand`；`borg-mind::stages` 單元測試。`droned.toml` 的 `stages = false` 可關閉；成本待 .147 實測（`borg-eval --no-stages` 比較） |
-| 驅力與議程（維護、成長；一天 1 nanite、預設開啟） | ⏳ | 下一步 |
+| 驅力與主動議程（PLAN §5；主人決定第一版只開維護與成長、一天 1 nanite、預設開啟）：心跳時閒置才看議程；規則層不呼叫模型——維護先做不必思考的整理（索引、暫存），磁碟剩不到 1 GB → 清理任務，過期或有爭議的 knowledge 頁 → 重新驗證（同一頁 7 天內不重排）；成長：待處理的提案 → 落實。主動任務（`drive:<驅力>`）同時一個、預算是當天剩下的額度；成長任務的 playbook／knowledge／提示詞寫在 `PROPOSED/`，成功時經修正閘門套用，提案標為 applied／failed | ✅ | `the_agenda_runs_maintenance_and_growth_within_a_daily_budget`。設定在 `droned.toml` 的 `[agenda]`（`enabled`、`daily_nanite`、`drives`）。生存、貢獻、好奇等 M6／Hive；學習議程（§9.1）之後做 |
 
 上下文預算的說明：
 - token 以估算為準（中文 1 字 1 token、ASCII 4 字元 1 token），只用來決定截斷；計費仍看 Locutus 回報的數字。

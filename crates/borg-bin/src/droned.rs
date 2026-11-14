@@ -640,6 +640,9 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
     kc.owner_forbids_public = cfg.owner_forbids_public;
     kc.context = cfg.context.clone();
     kc.stages = cfg.stages;
+    kc.agenda = cfg.agenda.enabled;
+    kc.agenda_daily = cfg.agenda.daily_nanite * borg_types::NANITE;
+    kc.drives = cfg.agenda.drives.clone();
     kc.embed = cfg.embed.as_ref().map(|e| (e.url.clone(), e.model.clone()));
     kc.tool_bin = borg_kernel::tool_bin_dir();
     let owner = cfg

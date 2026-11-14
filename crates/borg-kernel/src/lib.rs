@@ -5,6 +5,7 @@
 //!
 //! [`Kernel`] 本身是同步的、以參數傳入時間，方便測試與重播；常駐程式的工作執行緒在 [`daemon`]。
 
+pub mod agenda;
 pub mod daemon;
 pub mod decisions;
 pub mod experience;
@@ -86,6 +87,12 @@ pub struct KernelConfig {
     /// 認知循環的 8 個階段（PLAN §6；主人決定 2026-11-14 完整實作）：行動前的理解目的、思考策略、判斷可行性、
     /// 指令檢驗，結束時的反思與尋找創新。簡單任務只走理解目的。預設開啟。
     pub stages: bool,
+    /// 主動議程（PLAN §5）：心跳時閒置就依驅力挑一件主動工作（預設開啟，主人決定 2026-11-14）。
+    pub agenda: bool,
+    /// 主動任務一天（UTC）的推論花費上限（micro-nanite；預設 1 nanite）。
+    pub agenda_daily: MicroNanite,
+    /// 開啟的驅力（第一版：`maintenance`、`growth`）。
+    pub drives: Vec<String>,
     /// 上下文各段的 token 預算（PLAN §6.1；`droned.toml` 的 `[context]`）。
     pub context: borg_mind::context::Budget,
 }
@@ -116,6 +123,9 @@ impl KernelConfig {
             sleep_at: Some(19 * 3600 + 17 * 60),
             context: borg_mind::context::Budget::default(),
             stages: true,
+            agenda: true,
+            agenda_daily: NANITE,
+            drives: vec!["maintenance".into(), "growth".into()],
             chain_id: sig::DEV_CHAIN_ID,
             platform_root: sig::PLATFORM_ROOT.into(),
         }
@@ -916,6 +926,7 @@ impl Kernel {
         self.log
             .append(now, Some(id), EventBody::TaskEnd { outcome })?;
         self.finish_experience(now, id, outcome)?;
+        self.finish_drive(now, id, outcome)?;
         self.post_stages(now, id, outcome)?;
         self.write_decision_log(now, id)?;
         self.cancels

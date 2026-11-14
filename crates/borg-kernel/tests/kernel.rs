@@ -143,6 +143,7 @@ impl Executor for Recorder {
 fn test_cfg(drone: &str, r: &std::path::Path) -> KernelConfig {
     let mut c = KernelConfig::new(drone, r);
     c.stages = false;
+    c.agenda = false;
     c
 }
 
@@ -3889,5 +3890,96 @@ fn no_feasible_strategy_means_no_go_and_simple_tasks_only_understand() {
         st.stages["plan"].contains("目標：回答時間"),
         "{:?}",
         st.stages
+    );
+}
+
+/// 主動議程（PLAN §5）：閒置時依驅力挑工作——維護（過期的 knowledge）優先於成長（待處理的提案）；
+/// 成長任務的 PROPOSED/ 檔案在成功結束時經修正閘門套用、提案標為 applied；當天主動花費達上限就不再發起；
+/// 有進行中的任務時不發起。
+#[test]
+fn the_agenda_runs_maintenance_and_growth_within_a_daily_budget() {
+    let pb =
+        "---\nid: data\nkeywords: [資料, 報表]\n---\n# 資料\n\n1. 先讀出原始資料\n2. 產生報表\n";
+    let write =
+        serde_json::json!({"action":"write","path":"PROPOSED/mind/playbooks/data.md","content":pb})
+            .to_string();
+    let loc = Script::new(
+        "loc-a",
+        &[
+            r#"{"action":"done","summary":"查不到原始來源，維持現狀"}"#,
+            &write,
+            r#"{"action":"run","argv":["cat","PROPOSED/mind/playbooks/data.md"]}"#,
+            r#"{"action":"done","summary":"寫好 playbook"}"#,
+        ],
+    );
+    let mut k = kernel(
+        "agenda",
+        chain_with_directive(),
+        vec![loc],
+        Box::new(LocalExecutor),
+    );
+    k.cfg.agenda = true;
+    let g = k.cfg.genome_dir.clone();
+    std::fs::create_dir_all(g.join("mind/proposals")).unwrap();
+    std::fs::create_dir_all(g.join("knowledge/tw")).unwrap();
+    std::fs::write(
+        g.join("mind/proposals/lesson-exp-a.md"),
+        "---\nid: lesson-exp-a\nkind: lesson\nroute: playbook:data\nstatus: pending\ncreated: 1\n---\n# 修改建議\n\n資料任務先讀出原始資料。\n",
+    )
+    .unwrap();
+    std::fs::write(
+        g.join("knowledge/tw/rate.md"),
+        "---\ntitle: 匯率\nstatus: stale\n---\n美元匯率 32 元\n",
+    )
+    .unwrap();
+    // 有進行中的任務時不發起
+    let busy = k.create_task(1, "主人的事", "owner", None, None).unwrap();
+    assert_eq!(k.agenda(2).unwrap(), borg_kernel::agenda::Agenda::Idle);
+    k.cancel(3, &busy).unwrap();
+    assert!(k.active_tasks().is_empty());
+    // 維護優先
+    let a = k.agenda(10).unwrap();
+    let borg_kernel::agenda::Agenda::Started { task, drive } = a else {
+        panic!("{a:?}")
+    };
+    assert_eq!(drive, "maintenance");
+    let st = k.task(&task).unwrap();
+    assert!(st.request.contains("knowledge/tw/rate.md") && st.from == "drive:maintenance");
+    assert_eq!(st.budget, NANITE, "the day's allowance");
+    k.run_task(|| 11, &task).unwrap();
+    // 接著是成長：落實提案
+    let a = k.agenda(20).unwrap();
+    let borg_kernel::agenda::Agenda::Started { task, drive } = a else {
+        panic!("{a:?}")
+    };
+    assert_eq!(drive, "growth");
+    let prop = std::fs::read_to_string(g.join("mind/proposals/lesson-exp-a.md")).unwrap();
+    assert!(prop.contains("status: in_progress") && prop.contains(&format!("task: {task}")));
+    assert!(
+        k.task(&task).unwrap().budget < NANITE,
+        "less left after the first task"
+    );
+    assert_eq!(
+        k.run_task(|| 21, &task).unwrap(),
+        StepResult::Finished(TaskOutcome::Success)
+    );
+    assert_eq!(
+        std::fs::read_to_string(g.join("mind/playbooks/data.md")).unwrap(),
+        pb
+    );
+    assert!(
+        std::fs::read_to_string(g.join("mind/proposals/lesson-exp-a.md"))
+            .unwrap()
+            .contains("status: applied")
+    );
+    assert!(k.log().events().iter().any(|e| matches!(
+        &e.body,
+        EventBody::GenomeChange { path, scope, .. } if path == "mind/playbooks/data.md" && scope == "playbook:data"
+    )));
+    // 當天的額度用完就不再發起
+    k.cfg.agenda_daily = k.proactive_spent_today(30);
+    assert_eq!(
+        k.agenda(30).unwrap(),
+        borg_kernel::agenda::Agenda::OverBudget
     );
 }

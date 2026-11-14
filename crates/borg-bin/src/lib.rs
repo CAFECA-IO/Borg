@@ -135,6 +135,38 @@ pub struct DronedConfig {
     /// 認知循環的 8 個階段（PLAN §6；預設開啟）。
     #[serde(default = "d_true")]
     pub stages: bool,
+    /// `[agenda]`：主動議程（PLAN §5；預設開啟，一天 1 nanite，驅力 maintenance、growth）。
+    #[serde(default)]
+    pub agenda: AgendaConfig,
+}
+
+/// `[agenda]`：`enabled = true`、`daily_nanite = 1`、`drives = ["maintenance", "growth"]`。
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct AgendaConfig {
+    #[serde(default = "d_true")]
+    pub enabled: bool,
+    #[serde(default = "d_daily")]
+    pub daily_nanite: u64,
+    #[serde(default = "d_drives")]
+    pub drives: Vec<String>,
+}
+
+impl Default for AgendaConfig {
+    fn default() -> AgendaConfig {
+        AgendaConfig {
+            enabled: true,
+            daily_nanite: d_daily(),
+            drives: d_drives(),
+        }
+    }
+}
+
+fn d_daily() -> u64 {
+    1
+}
+
+fn d_drives() -> Vec<String> {
+    vec!["maintenance".into(), "growth".into()]
 }
 
 /// `[embed]`：`url = "http://127.0.0.1:11434/v1"`、`model = "qwen3-embedding:0.6b"`。
@@ -442,6 +474,7 @@ pub fn init(o: &InitOptions) -> Result<PathBuf, String> {
         embed: None,
         context: Default::default(),
         stages: true,
+        agenda: AgendaConfig::default(),
     };
     let path = o.root.join("droned.toml");
     if !path.exists() {
