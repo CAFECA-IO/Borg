@@ -34,6 +34,8 @@ pub struct SleepReport {
     pub reviewed: usize,
     pub text: String,
     pub lessons: crate::lessons::LessonReport,
+    pub reviews: Vec<crate::gate::Review>,
+    pub repro: Vec<crate::failure::Repro>,
 }
 
 #[derive(serde::Deserialize, Default)]
@@ -359,7 +361,11 @@ impl Kernel {
         }
 
         // 教訓的路由、自動升級與反模式檢查（確定性）
+        // 失敗管線：重現呼叫工具出錯的步驟、換上一版判斷是不是工具的錯（歸因供下面的升級使用）
+        let repro = self.reproduce_failures(now, since_last)?;
         let lessons = self.process_lessons(now, since_last)?;
+        // 修正閘門：修改後指標變差的退回（PLAN §9.7.8）
+        let reviews = self.review_changes(now)?;
 
         // 2. 當天的任務（上一次睡眠之後結束的）
         let records = self.task_records();
@@ -521,6 +527,33 @@ impl Kernel {
             if changes.is_empty() { "（沒有）".into() } else { changes.join("\n") },
             lessons.markdown()
         );
+        let text = if repro.is_empty() {
+            text
+        } else {
+            format!(
+                "{text}\n## 失敗的重現\n\n{}\n",
+                repro
+                    .iter()
+                    .map(|r| format!(
+                        "- 任務 {} 第 {} 步（tool {}）：歸到 {}",
+                        r.task, r.step, r.tool, r.layer
+                    ))
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            )
+        };
+        let text = if reviews.is_empty() {
+            text
+        } else {
+            format!(
+                "{text}\n## 修正閘門\n\n{}\n",
+                reviews
+                    .iter()
+                    .map(|r| format!("- {} {}：{}（{}）", r.id, r.path, r.verdict, r.detail))
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            )
+        };
         let report = self.blobs.put(text.as_bytes())?;
         self.log.append(
             now,
@@ -542,6 +575,8 @@ impl Kernel {
             reviewed,
             text,
             lessons,
+            reviews,
+            repro,
         })
     }
 }

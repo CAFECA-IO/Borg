@@ -42,6 +42,7 @@
 | Locutus 協定（請求、回覆簽章、計量） | `LocutusRequest`、`LocutusReply`、`P2pLocutus`、`Meter` | `borg-locutus` |
 | 基本能力（sys、sense、mem）；分出執行器平行執行 | `Executor`（`fork`）、`SandboxExecutor`、`sense_self`、`recall` | `borg-organs` |
 | 任務迴圈、裁決者、審查、重播 | `Kernel`、`KernelConfig`、`daemon::spawn` | `borg-kernel` |
+| 修改基因組（修正閘門）、修改後的判斷與退回、失敗的重現 | `Kernel::apply_change`、`review_changes`、`reproduce_failures` | `borg-kernel::gate`、`failure` |
 | 決策紀錄（從日誌推導）、錯誤的出現紀錄、提案 | `Kernel::decision_log`、`occurrences`、`proposals` | `borg-kernel::decisions`、`lessons` |
 | 金鑰保存：TPM 封存密碼、v3 keystore、載入金鑰（正式鏈拒絕明文）、行程保護 | `SealedPassword`、`Sealed`、`v3::encrypt`／`decrypt`、`load_secret`、`Password`、`allow_plaintext`、`harden_process`、`write_new_private` | `borg-keystore`（鏈的 workspace 以路徑使用） |
 | 工具發布、安裝、勘誤 | `toolpkg::publish`／`install`／`check_errata` | `borg-bin` |

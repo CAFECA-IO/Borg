@@ -3579,3 +3579,170 @@ fn a_planted_wrong_knowledge_page_is_disputed_with_its_downstream() {
     assert!(rep.text.contains("knowledge 的真值維護"));
     assert!(truth.contains("歸到 knowledge"), "{truth}");
 }
+
+/// 修正閘門（PLAN §9.7.8）：套用前檢查（條文檢驗提示、工具、knowledge 的依據、已驗證的頁、playbook 格式）；
+/// 套用後同範圍的成功率變差就自動退回修改前的內容。
+#[test]
+fn the_correction_gate_checks_changes_and_reverts_ones_that_make_things_worse() {
+    let done = r#"{"action":"done","summary":"好了"}"#;
+    let abandon = r#"{"action":"abandon","reason":"缺少完成所需的資訊且無法取得","tried":["試過"],"next":["請提供"]}"#;
+    let mut replies: Vec<&str> = vec![done; 3];
+    replies.extend([abandon; 5]);
+    replies.push(r#"{"action":"done","summary":"{\"adopted\":[],\"rejected\":[],\"todo\":[]}"}"#);
+    let loc = Script::new("loc-a", &replies);
+    let mut k = kernel(
+        "gate",
+        chain_with_directive(),
+        vec![loc],
+        Box::new(LocalExecutor),
+    );
+    let g = k.cfg.genome_dir.clone();
+    std::fs::create_dir_all(g.join("mind")).unwrap();
+    std::fs::create_dir_all(g.join("knowledge/tw")).unwrap();
+    std::fs::write(g.join("mind/creed.md"), "原本的準則\n").unwrap();
+    std::fs::write(
+        g.join("knowledge/tw/vat.md"),
+        "---\ntitle: 營業稅\nstatus: verified\n---\n稅率 5%〔實測：#1〕\n",
+    )
+    .unwrap();
+    // 套用前的檢查
+    let refused = |r: Result<String, KernelError>| r.unwrap_err().to_string();
+    assert!(
+        refused(k.apply_change(1, "mind/directive-check.md", "x", "mind", "t"))
+            .contains("平台簽章")
+    );
+    assert!(refused(k.apply_change(1, "tool/x/run", "x", "tool:x", "t")).contains("tool save"));
+    assert!(refused(k.apply_change(
+        1,
+        "knowledge/tw/new.md",
+        "---\ntitle: 新\n---\n沒有依據",
+        "knowledge:knowledge/tw/new.md",
+        "t"
+    ))
+    .contains("依據"));
+    assert!(refused(k.apply_change(
+        1,
+        "knowledge/tw/vat.md",
+        "---\ntitle: 營業稅\nsources: 某網站\n---\n稅率 6%",
+        "knowledge:knowledge/tw/vat.md",
+        "t"
+    ))
+    .contains("實測"));
+    assert!(
+        refused(k.apply_change(1, "mind/playbooks/x.md", "沒有步驟", "playbook:x", "t"))
+            .contains("playbook")
+    );
+    // 修改前 3 個任務都成功
+    for i in 0..3u64 {
+        let id = k
+            .create_task(10 + i, "例行工作", "owner", None, None)
+            .unwrap();
+        k.run_task(|| 11 + i, &id).unwrap();
+    }
+    let id = k
+        .apply_change(20, "mind/creed.md", "新的準則\n", "mind", "睡眠反思建議")
+        .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(g.join("mind/creed.md")).unwrap(),
+        "新的準則\n"
+    );
+    // 修改後 5 個任務都失敗：睡眠時退回
+    for i in 0..5u64 {
+        let t = k
+            .create_task(30 + i, "例行工作", "owner", None, None)
+            .unwrap();
+        k.run_task(|| 31 + i, &t).unwrap();
+    }
+    let r = k.sleep(86_400).unwrap();
+    assert_eq!(r.reviews.len(), 1, "{}", r.text);
+    assert_eq!(
+        (r.reviews[0].id.as_str(), r.reviews[0].verdict.as_str()),
+        (id.as_str(), "reverted")
+    );
+    assert_eq!(
+        std::fs::read_to_string(g.join("mind/creed.md")).unwrap(),
+        "原本的準則\n"
+    );
+    assert!(r.text.contains("修正閘門"));
+    // 已經判斷過的不再判斷
+    assert!(k.review_changes(2 * 86_400).unwrap().is_empty());
+}
+
+/// 失敗管線的重現與逐層替換（PLAN §9.7.1）：呼叫工具出錯而失敗的任務，睡眠時在還原的檢查點重跑；
+/// 重現得出來、上一版通過 → 歸到工具並退回上一版。
+#[test]
+fn a_buggy_tool_version_is_reproduced_attributed_and_rolled_back() {
+    let r = root("repro");
+    let bin = r.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    std::fs::write(bin.join("tool"), TOOL_STUB).unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(bin.join("tool"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut cfg = KernelConfig::new("drone-1", &r);
+    cfg.checklist_before_done = false;
+    cfg.assess_progress = false;
+    cfg.verify_before_done = false;
+    cfg.tool_bin = Some(bin);
+    let g = cfg.genome_dir.clone();
+    let put = |dir: &std::path::Path, ver: &str, body: &str| {
+        std::fs::create_dir_all(dir).unwrap();
+        std::fs::write(
+            dir.join("TOOL.md"),
+            format!("---\nname: count\npurpose: 數行數\nversion: {ver}\nparams: <檔案>\n---\n"),
+        )
+        .unwrap();
+        std::fs::write(dir.join("run"), body).unwrap();
+        std::fs::set_permissions(dir.join("run"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    };
+    put(
+        &g.join("tool/.versions/count/1.0.0"),
+        "1.0.0",
+        "#!/bin/sh\nwc -l < \"$1\"\n",
+    );
+    put(
+        &g.join("tool/count"),
+        "1.1.0",
+        "#!/bin/sh\necho broken >&2\nexit 3\n",
+    );
+    let loc = Script::new(
+        "loc-a",
+        &[
+            r#"{"action":"write","path":"a.txt","content":"1\n2\n"}"#,
+            r#"{"action":"run","shell":"tool count a.txt"}"#,
+            r#"{"action":"abandon","reason":"缺少完成所需的資訊且無法取得：工具壞了","tried":["tool count：exit 3"],"next":["修工具"]}"#,
+            r#"{"action":"done","summary":"{\"adopted\":[],\"rejected\":[],\"todo\":[]}"}"#,
+        ],
+    );
+    let mut pool = Pool::new(Box::new(ApproxTokenizer));
+    pool.add(Box::new(loc), None);
+    let mut k = Kernel::with_parts(
+        cfg,
+        EventLog::in_memory(),
+        BlobStore::in_memory(),
+        Box::new(chain_with_directive()),
+        pool,
+        Box::new(LocalExecutor),
+    );
+    k.refresh_directives(1).unwrap();
+    let id = k
+        .create_task(10, "數 a.txt 的行數", "owner", None, None)
+        .unwrap();
+    assert_eq!(
+        k.run_task(|| 11, &id).unwrap(),
+        StepResult::Finished(TaskOutcome::Abandoned)
+    );
+    let rep = k.sleep(86_400).unwrap();
+    assert_eq!(rep.repro.len(), 1, "{}", rep.text);
+    assert_eq!(
+        (rep.repro[0].layer.as_str(), rep.repro[0].tool.as_str()),
+        ("tool", "count")
+    );
+    assert!(std::fs::read_to_string(g.join("tool/count/TOOL.md"))
+        .unwrap()
+        .contains("version: 1.0.0"));
+    assert!(k.log().events().iter().any(|e| matches!(
+        &e.body,
+        EventBody::Attribution { layer, earliest_step: Some(2) } if layer == "tool"
+    ) && e.task.as_deref() == Some(id.as_str())));
+    assert!(rep.text.contains("失敗的重現"));
+}

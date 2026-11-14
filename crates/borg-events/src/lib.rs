@@ -232,6 +232,21 @@ pub enum EventBody {
         id: String,
         route: String,
     },
+    /// 經過修正閘門的基因組修改（PLAN §9.7.8）：修改前（沒有是 None）、後的內容與判斷指標的範圍。
+    GenomeChange {
+        id: String,
+        path: String,
+        before: Option<Hash32>,
+        after: Hash32,
+        scope: String,
+        reason: String,
+    },
+    /// 修改後的判斷：`kept` 或 `reverted`（指標變差，退回修改前）。
+    GenomeReview {
+        id: String,
+        verdict: String,
+        detail: String,
+    },
     /// 決策紀錄（PLAN §6.4）：由 Kernel 從日誌推導的表格（blob）與列數；委託交付時附上 `content`。
     DecisionLog {
         content: Hash32,

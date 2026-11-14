@@ -59,6 +59,8 @@
 | `lesson_routed` | `id`, `route` | 正式的經驗依強度路由（`tool:<名稱>`、`playbook:<id>`、`directive`、`knowledge`） |
 | `escalated` | `key`, `route`, `events` | 同類錯誤 30 天內出現在 3 個任務，自動升級成修改建議 |
 | `decision_log` | `content`, `rows` | 由日誌推導的決策紀錄（blob） |
+| `genome_change` | `id`, `path`, `before`, `after`, `scope`, `reason` | 經過修正閘門的基因組修改 |
+| `genome_review` | `id`, `verdict`, `detail` | 修改後的判斷：`kept` 或 `reverted` |
 | `task_end` | `outcome` | 結果類型（下表） |
 
 `task_end.outcome`：`success`、`abandoned`（判斷無法完成）、`steps_exhausted`、`budget_exhausted`、`directive_stopped`、`sandbox_unavailable`、`execution_error`、`cancelled`。

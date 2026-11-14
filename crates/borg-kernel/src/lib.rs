@@ -8,6 +8,8 @@
 pub mod daemon;
 pub mod decisions;
 pub mod experience;
+pub mod failure;
+pub mod gate;
 pub mod lessons;
 pub mod providers;
 pub mod task;
@@ -2098,7 +2100,12 @@ impl Kernel {
             },
         )?;
         let r = if verb == "save" {
-            tools.install(&lexical(&workdir.join(arg))).map(|m| {
+            let r = tools.install(&lexical(&workdir.join(arg)));
+            if r.is_ok() {
+                // 修正閘門（PLAN §9.7.8）：之後依呼叫的失敗率判斷，變差就退回上一版
+                self.note_tool_saved(now, &name)?;
+            }
+            r.map(|m| {
                 format!(
                     "已存入 {} {}（自我測試通過）。之後以 `tool {}` 使用。",
                     m.name, m.version, m.name

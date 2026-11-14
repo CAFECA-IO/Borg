@@ -83,7 +83,8 @@
 | 委託報酬 ≥ 480 nanite 的跨模型審閱 | ⏳ | 需要鏈上的委託報酬，隨 M6 |
 | 主張分級（PLAN §6.4）：主張後面標〔實測：#事件、檔案:行號、commit〕〔推論〕〔猜測〕；done 時 Kernel 檢查實測的證據能解析（事件屬於這個任務或它的子任務、檔案在工作目錄且有那一行）、引用的網址是這個任務讀過的，不合格退回（最多 2 次，之後交付時註明）；knowledge 頁標 `verified` 卻不是全部由實測支持時，睡眠降為 `unverified` | ✅ | `measured_claims_need_evidence_and_verified_pages_need_measured_claims`；`borg-mind::claims` 單元測試。Vinculum commit 在 M7 才能查，先接受格式正確的；子任務的摘要另有消毒，不檢查 |
 | knowledge 的真值維護（PLAN §9.7.2）：frontmatter 的 `status`、`reverify_after`（或 `valid_until`）、`derived_from`；到期 → `stale`；歸到 knowledge 的錯誤 → 任務用過的頁標 `disputed` 並依 `derived_from` 傳播到所有下游；互相檢索得到的兩頁同一個「名稱＋數值」不同 → 兩頁 `disputed`；檢索時 `retracted` 不出現、`stale`／`disputed` 排後面並註明 | ✅ | `a_planted_wrong_knowledge_page_is_disputed_with_its_downstream`；`borg-memory::truth` 單元測試。睡眠時執行，結果寫進成長報告 |
-| 失敗管線其餘：重現、逐層替換、修正閘門（修正後指標變差自動退回） | ⏳ | 下一步 |
+| 修正閘門（PLAN §9.7.8）：`Kernel::apply_change` 套用前檢查——`directive-check.md` 不能改、`tool/` 只能經 `tool save`、knowledge 要附依據（`sources` 或附證據的實測）、`verified` 頁只能以全部實測的內容取代、playbook 要能解析；每次修改記 `GenomeChange`。睡眠時比較修改前後同範圍的指標（工具的呼叫失敗率、playbook／knowledge／mind 的任務成功率），修改後 ≥ 5 次且變差超過 10 個百分點就退回（工具退回上一版，沒有就停用），記 `GenomeReview` | ✅ | `the_correction_gate_checks_changes_and_reverts_ones_that_make_things_worse`。M0 評估集接上後，playbook 與提示的修改在套用前另外跑一次 |
+| 重現與逐層替換（工具層，PLAN §9.7.1）：失敗任務中呼叫工具出錯的步驟，睡眠時在暫存目錄還原檢查點、經行動管線重跑（需要裁決的不重跑）；重現不出來 → 環境；重現得出來而上一版通過 → 工具，退回上一版 | ✅ | `a_buggy_tool_version_is_reproduced_attributed_and_rolled_back`。知識與模型層由進度評估歸因（模型重跑要花推論費，留給之後） |
 | 8 階段與驅力、議程 | ⏳ | |
 
 上下文預算的說明：
