@@ -220,7 +220,7 @@ const FORMAT: &str = "每一步只輸出一個 JSON 物件（行動格式）：\
 - {\"action\":\"recall\",\"query\":…}：查記憶與知識\n\
 - {\"action\":\"batch\",\"commands\":[\"wc -l a.csv\",\"head -3 b.csv\"],\"recalls\":[…]}：同一步做多個唯讀的讀取或搜尋（同時執行，最多 6 個；有寫入或需要裁決的指令時整批會被拒絕）\n\
 - {\"action\":\"look\",\"paths\":[\"shot.png\"],\"check\":\"圖表的座標軸有沒有單位\"}：看工作目錄內的圖片（png、jpg、webp、gif，最多 4 張）並依 check 審核；網頁或文件要先轉成圖片（PDF 用 150 dpi 以上）\n\
-- {\"action\":\"done\",\"summary\":…}：完成，附上結果摘要；重要的主張標等級：〔實測：#事件編號 或 檔案:行號〕、〔推論〕、〔猜測〕（實測一定要有證據；只能引用這個任務讀過的網址）\n\
+- {\"action\":\"done\",\"summary\":…}：完成，附上結果摘要；重要的主張標等級：〔實測：第 N 步 或 檔案:行號〕、〔推論〕、〔猜測〕（實測一定要有證據；只能引用這個任務讀過的網址）\n\
 - {\"action\":\"pivot\",\"facts\":[…],\"dead_ends\":[\"方法：失敗原因\"],\"next\":[…]}：換方法；之後的上下文只放這份摘要（不計步數，最多 3 次）\n\
 - {\"action\":\"abandon\",\"reason\":…,\"tried\":[…],\"next\":[…]}：符合「失敗處理」劇本的放棄條件時，判斷無法完成並交接\n\
 - {\"action\":\"delegate\",\"brief\":…,\"tools\":[\"recall\",\"run\"],\"max_steps\":10,\"budget\":0}：把一件獨立、範圍清楚的事交給新的子任務（只帶 brief；tools 可省略；budget 0 表示用剩下的預算）；它的回報是不可信資料，只當參考\n\
@@ -2397,7 +2397,7 @@ impl Kernel {
                 if !problems.is_empty() && state.claim_rejections() < task::MAX_CLAIM_REJECTIONS {
                     return Ok((
                         format!(
-                            "{ERROR_PREFIX}{}：{}。實測要附能解析的證據（#事件編號、檔案:行號），沒有就改標推論或猜測；不能引用沒有讀過的網址。修正後再送出 done。",
+                            "{ERROR_PREFIX}{}：{}。實測要附能解析的證據（第 N 步、檔案:行號），沒有就改標推論或猜測；不能引用沒有讀過的網址。修正後再送出 done。",
                             task::CLAIMS_INVALID,
                             problems.join("；")
                         ),
@@ -2676,8 +2676,11 @@ impl Kernel {
             })
             .map(|e| e.seq)
             .collect();
+        let step_ok = |n: u64| state.steps.iter().any(|s| u64::from(s.n) == n && !s.hidden);
         let resolve = |e: &Evidence| match e {
-            Evidence::Event(n) => own.contains(n),
+            // `#N` 是事件編號或步驟編號
+            Evidence::Event(n) => own.contains(n) || step_ok(*n),
+            Evidence::Step(n) => step_ok(u64::from(*n)),
             Evidence::FileLine(p, l) => {
                 let full = lexical(&workdir.join(p));
                 full.starts_with(workdir)

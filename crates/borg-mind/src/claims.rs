@@ -30,7 +30,10 @@ impl Grade {
 /// 證據指標。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Evidence {
+    /// `#N`：事件編號，或這個任務的第 N 步（模型常以步驟編號引用）。
     Event(u64),
+    /// 「第 N 步」「step N」。
+    Step(u32),
     FileLine(String, u32),
     Commit(String),
     /// 看不懂的指標（原文）。
@@ -46,25 +49,86 @@ pub struct Claim {
     pub evidence: Vec<Evidence>,
 }
 
-fn parse_evidence(s: &str) -> Evidence {
+fn digits_at(cs: &[char], mut i: usize) -> Option<(u64, usize)> {
+    while i < cs.len() && cs[i] == ' ' {
+        i += 1;
+    }
+    let start = i;
+    while i < cs.len() && cs[i].is_ascii_digit() {
+        i += 1;
+    }
+    (i > start)
+        .then(|| cs[start..i].iter().collect::<String>().parse().ok())
+        .flatten()
+        .map(|n| (n, i))
+}
+
+/// 一段證據文字裡的指標：`#N`、「第 N 步」、`step N`、`檔案:行`（或 `檔案:起-迄`，取迄）、`commit <hex>`。
+/// 模型常把指標寫在說明文字裡（「第 3 步 tar 建立成功」），所以在整段裡找；找不到就是 `Unknown`。
+fn parse_evidence(s: &str) -> Vec<Evidence> {
     let s = s.trim();
-    if let Some(n) = s.strip_prefix('#').and_then(|n| n.parse().ok()) {
-        return Evidence::Event(n);
+    let cs: Vec<char> = s.chars().collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < cs.len() {
+        if cs[i] == '#' {
+            if let Some((n, j)) = digits_at(&cs, i + 1) {
+                out.push(Evidence::Event(n));
+                i = j;
+                continue;
+            }
+            // 「#第3步」
+        }
+        if cs[i] == '第' {
+            if let Some((n, j)) = digits_at(&cs, i + 1) {
+                let mut k = j;
+                while k < cs.len() && cs[k] == ' ' {
+                    k += 1;
+                }
+                if k < cs.len() && cs[k] == '步' {
+                    out.push(Evidence::Step(n as u32));
+                    i = k + 1;
+                    continue;
+                }
+            }
+        }
+        i += 1;
     }
     let lower = s.to_lowercase();
-    if let Some(h) = lower.strip_prefix("commit").map(str::trim) {
-        if (7..=64).contains(&h.len()) && h.chars().all(|c| c.is_ascii_hexdigit()) {
-            return Evidence::Commit(h.to_owned());
+    for (i, _) in lower.match_indices("step") {
+        let rest: Vec<char> = lower[i + 4..].chars().collect();
+        if let Some((n, _)) = digits_at(&rest, 0) {
+            out.push(Evidence::Step(n as u32));
         }
     }
-    if let Some((path, line)) = s.rsplit_once(':') {
-        if let Ok(l) = line.trim().parse::<u32>() {
-            if !path.is_empty() && !path.contains(char::is_whitespace) && l > 0 {
-                return Evidence::FileLine(path.to_owned(), l);
+    let words: Vec<&str> = s
+        .split(|c: char| c.is_whitespace() || "（）()「」".contains(c))
+        .filter(|w| !w.is_empty())
+        .collect();
+    for (k, w) in words.iter().enumerate() {
+        let wl = w.to_lowercase();
+        if wl == "commit" {
+            if let Some(h) = words.get(k + 1) {
+                if (7..=64).contains(&h.len()) && h.chars().all(|c| c.is_ascii_hexdigit()) {
+                    out.push(Evidence::Commit(h.to_lowercase()));
+                }
+            }
+            continue;
+        }
+        let w = w.trim_end_matches(['。', '；', '：']);
+        if let Some((path, line)) = w.rsplit_once(':') {
+            let end = line.rsplit('-').next().unwrap_or(line);
+            if let Ok(l) = end.trim().parse::<u32>() {
+                if !path.is_empty() && !path.starts_with('#') && l > 0 && path.contains('.') {
+                    out.push(Evidence::FileLine(path.to_owned(), l));
+                }
             }
         }
     }
-    Evidence::Unknown(s.to_owned())
+    if out.is_empty() && !s.is_empty() {
+        out.push(Evidence::Unknown(s.to_owned()));
+    }
+    out
 }
 
 /// 解析文字裡的主張標記。
@@ -96,10 +160,10 @@ pub fn parse(text: &str) -> Vec<Claim> {
             if let Some(grade) = grade {
                 let evidence = tail
                     .map(|t| {
-                        t.split(['、', ',', '，'])
+                        t.split(['、', ',', '，', '；', ';'])
                             .map(str::trim)
                             .filter(|x| !x.is_empty())
-                            .map(parse_evidence)
+                            .flat_map(parse_evidence)
                             .collect()
                     })
                     .unwrap_or_default();
@@ -135,6 +199,7 @@ pub fn invalid(claims: &[Claim], resolve: impl Fn(&Evidence) -> bool) -> Vec<Str
                 .filter(|e| !resolve(e))
                 .map(|e| match e {
                     Evidence::Event(n) => format!("#{n}"),
+                    Evidence::Step(n) => format!("第 {n} 步"),
                     Evidence::FileLine(p, l) => format!("{p}:{l}"),
                     Evidence::Commit(h) => format!("commit {h}"),
                     Evidence::Unknown(s) => s.clone(),
@@ -213,6 +278,21 @@ mod tests {
         assert_eq!(c[1].grade, Grade::Inferred);
         assert_eq!(c[2].grade, Grade::Guess);
         assert_eq!(c[3].evidence, vec![Evidence::Commit("3f2a9c1d".into())]);
+        // 模型常見的寫法：步驟編號、行號範圍、寫在說明裡的指標
+        let c = parse("A〔實測：第 3 步 tar 建立成功；#第7步、errors.csv:2-4〕 B〔實測：#4 #7〕");
+        assert_eq!(
+            c[0].evidence,
+            vec![
+                Evidence::Step(3),
+                Evidence::Step(7),
+                Evidence::FileLine("errors.csv".into(), 4)
+            ]
+        );
+        assert_eq!(c[1].evidence, vec![Evidence::Event(4), Evidence::Event(7)]);
+        assert!(matches!(
+            &parse("C〔實測：驗證程式執行結果〕")[0].evidence[0],
+            Evidence::Unknown(_)
+        ));
         // 其他方括號不是主張
         assert!(parse("見 [README] 與 [1]").is_empty());
     }

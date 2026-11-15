@@ -40,7 +40,8 @@ pub const VERIFY_NUDGE: &str = "宣告完成前請先檢查結果";
 /// 主張分級不合格時 done 的回覆開頭（PLAN §6.4）。
 pub const CLAIMS_INVALID: &str = "主張分級不合格";
 /// 主張分級不合格最多退回幾次（之後照常接受，並在結果註明）。
-pub const MAX_CLAIM_REJECTIONS: usize = 2;
+/// 一次就好：每次退回都用掉一步，小的步數上限（例如 8）會因此用盡（2026-11-15 M4 驗收）。
+pub const MAX_CLAIM_REJECTIONS: usize = 1;
 /// 刪除沒有快照的資料、但還沒有唯讀預覽時的訊息開頭。
 pub const DELETE_NEEDS_PREVIEW: &str = "刪除工作目錄外、沒有快照的資料前，需要先預覽";
 /// 沒有可用的視覺 Locutus 時 `look` 的訊息開頭。

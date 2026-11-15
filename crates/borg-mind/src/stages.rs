@@ -121,6 +121,8 @@ pub fn parse_strategies(text: &str) -> Vec<Strategy> {
 /// 可行性檢查的一項。
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Check {
+    /// 做法中的指令違反指令（Kernel 的指令檢驗）：一律排除。
+    pub forbidden: bool,
     pub capable: bool,
     pub resources_ok: bool,
     pub risks: Vec<String>,
@@ -131,6 +133,7 @@ pub struct Check {
 pub fn parse_feasibility(text: &str, n: usize) -> (Vec<Check>, String) {
     let mut out = vec![
         Check {
+            forbidden: false,
             capable: true,
             resources_ok: true,
             risks: vec![],
@@ -169,6 +172,7 @@ pub enum Go {
 
 pub fn decide(strategies: &[Strategy], checks: &[Check], value: f64, owner_task: bool) -> Go {
     let mut best: Option<(usize, f64)> = None;
+    let mut fallback: Option<(usize, f64)> = None;
     let mut why = Vec::new();
     for (i, s) in strategies.iter().enumerate() {
         let c = checks.get(i).cloned().unwrap_or(Check {
@@ -176,6 +180,11 @@ pub fn decide(strategies: &[Strategy], checks: &[Check], value: f64, owner_task:
             resources_ok: true,
             ..Check::default()
         });
+        let ev = s.p_success * value - s.nanite;
+        if c.forbidden {
+            why.push(format!("{}：違反指令", s.name));
+            continue;
+        }
         if !c.capable || !c.resources_ok {
             why.push(format!(
                 "{}：{}",
@@ -186,12 +195,19 @@ pub fn decide(strategies: &[Strategy], checks: &[Check], value: f64, owner_task:
                     "身體資源不足"
                 }
             ));
+            if fallback.is_none_or(|(_, b)| ev > b) {
+                fallback = Some((i, ev));
+            }
             continue;
         }
-        let ev = s.p_success * value - s.nanite;
         if best.is_none_or(|(_, b)| ev > b) {
             best = Some((i, ev));
         }
+    }
+    // 主人交辦的任務不在行動前放棄：模型自評「做不到」只是風險，照樣試最好的做法；放棄前要交接給主人確認
+    // （PLAN §6.1），由之後的任務自檢處理（2026-11-15 M4 驗收：小模型在行動前就自評做不到而放棄）
+    if best.is_none() && owner_task {
+        best = fallback;
     }
     match best {
         None if strategies.is_empty() => Go::Go { index: 0, ev: 0.0 },
@@ -256,7 +272,10 @@ pub fn plan_section(
         }
     }
     if !stop_loss.is_empty() {
-        t.push_str(&format!("\n停損點：{stop_loss}"));
+        // 停損點只在花費或步數接近上限時適用：小模型會把一次錯誤當成停損而直接放棄（2026-11-15 M4 驗收）
+        t.push_str(&format!(
+            "\n停損點（花費或步數接近上限時才適用；一般的錯誤先修正再繼續）：{stop_loss}"
+        ));
     }
     for n in notes {
         t.push_str(&format!("\n注意：{n}"));
@@ -334,7 +353,19 @@ mod tests {
             Go::Go { index: 1, ev: 7.0 }
         );
         assert!(
-            matches!(decide(&v[..1], std::slice::from_ref(&no), 10.0, true), Go::NoGo(w) if w.contains("能力不足"))
+            matches!(decide(&v[..1], std::slice::from_ref(&no), 10.0, false), Go::NoGo(w) if w.contains("能力不足"))
+        );
+        // 主人交辦的：自評做不到仍然試；違反指令的一律排除
+        assert!(matches!(
+            decide(&v[..1], std::slice::from_ref(&no), 10.0, true),
+            Go::Go { index: 0, .. }
+        ));
+        let bad = Check {
+            forbidden: true,
+            ..ok.clone()
+        };
+        assert!(
+            matches!(decide(&v[..1], std::slice::from_ref(&bad), 10.0, true), Go::NoGo(w) if w.contains("違反指令"))
         );
         // EV 不是正的：自己找的工作不做，主人交辦的照做
         assert!(matches!(

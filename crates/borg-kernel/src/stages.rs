@@ -216,10 +216,7 @@ impl Kernel {
         let chosen = loop {
             match sg::decide(&strategies, &checks, value, owner_task) {
                 Go::NoGo(why) => {
-                    let all_forbidden = !notes.is_empty()
-                        && checks.iter().all(|c| {
-                            !c.capable || c.risks.iter().any(|r| r.starts_with("違反指令"))
-                        });
+                    let all_forbidden = !checks.is_empty() && checks.iter().all(|c| c.forbidden);
                     self.record_stage(now, id, sg::DECISION, &format!("no-go：{why}"))?;
                     let h = state.handoff(&format!("判斷可行性：no-go（{why}）"), &[], &[]);
                     std::fs::write(workdir.join(HANDOFF_FILE), h)?;
@@ -240,8 +237,9 @@ impl Kernel {
                         .ok_or_else(|| KernelError::Standstill("no engine".into()))?;
                     let forbidden: Vec<String> = sg::commands(s)
                         .into_iter()
+                        // 只看條文明確禁止的；寫在步驟裡、無法解析的片段（檔名、說明）不算
                         .filter(|c| match plan_run(&[], Some(c), &workdir) {
-                            RunPlan::Refused(_) => true,
+                            RunPlan::Refused(_) => false,
                             RunPlan::Check { checks, .. } => checks.iter().any(|a| {
                                 matches!(
                                     engine.evaluate(a, Default::default()),
@@ -263,8 +261,7 @@ impl Kernel {
                     self.record_stage(now, id, sg::DIRECTIVE, &n)?;
                     notes.push(n);
                     if let Some(c) = checks.get_mut(index) {
-                        c.capable = false;
-                        c.risks.push("違反指令".into());
+                        c.forbidden = true;
                     }
                 }
             }

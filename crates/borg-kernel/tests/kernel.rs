@@ -3471,7 +3471,6 @@ fn measured_claims_need_evidence_and_verified_pages_need_measured_claims() {
             r#"{"action":"run","argv":["cat","report.csv"]}"#,
             r#"{"action":"done","summary":"共 3 列〔實測：#99999〕"}"#,
             r#"{"action":"done","summary":"共 3 列〔實測：report.csv:3〕，格式依 https://spec.example/csv〔推論〕"}"#,
-            r#"{"action":"done","summary":"共 3 列〔實測：report.csv:3〕；應該夠用〔猜測〕"}"#,
             r#"{"action":"done","summary":"{\"adopted\":[],\"rejected\":[],\"todo\":[]}"}"#,
         ],
     );
@@ -3492,12 +3491,14 @@ fn measured_claims_need_evidence_and_verified_pages_need_measured_claims() {
         "{}",
         obs[2]
     );
+    // 只退回一次：第二次照常接受，在結果註明仍不合格的地方（沒讀過的網址）
     assert!(
-        obs[3].contains("沒有讀過的網址 https://spec.example/csv"),
+        obs[3].starts_with("共 3 列")
+            && obs[3].contains("主張分級仍不合格")
+            && obs[3].contains("沒有讀過的網址 https://spec.example/csv"),
         "{}",
         obs[3]
     );
-    assert!(obs[4].starts_with("共 3 列"), "{}", obs[4]);
     // verified 頁
     let dir = k.cfg.genome_dir.join("knowledge/x");
     std::fs::create_dir_all(&dir).unwrap();
@@ -3834,7 +3835,7 @@ fn the_eight_stages_plan_check_act_reflect_and_innovate() {
     assert_eq!(steps, 5, "{goals:?}");
     assert!(goals
         .iter()
-        .any(|g| g.contains("停損點：花費超過 1 nanite")));
+        .any(|g| g.contains("停損點") && g.contains("：花費超過 1 nanite")));
     // 反思：Kernel 的對帳與教訓
     assert!(
         st.stages["reflect-ledger"].contains("Success")
@@ -3867,7 +3868,7 @@ fn no_feasible_strategy_means_no_go_and_simple_tasks_only_understand() {
             r#"{"action":"done","summary":"下午三點"}"#,
         ],
     );
-    let id = k.create_task(1, LONG_TASK, "owner", None, None).unwrap();
+    let id = k.create_task(1, LONG_TASK, "user", None, None).unwrap();
     assert_eq!(
         k.run_task(|| 2, &id).unwrap(),
         StepResult::Finished(TaskOutcome::Abandoned)
