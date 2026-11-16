@@ -143,7 +143,18 @@ impl Kernel {
             self.record_stage(now, id, sg::PLAN, "")?;
             return Ok(None);
         };
-        if sg::is_simple(&state.request, state.playbook.is_some()) {
+        let variant = self.cfg.stage_variant.as_str();
+        let only_goal = variant == "goal"
+            || (variant == "long" && state.playbook.is_none() && state.max_steps < 15);
+        let u = if variant == "noaccept" {
+            sg::Understanding {
+                acceptance: vec![],
+                ..u
+            }
+        } else {
+            u
+        };
+        if only_goal || sg::is_simple(&state.request, state.playbook.is_some()) {
             let plan = sg::plan_section(Some(&u), None, "", &[]).unwrap_or_default();
             self.record_stage(now, id, sg::PLAN, &plan)?;
             return Ok(None);

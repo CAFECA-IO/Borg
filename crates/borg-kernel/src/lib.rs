@@ -87,6 +87,10 @@ pub struct KernelConfig {
     /// 認知循環的 8 個階段（PLAN §6；主人決定 2026-11-14 完整實作）：行動前的理解目的、思考策略、判斷可行性、
     /// 指令檢驗，結束時的反思與尋找創新。簡單任務只走理解目的。預設開啟。
     pub stages: bool,
+    /// 8 階段的變體（2026-11-16 主人要求以實驗找出調整方案）：`full`（全部）、`goal`（只做理解目的，
+    /// 不做策略與可行性；反思、創新照做）、`noaccept`（全部，但目標與計畫不放驗收清單）、`long`（題目的
+    /// 步數上限 ≥ 15 或對上 playbook 才走全部，其餘只做理解目的）。
+    pub stage_variant: String,
     /// 主動議程（PLAN §5）：心跳時閒置就依驅力挑一件主動工作（預設開啟，主人決定 2026-11-14）。
     pub agenda: bool,
     /// 主動任務一天（UTC）的推論花費上限（micro-nanite；預設 1 nanite）。
@@ -123,6 +127,7 @@ impl KernelConfig {
             sleep_at: Some(19 * 3600 + 17 * 60),
             context: borg_mind::context::Budget::default(),
             stages: true,
+            stage_variant: "full".into(),
             agenda: true,
             agenda_daily: NANITE,
             drives: vec!["maintenance".into(), "growth".into()],

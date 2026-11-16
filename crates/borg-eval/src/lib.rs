@@ -207,6 +207,10 @@ pub static CHECKLIST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicB
 /// 認知循環的 8 個階段（Kernel 預設開啟）；`--no-stages` 關閉，用來比較成本與通過率。
 pub static STAGES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
+/// 8 階段的變體（`--stages full|goal|noaccept|long`）與題目步數上限的覆寫（`--max-steps N`，0 = 照題目）。
+pub static STAGE_VARIANT: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+pub static MAX_STEPS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
 /// 放入種子基因組（預設開啟）；`--no-seed` 關閉，用來比較知識頁的效果。
 pub static SEED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
@@ -268,7 +272,11 @@ pub fn run_one(
         pool.failover_budget = t;
     }
     let mut kc = KernelConfig::new("drone-eval", &root);
-    kc.default_max_steps = task.max_steps;
+    let max_steps = match MAX_STEPS.load(std::sync::atomic::Ordering::Relaxed) {
+        0 => task.max_steps,
+        n => n,
+    };
+    kc.default_max_steps = max_steps;
     // 與 droned init 相同的種子基因組（準則、失敗處理劇本、臺灣在地知識…）；--no-seed 時不放
     if SEED.load(std::sync::atomic::Ordering::Relaxed) {
         for (rel, text) in borg_bin::SEED {
@@ -281,6 +289,12 @@ pub fn run_one(
     }
     kc.checklist_before_done = CHECKLIST.load(std::sync::atomic::Ordering::Relaxed);
     kc.stages = STAGES.load(std::sync::atomic::Ordering::Relaxed);
+    {
+        let v = STAGE_VARIANT.lock().unwrap_or_else(|e| e.into_inner());
+        if !v.is_empty() {
+            kc.stage_variant = v.clone();
+        }
+    }
     kc.tool_bin = borg_kernel::tool_bin_dir();
     let mut k =
         Kernel::open(kc.clone(), Box::new(chain), pool, exec()).map_err(|e| e.to_string())?;
@@ -292,7 +306,7 @@ pub fn run_one(
     };
     k.refresh_directives(now()).map_err(|e| e.to_string())?;
     let id = k
-        .create_task(now(), &task.request, "owner", Some(task.max_steps), None)
+        .create_task(now(), &task.request, "owner", Some(max_steps), None)
         .map_err(|e| e.to_string())?;
     let work = kc.work_root.join(&id);
     std::fs::create_dir_all(&work).map_err(|e| e.to_string())?;

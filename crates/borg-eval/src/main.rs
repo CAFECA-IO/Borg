@@ -308,6 +308,17 @@ fn run() -> Result<(), String> {
     if args.iter().any(|a| a == "--no-seed") {
         borg_eval::SEED.store(false, std::sync::atomic::Ordering::Relaxed);
     }
+    if let Some(v) = flag(&args, "--stages") {
+        if !matches!(v.as_str(), "full" | "goal" | "noaccept" | "long") {
+            return Err(format!("--stages: full, goal, noaccept or long, not {v}"));
+        }
+        *borg_eval::STAGE_VARIANT
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = v;
+    }
+    if let Some(n) = flag(&args, "--max-steps").and_then(|n| n.parse().ok()) {
+        borg_eval::MAX_STEPS.store(n, std::sync::atomic::Ordering::Relaxed);
+    }
     if args.iter().any(|a| a == "--no-stages") {
         borg_eval::STAGES.store(false, std::sync::atomic::Ordering::Relaxed);
     }

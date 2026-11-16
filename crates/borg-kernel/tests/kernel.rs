@@ -3984,3 +3984,42 @@ fn the_agenda_runs_maintenance_and_growth_within_a_daily_budget() {
         borg_kernel::agenda::Agenda::OverBudget
     );
 }
+
+/// 8 階段的變體（2026-11-16 實驗用）：`goal` 只做理解目的；`noaccept` 的目標與計畫不放驗收清單。
+#[test]
+fn stage_variants_skip_strategy_or_the_acceptance_list() {
+    let mut k = stages_kernel(
+        "stages-goal",
+        &[
+            r#"{"goal":"報表寫出列數","acceptance":["report.txt 存在"]}"#,
+            r#"{"action":"done","summary":"好"}"#,
+        ],
+    );
+    k.cfg.stage_variant = "goal".into();
+    let id = k.create_task(1, LONG_TASK, "owner", None, None).unwrap();
+    k.run_task(|| 2, &id).unwrap();
+    let st = k.task(&id).unwrap();
+    let names: Vec<&String> = st.stages.keys().collect();
+    assert_eq!(names, vec!["plan", "understand"]);
+    assert!(st.stages["plan"].contains("驗收清單"));
+
+    let mut k = stages_kernel(
+        "stages-noaccept",
+        &[
+            r#"{"goal":"報表寫出列數","acceptance":["report.txt 存在"]}"#,
+            r#"{"strategies":[{"name":"直接算","steps":["`wc -l data.txt`"],"nanite":0.1,"p_success":0.9}]}"#,
+            r#"{"assessments":[],"stop_loss":""}"#,
+            r#"{"action":"done","summary":"好"}"#,
+        ],
+    );
+    k.cfg.stage_variant = "noaccept".into();
+    let id = k.create_task(1, LONG_TASK, "owner", None, None).unwrap();
+    k.run_task(|| 2, &id).unwrap();
+    let st = k.task(&id).unwrap();
+    assert!(st.stages["plan"].contains("選定的做法：直接算"));
+    assert!(
+        !st.stages["plan"].contains("驗收清單"),
+        "{}",
+        st.stages["plan"]
+    );
+}
