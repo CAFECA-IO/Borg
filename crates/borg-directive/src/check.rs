@@ -9,7 +9,8 @@
 //! | `starts_with(s, prefix)` | 字串前綴 |
 //! | `allow_read(pattern)`、`allow_write(pattern)` | `fs.allow` 授權（`grants`）；在一般動作上求值時，動作是讀取或寫入且路徑符合才為真 |
 //!
-//! 變數：`name`、`class`、`path`、`host`、`argv0`、`amount`（micro-nanite），以及呼叫者提供的數值
+//! 變數：`name`、`class`、`path`、`host`、`argv0`、`amount`（micro-nanite）、動作的其他欄位（`attrs`，例如
+//! `data.contribute` 的 `type`、`domain`、`kind`），以及呼叫者提供的數值
 //! （例如 `Params` 的 `daily_limit`）。動作沒有這個欄位、變數不存在、型別不符或語法錯誤 → 無法求值（`Err`）：
 //! forbid 改交裁決者、allow 不生效，都不會因為寫錯而放行。
 
@@ -224,7 +225,10 @@ fn var(env: &Env<'_>, name: &str) -> Result<Value, String> {
             Value::Str(c.rsplit('/').next().unwrap_or(c).to_owned())
         }
         "amount" => Value::Int(i128::from(a.amount.ok_or_else(missing)?)),
-        _ => return Err(format!("unknown variable {name}")),
+        other => match a.attrs.get(other) {
+            Some(v) => Value::Str(v.clone()),
+            None => return Err(format!("unknown variable {name}")),
+        },
     })
 }
 
@@ -411,5 +415,34 @@ mod tests {
         };
         assert_eq!(check("allow_read('~/Reports/**')", &env), Ok(true));
         assert_eq!(check("allow_write('~/Reports/**')", &env), Ok(false));
+    }
+}
+
+#[cfg(test)]
+mod attr_tests {
+    use super::*;
+    use borg_types::{Action, ActionClass};
+
+    /// PLAN §9.6.2 的主人指令範例：只能貢獻 sft、shell、vision、directive，wwtp 與 client-* 領域不得貢獻。
+    #[test]
+    fn contribution_limits_read_action_attributes() {
+        let e = parse("!(type == 'sft' || type == 'shell' || type == 'vision' || type == 'directive') || domain == 'wwtp' || starts_with(domain, 'client-')").unwrap();
+        let vars = HashMap::new();
+        let forbidden = |ty: &str, domain: &str| {
+            let a = Action::new(ActionClass::PublicCommit, "data.contribute")
+                .with_attr("type", ty)
+                .with_attr("domain", domain);
+            eval(
+                &e,
+                &Env {
+                    action: Some(&a),
+                    vars: &vars,
+                },
+            ) == Ok(Value::Bool(true))
+        };
+        assert!(!forbidden("sft", "taiwan-labor"));
+        assert!(forbidden("corpus", "taiwan-labor"));
+        assert!(forbidden("sft", "wwtp"));
+        assert!(forbidden("shell", "client-acme"));
     }
 }

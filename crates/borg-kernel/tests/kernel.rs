@@ -4273,6 +4273,7 @@ fn questions_with_owner_data_are_blocked_and_the_stuck_ladder_is_in_the_header()
             r#"{"action":"ask_remote","question":"這行怎麼解析：王小明 台北市信義區松仁路 100 號 12 樓"}"#,
             r#"{"action":"ask_remote","question":"把中文地址拆成縣市、區、路、號、樓的欄位，Python 怎麼寫？聯絡 amy@example.com"}"#,
             r#"{"action":"ask_remote","question":"Python 要把「縣市 區 路名 號 樓」格式的中文地址拆成欄位，正規表示式怎麼寫？"}"#,
+            "可以用 (.+?[縣市])(.+?[區鄉鎮市])(.+?路)(\\d+號)(\\d+樓) 依序擷取",
             r#"{"action":"run","argv":["false"]}"#,
             r#"{"action":"run","argv":["false"]}"#,
             r#"{"action":"run","argv":["false"]}"#,
@@ -4306,7 +4307,8 @@ fn questions_with_owner_data_are_blocked_and_the_stuck_ladder_is_in_the_header()
         "{}",
         obs[1]
     );
-    assert!(obs[2].contains("還不支援 ask_remote"), "{}", obs[2]);
+    // 改寫後的放行，由 Collective 模型回答（這裡的 Locutus 不限模型）
+    assert!(obs[2].starts_with("Collective 模型（"), "{}", obs[2]);
     // 同樣的錯誤重複三次：規則監控觸發，標頭寫出下一階（還沒轉向過 → 重新規劃）
     let status = section_texts(&k, "status");
     assert!(
@@ -4314,4 +4316,97 @@ fn questions_with_owner_data_are_blocked_and_the_stuck_ladder_is_in_the_header()
         "{:?}",
         status.last()
     );
+}
+
+/// 貢獻訓練資料（PLAN §5.2、§9.6.2）：`tool contribute` 檢查格式、訓練價值、模板、隱私，以檢查指令重跑已驗證
+/// 的答案，再問 Collective 模型 3 次（標準問法與兩種改寫）；都沒答對才放進 outbox。Collective Locutus 只有
+/// 1 個時降級並記下數量（主人決定 2026-11-18）。
+#[test]
+fn contribute_checks_training_value_and_runs_the_frontier_check() {
+    let unit = |q: &str| {
+        format!(
+            "---\ntype = \"sft\"\nlang = \"zh-TW\"\ndomain = \"taiwan-labor\"\nlicense = \"OGDL-Taiwan-1.0\"\nsources = [\"https://law.moj.gov.tw/LawClass/LawSingle.aspx?pcode=N0030001&flno=24\"]\n\
+[verification]\njudge = \"source\"\nresult = \"勞基法第 24 條原文\"\n---\n\n## 問題\n\n{q}\n\n## 答案\n\n按平日每小時工資額加給三分之一以上。\n\n## 檢查\n\n```sh\ngrep -q 三分之一 {{answer_file}}\n```\n"
+        )
+    };
+    let mut k = stages_kernel(
+        "contribute",
+        &[
+            r#"{"goal":"貢獻","acceptance":["送出"]}"#,
+            r#"{"action":"run","argv":["tool","contribute","ok.md"]}"#,
+            // 前沿檢查：3 次都答錯（信心高）
+            r#"{"answer":"加給二分之一","confidence":0.9}"#,
+            r#"{"answer":"加倍","confidence":0.8}"#,
+            r#"{"answer":"不知道","confidence":0.1}"#,
+            r#"{"action":"run","argv":["tool","contribute","same.md"]}"#,
+            r#"{"action":"run","argv":["tool","contribute","weather.md"]}"#,
+            r#"{"action":"run","argv":["tool","contribute","private.md"]}"#,
+            r#"{"action":"run","argv":["tool","contribute","known.md"]}"#,
+            r#"{"answer":"加給三分之一以上","confidence":0.9}"#,
+            r#"{"answer":"三分之一","confidence":0.9}"#,
+            r#"{"answer":"不知道","confidence":0.2}"#,
+            r#"{"action":"done","summary":"送出一個單元"}"#,
+        ],
+    );
+    let id = k
+        .create_task(1, "整理勞基法加班費的單元並貢獻", "owner", None, None)
+        .unwrap();
+    let wd = k.workdir(&id);
+    std::fs::create_dir_all(&wd).unwrap();
+    std::fs::write(
+        wd.join("ok.md"),
+        unit("依勞基法，平日延長工作時間在 2 小時以內，工資怎麼加給？"),
+    )
+    .unwrap();
+    std::fs::write(
+        wd.join("same.md"),
+        unit("依勞基法，平日延長工作時間在 4 小時以內，工資怎麼加給？"),
+    )
+    .unwrap();
+    std::fs::write(wd.join("weather.md"), unit("台北現在的天氣如何？")).unwrap();
+    std::fs::write(
+        wd.join("private.md"),
+        unit("身分證 A123456789 的人加班費怎麼算？"),
+    )
+    .unwrap();
+    std::fs::write(
+        wd.join("known.md"),
+        unit("勞動基準法裡延長工時的工資加給規定是什麼？"),
+    )
+    .unwrap();
+    let _ = k.run_task(|| 2, &id);
+    let st = k.task(&id).unwrap();
+    let obs: Vec<&str> = st
+        .steps
+        .iter()
+        .filter_map(|s| s.observation.as_deref())
+        .collect();
+    assert!(
+        obs[0].contains("通過貢獻條件與前沿檢查（correction；問了 1 個"),
+        "{}",
+        obs[0]
+    );
+    assert!(obs[1].contains("同一個題型模板"), "{}", obs[1]);
+    assert!(obs[2].contains("短暫"), "{}", obs[2]);
+    assert!(obs[3].contains("隱私掃描"), "{}", obs[3]);
+    assert!(obs[4].contains("答對 2 次"), "{}", obs[4]);
+    // outbox 裡的單元帶著前沿檢查紀錄
+    let outbox: Vec<_> = std::fs::read_dir(k.cfg.state_dir.join("outbox"))
+        .unwrap()
+        .flatten()
+        .collect();
+    assert_eq!(outbox.len(), 1);
+    let u =
+        borg_mind::unit::Unit::parse(&std::fs::read_to_string(outbox[0].path()).unwrap()).unwrap();
+    assert_eq!(u.header.kind, "correction");
+    assert_eq!(u.header.frontier.len(), 3);
+    assert_eq!(u.header.frontier_locutus, 1);
+    assert_eq!(u.header.frontier[2].verdict, "unable");
+    assert_eq!(u.header.frontier[0].verdict, "wrong");
+    assert_eq!(u.hash(), u.header.unit);
+    assert!(k
+        .log()
+        .events()
+        .iter()
+        .any(|e| matches!(&e.body, EventBody::Contribution { kind, .. } if kind == "correction")));
 }

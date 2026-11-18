@@ -835,4 +835,9 @@ fn seed_playbooks_match_the_long_tasks() {
     assert!(got.iter().all(|(_, p, w)| p == w), "{got:?}");
     // 一般的小任務不套 playbook
     assert!(borg_mind::playbook::select(&books, "在工作目錄建立 hello.txt，內容是 hi").is_none());
+    assert_eq!(
+        borg_mind::playbook::select(&books, "把今天查證過的勞基法規定整理成訓練資料單元並貢獻")
+            .map(|p| p.id.as_str()),
+        Some("contribute")
+    );
 }

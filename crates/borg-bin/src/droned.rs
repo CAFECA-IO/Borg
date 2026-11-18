@@ -644,6 +644,7 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
     kc.agenda = cfg.agenda.enabled;
     kc.agenda_daily = cfg.agenda.daily_nanite * borg_types::NANITE;
     kc.drives = cfg.agenda.drives.clone();
+    kc.collective_model = cfg.collective_model.clone();
     kc.embed = cfg.embed.as_ref().map(|e| (e.url.clone(), e.model.clone()));
     kc.tool_bin = borg_kernel::tool_bin_dir();
     let owner = cfg

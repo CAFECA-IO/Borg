@@ -54,6 +54,10 @@ pub trait Locutus: Send {
     fn vision(&self) -> bool {
         false
     }
+    /// 服務的模型（登記的名稱；不知道時是空字串）。
+    fn model(&self) -> &str {
+        ""
+    }
 }
 
 /// 重算 token 數。正式版用 `ModelRegistry` 登記的 tokenizer；開發模式以近似值代替。
@@ -271,6 +275,43 @@ impl Pool {
             judge_only: false,
             look_only: true,
         });
+    }
+
+    /// 服務 `model` 的公開 Locutus（前沿檢查與 `ask_remote` 的對象；私有的、只看圖的不算）。`model` 是空字串時
+    /// 不看模型。
+    pub fn serving(&self, model: &str) -> Vec<String> {
+        self.members
+            .iter()
+            .filter(|m| !m.look_only && m.l.kind() == Route::Public)
+            .filter(|m| model.is_empty() || m.l.model() == model)
+            .map(|m| m.l.id().to_owned())
+            .collect()
+    }
+
+    /// 只問指定的 Locutus 一次（前沿檢查的指定對象）；照常計費，不換別的、不用離線模型。
+    pub fn complete_on(
+        &mut self,
+        id: &str,
+        req: &LlmRequest,
+        now_s: u64,
+    ) -> Result<Completion, PoolError> {
+        if let Some(name) = self.vault.find_in(&req.prompt) {
+            return Err(PoolError::SecretInRequest(name));
+        }
+        let Some(i) = self.members.iter().position(|m| m.l.id() == id) else {
+            return Err(PoolError::NoneAvailable(
+                Route::Public,
+                format!(" ({id} is not in the pool)"),
+            ));
+        };
+        let timeout = self.attempt_timeout;
+        match self.members[i].l.complete(req, timeout) {
+            Ok(reply) => self.settle(i, req, reply, vec![], now_s),
+            Err(e) => Err(PoolError::NoneAvailable(
+                Route::Public,
+                format!(" ({id}: {e})"),
+            )),
+        }
     }
 
     pub fn ids(&self) -> Vec<String> {

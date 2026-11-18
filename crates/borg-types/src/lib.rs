@@ -163,6 +163,9 @@ pub struct Action {
     /// 其他內容的雜湊（例如請求本文、提交內容），不放原文。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub payload_hash: Option<Hash32>,
+    /// 其他欄位（例如 `data.contribute` 的 `type`、`domain`、`kind`），條文的 `check` 以同名變數讀取。
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub attrs: std::collections::BTreeMap<String, String>,
 }
 
 impl Action {
@@ -175,7 +178,13 @@ impl Action {
             host: None,
             amount: None,
             payload_hash: None,
+            attrs: Default::default(),
         }
+    }
+
+    pub fn with_attr(mut self, k: impl Into<String>, v: impl Into<String>) -> Action {
+        self.attrs.insert(k.into(), v.into());
+        self
     }
 
     pub fn with_argv<I, S>(mut self, argv: I) -> Action

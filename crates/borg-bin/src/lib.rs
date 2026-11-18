@@ -141,6 +141,10 @@ pub struct DronedConfig {
     /// `[agenda]`：主動議程（PLAN §5；預設開啟，一天 1 nanite，驅力 maintenance、growth）。
     #[serde(default)]
     pub agenda: AgendaConfig,
+    /// Collective 模型（`ModelRegistry` 登記的名稱，例如 `qwen3.8-flash-next`）：服務它的公開 Locutus 回答前沿
+    /// 檢查與 `ask_remote`。空字串時不看模型（開發用）。
+    #[serde(default)]
+    pub collective_model: String,
 }
 
 /// `[agenda]`：`enabled = true`、`daily_nanite = 1`、`drives = ["maintenance", "growth"]`。
@@ -252,6 +256,10 @@ pub const SEED: &[(&str, &str)] = &[
     (
         "mind/playbooks/make-tool.md",
         include_str!("../../../genomes/seed/mind/playbooks/make-tool.md"),
+    ),
+    (
+        "mind/playbooks/contribute.md",
+        include_str!("../../../genomes/seed/mind/playbooks/contribute.md"),
     ),
     (
         "mind/playbooks/research.md",
@@ -483,6 +491,7 @@ pub fn init(o: &InitOptions) -> Result<PathBuf, String> {
         stages: true,
         stage_variant: d_stage_variant(),
         agenda: AgendaConfig::default(),
+        collective_model: String::new(),
     };
     let path = o.root.join("droned.toml");
     if !path.exists() {

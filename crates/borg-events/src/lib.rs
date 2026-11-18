@@ -252,6 +252,12 @@ pub enum EventBody {
         amount: MicroNanite,
         paid: MicroNanite,
     },
+    /// 通過貢獻條件與前沿檢查、放進 `state/outbox/` 的訓練資料單元（PLAN §9.6.2）。
+    Contribution {
+        unit: String,
+        kind: String,
+        template: String,
+    },
     /// 經過修正閘門的基因組修改（PLAN §9.7.8）：修改前（沒有是 None）、後的內容與判斷指標的範圍。
     GenomeChange {
         id: String,

@@ -162,6 +162,9 @@ impl Locutus for HttpLocutus {
     fn vision(&self) -> bool {
         self.vision
     }
+    fn model(&self) -> &str {
+        &self.model
+    }
 
     fn complete(&mut self, req: &LlmRequest, timeout: Duration) -> Result<LlmReply, LocutusError> {
         let agent: ureq::Agent = ureq::Agent::config_builder()

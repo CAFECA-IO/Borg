@@ -185,6 +185,9 @@ impl Locutus for OnDemand {
     fn vision(&self) -> bool {
         self.inner.vision()
     }
+    fn model(&self) -> &str {
+        self.inner.model()
+    }
     fn complete(&mut self, r: &LlmRequest, t: Duration) -> Result<LlmReply, LocutusError> {
         self.ctl.begin()?;
         let out = self.inner.complete(r, t);

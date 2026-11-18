@@ -2,7 +2,7 @@
 //! 發問 → `ask_remote` → 委託 → 停止任務。
 //!
 //! Kernel 依任務已經做過的動作算出「下一階」放進上下文標頭（不呼叫模型；要不要往下由進度評估的 V 比較
-//! 決定）。這個版本還沒有的階（Hive 搜尋、發問、`ask_remote` 在 M5，委託在 M6）略過。
+//! 決定）。這個版本還沒有的階（Hive 搜尋與發問等 Hive，委託在 M6）略過。
 
 /// 一階。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,7 +27,7 @@ pub const ALL: [Rung; 7] = [
 ];
 
 /// 這個版本能用的階。
-pub const AVAILABLE: [Rung; 3] = [Rung::Replan, Rung::Knowledge, Rung::Stop];
+pub const AVAILABLE: [Rung; 4] = [Rung::Replan, Rung::Knowledge, Rung::AskRemote, Rung::Stop];
 
 impl Rung {
     pub fn advice(self) -> &'static str {
@@ -88,14 +88,11 @@ mod tests {
             a[0],
             r#"{"action":"run","argv":["cat","knowledge/rust/borrow.md"]}"#,
         ];
-        assert_eq!(next_rung(&b, &AVAILABLE), Rung::Stop);
-        // 之後的版本有 ask_remote：查過 knowledge 之後先問
+        assert_eq!(next_rung(&b, &AVAILABLE), Rung::AskRemote);
+        // 沒有 ask_remote 時（例如連不上 Collective）：查過 knowledge 之後就是停止
         assert_eq!(
-            next_rung(
-                &b,
-                &[Rung::Replan, Rung::Knowledge, Rung::AskRemote, Rung::Stop]
-            ),
-            Rung::AskRemote
+            next_rung(&b, &[Rung::Replan, Rung::Knowledge, Rung::Stop]),
+            Rung::Stop
         );
         assert!(header(Rung::Knowledge).contains("recall"));
     }

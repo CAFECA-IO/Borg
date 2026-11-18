@@ -80,6 +80,9 @@ impl Locutus for P2pLocutus {
     fn vision(&self) -> bool {
         self.vision
     }
+    fn model(&self) -> &str {
+        self.model.as_deref().unwrap_or("")
+    }
     fn complete(&mut self, req: &LlmRequest, timeout: Duration) -> Result<LlmReply, LocutusError> {
         let mut wire = LocutusRequest::from_llm(req);
         if let Some(m) = &self.model {

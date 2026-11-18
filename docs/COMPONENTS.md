@@ -30,6 +30,7 @@
 | 經驗條目（試用、升級、期限、重測、上下文段落） | `experience::Entry`、`context_section` | `borg-mind::experience` |
 | 上下文預算：token 估算、標頭截斷、歷史壓縮、找出用過的工具 | `context::Budget`、`estimate_tokens`、`fit_header`、`compress_history`、`tools_used`、`clip_middle` | `borg-mind::context` |
 | 認知循環的階段：說明、回覆解析、可行性的 EV 決定、取出指令、目標與計畫段落 | `stages::decide`、`parse_*`、`commands`、`plan_section`、`is_simple` | `borg-mind::stages` |
+| 訓練資料單元：格式、排除規則、模板鍵、前沿判定、標準問法與改寫 | `unit::Unit`、`exclusions`、`template_key`、`frontier_kind` | `borg-mind::unit` |
 | 隱私掃描：個資樣式、秘密、照抄主人資料（遮蔽後回報） | `privacy::scan`、`Sources`、`explain` | `borg-mind::privacy` |
 | 卡關階梯：依做過的動作算出下一階 | `ladder::next_rung`、`AVAILABLE` | `borg-mind::ladder` |
 | 遠期想像：後果表的解析、時間係數、長期項（種子價格、上限） | `foresight::parse`、`evaluate`、`Prices` | `borg-mind::foresight` |
@@ -49,6 +50,8 @@
 | 基本能力（sys、sense、mem）；分出執行器平行執行 | `Executor`（`fork`）、`SandboxExecutor`、`sense_self`、`recall` | `borg-organs` |
 | 任務迴圈、裁決者、審查、重播 | `Kernel`、`KernelConfig`、`daemon::spawn` | `borg-kernel` |
 | 主動議程（驅力的規則層、當天額度、成長任務的套用） | `Kernel::agenda`、`proactive_spent_today`、`agenda::Agenda` | `borg-kernel::agenda` |
+| 前沿檢查、`tool contribute`、`ask_remote` | `Kernel::frontier_check`、`contribute`、`collective_locutus` | `borg-kernel::contribute` |
+| 只問指定的 Locutus、服務某個模型的 Locutus | `Pool::complete_on`、`Pool::serving` | `borg-llm::pool` |
 | 發問前的隱私掃描（主人資料來源、Pool 的 secret） | `Kernel::privacy_scan` | `borg-kernel::privacy` |
 | 往來紀錄、`peers.db` 快取、姿態、個性（耐心、寬恕） | `Kernel::record_interaction`、`peers`、`peer_stance`、`character` | `borg-kernel::peers` |
 | 學習議程的建立、練習與評分 | `Kernel::create_learning_agenda`、`learning_agendas`、`practice_history` | `borg-kernel::learning` |
