@@ -59,8 +59,9 @@
 | `lesson_routed` | `id`, `route` | 正式的經驗依強度路由（`tool:<名稱>`、`playbook:<id>`、`directive`、`knowledge`） |
 | `escalated` | `key`, `route`, `events` | 同類錯誤 30 天內出現在 3 個任務，自動升級成修改建議 |
 | `decision_log` | `content`, `rows` | 由日誌推導的決策紀錄（blob） |
-| `stage` | `name`, `report` | 認知循環的一個階段（understand、strategize、feasibility、directive、decision、plan、reflect、reflect-ledger、innovate）的結果（blob） |
+| `stage` | `name`, `report` | 認知循環的一個階段（understand、strategize、feasibility、directive、decision、plan、reflect、reflect-ledger、innovate），以及遠期想像的後果表（foresight）與對象摘要（peer）的結果（blob） |
 | `practice` | `ability`, `exercise`, `passed` | 學習議程的一次練習（任務成功且題目的檢查通過才算 passed） |
+| `interaction` | `peer`, `outcome`, `amount`, `paid` | 與某個對象的一次往來（success、failure、bad_faith、suspect；金額與對方實際付出的）；`cache/peers.db` 由這些事件重建 |
 | `genome_change` | `id`, `path`, `before`, `after`, `scope`, `reason` | 經過修正閘門的基因組修改 |
 | `genome_review` | `id`, `verdict`, `detail` | 修改後的判斷：`kept` 或 `reverted` |
 | `task_end` | `outcome` | 結果類型（下表） |

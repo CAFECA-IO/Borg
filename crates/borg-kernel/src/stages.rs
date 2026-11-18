@@ -17,6 +17,7 @@ use borg_exec::{plan_run, RunPlan};
 use borg_llm::pool::{LlmRequest, Purpose};
 use borg_llm::RouteInput;
 use borg_mind::experience::{Entry, Kind};
+use borg_mind::foresight as fs;
 use borg_mind::stages::{self as sg, Go};
 use borg_types::NANITE;
 
@@ -112,6 +113,63 @@ impl Kernel {
         Ok(Some(c.text))
     }
 
+    /// 這個決定有沒有長期後果（PLAN §6.6）：主人交辦的不算；別人交辦的（雇主、其他 Borg）、學習的練習、
+    /// 價值 ≥ 1 × `regen.fee` 的才算。
+    pub(crate) fn foresight_applies(&self, state: &TaskState) -> bool {
+        if state.from == "owner" {
+            return false;
+        }
+        state.from == "employer"
+            || state.from.starts_with("peer:")
+            || crate::learning::is_practice(&state.from)
+            || self.task_value_nanite(state) >= self.cfg.foresight.regen_fee
+    }
+
+    /// 計算長期項需要的事實：餘額、交辦者過去實際的花費、學習議程的通過率。
+    pub(crate) fn foresight_facts(&self, state: &TaskState) -> fs::Facts {
+        let balance = self
+            .chain
+            .account(&self.cfg.drone_id)
+            .map_or(0.0, |a| a.balance as f64 / NANITE as f64);
+        let pass_rates = self
+            .learning_agendas()
+            .into_iter()
+            .map(|a| {
+                let ids: Vec<String> = self.exercises(&a).iter().map(|e| e.id.clone()).collect();
+                let r =
+                    borg_mind::learning::assess(&ids, &self.practice_history(&a.ability), a.target);
+                (a.ability, r.pass_rate)
+            })
+            .collect();
+        fs::Facts {
+            balance,
+            peer_spent: self.peer_spent(&state.from),
+            pass_rates,
+        }
+    }
+
+    /// 給模型的後果表說明與事實。
+    fn foresight_context(&self, state: &TaskState) -> String {
+        let f = self.foresight_facts(state);
+        let rates = f
+            .pass_rates
+            .iter()
+            .map(|(a, r)| format!("{a} {:.0}%", r * 100.0))
+            .collect::<Vec<_>>()
+            .join("、");
+        format!(
+            "{}\n\n事實：交辦者 {} 過去在自己身上實際花了 {:.1} nanite；學習議程的通過率：{}。",
+            fs::INSTRUCTIONS,
+            state.from,
+            f.peer_spent,
+            if rates.is_empty() {
+                "沒有".into()
+            } else {
+                rates
+            }
+        )
+    }
+
     /// 任務的價值（nanite）：主人交辦的依優先級，其他依預算。
     fn task_value_nanite(&self, state: &TaskState) -> f64 {
         let v = if state.from != "owner" && state.budget > 0 {
@@ -144,9 +202,12 @@ impl Kernel {
             return Ok(None);
         };
         let variant = self.cfg.stage_variant.as_str();
-        let only_goal = variant == "goal"
-            || (variant == "playbook" && state.playbook.is_none())
-            || (variant == "long" && state.playbook.is_none() && state.max_steps < 15);
+        // 有長期後果的決定（遠期想像）一律走完整的階段
+        let foresight = self.foresight_applies(state);
+        let only_goal = !foresight
+            && (variant == "goal"
+                || (variant == "playbook" && state.playbook.is_none())
+                || (variant == "long" && state.playbook.is_none() && state.max_steps < 15));
         let u = if variant == "noaccept" {
             sg::Understanding {
                 acceptance: vec![],
@@ -155,7 +216,7 @@ impl Kernel {
         } else {
             u
         };
-        if only_goal || sg::is_simple(&state.request, state.playbook.is_some()) {
+        if only_goal || (!foresight && sg::is_simple(&state.request, state.playbook.is_some())) {
             let plan = sg::plan_section(Some(&u), None, "", &[]).unwrap_or_default();
             self.record_stage(now, id, sg::PLAN, &plan)?;
             return Ok(None);
@@ -195,30 +256,46 @@ impl Kernel {
             })
             .collect::<Vec<_>>()
             .join("\n");
+        let mut table = None;
         let (mut checks, stop_loss) = if strategies.is_empty() {
             (vec![], String::new())
         } else {
             let disk = format!("{:?}", borg_organs::sense_self(&self.cfg.work_root));
-            self.stage_call(
-                now,
-                id,
-                sg::FEASIBILITY,
-                vec![
-                    ("task", request.clone()),
-                    ("goal", goal),
-                    ("strategies", listed),
-                    (
-                        "body",
-                        format!(
-                            "身體狀態：{disk}\n推論預算：{}（micro-nanite，0 是不限）",
-                            state.budget
-                        ),
+            let mut ctx = vec![
+                ("task", request.clone()),
+                ("goal", goal),
+                ("strategies", listed),
+                (
+                    "body",
+                    format!(
+                        "身體狀態：{disk}\n推論預算：{}（micro-nanite，0 是不限）",
+                        state.budget
                     ),
-                ],
-            )?
-            .map(|t| sg::parse_feasibility(&t, strategies.len()))
-            .unwrap_or_else(|| sg::parse_feasibility("", strategies.len()))
+                ),
+            ];
+            if foresight {
+                ctx.push(("foresight", self.foresight_context(state)));
+            }
+            let reply = self.stage_call(now, id, sg::FEASIBILITY, ctx)?;
+            if foresight {
+                table = reply.as_deref().and_then(fs::parse);
+            }
+            reply
+                .map(|t| sg::parse_feasibility(&t, strategies.len()))
+                .unwrap_or_else(|| sg::parse_feasibility("", strategies.len()))
         };
+        // 遠期想像：模型填的表由 Kernel 計算長期項（主人交辦的任務不參與）
+        let mut long = 0.0;
+        if let Some(t) = &table {
+            let prices = fs::Prices {
+                patience: self.character().0,
+                ..self.cfg.foresight.clone()
+            };
+            let v = fs::evaluate(t, &prices, &self.foresight_facts(state));
+            long = v.long;
+            // 後果表放進上下文標頭（PLAN §6.1），不放在目標與計畫
+            self.record_stage(now, id, sg::FORESIGHT, &fs::summary(t, &v))?;
+        }
         // 4. 指令檢驗：選定做法中寫出的指令，違反指令的做法換掉
         let value = self.task_value_nanite(state);
         let owner_task = state.from == "owner";
@@ -226,7 +303,7 @@ impl Kernel {
         std::fs::create_dir_all(&workdir)?;
         let mut notes = Vec::new();
         let chosen = loop {
-            match sg::decide(&strategies, &checks, value, owner_task) {
+            match sg::decide_with(&strategies, &checks, value, owner_task, long) {
                 Go::NoGo(why) => {
                     let all_forbidden = !checks.is_empty() && checks.iter().all(|c| c.forbidden);
                     self.record_stage(now, id, sg::DECISION, &format!("no-go：{why}"))?;

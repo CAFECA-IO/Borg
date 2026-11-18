@@ -16,6 +16,8 @@ pub const SIMPLE_MAX_CHARS: usize = 60;
 pub const UNDERSTAND: &str = "understand";
 pub const STRATEGIZE: &str = "strategize";
 pub const FEASIBILITY: &str = "feasibility";
+/// 遠期想像的後果表與長期項（Kernel 計算，PLAN §6.6）。
+pub const FORESIGHT: &str = "foresight";
 pub const DIRECTIVE: &str = "directive";
 /// Kernel 的可行性決定。
 pub const DECISION: &str = "decision";
@@ -171,6 +173,18 @@ pub enum Go {
 }
 
 pub fn decide(strategies: &[Strategy], checks: &[Check], value: f64, owner_task: bool) -> Go {
+    decide_with(strategies, checks, value, owner_task, 0.0)
+}
+
+/// 同 [`decide`]，另加遠期想像的長期項（PLAN §6.6；nanite，做 − 不做）：V = EV ＋ 長期項，V 不是正的就 no-go。
+/// 長期項不改變指令檢驗與可行性檢查的結果，只影響門檻；主人交辦的任務傳 0。
+pub fn decide_with(
+    strategies: &[Strategy],
+    checks: &[Check],
+    value: f64,
+    owner_task: bool,
+    long: f64,
+) -> Go {
     let mut best: Option<(usize, f64)> = None;
     let mut fallback: Option<(usize, f64)> = None;
     let mut why = Vec::new();
@@ -180,7 +194,7 @@ pub fn decide(strategies: &[Strategy], checks: &[Check], value: f64, owner_task:
             resources_ok: true,
             ..Check::default()
         });
-        let ev = s.p_success * value - s.nanite;
+        let ev = s.p_success * value - s.nanite + long;
         if c.forbidden {
             why.push(format!("{}：違反指令", s.name));
             continue;
@@ -212,10 +226,17 @@ pub fn decide(strategies: &[Strategy], checks: &[Check], value: f64, owner_task:
     match best {
         None if strategies.is_empty() => Go::Go { index: 0, ev: 0.0 },
         None => Go::NoGo(format!("沒有可行的做法（{}）", why.join("；"))),
-        Some((i, ev)) if ev <= 0.0 && !owner_task => Go::NoGo(format!(
-            "預期價值不是正的（最好的做法「{}」EV {ev:.1} nanite）",
-            strategies[i].name
-        )),
+        Some((i, ev)) if ev <= 0.0 && !owner_task => Go::NoGo(if long == 0.0 {
+            format!(
+                "預期價值不是正的（最好的做法「{}」EV {ev:.1} nanite）",
+                strategies[i].name
+            )
+        } else {
+            format!(
+                "預期價值加長期項不是正的（最好的做法「{}」V {ev:.1} nanite，其中長期項 {long:+.1}）",
+                strategies[i].name
+            )
+        }),
         Some((i, ev)) => Go::Go { index: i, ev },
     }
 }
@@ -372,7 +393,19 @@ mod tests {
             decide(&v[..1], std::slice::from_ref(&ok), 1.0, false),
             Go::NoGo(_)
         ));
-        assert!(matches!(decide(&v[..1], &[ok], 1.0, true), Go::Go { .. }));
+        assert!(matches!(
+            decide(&v[..1], std::slice::from_ref(&ok), 1.0, true),
+            Go::Go { .. }
+        ));
+        // 長期項：眼前 EV 是負的，長期值得做（例如練習新能力）就做；反之長期有害就不做
+        assert!(matches!(
+            decide_with(&v[..1], std::slice::from_ref(&ok), 1.0, false, 50.0),
+            Go::Go { .. }
+        ));
+        assert!(matches!(
+            decide_with(&v[..1], &[ok], 10.0, false, -100.0),
+            Go::NoGo(w) if w.contains("長期項")
+        ));
     }
 
     #[test]

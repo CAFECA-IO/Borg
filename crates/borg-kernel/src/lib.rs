@@ -13,6 +13,7 @@ pub mod failure;
 pub mod gate;
 pub mod learning;
 pub mod lessons;
+pub mod peers;
 pub mod providers;
 pub mod stages;
 pub mod task;
@@ -101,6 +102,10 @@ pub struct KernelConfig {
     pub drives: Vec<String>,
     /// 上下文各段的 token 預算（PLAN §6.1；`droned.toml` 的 `[context]`）。
     pub context: borg_mind::context::Budget,
+    /// 遠期想像的種子價格、耐心與上限（PLAN §6.6；`droned.toml` 的 `[foresight]`）。
+    pub foresight: borg_mind::foresight::Prices,
+    /// 寬恕（PLAN §6.5）：對方在 90 天內被懷疑幾次才轉為紅色（1–3，預設 2）。
+    pub forgive: usize,
 }
 
 impl KernelConfig {
@@ -128,6 +133,8 @@ impl KernelConfig {
             task_values: [10 * NANITE, 50 * NANITE, 200 * NANITE],
             sleep_at: Some(19 * 3600 + 17 * 60),
             context: borg_mind::context::Budget::default(),
+            foresight: borg_mind::foresight::Prices::default(),
+            forgive: 2,
             stages: true,
             stage_variant: "playbook".into(),
             agenda: true,
@@ -1091,6 +1098,12 @@ impl Kernel {
         let mut state = self.task(id)?;
         if let Some(o) = state.outcome {
             return Ok(StepResult::Finished(o));
+        }
+        // 別的 Borg 交辦的任務：先記下對象摘要（PLAN §6.5；陪審任務不放）
+        if state.from.starts_with(peers::PEER_FROM) && !state.stages.contains_key(peers::PEER_STAGE)
+        {
+            self.note_peer(now, id, &state.from)?;
+            state = self.task(id)?;
         }
         // 認知循環的前幾個階段（PLAN §6）：第一個行動之前做一次
         if self.stages_apply(&state) && !state.stages.contains_key(borg_mind::stages::PLAN) {

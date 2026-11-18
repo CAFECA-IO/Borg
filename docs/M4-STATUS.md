@@ -104,6 +104,19 @@
 | 練習題用離線後備模型 | ⏳ | Pool 目前不能指定只用離線模型 |
 | 由委託市場、Hive 的需求自動發起議程 | ⏳ | M6／Hive |
 
+## 互動記憶與遠期想像（PLAN §6.5、§6.6，2026-11-18）
+
+| 項目 | 狀態 | 測試或說明 |
+|---|---|---|
+| 互動記憶：往來記成 `Interaction` 事件（交易一個角色；成功、失敗依金額加權，失敗 2 倍、`bad_faith` 6 倍，每 90 天減半）；`<state>/cache/peers.db`（JSON）是日誌的快取視圖，只累計新的事件，不見或對不上就重建；最多 2,000 個對象、一年沒往來即刪除 | ✅ | `borg-mind::peers` 單元測試；`peers_cache_rebuilds_from_the_log_and_stance_follows_records`（刪除 `peers.db` 後重建一致） |
+| 互動姿態：三步規則（公開紅旗 → 第一手紀錄，寬恕次數讀 `mind/creed.md` → 本次的利害：曝險上限、對方餘額）；別的 Borg 交辦的任務（`peer:<地址>`）開始時記下對象摘要，放進上下文標頭；陪審任務不放 | ✅ | 同上；`foresight_adds_a_capped_long_term_term_for_non_owner_tasks` |
+| 遠期想像：可行性那一次呼叫同時填後果表（做與不做 × 信譽、關係、能力；方向、幅度、證據，沒證據以 0 計）；Kernel 以種子價格、耐心（`mind/creed.md`）與看幾天（續航 × 3，最多 90，紅色 7）算長期項，上限 3 × `regen.fee`；V = EV ＋ 長期項決定 go／no-go；後果表放進上下文標頭 | ✅ | `borg-mind::foresight` 單元測試（時間係數與 `sim/foresight_sim.py` 一致）；`foresight_adds_a_capped_long_term_term_for_non_owner_tasks`：眼前 EV −0.2、能力會進步 → go；承諾的大案不算；主人交辦的任務不填表 |
+| 適用範圍：主人交辦的不參與；別的 Borg、雇主交辦的、學習的練習、價值 ≥ 1 × `regen.fee` 的才算，這些任務一律走完整的 8 階段（不受 `stage_variant` 影響） | ✅ | 實作的選擇：遠期想像要在可行性階段算，預設變體只對有 playbook 的任務走可行性 |
+| 公開紅旗（鏈上 `incidents`）、同主人名下的 `bad_faith`、對方餘額、未結清金額 | ⏳ | Kernel 讀鏈的介面還沒有這些欄位；委託與雇用在 M6 接上時一併傳入 |
+| 委託結算、陪審判決、Locutus 的懷疑寫成 `Interaction` | ⏳ | 介面 `Kernel::record_interaction` 已有；呼叫的流程在 M6（委託、陪審）與 Locutus 稽核 |
+| 較舊部分的彙總隨 Vinculum 推送保存 | ⏳ | M5；本機日誌目前不裁切 |
+| 能力的需求占比讀 Vinculum 的公開委託統計 | ⏳ | 目前用固定值 0.25（`Prices::demand_share`） |
+
 ## M4 驗收（2026-11-15）
 
 報告：`docs/eval/2026-11-15-m4-acceptance.md`。

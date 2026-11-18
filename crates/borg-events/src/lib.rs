@@ -244,6 +244,14 @@ pub enum EventBody {
         exercise: String,
         passed: bool,
     },
+    /// 與某個對象的一次往來（PLAN §6.5；只有交易一個角色）：`outcome` 是 `success`、`failure`、`bad_faith`
+    /// 或 `suspect`；`amount` 是這筆的金額、`paid` 是對方實際付給自己的（micro-nanite）。
+    Interaction {
+        peer: String,
+        outcome: String,
+        amount: MicroNanite,
+        paid: MicroNanite,
+    },
     /// 經過修正閘門的基因組修改（PLAN §9.7.8）：修改前（沒有是 None）、後的內容與判斷指標的範圍。
     GenomeChange {
         id: String,

@@ -822,6 +822,13 @@ impl TaskState {
             }
             items.push(HeaderItem::keep(progress));
         }
+        // 對象摘要（PLAN §6.5）與遠期想像的後果表（§6.6）
+        if let Some(p) = self.stages.get(crate::peers::PEER_STAGE) {
+            items.push(HeaderItem::optional(p.clone()));
+        }
+        if let Some(f) = self.stages.get(borg_mind::stages::FORESIGHT) {
+            items.push(HeaderItem::optional(f.clone()));
+        }
         if !self.signals.is_empty() {
             items.push(HeaderItem::optional(format!(
                 "自檢訊號：{}\n請依「失敗處理」劇本決定：換方法、求助，或判斷無法完成並交接。",

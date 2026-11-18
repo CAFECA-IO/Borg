@@ -4138,3 +4138,126 @@ fn a_learning_agenda_practices_exercises_until_it_passes() {
         r.text
     );
 }
+
+/// 遠期想像（PLAN §6.6）：別人交辦的任務，模型在可行性填後果表，Kernel 算長期項；眼前 EV 是負的但長期
+/// 值得（能力會進步）就做。後果表與對象摘要放進上下文標頭；主人交辦的任務不參與。
+#[test]
+fn foresight_adds_a_capped_long_term_term_for_non_owner_tasks() {
+    let mut k = stages_kernel(
+        "foresight",
+        &[
+            r#"{"goal":"寫一個 rust 小程式","acceptance":["main.rs 存在"]}"#,
+            r#"{"strategies":[{"name":"自己寫","steps":["寫 main.rs"],"nanite":1,"p_success":0.4}]}"#,
+            r#"{"assessments":[{"strategy":1,"capable":true,"resources_ok":true}],"stop_loss":"",
+               "foresight":{"do":{"capability":{"dir":"up","size":"large","evidence":"第一次寫 rust","ability":"rust"},
+                                  "relationship":{"dir":"up","size":"large","evidence":"對方說之後還有大案"}},
+                            "skip":{}}}"#,
+            r#"{"action":"write","path":"main.rs","content":"fn main() {}\n"}"#,
+            r#"{"action":"done","summary":"寫好 main.rs"}"#,
+            r#"{"why_different":"無","lessons":[]}"#,
+            r#"{"kind":"none"}"#,
+        ],
+    );
+    // 價值 2 nanite × 0.4 − 1 = −0.2：只看眼前會 no-go
+    let id = k
+        .create_task(
+            1,
+            "幫我寫一個 rust 小程式 main.rs，只要有 main 函式就好，這是練習用的。",
+            "peer:0xabc",
+            None,
+            Some(2 * NANITE),
+        )
+        .unwrap();
+    assert_eq!(
+        k.run_task(|| 2, &id).unwrap(),
+        StepResult::Finished(TaskOutcome::Success)
+    );
+    let st = k.task(&id).unwrap();
+    let f = &st.stages["foresight"];
+    // 關係：對方過去沒有付出，承諾不算 → 0；能力 10 個百分點 × 0.3 × 0.25 × 時間係數
+    assert!(f.contains("能力增大") && f.contains("長期項 +"), "{f}");
+    assert!(
+        st.stages["decision"].starts_with("go："),
+        "{}",
+        st.stages["decision"]
+    );
+    assert!(
+        st.stages["peer"].contains("對象 0xabc：姿態黃"),
+        "{}",
+        st.stages["peer"]
+    );
+    let status = section_texts(&k, "status");
+    assert!(status
+        .iter()
+        .any(|s| s.contains("遠期想像") && s.contains("姿態黃")));
+    assert!(section_texts(&k, "foresight")
+        .iter()
+        .any(|s| s.contains("後果表")));
+    // 主人交辦的任務：不填後果表
+    let mut k = stages_kernel(
+        "foresight-owner",
+        &[
+            r#"{"goal":"寫程式","acceptance":["main.rs 存在"]}"#,
+            r#"{"strategies":[{"name":"自己寫","steps":["寫 main.rs"],"nanite":1,"p_success":0.4}]}"#,
+            r#"{"assessments":[],"stop_loss":""}"#,
+            r#"{"action":"done","summary":"不做了"}"#,
+        ],
+    );
+    let id = k
+        .create_task(
+            1,
+            "幫我寫一個 rust 小程式 main.rs，只要有 main 函式就好，這是練習用的。",
+            "owner",
+            None,
+            None,
+        )
+        .unwrap();
+    let _ = k.run_task(|| 2, &id);
+    assert!(section_texts(&k, "foresight").iter().all(|s| s.is_empty()));
+    assert!(!k.task(&id).unwrap().stages.contains_key("foresight"));
+}
+
+/// 互動記憶（PLAN §6.5）：往來記成事件，`peers.db` 是快取；刪掉後由日誌重建一致。姿態依紀錄變化。
+#[test]
+fn peers_cache_rebuilds_from_the_log_and_stance_follows_records() {
+    let r = root("peers");
+    let mut k = Kernel::with_parts(
+        test_cfg("drone-1", &r),
+        EventLog::in_memory(),
+        BlobStore::in_memory(),
+        Box::new(chain_with_directive()),
+        Pool::new(Box::new(ApproxTokenizer)),
+        Box::new(LocalExecutor),
+    );
+    let n = NANITE;
+    for i in 0..5 {
+        k.record_interaction(10 + i, None, "0xa", "success", 30 * n, 30 * n)
+            .unwrap();
+    }
+    k.record_interaction(20, None, "0xb", "failure", 10 * n, 0)
+        .unwrap();
+    assert!(k
+        .record_interaction(21, None, "0xb", "great", 0, 0)
+        .is_err());
+    let p = k.peers();
+    assert_eq!(p.peers["0xa"].successes, 5);
+    assert_eq!(p.peers["0xa"].paid, 150 * n);
+    let cache = r.join("state/cache/peers.db");
+    assert!(cache.exists());
+    std::fs::remove_file(&cache).unwrap();
+    assert_eq!(k.peers(), p);
+    assert_eq!(k.peers_rebuild(), p);
+    // 姿態：5 次成功 → 綠（高）；懷疑 2 次 → 紅
+    let s = borg_mind::peers::Situation::default();
+    assert_eq!(
+        k.peer_stance(30, "0xa", &s).0,
+        borg_mind::peers::Stance::GreenHigh
+    );
+    k.record_interaction(31, None, "0xa", "suspect", 0, 0)
+        .unwrap();
+    k.record_interaction(32, None, "0xa", "suspect", 0, 0)
+        .unwrap();
+    let (st, text) = k.peer_stance(33, "0xa", &s);
+    assert_eq!(st, borg_mind::peers::Stance::Red);
+    assert!(text.contains("不承接"));
+}
