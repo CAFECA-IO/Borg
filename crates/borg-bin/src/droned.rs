@@ -640,6 +640,7 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
     kc.owner_forbids_public = cfg.owner_forbids_public;
     kc.context = cfg.context.clone();
     kc.stages = cfg.stages;
+    kc.stage_variant = cfg.stage_variant.clone();
     kc.agenda = cfg.agenda.enabled;
     kc.agenda_daily = cfg.agenda.daily_nanite * borg_types::NANITE;
     kc.drives = cfg.agenda.drives.clone();

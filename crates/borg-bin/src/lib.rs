@@ -135,6 +135,9 @@ pub struct DronedConfig {
     /// 認知循環的 8 個階段（PLAN §6；預設開啟）。
     #[serde(default = "d_true")]
     pub stages: bool,
+    /// 8 階段的變體：`playbook`（預設）、`full`、`goal`、`noaccept`。
+    #[serde(default = "d_stage_variant")]
+    pub stage_variant: String,
     /// `[agenda]`：主動議程（PLAN §5；預設開啟，一天 1 nanite，驅力 maintenance、growth）。
     #[serde(default)]
     pub agenda: AgendaConfig,
@@ -159,6 +162,10 @@ impl Default for AgendaConfig {
             drives: d_drives(),
         }
     }
+}
+
+fn d_stage_variant() -> String {
+    "playbook".into()
 }
 
 fn d_daily() -> u64 {
@@ -474,6 +481,7 @@ pub fn init(o: &InitOptions) -> Result<PathBuf, String> {
         embed: None,
         context: Default::default(),
         stages: true,
+        stage_variant: d_stage_variant(),
         agenda: AgendaConfig::default(),
     };
     let path = o.root.join("droned.toml");

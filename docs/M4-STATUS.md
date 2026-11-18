@@ -111,4 +111,4 @@
   - 耗時：長任務 +18%、core +98%。
   - 依主人決定，超出推論成本預算時回報主人，不自行降級。
 - 第三輪（v28，主人決定 Borg 也放寬步數）：core 16 步時每種 8 階段設定都是 pass@3 30/31（Python 版 29/31），通過 86–89/93（Python 版 81/93）；**驗收「core pass@3 不低於 Python 版」通過**。
-- 8 階段的調整：建議「有 playbook 才走全部，否則只做理解目的」（core 上 `goal` 與 `full` 一樣好、成本低很多；長任務上 `full` 的錯誤完成較少），待主人決定。
+- 8 階段的調整：主人採用「有 playbook 才走全部，否則只做理解目的」，Kernel 預設 `stage_variant = playbook`（`docs/decisions/2026-11-17-stage-variant.md`、`the_default_stage_variant_runs_full_stages_only_with_a_playbook`）。

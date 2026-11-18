@@ -145,6 +145,7 @@ impl Kernel {
         };
         let variant = self.cfg.stage_variant.as_str();
         let only_goal = variant == "goal"
+            || (variant == "playbook" && state.playbook.is_none())
             || (variant == "long" && state.playbook.is_none() && state.max_steps < 15);
         let u = if variant == "noaccept" {
             sg::Understanding {

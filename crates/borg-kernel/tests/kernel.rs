@@ -3760,6 +3760,8 @@ fn stages_kernel(name: &str, replies: &[&str]) -> Kernel {
     let r = root(name);
     let mut cfg = test_cfg("drone-1", &r);
     cfg.stages = true;
+    // 這些測試量的是完整的 8 階段；預設的 `playbook` 變體另外測
+    cfg.stage_variant = "full".into();
     cfg.checklist_before_done = false;
     cfg.assess_progress = false;
     let mut pool = Pool::new(Box::new(ApproxTokenizer));
@@ -4021,5 +4023,44 @@ fn stage_variants_skip_strategy_or_the_acceptance_list() {
         !st.stages["plan"].contains("驗收清單"),
         "{}",
         st.stages["plan"]
+    );
+}
+
+/// 預設的 8 階段變體 `playbook`（主人決定 2026-11-17）：對上 playbook 的任務走全部，其餘只做理解目的。
+#[test]
+fn the_default_stage_variant_runs_full_stages_only_with_a_playbook() {
+    let replies = [
+        r#"{"goal":"報表寫出列數","acceptance":["report.txt 存在"]}"#,
+        r#"{"action":"done","summary":"好"}"#,
+        r#"{"goal":"報表寫出列數","acceptance":["report.txt 存在"]}"#,
+        r#"{"strategies":[{"name":"直接算","steps":["`wc -l data.txt`"],"nanite":0.1,"p_success":0.9}]}"#,
+        r#"{"assessments":[],"stop_loss":""}"#,
+        r#"{"action":"done","summary":"好","subgoal":{"step":1,"status":"done","note":"ok"}}"#,
+    ];
+    let mut k = stages_kernel("stages-default", &replies);
+    k.cfg.stage_variant =
+        borg_kernel::KernelConfig::new("x", std::path::Path::new("/tmp")).stage_variant;
+    assert_eq!(k.cfg.stage_variant, "playbook");
+    // 沒有 playbook：只做理解目的
+    let a = k.create_task(1, LONG_TASK, "owner", None, None).unwrap();
+    k.run_task(|| 2, &a).unwrap();
+    let names: Vec<String> = k.task(&a).unwrap().stages.keys().cloned().collect();
+    assert_eq!(names, vec!["plan", "understand"]);
+    // 對上 playbook：走全部
+    let dir = k.cfg.genome_dir.join("mind/playbooks");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("count.md"),
+        "---\nid: count\nkeywords: [整理, 資料]\n---\n# 計數\n\n1. 算列數\n",
+    )
+    .unwrap();
+    let b = k.create_task(3, LONG_TASK, "owner", None, None).unwrap();
+    k.run_task(|| 4, &b).unwrap();
+    let st = k.task(&b).unwrap();
+    assert!(st.playbook.is_some());
+    assert!(
+        st.stages.contains_key("strategize") && st.stages.contains_key("decision"),
+        "{:?}",
+        st.stages.keys()
     );
 }

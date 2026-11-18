@@ -87,7 +87,8 @@ pub struct KernelConfig {
     /// 認知循環的 8 個階段（PLAN §6；主人決定 2026-11-14 完整實作）：行動前的理解目的、思考策略、判斷可行性、
     /// 指令檢驗，結束時的反思與尋找創新。簡單任務只走理解目的。預設開啟。
     pub stages: bool,
-    /// 8 階段的變體（2026-11-16 主人要求以實驗找出調整方案）：`full`（全部）、`goal`（只做理解目的，
+    /// 8 階段的變體。預設 `playbook`（主人決定 2026-11-17，`docs/decisions/2026-11-17-stage-variant.md`）：
+    /// 對上 playbook 的任務走全部，其餘只做理解目的（反思、創新照做）。其他：`full`（全部）、`goal`（只做理解目的，
     /// 不做策略與可行性；反思、創新照做）、`noaccept`（全部，但目標與計畫不放驗收清單）、`long`（題目的
     /// 步數上限 ≥ 15 或對上 playbook 才走全部，其餘只做理解目的）。
     pub stage_variant: String,
@@ -127,7 +128,7 @@ impl KernelConfig {
             sleep_at: Some(19 * 3600 + 17 * 60),
             context: borg_mind::context::Budget::default(),
             stages: true,
-            stage_variant: "full".into(),
+            stage_variant: "playbook".into(),
             agenda: true,
             agenda_daily: NANITE,
             drives: vec!["maintenance".into(), "growth".into()],

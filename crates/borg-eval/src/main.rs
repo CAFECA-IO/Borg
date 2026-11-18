@@ -309,8 +309,13 @@ fn run() -> Result<(), String> {
         borg_eval::SEED.store(false, std::sync::atomic::Ordering::Relaxed);
     }
     if let Some(v) = flag(&args, "--stages") {
-        if !matches!(v.as_str(), "full" | "goal" | "noaccept" | "long") {
-            return Err(format!("--stages: full, goal, noaccept or long, not {v}"));
+        if !matches!(
+            v.as_str(),
+            "full" | "goal" | "noaccept" | "long" | "playbook"
+        ) {
+            return Err(format!(
+                "--stages: playbook, full, goal, noaccept or long, not {v}"
+            ));
         }
         *borg_eval::STAGE_VARIANT
             .lock()
