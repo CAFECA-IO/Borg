@@ -6,9 +6,9 @@
 
 | 驗收（PLAN §13） | 狀態 | 測試或說明 |
 |---|---|---|
-| 前沿檢查對同一單元結果可重現 | ◐ | Kernel：指定順序由單元雜湊決定、改寫問法是固定規則（不另外呼叫模型）、判定以檢查指令優先；鏈上的信標指定在第 2 步 |
+| 前沿檢查對同一單元結果可重現 | ◐ | Kernel：改寫問法是固定規則（不另外呼叫模型）、判定以檢查指令優先；鏈：同一個承諾由同一期的信標指定同樣的 Locutus（`units_are_claimed_with_a_designated_frontier_check`）。Kernel 依鏈上指定重做檢查要等 outbox 送出接上 |
 | 可計算、隨機、短暫、私人、有爭議的單元被拒 | ✅ | `borg-mind::unit` 的 `exclusions_catch_units_without_training_value`；`contribute_checks_training_value_and_runs_the_frontier_check` |
-| 同一模板第二個單元被拒 | ◐ | 本機：同一天同一個模板只收 1 個（同上的 Kernel 測試）；鏈上（每身份每天 1 個、全網 1,000 個）在第 2 步 |
+| 同一模板第二個單元被拒 | ✅ | 本機：同一天同一個模板只收 1 個；鏈上：每身份每期 1 個、全網 `unit.template_max`（同上的鏈測試） |
 | Locutus 偽造答案時被似然稽核發現 | ⏳ | 第 3 步（Locutus） |
 
 ## 第 1 步：Kernel（2026-11-18）
@@ -28,9 +28,19 @@
 | 危險知識分類器（PLAN §10.1） | ⏳ | |
 | outbox 的兩段式提交（promise／claim）與單元標頭上鏈 | ⏳ | 第 2 步 |
 
-## 第 2 步：鏈（未開始）
+## 第 2 步：鏈（2026-11-18）
 
-信標指定前沿檢查的 Locutus、單元標頭的前沿檢查紀錄雜湊、模板限量、前沿檢查補助（`frontier.subsidy_cap`）、`ask_remote` 計費 10% 入池。
+| 項目 | 狀態 | 測試或說明 |
+|---|---|---|
+| 平台指定 Collective 模型（`setCollectiveModel`、`collectiveModel`）；服務它的 Locutus = 公開、可收付費通道、以 `setModel` 宣告了這個模型 | ✅ | `c5_frontier::units_are_claimed_with_a_designated_frontier_check` |
+| 信標指定：承諾時記下那一期，依「信標(那一期 − 2) ‖ 承諾 ‖ 營運者」排序，排除與貢獻者 `conflict` 者，取 `frontier.locutus`（2）個；不足時全部（`frontierLocutus`） | ✅ | 同上（只有 2 個服務 Collective 模型時兩個都被指定；同一個承諾結果相同） |
+| `claimFrontier`：問過所有指定者才計分、記下模板與前沿檢查紀錄雜湊（`unitFrontier`）；模板每身份每期 1 個、全網 `unit.template_max`（1,000）；指定了 Collective 模型後，一般的 `claim` 只接受成熟期 drone 的入門單元 | ✅ | 同上 |
+| 前沿檢查補助：退還 drone 申報的查詢費，每身份每期最多 `frontier.subsidy_cap`（2 nanite），不超過補助池餘額 | ✅ | 同上。CHAIN.md 寫的「依申請額等比例發放」改為池內有多少付多少，等比例要到結算時處理（⏳）；補助付給 drone（它已經付給指定的 Locutus）而不是直接付給 Locutus |
+| `ask_remote` 計費 10% 入池：分項憑證 `redeemSplit` 標明 Collective 部分，新增部分的 `collective.fee_bp` 撥入訓練基金 | ✅ | `c5_frontier::collective_fees_fund_training`。Kernel 的推論通道簽分項憑證要等通道接進本體（M6） |
+| 本體的客戶端：`Vinculum::promise`、`collective_model`、`frontier_locutus`、`claim_frontier`（`address[]` 的 ABI 編碼） | ✅ | `borg-chain` 的 `address_arrays_round_trip` |
+| 單元的前沿檢查紀錄附營運者地址；Kernel 可依鏈上指定的營運者做前沿檢查（`frontier_check` 的 `designated`） | ✅ | |
+| outbox 送出：`droned unit submit`：承諾 → 等下一個區塊 → 讀指定 → 和問過的營運者相同才 push 到資料集倉庫 `borg://<自己>/dataset`、`claimFrontier`（模板、紀錄雜湊、申報 Kernel 記下的查詢費）；不同時移到 `outbox/recheck/` | ◐ | 程式完成（`borg-bin::units`）；在測試網實機跑通與 `recheck` 的自動重做（Kernel 依指定重做前沿檢查）待做 |
+| Locutus 回覆的簽章在鏈上驗證是否為指定者回答 | ⏳ | 目前協定只檢查申報的 `asked` 都是指定者；回覆簽章作為證據由抽樣陪審與稽核追究（第 3 步） |
 
 ## 第 3 步：Locutus（未開始）
 

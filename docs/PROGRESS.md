@@ -13,7 +13,7 @@
 | M2 指令引擎與裁決者 | 3.5 週 | ✅ | — |
 | M3 基因組、檢索、工具 | 5 週 | ✅ | 「2 週使用回饋後漏找率下降」需要實際使用 |
 | M4 認知循環、playbook、delegate | 6.5 週 | ◐ 約 90% | 驗收的 core pass@3 已通過；不依賴 Hive／M6 的部分完成，剩下的接線（鏈上紅旗、委託結算、發問的送出）隨 M5、M6 |
-| M5 前沿檢查 | 2 週 | ◐ | Kernel 部分完成；鏈（信標指定、模板限量、補助、計費）與 Locutus（似然稽核）（`docs/M5-STATUS.md`） |
+| M5 前沿檢查 | 2 週 | ◐ | Kernel 與鏈完成、outbox 送出（`droned unit submit`）待測試網實測；剩 Locutus 的似然稽核（`docs/M5-STATUS.md`） |
 | M6 生命、獎勵、陪審、委託、雇用 | 6.5 週 | ⏳ | 需鏈 C2 |
 | M7 Hive、檔案市場、部署、金鑰保存 | 6 週 | ⏳ | 金鑰保存提前到第 4 階段 |
 | 鏈 C0／C1／C1.5 | 10 週 | ✅ | — |
@@ -37,13 +37,14 @@
 | 鏈 C2 ③ `InferChannel`、Locutus 質押與稽核、`DeviceRegistry`、`Hire`、`OwnerRegistry` | ✅ | `docs/C2-STATUS.md`；整體模擬（100 個身份 14 天、垃圾單元）通過 |
 | 鏈 C2 剩餘細項：bootstrap 分成上限、憑證有效期與寬限期、使用分潤、仲裁費、雇用爭議測試 | ✅ | 穿插在 M4 各項之間（2026-11-14 主人決定）。雇用爭議（測試時找到並修正一個暫扣不放的錯誤）、憑證期限與發行者移除的寬限期、引導 Locutus 的收入上限與退場完成；仲裁費（爭議金額的比例）完成；使用分潤延到 M7 |
 | M4 其餘：8 階段與心跳、驅力與議程、上下文預算、`delegate`、唯讀平行、決策紀錄、睡眠反思、經驗試用區、失敗管線其餘 | ◐ | `delegate`、經驗試用區、睡眠反思、上下文預算與壓縮、教訓路由與自動升級、決策紀錄、唯讀平行、主張分級、knowledge 真值維護、修正閘門、工具層的重現與替換、8 階段、維護與成長驅力完成（`docs/M4-STATUS.md`；範圍與順序見 `docs/decisions/2026-11-14-m4-scope.md`）。M4 驗收：core pass@3 在步數條件相近時 Borg 30/31、Python 版 29/31（通過）；8 階段改為有 playbook 才走全部（`docs/decisions/2026-11-17-stage-variant.md`）。學習議程、互動記憶與姿態、遠期想像、卡關階梯與發問的隱私掃描完成（鏈上紅旗、委託結算、Hive 搜尋與發問的送出隨 M5、M6）。之後：M5 |
-| M5 前沿檢查 | ◐ | 範圍與順序：`docs/decisions/2026-11-18-m5-scope.md`（Kernel → 鏈 → Locutus）。Kernel 完成：單元格式、排除規則、模板鍵、前沿檢查、`tool contribute`、`ask_remote`（`docs/M5-STATUS.md`）。之後：鏈 |
+| M5 前沿檢查 | ◐ | 範圍與順序：`docs/decisions/2026-11-18-m5-scope.md`（Kernel → 鏈 → Locutus）。Kernel 完成：單元格式、排除規則、模板鍵、前沿檢查、`tool contribute`、`ask_remote`。鏈完成：Collective 模型、信標指定、`claimFrontier`（模板限量、補助）、`redeemSplit`（`docs/M5-STATUS.md`，CHAIN.md 0.38）；`droned unit submit`。之後：測試網實測、似然稽核 |
 
 ## 3. 最近的變更
 
 | 日期 | 內容 | commit |
 |---|---|---|
-| 2026-11-18 | M5 第 1 步：單元格式、排除規則、前沿檢查、`tool contribute`、`ask_remote`；M5 範圍（主人決定） | 本次 |
+| 2026-11-18 | M5 第 2 步：鏈上的 Collective 模型、信標指定、`claimFrontier`、模板限量、補助、`redeemSplit`；`droned unit submit` | 本次 |
+| 2026-11-18 | M5 第 1 步：單元格式、排除規則、前沿檢查、`tool contribute`、`ask_remote`；M5 範圍（主人決定） | bd1b51f |
 | 2026-11-18 | M4：卡關階梯、隱私掃描（發問前擋下主人資料與個資） | 7746a80 |
 | 2026-11-18 | M4：互動記憶與姿態（`peers.db` 快取與重建）、遠期想像（後果表、長期項） | 63aa803 |
 | 2026-11-18 | M4：學習議程（議程與練習題、學習驅力、自動評分、成長報告） | 9d9e843 |

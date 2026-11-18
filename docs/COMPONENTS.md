@@ -45,6 +45,7 @@
 | knowledge 的真值維護：過期、標記錯誤並傳播到下游、矛盾偵測 | `truth::expire`、`mark`、`contradictions`、`set_status`、`facts` | `borg-memory::truth` |
 | 臺灣用語檢查 | `tw::hint`、`tw::check` | `borg-memory::tw` |
 | 工具的格式、自我測試、安裝、搜尋 | `Tools`（`context_list`、`find`）、`ToolMeta`、`import_skill` | `borg-tools` |
+| 送出訓練資料單元（承諾、指定、推送、`claimFrontier`） | `units::submit` | `borg-bin::units` |
 | Vinculum（推送、拉取、撤回、託管） | `Vinculum`、`Remote`、`Local`、`Format`、`escrow` | `borg-vinculum` |
 | Locutus 協定（請求、回覆簽章、計量） | `LocutusRequest`、`LocutusReply`、`P2pLocutus`、`Meter` | `borg-locutus` |
 | 基本能力（sys、sense、mem）；分出執行器平行執行 | `Executor`（`fork`）、`SandboxExecutor`、`sense_self`、`recall` | `borg-organs` |
@@ -71,7 +72,9 @@
 | 金鑰託管 | `escrow` | `borg-protocol/src/escrow.rs` |
 | 結算、身份獎勵、發行與分配、暫停 | `economy`（`TRAINING_POOL`、`SUBSIDY_POOL`、`add_score`） | `borg-protocol/src/economy.rs` |
 | 陪審案件、good standing、conflict、incidents、ask／bad_faith | `jury::open`、`good_standing`、`conflict`、`add_incident` | `borg-protocol/src/jury.rs` |
-| Locutus 質押、推論通道、憑證、罰沒 | `locutus::serves`、`open_channel`、`voucher_digest`、`sign_voucher` | `borg-protocol/src/locutus.rs` |
+| Locutus 質押、推論通道、憑證（含分項憑證）、罰沒 | `locutus::serves`、`open_channel`、`voucher_digest`、`sign_voucher`、`sign_split_voucher` | `borg-protocol/src/locutus.rs` |
+| Collective 模型、前沿檢查的指定、`claimFrontier` | `frontier::collective`、`designated` | `borg-protocol/src/frontier.rs` |
+| 單元的兩段式提交（認領與計分） | `vinculum::commitment`、`claim_unit` | `borg-protocol/src/vinculum.rs` |
 | 設備、上限、宿主分成、付給 drone 的報酬（2% 銷毀＋宿主） | `device::pay_earned`、`host_of`、`check_activate` | `borg-protocol/src/device.rs` |
 | 按天雇用 | `hire::settle` | `borg-protocol/src/hire.rs` |
 | 委託、工作紀錄 | `commission::work_record` | `borg-protocol/src/commission.rs` |

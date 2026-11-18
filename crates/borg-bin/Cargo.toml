@@ -20,6 +20,7 @@ path = "src/borg.rs"
 
 [dependencies]
 borg-types.workspace = true
+borg-mind.workspace = true
 borg-events.workspace = true
 borg-directive.workspace = true
 borg-llm.workspace = true

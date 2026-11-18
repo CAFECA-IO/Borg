@@ -99,6 +99,7 @@
 - **0.35（對應主計劃 v0.52）**：§4.3 新增「主人身份」：`OwnerRegistry`、第三方實名與零知識兩種憑證、自動登記、到期、封禁、發行者移除的寬限期與殘餘風險；登記交易改由 `borg-host` 送出、協定驗證；C1 加入測試用發行者；C2 8.5 週（C0–C2.5 約 25 週）；待決 3、18 更新。
 - **0.36（對應主計劃 v0.53）**：§4.3 交易的冪等鍵（`tx.idem_ttl` 30 天，第二筆回傳第一筆的結果、不收手續費）；§4.11 Locutus 登記快取讀取價格與保留時間（`locutus.cache_price_max` 50%、`locutus.cache_ttl_min` 5 分鐘），`InferChannel` 依同一段開頭計快取價、重送同一個鍵不另計費；C2 9 週（C0–C2.5 約 25.5 週）。
 - **0.37**（2026-11-15）：仲裁費為爭議金額的比例（`commission.arbitration_fee`，預設 5%），雙方依輸掉的比例分擔，付給投給最終結果的仲裁者；使用分潤延到 M7 與檔案市場一起做。
+- **0.38**（2026-11-18）：前沿檢查上鏈（§4.2，M5 第 2 步）：`setCollectiveModel`、信標指定 Collective Locutus（承諾那一期的信標；不足 2 個時降級，主人決定）、`claimFrontier`（指定者檢查、模板限量、查詢費補助退給 drone）、`redeemSplit`（Collective 使用費 10% 入訓練基金）；新參數 `frontier.locutus`、`unit.template_max`、`collective.fee_bp`。
 
 ## Hive 設計（`HIVE.md`）
 

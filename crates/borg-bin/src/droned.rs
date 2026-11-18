@@ -37,6 +37,7 @@ usage:
   droned tool install 0xOWNER NAME [--config FILE]         (self-test in the sandbox, refuses withdrawn versions)
   droned tool retract NAME COMMIT REASON [--config FILE]   (errata: installers disable it within a day)
   droned tool errata [--config FILE]                       (check now; droned run checks every hour)
+  droned unit submit [--config FILE]                       (state/outbox: promise, designated frontier Locutus, push, claimFrontier)
   droned --version";
 
 fn flag(args: &[String], name: &str) -> Option<String> {
@@ -58,6 +59,7 @@ fn main() -> ExitCode {
         Some("sandbox-check") => cmd_sandbox_check(&args[1..]),
         Some("genome") => cmd_genome(&args[1..]),
         Some("tool") => cmd_tool(&args[1..]),
+        Some("unit") => cmd_unit(&args[1..]),
         _ => Err(USAGE.to_owned()),
     };
     match r {
@@ -224,6 +226,35 @@ fn tool_self_test(cfg: &DronedConfig, dir: &std::path::Path) -> Result<(), Strin
     } else {
         Err(format!("self-test failed:\n{}{}", r.stdout, r.stderr))
     }
+}
+
+/// 送出訓練資料單元（PLAN §9.6.2；M5）。
+fn cmd_unit(args: &[String]) -> Result<(), String> {
+    if args.first().map(String::as_str) != Some("submit") {
+        return Err(USAGE.to_owned());
+    }
+    let cfg = DronedConfig::load(&config_path(args))?;
+    let key = drone_key(&cfg.root)?.to_hex();
+    let mut failed = 0;
+    for o in borg_bin::units::submit(&cfg.root, &chain_url(&cfg)?, &key)? {
+        match o {
+            borg_bin::units::Outcome::Sent { unit, commit } => {
+                println!("sent {} (commit {})", &unit[..16], &commit[..16])
+            }
+            borg_bin::units::Outcome::Recheck { unit } => println!(
+                "recheck {}: the chain designated other Locutus; moved to outbox/recheck",
+                &unit[..16]
+            ),
+            borg_bin::units::Outcome::Failed { unit, why } => {
+                failed += 1;
+                eprintln!("failed {unit}: {why}")
+            }
+        }
+    }
+    if failed > 0 {
+        return Err(format!("{failed} unit(s) not sent"));
+    }
+    Ok(())
 }
 
 fn cmd_tool(args: &[String]) -> Result<(), String> {

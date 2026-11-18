@@ -161,18 +161,27 @@ impl Kernel {
     }
 
     /// 前沿檢查：(每次詢問的紀錄, 實際問到的 Locutus 數)。
+    ///
+    /// `designated`：鏈上信標指定的營運者地址（`frontierLocutus`）；None 時在本機依單元雜湊挑選。
     pub fn frontier_check(
         &mut self,
         now: u64,
         label: &str,
         u: &Unit,
+        designated: Option<&[String]>,
     ) -> Result<(Vec<Attempt>, u32), KernelError> {
         let seed = u.hash();
-        let designated: Vec<String> = self
-            .collective_locutus(&seed)
-            .into_iter()
-            .take(FRONTIER_LOCUTUS)
-            .collect();
+        let designated: Vec<String> = match designated {
+            Some(ops) => ops
+                .iter()
+                .filter_map(|o| self.pool.by_operator(o))
+                .collect(),
+            None => self
+                .collective_locutus(&seed)
+                .into_iter()
+                .take(FRONTIER_LOCUTUS)
+                .collect(),
+        };
         let [p1, p2] = um::paraphrases(&u.question);
         let phrasings = [
             ("original", u.question.clone()),
@@ -198,6 +207,7 @@ impl Kernel {
                     self.grade(now, label, u, &answer, &by, &dir)?
                 };
                 out.push(Attempt {
+                    operator: self.pool.operator_of(&by),
                     locutus: by,
                     phrasing: (*name).into(),
                     answer,
@@ -340,8 +350,17 @@ impl Kernel {
                 return Ok(Err("檢查指令沒有通過已驗證的答案；先修正答案或檢查".into()));
             }
         }
-        // 前沿檢查
-        let (attempts, asked) = self.frontier_check(now, &label, &u)?;
+        // 前沿檢查（花費記下來，送出時申報補助）
+        let from = self.log.len();
+        let (attempts, asked) = self.frontier_check(now, &label, &u, None)?;
+        let cost: u64 = self.log.events()[from..]
+            .iter()
+            .filter(|e| e.task.as_deref() == Some(label.as_str()))
+            .filter_map(|e| match &e.body {
+                EventBody::Infer { cost, .. } => Some(*cost),
+                _ => None,
+            })
+            .sum();
         if asked == 0 {
             return Ok(Err(
                 "沒有可用的 Collective 模型 Locutus，前沿檢查延後".into()
@@ -388,6 +407,7 @@ impl Kernel {
         u.header.template = template.clone();
         u.header.frontier = attempts;
         u.header.frontier_locutus = asked;
+        u.header.frontier_cost = cost;
         u.header.privacy = "borg-privacy/1 pass".into();
         u.header.contributor = self.cfg.drone_id.clone();
         u.header.base_model = self.cfg.collective_model.clone();

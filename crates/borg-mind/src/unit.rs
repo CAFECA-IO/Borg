@@ -53,6 +53,9 @@ pub struct Verification {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Attempt {
     pub locutus: String,
+    /// 鏈上登記的營運者地址（`claimFrontier` 的 `asked`）。
+    #[serde(default)]
+    pub operator: String,
     /// `original`、`paraphrase-1`、`paraphrase-2`。
     pub phrasing: String,
     pub answer: String,
@@ -107,6 +110,9 @@ pub struct Header {
     /// 實際問到的 Collective Locutus 數（不足 2 個時降級，主人決定 2026-11-18）。
     #[serde(default)]
     pub frontier_locutus: u32,
+    /// 前沿檢查的推論花費（micro-nanite；`claimFrontier` 申報補助用）。
+    #[serde(default)]
+    pub frontier_cost: u64,
 }
 
 fn public() -> String {
@@ -450,6 +456,7 @@ mod tests {
         u.check = Some("grep -q 三分之一 {answer_file}".into());
         u.header.frontier = vec![Attempt {
             locutus: "loc-a".into(),
+            operator: "0x11d1".into(),
             phrasing: "original".into(),
             answer: "加給一半".into(),
             confidence: 0.9,

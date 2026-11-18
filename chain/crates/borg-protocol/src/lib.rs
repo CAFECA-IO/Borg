@@ -20,6 +20,7 @@ pub mod commission;
 pub mod device;
 pub mod economy;
 pub mod escrow;
+pub mod frontier;
 pub mod hire;
 pub mod inclusion;
 pub mod jury;
@@ -116,6 +117,10 @@ pub const PARAMS: &[&str] = &[
     "commission.arbitration_fee",
     "bootstrap.locutus_exit_days",
     "owner.issuer_grace",
+    "frontier.locutus",
+    "frontier.subsidy_cap",
+    "unit.template_max",
+    "collective.fee_bp",
 ];
 
 // Gas of precompile calls (provisional schedule, C0 §5.4).
@@ -234,7 +239,10 @@ pub fn param(st: &mut Store<'_>, name: &str) -> Result<U256, String> {
         // epochs (days): a verification is valid for a year; owners of a removed issuer have 30 days
         "owner.credential_ttl" => U256::from(365),
         "owner.issuer_grace" => U256::from(30),
-        other => match economy::default_param(st, other)?.or(device::default_param(st, other)?) {
+        other => match economy::default_param(st, other)?
+            .or(device::default_param(st, other)?)
+            .or(frontier::default_param(st, other)?)
+        {
             Some(v) => v,
             None => match jury::default_param(other)
                 .or_else(|| commission::default_param(other))
@@ -581,6 +589,9 @@ pub(crate) fn log(st: &mut Store<'_>, ev: &impl SolEvent) {
 
 impl BorgProtocol {
     fn view(&self, st: &mut Store<'_>, call: Call) -> Result<Option<Vec<u8>>, String> {
+        if let Some(out) = frontier::view(st, &call)? {
+            return Ok(Some(out));
+        }
         if let Some(out) = vinculum::view(st, &call)? {
             return Ok(Some(out));
         }
@@ -756,6 +767,9 @@ impl BorgProtocol {
             Ok(st.acct_u64(me, Field::Kind)? == KIND_DRONE as u64)
         };
         let status = |st: &mut Store<'_>, a: Address| st.acct_u64(a, Field::Status);
+        if let Some(g) = frontier::write(st, me, &call)? {
+            return Ok(g);
+        }
         if let Some(g) = vinculum::write(st, me, &call)? {
             return Ok(g);
         }

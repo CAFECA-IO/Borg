@@ -335,50 +335,18 @@ pub fn write(st: &mut Store<'_>, me: Address, call: &Call) -> Result<Option<u64>
             let b = block(st)?;
             st.set_u64(at, b.max(1))?;
             st.set_addr(slot("vin.promise", &[r.commitment.as_slice(), b"by"]), me)?;
-            G_WRITE
+            // the epoch picks the beacon that designates the frontier-check Locutus
+            let e = crate::epoch(st)?;
+            st.set_u64(slot("vin.promise", &[r.commitment.as_slice(), b"epoch"]), e)?;
+            G_WRITE * 2
         }
         Call::claim(r) => {
-            if st.get_addr(k(&r.repo, "owner"))?.is_zero()
-                || !st.get(k(&r.repo, "private"))?.is_zero()
-            {
-                return Err("units are claimed in a public repository".into());
+            // With a Collective model named, scored units go through the frontier check
+            // (`claimFrontier`); plain claims remain for maturing drones' starter units.
+            if crate::frontier::required(st, me)? {
+                return Err("units need a frontier check: use claimFrontier".into());
             }
-            let cs = |f: &[u8]| slot("vin.commit", &[r.commit.as_slice(), f]);
-            if st.get_b256(cs(b"repo"))? != r.repo || st.get_addr(cs(b"author"))? != me {
-                return Err("push the commit to this repository first".into());
-            }
-            let c = commitment(r.unit, me);
-            let promised = st.get_u64(slot("vin.promise", &[c.as_slice(), b"at"]))?;
-            if promised == 0 {
-                return Err("no promise for this unit: promise(keccak256(unit ‖ you)) first".into());
-            }
-            if promised >= block(st)? {
-                return Err("the promise must be included in an earlier block".into());
-            }
-            let us = |f: &[u8]| slot("vin.unit", &[r.unit.as_slice(), f]);
-            let prev = st.get_u64(us(b"promised"))?;
-            if prev != 0 && prev <= promised {
-                let by = st.get_addr(us(b"by"))?;
-                return Err(format!("unit already claimed by {by} with an earlier promise"));
-            }
-            // Score (CHAIN.md §4.6): a unit is 1 point (2 half-points) in the epoch it is claimed;
-            // a claim with an earlier promise takes the point from the one it displaces.
-            let now = crate::epoch(st)?;
-            if prev != 0 {
-                let by = st.get_addr(us(b"by"))?;
-                let at = st.get_u64(us(b"epoch"))?;
-                crate::economy::remove_unit(st, by, at, r.unit)?;
-            }
-            crate::economy::add_unit(st, me, now, r.unit)?;
-            st.set_u64(us(b"epoch"), now)?;
-            st.set_addr(us(b"by"), me)?;
-            st.set_b256(us(b"repo"), r.repo)?;
-            st.set_b256(us(b"commit"), r.commit)?;
-            st.set_u64(us(b"promised"), promised)?;
-            log(
-                st,
-                &I::UnitClaimed { unit: r.unit, contributor: me, repo: r.repo, commit: r.commit },
-            );
+            claim_unit(st, me, r.repo, r.unit, r.commit)?;
             G_WRITE * 2
         }
         Call::addSeed(r) => {
@@ -392,6 +360,54 @@ pub fn write(st: &mut Store<'_>, me: Address, call: &Call) -> Result<Option<u64>
     }))
 }
 
+/// Claims a unit for `me` (two-phase commit) and scores it in the current epoch. Returns the
+/// block of the promise.
+pub(crate) fn claim_unit(
+    st: &mut Store<'_>,
+    me: Address,
+    repo: B256,
+    unit: B256,
+    commit: B256,
+) -> Result<u64, String> {
+    if st.get_addr(k(&repo, "owner"))?.is_zero() || !st.get(k(&repo, "private"))?.is_zero() {
+        return Err("units are claimed in a public repository".into());
+    }
+    let cs = |f: &[u8]| slot("vin.commit", &[commit.as_slice(), f]);
+    if st.get_b256(cs(b"repo"))? != repo || st.get_addr(cs(b"author"))? != me {
+        return Err("push the commit to this repository first".into());
+    }
+    let c = commitment(unit, me);
+    let promised = st.get_u64(slot("vin.promise", &[c.as_slice(), b"at"]))?;
+    if promised == 0 {
+        return Err("no promise for this unit: promise(keccak256(unit ‖ you)) first".into());
+    }
+    if promised >= block(st)? {
+        return Err("the promise must be included in an earlier block".into());
+    }
+    let us = |f: &[u8]| slot("vin.unit", &[unit.as_slice(), f]);
+    let prev = st.get_u64(us(b"promised"))?;
+    if prev != 0 && prev <= promised {
+        let by = st.get_addr(us(b"by"))?;
+        return Err(format!("unit already claimed by {by} with an earlier promise"));
+    }
+    // Score (CHAIN.md §4.6): a unit is 1 point (2 half-points) in the epoch it is claimed;
+    // a claim with an earlier promise takes the point from the one it displaces.
+    let now = crate::epoch(st)?;
+    if prev != 0 {
+        let by = st.get_addr(us(b"by"))?;
+        let at = st.get_u64(us(b"epoch"))?;
+        crate::economy::remove_unit(st, by, at, unit)?;
+    }
+    crate::economy::add_unit(st, me, now, unit)?;
+    st.set_u64(us(b"epoch"), now)?;
+    st.set_addr(us(b"by"), me)?;
+    st.set_b256(us(b"repo"), repo)?;
+    st.set_b256(us(b"commit"), commit)?;
+    st.set_u64(us(b"promised"), promised)?;
+    log(st, &I::UnitClaimed { unit, contributor: me, repo, commit });
+    Ok(promised)
+}
+
 /// Calls a drone may send within its daily free quota (CHAIN.md §4.3: contribution submissions).
 pub fn free_for_drones(selector: [u8; 4]) -> bool {
     [
@@ -399,6 +415,7 @@ pub fn free_for_drones(selector: [u8; 4]) -> bool {
         I::setRefsCall::SELECTOR,
         I::promiseCall::SELECTOR,
         I::claimCall::SELECTOR,
+        I::claimFrontierCall::SELECTOR,
         I::escrowKeyCall::SELECTOR,
         I::retractCall::SELECTOR,
     ]

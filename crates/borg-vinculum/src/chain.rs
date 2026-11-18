@@ -189,6 +189,64 @@ impl Vinculum {
         )
     }
 
+    /// Two-phase commit, first half: `promise(keccak256(unit ‖ contributor))`.
+    pub fn promise(&self, commitment: &[u8; 32]) -> Result<(), String> {
+        self.send(
+            eth::call("promise(bytes32)", &[Abi::Word(*commitment)]),
+            &[b"vin.promise", commitment],
+        )
+    }
+
+    /// The Collective model the platform named (empty when none; CHAIN.md §4.2).
+    pub fn collective_model(&self) -> Result<String, String> {
+        let out = self
+            .chain
+            .view(eth::call("collectiveModel()", &[]))
+            .map_err(e)?;
+        Ret(&out).string(0)
+    }
+
+    /// The Locutus the beacon designates for a promised unit's frontier check.
+    pub fn frontier_locutus(&self, commitment: &[u8; 32]) -> Result<Vec<Addr>, String> {
+        let out = self
+            .chain
+            .view(eth::call(
+                "frontierLocutus(bytes32)",
+                &[Abi::Word(*commitment)],
+            ))
+            .map_err(e)?;
+        Ret(&out).addrs(0)
+    }
+
+    /// Claims a unit with its frontier check (template, record hash, Locutus asked, query cost).
+    #[allow(clippy::too_many_arguments)]
+    pub fn claim_frontier(
+        &self,
+        repo: &[u8; 32],
+        unit: &[u8; 32],
+        commit: &[u8; 32],
+        template: &[u8; 32],
+        record: &[u8; 32],
+        asked: &[Addr],
+        cost: u128,
+    ) -> Result<(), String> {
+        self.send(
+            eth::call(
+                "claimFrontier(bytes32,bytes32,bytes32,bytes32,bytes32,address[],uint256)",
+                &[
+                    Abi::Word(*repo),
+                    Abi::Word(*unit),
+                    Abi::Word(*commit),
+                    Abi::Word(*template),
+                    Abi::Word(*record),
+                    Abi::Words(asked.iter().map(eth::word_addr).collect()),
+                    Abi::uint(cost),
+                ],
+            ),
+            &[b"vin.claimFrontier", unit],
+        )
+    }
+
     /// Withdraws a published commit (errata, PLAN §9.7.6); owner or maintainer only.
     pub fn retract(&self, repo: &[u8; 32], commit: &[u8; 32], reason: &str) -> Result<(), String> {
         self.send(

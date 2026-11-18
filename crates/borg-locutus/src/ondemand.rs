@@ -188,6 +188,9 @@ impl Locutus for OnDemand {
     fn model(&self) -> &str {
         self.inner.model()
     }
+    fn operator(&self) -> &str {
+        self.inner.operator()
+    }
     fn complete(&mut self, r: &LlmRequest, t: Duration) -> Result<LlmReply, LocutusError> {
         self.ctl.begin()?;
         let out = self.inner.complete(r, t);

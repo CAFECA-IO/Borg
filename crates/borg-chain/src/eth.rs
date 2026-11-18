@@ -41,6 +41,8 @@ pub enum Abi {
     Word([u8; 32]),
     /// `bytes` or `string`.
     Bytes(Vec<u8>),
+    /// A dynamic array of static words (`address[]`, `bytes32[]`, `uint256[]`).
+    Words(Vec<[u8; 32]>),
 }
 
 pub fn word_u128(v: u128) -> [u8; 32] {
@@ -85,6 +87,13 @@ pub fn call(sig: &str, args: &[Abi]) -> Vec<u8> {
                 tail.extend_from_slice(b);
                 tail.resize(tail.len().div_ceil(32) * 32, 0);
             }
+            Abi::Words(ws) => {
+                head.extend_from_slice(&word_u128((head_len + tail.len()) as u128));
+                tail.extend_from_slice(&word_u128(ws.len() as u128));
+                for w in ws {
+                    tail.extend_from_slice(w);
+                }
+            }
         }
     }
     out.extend_from_slice(&head);
@@ -127,6 +136,21 @@ impl Ret<'_> {
             .get(off + 32..off + 32 + len)
             .ok_or("bad length")?
             .to_vec())
+    }
+    /// A dynamic array of addresses.
+    pub fn addrs(&self, i: usize) -> Result<Vec<Addr>, String> {
+        let off = usize::try_from(self.u128(i)?).map_err(|e| e.to_string())?;
+        let len_w = self.0.get(off..off + 32).ok_or("bad offset")?;
+        let len = u128::from_be_bytes(len_w[16..].try_into().expect("16 bytes")) as usize;
+        (0..len)
+            .map(|k| {
+                let w = self
+                    .0
+                    .get(off + 32 + 32 * k..off + 64 + 32 * k)
+                    .ok_or("bad length")?;
+                Ok(w[12..].try_into().expect("20 bytes"))
+            })
+            .collect()
     }
     pub fn string(&self, i: usize) -> Result<String, String> {
         String::from_utf8(self.bytes(i)?).map_err(|e| e.to_string())
@@ -233,6 +257,26 @@ impl Tx1559 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn address_arrays_round_trip() {
+        let a = [1u8; 20];
+        let b = [2u8; 20];
+        let data = call(
+            "f(bytes32,address[],uint256)",
+            &[
+                Abi::Word([9; 32]),
+                Abi::Words(vec![word_addr(&a), word_addr(&b)]),
+                Abi::uint(7),
+            ],
+        );
+        let body = &data[4..];
+        // head: word, offset (96), uint; tail: length 2, two addresses
+        assert_eq!(Ret(body).u64(1).unwrap(), 96);
+        assert_eq!(Ret(body).u64(2).unwrap(), 7);
+        assert_eq!(Ret(body).addrs(1).unwrap(), vec![a, b]);
+        assert_eq!(body.len(), 32 * 6);
+    }
 
     #[test]
     fn selectors_and_encoding() {

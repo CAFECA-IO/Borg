@@ -2,6 +2,7 @@
 
 pub mod genome;
 pub mod toolpkg;
+pub mod units;
 
 use borg_chain::{Chain, DirectiveKind, MockChain, Tx, TxKind};
 use borg_types::{sha256, NANITE};

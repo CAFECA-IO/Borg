@@ -73,8 +73,9 @@
 | 驗證者份額 | 身份獎勵的 5% |
 | `bootstrap.share` | 每天上限 = 50 × `regen.fee`（2,400） |
 | `frontier.subsidy_cap` | 每身份每天 2 nanite（暫定，C1 校準）；補助池不足時等比例發放 |
-| 前沿檢查 | 2 個指定的 Locutus × 3 次；信心 < 0.5 才算前沿 |
-| Collective 模型使用費入池 | 10% |
+| 前沿檢查 | 2 個指定的 Locutus（`frontier.locutus`）× 3 次；信心 < 0.5 才算答不出；不足 2 個時有幾個用幾個（2026-11-18） |
+| `unit.template_max` | 全網每期每個模板 1,000 個；每身份每期每個模板 1 個 |
+| Collective 模型使用費入池 | 10%（`collective.fee_bp` = 1,000） |
 | `vinculum.inclusion_blocks` | 20 個區塊 |
 | 中繼資料保留 | 120 天 |
 | 減半 | 不減半 |

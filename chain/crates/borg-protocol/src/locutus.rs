@@ -47,6 +47,32 @@ pub fn voucher_digest(chain_id: u64, channel: u64, cumulative: U256) -> B256 {
     keccak256(b)
 }
 
+/// Digest of a voucher that also states the cumulative Collective-model part (`redeemSplit`).
+pub fn split_voucher_digest(
+    chain_id: u64,
+    channel: u64,
+    cumulative: U256,
+    collective: U256,
+) -> B256 {
+    let mut b = b"BORG-VOUCHER2\0".to_vec();
+    b.extend_from_slice(&chain_id.to_be_bytes());
+    b.extend_from_slice(&channel.to_be_bytes());
+    b.extend_from_slice(&cumulative.to_be_bytes::<32>());
+    b.extend_from_slice(&collective.to_be_bytes::<32>());
+    keccak256(b)
+}
+
+/// Signs a split voucher (off chain; tests and clients).
+pub fn sign_split_voucher(
+    key: &[u8; 32],
+    chain_id: u64,
+    channel: u64,
+    cumulative: U256,
+    collective: U256,
+) -> Result<[u8; 65], String> {
+    crate::sign_digest(key, split_voucher_digest(chain_id, channel, cumulative, collective))
+}
+
 /// Signs a voucher (off chain; tests and clients).
 pub fn sign_voucher(
     key: &[u8; 32],
@@ -191,6 +217,81 @@ pub(crate) fn lock(st: &mut Store<'_>, a: Address, amount: U256) -> Result<(), S
     st.state().transfer(a, Some(PROTOCOL), amount).map_err(|e| format!("insufficient balance: {e}"))
 }
 
+/// Redeems a voucher. `collective` is the cumulative part paid for the Collective model: of what
+/// is new since the last redemption, `collective.fee_bp` goes to the training fund (CHAIN.md §4.2).
+#[allow(clippy::too_many_arguments)]
+fn redeem(
+    st: &mut Store<'_>,
+    me: Address,
+    e: u64,
+    id: u64,
+    cumulative: U256,
+    collective: U256,
+    digest: B256,
+    sig: &[u8],
+) -> Result<u64, String> {
+    let status = st.get_u64(ck(id, "status"))?;
+    if status != OPEN && status != CLOSING {
+        return Err("the channel is closed".into());
+    }
+    if st.get_addr(ck(id, "op"))? != me {
+        return Err("only the channel's Locutus redeems".into());
+    }
+    if st.get_u64(ck(id, "lastEpoch"))? == e + 1 {
+        return Err("one redemption per epoch".into());
+    }
+    let payer = st.get_addr(ck(id, "payer"))?;
+    if st.acct_u64(payer, Field::Status)? == STATUS_DEAD as u64 {
+        return Err("the payer is dead: its vouchers are void".into());
+    }
+    if !crate::floor(st, payer)?.is_zero() {
+        return Err("deferred: vouchers redeem once the payer's transfer floor is 0".into());
+    }
+    let signer = crate::recover(sig, digest).ok_or("bad voucher signature")?;
+    if crate::keys::resolve_sender(st, signer)? != payer {
+        return Err("the voucher is not signed by the payer".into());
+    }
+    let locked = st.get(ck(id, "locked"))?;
+    let redeemed = st.get(ck(id, "redeemed"))?;
+    let total = cumulative.min(locked);
+    if total <= redeemed {
+        return Err("nothing new to redeem".into());
+    }
+    let mut amount = total - redeemed;
+    let boot = st.get_u64(lk(me, "bootstrap"))? != 0
+        && st.get(lk(me, "stake"))? < param(st, "locutus.stake")?;
+    if boot {
+        // A bootstrap Locutus earns at most `bootstrap.locutus_share` a day; the rest of the
+        // voucher stays redeemable on later days.
+        let k = slot("loc.bootEarned", &[me.as_slice(), &e.to_be_bytes()]);
+        let earned = st.get(k)?;
+        let cap = param(st, "bootstrap.locutus_share")?;
+        if earned >= cap {
+            return Err("this bootstrap Locutus reached today's income cap".into());
+        }
+        amount = amount.min(cap - earned);
+        st.set(k, earned + amount)?;
+    }
+    // Service volume per epoch, for the bootstrap exit
+    let sk = slot(if boot { "loc.servedBoot" } else { "loc.servedPublic" }, &[&e.to_be_bytes()]);
+    let served = st.get(sk)?;
+    st.set(sk, served + amount)?;
+    st.set(ck(id, "redeemed"), redeemed + amount)?;
+    st.set_u64(ck(id, "lastEpoch"), e + 1)?;
+    // The Collective-model part not yet taxed, within what this redemption pays
+    let ck_done = ck(id, "collective");
+    let done = st.get(ck_done)?;
+    let new_coll = collective.saturating_sub(done).min(amount);
+    let fee = new_coll * param(st, "collective.fee_bp")? / U256::from(10_000);
+    st.set(ck_done, done + new_coll)?;
+    if !fee.is_zero() {
+        st.state().transfer(PROTOCOL, Some(crate::economy::TRAINING_POOL), fee)?;
+    }
+    st.state().transfer(PROTOCOL, Some(me), amount - fee)?;
+    log(st, &I::Redeemed { id, amount });
+    Ok(G_WRITE * 3)
+}
+
 pub fn view(st: &mut Store<'_>, call: &Call) -> Result<Option<Vec<u8>>, String> {
     Ok(Some(match call {
         Call::channelOf(x) => {
@@ -309,61 +410,22 @@ pub fn write(
             st.set(ck(id, "locked"), l + x.amount)?;
             G_WRITE * 2
         }
-        Call::redeem(x) => {
-            let id = x.id;
-            let status = st.get_u64(ck(id, "status"))?;
-            if status != OPEN && status != CLOSING {
-                return Err("the channel is closed".into());
+        Call::redeem(x) => redeem(
+            st,
+            me,
+            e,
+            x.id,
+            x.cumulative,
+            U256::ZERO,
+            voucher_digest(chain_id, x.id, x.cumulative),
+            &x.sig,
+        )?,
+        Call::redeemSplit(x) => {
+            if x.collective > x.cumulative {
+                return Err("the Collective part exceeds the total".into());
             }
-            if st.get_addr(ck(id, "op"))? != me {
-                return Err("only the channel's Locutus redeems".into());
-            }
-            if st.get_u64(ck(id, "lastEpoch"))? == e + 1 {
-                return Err("one redemption per epoch".into());
-            }
-            let payer = st.get_addr(ck(id, "payer"))?;
-            if st.acct_u64(payer, Field::Status)? == STATUS_DEAD as u64 {
-                return Err("the payer is dead: its vouchers are void".into());
-            }
-            if !crate::floor(st, payer)?.is_zero() {
-                return Err("deferred: vouchers redeem once the payer's transfer floor is 0".into());
-            }
-            let signer = crate::recover(&x.sig, voucher_digest(chain_id, id, x.cumulative))
-                .ok_or("bad voucher signature")?;
-            if crate::keys::resolve_sender(st, signer)? != payer {
-                return Err("the voucher is not signed by the payer".into());
-            }
-            let locked = st.get(ck(id, "locked"))?;
-            let redeemed = st.get(ck(id, "redeemed"))?;
-            let total = x.cumulative.min(locked);
-            if total <= redeemed {
-                return Err("nothing new to redeem".into());
-            }
-            let mut amount = total - redeemed;
-            let boot = st.get_u64(lk(me, "bootstrap"))? != 0
-                && st.get(lk(me, "stake"))? < param(st, "locutus.stake")?;
-            if boot {
-                // A bootstrap Locutus earns at most `bootstrap.locutus_share` a day; the rest of the
-                // voucher stays redeemable on later days.
-                let k = slot("loc.bootEarned", &[me.as_slice(), &e.to_be_bytes()]);
-                let earned = st.get(k)?;
-                let cap = param(st, "bootstrap.locutus_share")?;
-                if earned >= cap {
-                    return Err("this bootstrap Locutus reached today's income cap".into());
-                }
-                amount = amount.min(cap - earned);
-                st.set(k, earned + amount)?;
-            }
-            // Service volume per epoch, for the bootstrap exit
-            let sk =
-                slot(if boot { "loc.servedBoot" } else { "loc.servedPublic" }, &[&e.to_be_bytes()]);
-            let served = st.get(sk)?;
-            st.set(sk, served + amount)?;
-            st.set(ck(id, "redeemed"), redeemed + amount)?;
-            st.set_u64(ck(id, "lastEpoch"), e + 1)?;
-            st.state().transfer(PROTOCOL, Some(me), amount)?;
-            log(st, &I::Redeemed { id, amount });
-            G_WRITE * 3
+            let d = split_voucher_digest(chain_id, x.id, x.cumulative, x.collective);
+            redeem(st, me, e, x.id, x.cumulative, x.collective, d, &x.sig)?
         }
         Call::requestClose(x) => {
             let id = x.id;

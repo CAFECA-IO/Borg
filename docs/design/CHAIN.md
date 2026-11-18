@@ -1,7 +1,7 @@
 # Borg 鏈設計（獨立工作）
 
-> 版本 0.37（草案，2026-11-15）・ 從〈Borg 重構計劃〉v0.9 §7.1–7.4 拆出。
-> 本版：仲裁費為爭議金額的比例（`commission.arbitration_fee` 5%），雙方依輸掉的比例分擔（§4.1，主人決定 2026-11-15）。v0.36：交易的冪等鍵（§4.3，`tx.idem_ttl`）；Locutus 的快取讀取價格與保留時間，`InferChannel` 依同一段開頭計快取價（§4.11）（對應主計劃 v0.53，`REF-claude-mods.md` 的建議 A、B）。v0.35 起主人以憑證自動登記（§4.3），v0.34 起有設備上限與雇用（§4.12），v0.33 起推論由 Locutus 提供（§4.11）。完整的變更紀錄見專案文件 `CHANGELOG.md`。
+> 版本 0.38（草案，2026-11-18）・ 從〈Borg 重構計劃〉v0.9 §7.1–7.4 拆出。
+> 本版：前沿檢查上鏈（§4.2，M5）：平台指定 Collective 模型（`setCollectiveModel`）；指定的 Locutus 以承諾時那一期的信標排序，不足 2 個時有幾個用幾個（主人決定 2026-11-18）；`claimFrontier` 檢查問過所有指定者、模板限量，並以補助池退還 drone 付給指定者的查詢費（每身份每天上限）；Collective 模型的使用費以分項憑證（`redeemSplit`）把 10% 撥入訓練基金。v0.37：仲裁費為爭議金額的比例（`commission.arbitration_fee` 5%），雙方依輸掉的比例分擔（§4.1，主人決定 2026-11-15）。v0.36：交易的冪等鍵（§4.3，`tx.idem_ttl`）；Locutus 的快取讀取價格與保留時間，`InferChannel` 依同一段開頭計快取價（§4.11）（對應主計劃 v0.53，`REF-claude-mods.md` 的建議 A、B）。v0.35 起主人以憑證自動登記（§4.3），v0.34 起有設備上限與雇用（§4.12），v0.33 起推論由 Locutus 提供（§4.11）。完整的變更紀錄見專案文件 `CHANGELOG.md`。
 > 本體計劃（`PLAN.md`）只依賴本文件 §1 的介面；鏈的共識、發行、合約與節點實作都在這裡獨立規劃與推進。
 
 ---
@@ -650,7 +650,10 @@ nanite 沒有預挖，創世時沒有人有質押，所以鏈從平台運行的*
 | `locutus.fraud_ratio` | 5%（M0 校準） | 似然檢查：輸出中排名不在前 5 的 token 比例超過此值即不符 |
 | `locutus.slash` | 第一次 50%、第二次 100% 並除名 | 可申訴到 k=7 |
 | `bootstrap.locutus_share` | 每天上限 = 50 × `regen.fee`（2,400） | 引導 Locutus 的收入上限；公開 Locutus 的服務量達全網一半後退場 |
-| `frontier.subsidy_cap` | 每身份每天 2 nanite（暫定；C1 以開發鏈的實測校準） | §4.2；前沿檢查與稽核補助中，每身份可用於前沿檢查的上限；約為平均每身份份額（2% × `regen.fee` ≈ 1）的 2 倍，超出由 drone 自付；當天補助池不足時，依申請額等比例發放 |
+| `frontier.subsidy_cap` | 每身份每天 2 nanite（= `regen.fee` ÷ 24；暫定，以開發鏈的實測校準） | §4.2；前沿檢查與稽核補助中，每身份可用於前沿檢查的上限；約為平均每身份份額（2% × `regen.fee` ≈ 1）的 2 倍，超出由 drone 自付。實作：`claimFrontier` 時退還 drone 已經付給指定 Locutus 的查詢費（申報額，抽樣陪審可追究），補助池不足時只付池內餘額；「依申請額等比例發放」待結算時處理 |
+| `frontier.locutus` | 2 | §4.2；每個單元指定幾個 Collective Locutus |
+| `unit.template_max` | 1,000 | §4.6；全網每期每個模板最多幾個單元 |
+| `collective.fee_bp` | 1,000（10%） | §4.2；Collective 模型使用費撥入訓練基金的比例（`redeemSplit` 憑證中標明的 Collective 部分） |
 | `hive.freeze_base` | 1 天 | Hive 懲處：第 n 次違規凍結 n × `hive.freeze_base`，沒有上限（Hive 設計 §2.6） |
 | Collective 模型使用費入池 | 10% | 原 `ask_remote` 入池；drone-lm 的使用費不抽成（主計劃 §3.1） |
 | 使用分潤上限 | 每個套件 0–5%，合計 10% | §4.1 |

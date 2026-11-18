@@ -1,0 +1,252 @@
+//! 送出 `state/outbox/` 的訓練資料單元（PLAN §9.6.2；CHAIN.md §4.2；M5 第 2 步）。
+//!
+//! 每個單元：
+//! 1. **承諾**：`promise(keccak256(unit ‖ 自己))`，等下一個區塊。
+//! 2. **指定**：讀鏈上信標指定的 Collective Locutus（`frontierLocutus`）。和單元裡前沿檢查問過的營運者不同
+//!    時不送出，移到 `outbox/recheck/`，由 Kernel 依指定重做前沿檢查（`Kernel::frontier_check` 的
+//!    `designated`）。
+//! 3. **推送**：把單元寫進自己的公開資料集倉庫 `borg://<自己>/dataset`（`units/<單元>.md`），push。
+//! 4. **認領**：`claimFrontier`（模板、前沿檢查紀錄的雜湊、問過的營運者、申報的查詢費）。成功後移到
+//!    `outbox/sent/`。
+//!
+//! 進度寫在 `outbox/<單元>.state`（`promised`），中斷後重跑會接著做。
+
+use crate::genome::git;
+use borg_chain::rpc::{key_from_hex, WEI_PER_MICRO};
+use borg_chain::{Chain, RpcChain};
+use borg_mind::unit::Unit;
+use borg_vinculum::chain::{repo_id, Vinculum, REPO_DATASET};
+use borg_vinculum::local::Local;
+use borg_vinculum::remote::{CreateAs, Remote, Update};
+use std::path::{Path, PathBuf};
+
+pub const DATASET_REPO: &str = "dataset";
+
+/// 一個單元的送出結果。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Outcome {
+    Sent {
+        unit: String,
+        commit: String,
+    },
+    /// 鏈上指定的 Locutus 與前沿檢查問過的不同：要重做前沿檢查。
+    Recheck {
+        unit: String,
+    },
+    Failed {
+        unit: String,
+        why: String,
+    },
+}
+
+fn w32(hex_id: &str) -> Result<[u8; 32], String> {
+    hex::decode(hex_id)
+        .ok()
+        .and_then(|v| v.try_into().ok())
+        .ok_or_else(|| format!("{hex_id}: not a 32-byte hex id"))
+}
+
+/// `keccak256(unit ‖ contributor)`（與協定的 `vinculum::commitment` 相同）。
+pub fn commitment(unit: &[u8; 32], me: &[u8; 20]) -> [u8; 32] {
+    let mut b = unit.to_vec();
+    b.extend_from_slice(me);
+    borg_chain::eth::keccak(&b)
+}
+
+/// 模板鍵（16 個十六進位字元）在鏈上的 32 位元組形式。
+pub fn template_word(t: &str) -> [u8; 32] {
+    borg_types::sha256(t.as_bytes()).0
+}
+
+/// 前沿檢查紀錄的雜湊（標頭中 `frontier` 的 TOML）。
+pub fn record_hash(u: &Unit) -> [u8; 32] {
+    #[derive(serde::Serialize)]
+    struct R<'a> {
+        frontier: &'a [borg_mind::unit::Attempt],
+    }
+    let t = toml::to_string(&R {
+        frontier: &u.header.frontier,
+    })
+    .unwrap_or_default();
+    borg_types::sha256(t.as_bytes()).0
+}
+
+fn wait_next_block(chain: &RpcChain, after: u64) -> Result<(), String> {
+    for _ in 0..120 {
+        if chain.height() > after {
+            return Ok(());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }
+    Err("the chain did not produce a block within a minute".into())
+}
+
+fn move_to(path: &Path, sub: &str) -> Result<(), String> {
+    let dir = path.parent().unwrap_or(Path::new(".")).join(sub);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    std::fs::rename(path, dir.join(path.file_name().unwrap_or_default())).map_err(|e| e.to_string())
+}
+
+/// 送出 outbox 裡的所有單元。
+pub fn submit(root: &Path, chain_url: &str, key_hex: &str) -> Result<Vec<Outcome>, String> {
+    let outbox = root.join("state").join("outbox");
+    let mut files: Vec<PathBuf> = std::fs::read_dir(&outbox)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "md"))
+        .collect();
+    files.sort();
+    let mut out = Vec::new();
+    for f in files {
+        let name = f
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        match submit_one(root, chain_url, key_hex, &f) {
+            Ok(o) => out.push(o),
+            Err(why) => out.push(Outcome::Failed { unit: name, why }),
+        }
+    }
+    Ok(out)
+}
+
+fn submit_one(root: &Path, chain_url: &str, key_hex: &str, f: &Path) -> Result<Outcome, String> {
+    let md = std::fs::read_to_string(f).map_err(|e| e.to_string())?;
+    let u = Unit::parse(&md)?;
+    if u.hash() != u.header.unit {
+        return Err("the unit's hash does not match its content".into());
+    }
+    let unit = w32(&u.header.unit)?;
+    let chain = RpcChain::connect(chain_url, key_from_hex(key_hex)?).map_err(|e| e.to_string())?;
+    let me = chain.address();
+    let vin = Vinculum::new(chain);
+    let c = commitment(&unit, &me);
+    // 1. 承諾
+    let state = f.with_extension("state");
+    if !state.exists() {
+        let h = vin.chain.height();
+        vin.promise(&c)?;
+        std::fs::write(&state, "promised\n").map_err(|e| e.to_string())?;
+        wait_next_block(&vin.chain, h + 1)?;
+    }
+    // 2. 指定
+    let mut want: Vec<String> = vin
+        .frontier_locutus(&c)?
+        .iter()
+        .map(|a| borg_chain::eth::addr_hex(a).to_lowercase())
+        .collect();
+    want.sort();
+    let mut asked: Vec<String> = u
+        .header
+        .frontier
+        .iter()
+        .map(|a| a.operator.to_lowercase())
+        .filter(|o| !o.is_empty())
+        .collect();
+    asked.sort();
+    asked.dedup();
+    if want.is_empty() || asked != want {
+        move_to(f, "recheck")?;
+        let _ = std::fs::rename(
+            &state,
+            f.parent()
+                .unwrap_or(root)
+                .join("recheck")
+                .join(state.file_name().unwrap_or_default()),
+        );
+        return Ok(Outcome::Recheck {
+            unit: u.header.unit.clone(),
+        });
+    }
+    // 3. 推送到資料集倉庫
+    let dir = root.join("state").join("dataset");
+    if !dir.join(".git").exists() {
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        git(
+            &dir,
+            &[],
+            &["init", "-q", "--object-format=sha256", "-b", "main"],
+            None,
+        )?;
+    }
+    let rel = format!("units/{}.md", u.header.unit);
+    std::fs::create_dir_all(dir.join("units")).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join(&rel), &md).map_err(|e| e.to_string())?;
+    git(&dir, &[], &["add", &rel], None)?;
+    if !git(&dir, &[], &["status", "--porcelain"], None)?.is_empty() {
+        git(
+            &dir,
+            &[],
+            &[
+                "commit",
+                "-q",
+                "-m",
+                &format!("unit {}", &u.header.unit[..16]),
+            ],
+            None,
+        )?;
+    }
+    let head = git(&dir, &[], &["rev-parse", "HEAD"], None)?;
+    let remote = Remote::new(
+        Vinculum::new(
+            RpcChain::connect(chain_url, key_from_hex(key_hex)?).map_err(|e| e.to_string())?,
+        ),
+        me,
+        DATASET_REPO,
+        None,
+    );
+    let mut local = Local::open(&dir.join(".git"))?;
+    remote.push(
+        &mut local,
+        &[Update {
+            src: Some("refs/heads/main".into()),
+            dst: "refs/heads/main".into(),
+            force: false,
+        }],
+        Some(&CreateAs {
+            kind: REPO_DATASET,
+            private: false,
+            license: "per-unit".into(),
+        }),
+    )?;
+    // 4. 認領
+    let ops: Vec<[u8; 20]> = want
+        .iter()
+        .map(|o| {
+            hex::decode(o.trim_start_matches("0x"))
+                .ok()
+                .and_then(|v| v.try_into().ok())
+                .ok_or_else(|| format!("{o}: not an address"))
+        })
+        .collect::<Result<_, _>>()?;
+    vin.claim_frontier(
+        &repo_id(&me, DATASET_REPO),
+        &unit,
+        &w32(head.trim())?,
+        &template_word(&u.header.template),
+        &record_hash(&u),
+        &ops,
+        u.header.frontier_cost as u128 * WEI_PER_MICRO,
+    )?;
+    move_to(f, "sent")?;
+    let _ = std::fs::remove_file(&state);
+    Ok(Outcome::Sent {
+        unit: u.header.unit.clone(),
+        commit: head.trim().to_owned(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn commitment_and_template_words_are_stable() {
+        let c = commitment(&[1; 32], &[2; 20]);
+        assert_eq!(c, commitment(&[1; 32], &[2; 20]));
+        assert_ne!(c, commitment(&[1; 32], &[3; 20]));
+        assert_ne!(template_word("aaaa"), template_word("aaab"));
+    }
+}

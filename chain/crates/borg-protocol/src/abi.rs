@@ -31,6 +31,14 @@ alloy_sol_types::sol! {
         function promise(bytes32 commitment) external;
         function claim(bytes32 repo, bytes32 unit, bytes32 commit) external;
         function addSeed(bytes32 tree) external;
+        // Frontier check (CHAIN.md §4.2; M5): the platform names the Collective model; a unit is
+        // claimed with its template, the hash of its frontier-check record, the Locutus asked (each
+        // must be designated by the beacon for the unit's commitment) and the query cost.
+        function setCollectiveModel(string model) external;
+        function collectiveModel() external view returns (string model);
+        function frontierLocutus(bytes32 commitment) external view returns (address[] designated);
+        function claimFrontier(bytes32 repo, bytes32 unit, bytes32 commit, bytes32 template, bytes32 record, address[] asked, uint256 cost) external;
+        function unitFrontier(bytes32 unit) external view returns (bytes32 template, bytes32 record, uint8 asked, uint256 subsidy);
         // Errata (M3, PLAN §9.7.6): the owner or a maintainer withdraws a published commit; installers
         // check daily and disable what they installed from it.
         function retract(bytes32 repo, bytes32 commit, string reason) external;
@@ -112,6 +120,9 @@ alloy_sol_types::sol! {
         function openChannel(address operator, uint256 amount, uint256 credit) external;
         function topUpChannel(uint64 id, uint256 amount) external;
         function redeem(uint64 id, uint256 cumulative, bytes sig) external;
+        // A voucher that also states how much of the total was for the Collective model (`ask_remote`):
+        // `collective.fee_bp` of that part goes to the training fund (CHAIN.md §4.2).
+        function redeemSplit(uint64 id, uint256 cumulative, uint256 collective, bytes sig) external;
         function requestClose(uint64 id) external;
         function finishClose(uint64 id) external;
         function reportFraud(address operator, bytes32 evidence) external;
@@ -191,6 +202,7 @@ alloy_sol_types::sol! {
         event BeaconProduced(uint64 indexed epoch, bytes32 value);
         event Retracted(bytes32 indexed repo, bytes32 commit, string reason);
         event UnitClaimed(bytes32 indexed unit, address indexed contributor, bytes32 repo, bytes32 commit);
+        event FrontierClaimed(bytes32 indexed unit, bytes32 template, bytes32 record, uint8 asked, uint256 subsidy);
         event Settled(uint64 indexed epoch, uint256 minted, uint256 burned, uint64 rewarded, uint64 died);
         event Paused(address indexed drone, uint64 until);
         event KeyRotated(address indexed account, address newKey);

@@ -58,6 +58,10 @@ pub trait Locutus: Send {
     fn model(&self) -> &str {
         ""
     }
+    /// 鏈上登記的營運者地址（不知道時是空字串）；前沿檢查以它對照信標指定的 Locutus。
+    fn operator(&self) -> &str {
+        ""
+    }
 }
 
 /// 重算 token 數。正式版用 `ModelRegistry` 登記的 tokenizer；開發模式以近似值代替。
@@ -286,6 +290,22 @@ impl Pool {
             .filter(|m| model.is_empty() || m.l.model() == model)
             .map(|m| m.l.id().to_owned())
             .collect()
+    }
+
+    /// Locutus 的營運者地址（不知道時是空字串）。
+    pub fn operator_of(&self, id: &str) -> String {
+        self.members
+            .iter()
+            .find(|m| m.l.id() == id)
+            .map_or(String::new(), |m| m.l.operator().to_owned())
+    }
+
+    /// 營運者地址（不分大小寫）對應的 Locutus id。
+    pub fn by_operator(&self, op: &str) -> Option<String> {
+        self.members
+            .iter()
+            .find(|m| !m.l.operator().is_empty() && m.l.operator().eq_ignore_ascii_case(op))
+            .map(|m| m.l.id().to_owned())
     }
 
     /// 只問指定的 Locutus 一次（前沿檢查的指定對象）；照常計費，不換別的、不用離線模型。
