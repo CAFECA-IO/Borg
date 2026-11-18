@@ -4261,3 +4261,57 @@ fn peers_cache_rebuilds_from_the_log_and_stance_follows_records() {
     assert_eq!(st, borg_mind::peers::Stance::Red);
     assert!(text.contains("不承接"));
 }
+
+/// 求助（PLAN §6.7）：發問前過隱私掃描，照抄主人資料或含個資的擋下，改寫成最小重現的才放行；規則監控
+/// 觸發時，標頭寫出卡關階梯的下一階（PLAN §6.1）。
+#[test]
+fn questions_with_owner_data_are_blocked_and_the_stuck_ladder_is_in_the_header() {
+    let mut k = stages_kernel(
+        "privacy",
+        &[
+            r#"{"goal":"拆地址","acceptance":["欄位正確"]}"#,
+            r#"{"action":"ask_remote","question":"這行怎麼解析：王小明 台北市信義區松仁路 100 號 12 樓"}"#,
+            r#"{"action":"ask_remote","question":"把中文地址拆成縣市、區、路、號、樓的欄位，Python 怎麼寫？聯絡 amy@example.com"}"#,
+            r#"{"action":"ask_remote","question":"Python 要把「縣市 區 路名 號 樓」格式的中文地址拆成欄位，正規表示式怎麼寫？"}"#,
+            r#"{"action":"run","argv":["false"]}"#,
+            r#"{"action":"run","argv":["false"]}"#,
+            r#"{"action":"run","argv":["false"]}"#,
+            r#"{"action":"abandon","reason":"做不到","tried":["false"],"next":["請主人確認"]}"#,
+        ],
+    );
+    let id = k
+        .create_task(
+            1,
+            "把這份地址拆成欄位：王小明 台北市信義區松仁路 100 號 12 樓",
+            "owner",
+            None,
+            None,
+        )
+        .unwrap();
+    let _ = k.run_task(|| 2, &id);
+    let st = k.task(&id).unwrap();
+    let obs: Vec<&str> = st
+        .steps
+        .iter()
+        .filter_map(|s| s.observation.as_deref())
+        .collect();
+    assert!(
+        obs[0].contains("隱私掃描擋下") && obs[0].contains("照抄主人資料"),
+        "{}",
+        obs[0]
+    );
+    assert!(!obs[0].contains("王小明"));
+    assert!(
+        obs[1].contains("隱私掃描擋下") && obs[1].contains("電子郵件"),
+        "{}",
+        obs[1]
+    );
+    assert!(obs[2].contains("還不支援 ask_remote"), "{}", obs[2]);
+    // 同樣的錯誤重複三次：規則監控觸發，標頭寫出下一階（還沒轉向過 → 重新規劃）
+    let status = section_texts(&k, "status");
+    assert!(
+        status.iter().any(|s| s.contains("卡關的下一步：重新規劃")),
+        "{:?}",
+        status.last()
+    );
+}

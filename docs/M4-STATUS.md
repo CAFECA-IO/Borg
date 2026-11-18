@@ -92,7 +92,7 @@
 - token 以估算為準（中文 1 字 1 token、ASCII 4 字元 1 token），只用來決定截斷；計費仍看 Locutus 回報的數字。
 - 「再摘要」是 Kernel 依日誌產生的統計，不另外呼叫模型；需要模型摘要的情況已有轉向時壓縮（`pivot`）。
 - 各段預算在 `droned.toml` 的 `[context]`（PLAN 寫的 `body.toml`）：`header`、`history`、`full_steps`、`observation_chars`、`purpose_chars`、`tool_list_max`、`recent_tools`。
-- 標頭的順序改為：預算與進度行 → 自檢訊號 → 進度評估 → 格式提醒；舊日誌的輸入重播時會因此不一致（只影響 11-14 以前的紀錄）。
+- 標頭的順序改為：預算與進度行 → 對象摘要 → 遠期想像 → 自檢訊號（含卡關的下一步）→ 進度評估 → 格式提醒（11-18 加入對象摘要、遠期想像與卡關階梯）；舊日誌的輸入重播時會因此不一致（只影響 11-14 以前的紀錄）。
 
 ## 學習議程（PLAN §9.1，2026-11-18）
 
@@ -116,6 +116,15 @@
 | 委託結算、陪審判決、Locutus 的懷疑寫成 `Interaction` | ⏳ | 介面 `Kernel::record_interaction` 已有；呼叫的流程在 M6（委託、陪審）與 Locutus 稽核 |
 | 較舊部分的彙總隨 Vinculum 推送保存 | ⏳ | M5；本機日誌目前不裁切 |
 | 能力的需求占比讀 Vinculum 的公開委託統計 | ⏳ | 目前用固定值 0.25（`Prices::demand_share`） |
+
+## 卡關階梯與求助（PLAN §6.1、§6.7，2026-11-18）
+
+| 項目 | 狀態 | 測試或說明 |
+|---|---|---|
+| 卡關階梯：規則監控觸發時，Kernel 依任務做過的動作算出下一階（重新規劃 → 查 knowledge → Hive 搜尋 → 去識別化發問 → `ask_remote` → 委託 → 停止），寫進上下文標頭的自檢訊號；這個版本只有重新規劃、查 knowledge、停止，其餘略過 | ✅ | `borg-mind::ladder` 單元測試；`questions_with_owner_data_are_blocked_and_the_stuck_ladder_is_in_the_header` |
+| 隱私掃描（確定性規則）：電子郵件、身分證字號、手機、卡號（Luhn）、家目錄路徑、金鑰前綴與私鑰區塊、Pool 的 secret 值，以及與主人資料（主人或雇主交辦的請求、讀過 `fs.allow` 授權路徑的步驟輸出）連續 16 字元相同的文字；回報時遮蔽原文 | ✅ | `borg-mind::privacy` 單元測試（最小重現可以通過） |
+| 含主人資料的發問被隱私掃描擋下：`ask_remote` 送出前掃描，擋下時記 `Failure` 並請模型改寫成最小重現 | ✅ | 同上的 Kernel 測試（照抄地址、含電子郵件的擋下；改寫後的放行，再回報 M5 才支援） |
+| Hive 搜尋、發問的送出、`ask_remote`、回饋（打賞）步驟 | ⏳ | M5（Hive、Collective）；委託在 M6 |
 
 ## M4 驗收（2026-11-15）
 

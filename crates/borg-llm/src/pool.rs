@@ -90,6 +90,11 @@ impl SecretVault {
         }
     }
 
+    /// 所有 secret 的值（隱私掃描用）。
+    pub fn values(&self) -> impl Iterator<Item = &str> {
+        self.secrets.iter().map(|(_, v)| v.as_str())
+    }
+
     /// 第一個出現在請求中的 secret 名稱。
     pub fn find_in(&self, p: &Prompt) -> Option<String> {
         p.prefix().iter().chain(p.rest()).find_map(|s| {

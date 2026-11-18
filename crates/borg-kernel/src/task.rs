@@ -830,9 +830,13 @@ impl TaskState {
             items.push(HeaderItem::optional(f.clone()));
         }
         if !self.signals.is_empty() {
+            // 卡關階梯（PLAN §6.1）：依做過的動作算出下一階
+            let done: Vec<&str> = self.visible().filter_map(|r| r.action.as_deref()).collect();
+            let next = borg_mind::ladder::next_rung(&done, &borg_mind::ladder::AVAILABLE);
             items.push(HeaderItem::optional(format!(
-                "自檢訊號：{}\n請依「失敗處理」劇本決定：換方法、求助，或判斷無法完成並交接。",
-                self.signals.join("；")
+                "自檢訊號：{}\n{}要不要往下由你依「失敗處理」劇本判斷：換方法、求助，或判斷無法完成並交接。",
+                self.signals.join("；"),
+                borg_mind::ladder::header(next)
             )));
         }
         if let Some((n, a)) = &self.assessment {

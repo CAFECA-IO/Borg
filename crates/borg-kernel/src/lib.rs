@@ -14,6 +14,7 @@ pub mod gate;
 pub mod learning;
 pub mod lessons;
 pub mod peers;
+pub mod privacy;
 pub mod providers;
 pub mod stages;
 pub mod task;
@@ -2472,11 +2473,30 @@ impl Kernel {
                 None,
                 None,
             )),
-            ModelAction::AskRemote { .. } => Ok((
-                format!("{ERROR_PREFIX}這個版本還不支援 ask_remote（預定 M5）"),
-                None,
-                None,
-            )),
+            ModelAction::AskRemote { question } => {
+                // 發問離開 drone 前先過隱私掃描（PLAN §6.7）：含主人資料或個資的擋下
+                let found = self.privacy_scan(state, &question);
+                let obs = if found.is_empty() {
+                    format!("{ERROR_PREFIX}這個版本還不支援 ask_remote（預定 M5）")
+                } else {
+                    self.log.append(
+                        now,
+                        Some(id),
+                        EventBody::Failure {
+                            step: n,
+                            reason: format!(
+                                "privacy scan blocked a question: {}",
+                                found.iter().map(|f| f.kind).collect::<Vec<_>>().join(",")
+                            ),
+                        },
+                    )?;
+                    format!(
+                        "{ERROR_PREFIX}隱私掃描擋下這個發問：含有{}。改寫成最小重現（錯誤訊息、版本、與主人資料無關的重現步驟）再問。",
+                        borg_mind::privacy::explain(&found)
+                    )
+                };
+                Ok((obs, None, None))
+            }
             ModelAction::Delegate {
                 brief,
                 tools,
