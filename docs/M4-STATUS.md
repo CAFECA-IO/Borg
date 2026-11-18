@@ -94,6 +94,16 @@
 - 各段預算在 `droned.toml` 的 `[context]`（PLAN 寫的 `body.toml`）：`header`、`history`、`full_steps`、`observation_chars`、`purpose_chars`、`tool_list_max`、`recent_tools`。
 - 標頭的順序改為：預算與進度行 → 自檢訊號 → 進度評估 → 格式提醒；舊日誌的輸入重播時會因此不一致（只影響 11-14 以前的紀錄）。
 
+## 學習議程（PLAN §9.1，2026-11-18）
+
+| 項目 | 狀態 | 測試或說明 |
+|---|---|---|
+| 議程 `memory/notes/learn-<能力>.md`（目標、狀態、通過標準、預算）；練習題 `knowledge/<能力>/exercises/*.toml`（與評估題組同格式）；進度從 `Practice` 事件推導 | ✅ | `borg-mind::learning` 單元測試 |
+| 學習驅力：主動議程挑下一題（還沒 pass@3、練習最少的；都過了就複習最久沒練的）發起練習，放進設定檔、步數照題目，花費算在當天額度並不超過議程預算 | ✅ | `a_learning_agenda_practices_exercises_until_it_passes`。依主人決定，預設的驅力只有維護與成長；`droned.toml` 的 `[agenda] drives` 加上 `learning` 才會練習 |
+| 評分：練習結束時 Kernel 經行動管線執行題目的檢查（不裁決）；每題 pass@3 ≥ 標準、最近 3 次沒退步就標為 passed；成長報告列出學會了什麼、還不會什麼 | ✅ | 同上 |
+| 練習題用離線後備模型 | ⏳ | Pool 目前不能指定只用離線模型 |
+| 由委託市場、Hive 的需求自動發起議程 | ⏳ | M6／Hive |
+
 ## M4 驗收（2026-11-15）
 
 報告：`docs/eval/2026-11-15-m4-acceptance.md`。

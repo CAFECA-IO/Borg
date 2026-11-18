@@ -527,6 +527,7 @@ impl Kernel {
             if changes.is_empty() { "（沒有）".into() } else { changes.join("\n") },
             lessons.markdown()
         );
+        let text = format!("{text}{}", self.learning_report());
         let text = if repro.is_empty() {
             text
         } else {

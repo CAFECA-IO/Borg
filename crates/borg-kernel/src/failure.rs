@@ -92,7 +92,7 @@ impl Kernel {
     /// 經管線在 `dir` 重跑一個指令；`genome` 換掉 `BORG_GENOME`（換工具版本用）。
     /// 回傳 Some(是否通過)；被禁止、需要裁決或無法執行時 None。
     #[allow(clippy::too_many_arguments)]
-    fn rerun(
+    pub(crate) fn rerun(
         &mut self,
         now: u64,
         label: &str,

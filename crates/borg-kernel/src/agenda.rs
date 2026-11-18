@@ -107,8 +107,11 @@ impl Kernel {
             return Ok(Agenda::Idle);
         };
         let from = format!("{DRIVE_FROM}{drive}");
+        // 學習的練習：步數照題目，預算不超過議程剩下的
+        let steps = self.practice_steps(&drive);
         let id =
-            self.create_task_with_priority(now, &request, &from, None, Some(left), Priority::Low)?;
+            self.create_task_with_priority(now, &request, &from, steps, Some(left), Priority::Low)?;
+        self.prepare_practice(&id, &from)?;
         if let Some(p) = proposal {
             let path = self.cfg.genome_dir.join("mind/proposals").join(&p);
             if let Ok(md) = std::fs::read_to_string(&path) {
@@ -154,6 +157,11 @@ impl Kernel {
                     ),
                     None,
                 ));
+            }
+        }
+        if self.cfg.drives.iter().any(|d| d == "learning") {
+            if let Some((drive, request)) = self.learning_candidate() {
+                out.push((drive, request, None));
             }
         }
         if self.cfg.drives.iter().any(|d| d == "growth") {
@@ -215,6 +223,9 @@ impl Kernel {
         let state = self.task(id)?;
         if !state.from.starts_with(DRIVE_FROM) {
             return Ok(());
+        }
+        if crate::learning::is_practice(&state.from) {
+            return self.finish_practice(now, id, outcome);
         }
         let mut applied = Vec::new();
         let mut errors = Vec::new();

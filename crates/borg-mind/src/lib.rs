@@ -8,6 +8,7 @@ pub mod claims;
 pub mod context;
 pub mod delegate;
 pub mod experience;
+pub mod learning;
 pub mod lessons;
 pub mod playbook;
 pub mod selfcheck;

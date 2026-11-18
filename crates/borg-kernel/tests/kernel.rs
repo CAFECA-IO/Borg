@@ -4064,3 +4064,77 @@ fn the_default_stage_variant_runs_full_stages_only_with_a_playbook() {
         st.stages.keys()
     );
 }
+
+/// 學習議程（PLAN §9.1）：學習驅力挑下一題發起練習（放進題目的設定檔、步數照題目），結束時 Kernel 以題目的
+/// 通過條件檢查並記 `Practice`；每題 pass@3 達標準、最近沒退步就把議程標為 passed；成長報告列出進度。
+#[test]
+fn a_learning_agenda_practices_exercises_until_it_passes() {
+    let practice = |ok: bool| {
+        vec![
+            format!(
+                r#"{{"action":"write","path":"out.txt","content":"{}"}}"#,
+                if ok { "ok" } else { "no" }
+            ),
+            r#"{"action":"run","argv":["cat","out.txt"]}"#.to_owned(),
+            r#"{"action":"done","summary":"寫好了"}"#.to_owned(),
+        ]
+    };
+    let mut replies: Vec<String> = Vec::new();
+    replies.extend(practice(true)); // 01
+    replies.extend(practice(false)); // 02 第一次失敗
+    replies.extend(practice(true)); // 03
+    replies.extend(practice(true)); // 02 再練一次
+    replies.push(
+        r#"{"action":"done","summary":"{\"adopted\":[],\"rejected\":[],\"todo\":[]}"}"#.into(),
+    );
+    let refs: Vec<&str> = replies.iter().map(String::as_str).collect();
+    let mut k = kernel(
+        "learning",
+        chain_with_directive(),
+        vec![Script::new("loc-a", &refs)],
+        Box::new(LocalExecutor),
+    );
+    k.cfg.agenda = true;
+    k.cfg.drives = vec!["learning".into()];
+    let a = borg_mind::learning::Agenda::new("shell-basics", "會用 shell 寫檔", 0);
+    k.create_learning_agenda(&a).unwrap();
+    let dir = k.cfg.genome_dir.join(a.exercises_dir());
+    for id in ["01", "02", "03"] {
+        std::fs::write(
+            dir.join(format!("{id}.toml")),
+            format!("request = \"題目 {id}：把 ok 寫進 out.txt\"\nmax_steps = 6\n[[setup]]\npath = \"in-{id}.txt\"\ncontent = \"data\"\n[check]\nrun = \"grep -q ok out.txt\"\n"),
+        )
+        .unwrap();
+    }
+    let mut order = Vec::new();
+    for i in 0..4u64 {
+        let r = k.agenda(10 + i * 10).unwrap();
+        let borg_kernel::agenda::Agenda::Started { task, drive } = r else {
+            panic!("{r:?}")
+        };
+        order.push(drive.rsplit(':').next().unwrap().to_owned());
+        let st = k.task(&task).unwrap();
+        assert_eq!(st.max_steps, 6);
+        assert!(k
+            .workdir(&task)
+            .join(format!("in-{}.txt", order[i as usize]))
+            .is_file());
+        k.run_task(|| 11 + i * 10, &task).unwrap();
+    }
+    assert_eq!(order, vec!["01", "02", "03", "02"]);
+    let h = k.practice_history("shell-basics");
+    assert_eq!(
+        h.iter().map(|(_, ok)| *ok).collect::<Vec<_>>(),
+        vec![true, false, true, true]
+    );
+    let a = &k.learning_agendas()[0];
+    assert_eq!(a.status, "passed");
+    // 通過之後不再練習
+    assert_eq!(k.agenda(100).unwrap(), borg_kernel::agenda::Agenda::Idle);
+    let r = k.sleep(86_400).unwrap();
+    assert!(
+        r.text.contains("學習議程") && r.text.contains("通過 3/3 題"),
+        "{}",
+        r.text
+    );
+}

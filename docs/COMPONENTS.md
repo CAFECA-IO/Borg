@@ -30,6 +30,7 @@
 | 經驗條目（試用、升級、期限、重測、上下文段落） | `experience::Entry`、`context_section` | `borg-mind::experience` |
 | 上下文預算：token 估算、標頭截斷、歷史壓縮、找出用過的工具 | `context::Budget`、`estimate_tokens`、`fit_header`、`compress_history`、`tools_used`、`clip_middle` | `borg-mind::context` |
 | 認知循環的階段：說明、回覆解析、可行性的 EV 決定、取出指令、目標與計畫段落 | `stages::decide`、`parse_*`、`commands`、`plan_section`、`is_simple` | `borg-mind::stages` |
+| 學習議程：議程與練習題的格式、pass@3 評估、下一題 | `learning::Agenda`、`Exercise`、`assess`、`next_exercise` | `borg-mind::learning` |
 | 主張分級：解析標記、檢查實測證據、沒讀過的網址、verified 頁 | `claims::parse`、`invalid`、`unread_urls`、`verified_ok`、`only_measured` | `borg-mind::claims` |
 | 教訓路由、同類錯誤的鍵、自動升級、提案與登錄簿頁面 | `lessons::route_lesson`、`key`、`escalations`、`trigger`、`proposal_markdown`、`errata_page` | `borg-mind::lessons` |
 | 子任務說明與摘要消毒（不可信資料） | `delegate::child_brief`、`parse_summary`、`sanitize`、`wrap` | `borg-mind::delegate` |
@@ -44,6 +45,7 @@
 | 基本能力（sys、sense、mem）；分出執行器平行執行 | `Executor`（`fork`）、`SandboxExecutor`、`sense_self`、`recall` | `borg-organs` |
 | 任務迴圈、裁決者、審查、重播 | `Kernel`、`KernelConfig`、`daemon::spawn` | `borg-kernel` |
 | 主動議程（驅力的規則層、當天額度、成長任務的套用） | `Kernel::agenda`、`proactive_spent_today`、`agenda::Agenda` | `borg-kernel::agenda` |
+| 學習議程的建立、練習與評分 | `Kernel::create_learning_agenda`、`learning_agendas`、`practice_history` | `borg-kernel::learning` |
 | 修改基因組（修正閘門）、修改後的判斷與退回、失敗的重現 | `Kernel::apply_change`、`review_changes`、`reproduce_failures` | `borg-kernel::gate`、`failure` |
 | 決策紀錄（從日誌推導）、錯誤的出現紀錄、提案 | `Kernel::decision_log`、`occurrences`、`proposals` | `borg-kernel::decisions`、`lessons` |
 | 金鑰保存：TPM 封存密碼、v3 keystore、載入金鑰（正式鏈拒絕明文）、行程保護 | `SealedPassword`、`Sealed`、`v3::encrypt`／`decrypt`、`load_secret`、`Password`、`allow_plaintext`、`harden_process`、`write_new_private` | `borg-keystore`（鏈的 workspace 以路徑使用） |

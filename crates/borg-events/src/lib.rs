@@ -238,6 +238,12 @@ pub enum EventBody {
         name: String,
         report: Hash32,
     },
+    /// 學習議程的一次練習（PLAN §9.1）：任務成功而且題目的檢查指令通過才算 `passed`。
+    Practice {
+        ability: String,
+        exercise: String,
+        passed: bool,
+    },
     /// 經過修正閘門的基因組修改（PLAN §9.7.8）：修改前（沒有是 None）、後的內容與判斷指標的範圍。
     GenomeChange {
         id: String,

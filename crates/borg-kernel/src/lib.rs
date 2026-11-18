@@ -11,6 +11,7 @@ pub mod decisions;
 pub mod experience;
 pub mod failure;
 pub mod gate;
+pub mod learning;
 pub mod lessons;
 pub mod providers;
 pub mod stages;
