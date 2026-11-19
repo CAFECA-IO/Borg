@@ -121,6 +121,8 @@ pub const PARAMS: &[&str] = &[
     "frontier.subsidy_cap",
     "unit.template_max",
     "collective.fee_bp",
+    "locutus.fraud_ratio",
+    "locutus.audit",
 ];
 
 // Gas of precompile calls (provisional schedule, C0 §5.4).

@@ -9,7 +9,7 @@
 | 前沿檢查對同一單元結果可重現 | ◐ | Kernel：改寫問法是固定規則（不另外呼叫模型）、判定以檢查指令優先；鏈：同一個承諾由同一期的信標指定同樣的 Locutus（`units_are_claimed_with_a_designated_frontier_check`）。Kernel 依鏈上指定重做檢查要等 outbox 送出接上 |
 | 可計算、隨機、短暫、私人、有爭議的單元被拒 | ✅ | `borg-mind::unit` 的 `exclusions_catch_units_without_training_value`；`contribute_checks_training_value_and_runs_the_frontier_check` |
 | 同一模板第二個單元被拒 | ✅ | 本機：同一天同一個模板只收 1 個；鏈上：每身份每期 1 個、全網 `unit.template_max`（同上的鏈測試） |
-| Locutus 偽造答案時被似然稽核發現 | ⏳ | 第 3 步（Locutus） |
+| Locutus 偽造答案時被似然稽核發現 | ◐ | 判定與工具完成（`borg-locutus::audit`、`locutusd audit`），以假排名的單元測試通過；**參考部署的 Strata 不能對給定輸出計分、溫度 0 也不確定**，實機無法照 LOCUTUS §6 做（`docs/eval/2026-11-19-likelihood-audit.md`），待主人決定後端 |
 
 ## 第 1 步：Kernel（2026-11-18）
 
@@ -42,6 +42,15 @@
 | outbox 送出：`droned unit submit`：承諾 → 等下一個區塊 → 讀指定 → 和問過的營運者相同才 push 到資料集倉庫 `borg://<自己>/dataset`、`claimFrontier`（模板、紀錄雜湊、申報 Kernel 記下的查詢費）；不同時移到 `outbox/recheck/` | ◐ | 程式完成（`borg-bin::units`）；在測試網實機跑通與 `recheck` 的自動重做（Kernel 依指定重做前沿檢查）待做 |
 | Locutus 回覆的簽章在鏈上驗證是否為指定者回答 | ⏳ | 目前協定只檢查申報的 `asked` 都是指定者；回覆簽章作為證據由抽樣陪審與稽核追究（第 3 步） |
 
-## 第 3 步：Locutus（未開始）
+## 第 3 步：Locutus（2026-11-19）
 
-回覆簽章（模型 sha256、請求雜湊；P2P 回覆已有）、似然稽核（排名前 5 以外的 token 比例）。
+| 項目 | 狀態 | 測試或說明 |
+|---|---|---|
+| 回覆簽章：模型 sha256、請求雜湊、輸出雜湊、token 數、冪等鍵，Locutus 簽署（L1 已有） | ✅ | `borg-locutus::proto` |
+| 似然判定：不在前 5 名的 token 比例超過 `locutus.fraud_ratio`（500 bp）→ 不符；證據先驗簽章與請求 | ✅ | `audit::honest_output_matches_and_an_impostor_does_not` |
+| 排名：`LlamaRanker`（llama.cpp 的 `/apply-template`、`/tokenize`、`/completion` 的 `n_probs`，逐 token 計分） | ◐ | 回覆格式的單元測試通過；Strata 沒有這些端點 |
+| `locutusd audit EVIDENCE.json --accused 0x… [--case N]`：判定並以 `attest` 投票 | ✅ | |
+| 鏈的參數 `locutus.fraud_ratio`（500）、`locutus.audit`（20） | ✅ | |
+| 在 Strata 上實測 | ❌ | 無法對給定輸出計分；溫度 0 不確定；「重產比對」分不出真假（`docs/eval/2026-11-19-likelihood-audit.md`） |
+| 主動稽核（信標指定稽核者、每期送 `locutus.audit` 筆） | ⏳ | 稽核後端決定之後 |
+| Kernel 交叉比對不一致時匯出證據（請求與兩份簽章回覆） | ⏳ | |

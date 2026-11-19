@@ -46,6 +46,7 @@
 | 臺灣用語檢查 | `tw::hint`、`tw::check` | `borg-memory::tw` |
 | 工具的格式、自我測試、安裝、搜尋 | `Tools`（`context_list`、`find`）、`ToolMeta`、`import_skill` | `borg-tools` |
 | 送出訓練資料單元（承諾、指定、推送、`claimFrontier`） | `units::submit` | `borg-bin::units` |
+| 似然稽核：判定、證據驗證、llama.cpp 排名 | `audit::judge`、`audit::audit`、`LlamaRanker` | `borg-locutus::audit` |
 | Vinculum（推送、拉取、撤回、託管） | `Vinculum`、`Remote`、`Local`、`Format`、`escrow` | `borg-vinculum` |
 | Locutus 協定（請求、回覆簽章、計量） | `LocutusRequest`、`LocutusReply`、`P2pLocutus`、`Meter` | `borg-locutus` |
 | 基本能力（sys、sense、mem）；分出執行器平行執行 | `Executor`（`fork`）、`SandboxExecutor`、`sense_self`、`recall` | `borg-organs` |

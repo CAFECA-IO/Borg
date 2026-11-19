@@ -4,6 +4,7 @@
 //! locutusd init --config locutus.toml           # 產生節點金鑰（帳戶金鑰），印出地址與節點 ID
 //! locutusd register --config locutus.toml       # 在開發鏈的 LocutusRegistry 登記端點與模型價格
 //! locutusd run --config locutus.toml            # 提供 /borg/locutus/1
+//! locutusd audit --config locutus.toml EVIDENCE.json --accused 0x… [--case N]   # 似然稽核（投票）
 //! ```
 //!
 //! 設定（TOML）：
@@ -253,6 +254,73 @@ fn register(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// 似然稽核（LOCUTUS §6）：以自己的後端（同一個登記的模型）計算證據中輸出 token 的名次。
+/// `locutusd audit --config locutus.toml EVIDENCE.json --accused 0x… [--case N]`：印出判定；有 `--case` 時
+/// 以 `attest(case, 1|2)` 投票（不符的檢舉案件，CHAIN.md §4.11）。
+fn audit(args: &[String]) -> Result<(), String> {
+    use borg_locutus::audit::{self as au, Evidence, LlamaRanker};
+    let (cfg, base) = load(args)?;
+    let file = args.iter().skip(1).find(|a| a.ends_with(".json")).ok_or(
+        "usage: locutusd audit --config locutus.toml EVIDENCE.json --accused 0x… [--case N]",
+    )?;
+    let accused = flag(args, "--accused").ok_or("--accused 0x… is required")?;
+    let ev: Evidence =
+        serde_json::from_str(&std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?)
+            .map_err(|e| format!("{file}: {e}"))?;
+    let chain = match &cfg.chain_url {
+        Some(url) => {
+            let k = key(&cfg, &base)?;
+            Some(RpcChain::connect(url, key_from_hex(&k.to_hex())?).map_err(|e| e.to_string())?)
+        }
+        None => None,
+    };
+    let ratio = match &chain {
+        Some(c) => c
+            .param("locutus.fraud_ratio")
+            .map(|v| v as u32)
+            .unwrap_or(au::FRAUD_RATIO_BP),
+        None => au::FRAUD_RATIO_BP,
+    };
+    let mut ranker = LlamaRanker {
+        base_url: cfg
+            .backend_url
+            .trim_end_matches('/')
+            .trim_end_matches("/v1")
+            .to_owned(),
+        timeout: Duration::from_secs(cfg.timeout_s.max(30)),
+    };
+    let v = au::audit(&ev, &accused, Some(&cfg.model_sha256), &mut ranker, ratio)?;
+    println!("{}", serde_json::to_string(&v).map_err(|e| e.to_string())?);
+    if let Some(case) = flag(args, "--case") {
+        let case: u64 = case.parse().map_err(|_| "--case must be a number")?;
+        let c = chain.ok_or("chain_url is required to vote")?;
+        let mut data = borg_chain::eth::selector("attest(uint64,uint8)").to_vec();
+        data.extend_from_slice(&borg_chain::eth::word_u128(case as u128));
+        data.extend_from_slice(&borg_chain::eth::word_u128(v.option as u128));
+        let r = c
+            .send(
+                borg_chain::rpc::PROTOCOL,
+                0,
+                data,
+                borg_types::sha256_parts(&[b"audit", &case.to_be_bytes()]),
+                false,
+            )
+            .map_err(|e| e.to_string())?;
+        if !r.ok {
+            return Err(format!("attest: {}", r.detail));
+        }
+        println!(
+            "attested case {case}: {}",
+            if v.option == au::MATCH {
+                "match"
+            } else {
+                "mismatch"
+            }
+        );
+    }
+    Ok(())
+}
+
 fn run(args: &[String]) -> Result<(), String> {
     let (cfg, base) = load(args)?;
     let k = key(&cfg, &base)?;
@@ -414,7 +482,8 @@ fn main() -> ExitCode {
         Some("init") => init(&args[1..]),
         Some("register") => register(&args[1..]),
         Some("run") => run(&args[1..]),
-        _ => Err("usage: locutusd (init|register|run) [--config locutus.toml]".into()),
+        Some("audit") => audit(&args[1..]),
+        _ => Err("usage: locutusd (init|register|run|audit) [--config locutus.toml]".into()),
     };
     match r {
         Ok(()) => ExitCode::SUCCESS,

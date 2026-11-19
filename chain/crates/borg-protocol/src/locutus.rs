@@ -482,6 +482,11 @@ pub(crate) fn default_param(name: &str) -> Option<U256> {
         "locutus.unbond" => U256::from(14),
         // 24 hours of 6-second slots
         "channel.close_delay" => U256::from(14_400),
+        // likelihood audit (LOCUTUS §6): share of output tokens outside the top 5, in basis points,
+        // above which a reply mismatches; jurors read it
+        "locutus.fraud_ratio" => U256::from(500),
+        // active audit: requests per public Locutus per epoch
+        "locutus.audit" => U256::from(20),
         _ => return None,
     })
 }

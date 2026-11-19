@@ -8,6 +8,7 @@
 //! - [`link`]：平台連線，讓節點成為平台（sinobee.ai）模型轉接的供應節點。
 //! - `locutusd`：節點執行檔（`init`、`register`、`run`）。
 
+pub mod audit;
 pub mod client;
 pub mod link;
 pub mod ondemand;
