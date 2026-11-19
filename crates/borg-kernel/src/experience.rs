@@ -363,6 +363,8 @@ impl Kernel {
         // 教訓的路由、自動升級與反模式檢查（確定性）
         // 失敗管線：重現呼叫工具出錯的步驟、換上一版判斷是不是工具的錯（歸因供下面的升級使用）
         let repro = self.reproduce_failures(now, since_last)?;
+        // 訓練資料單元：依鏈上指定的 Locutus 重做前沿檢查（M5）
+        let _ = self.recheck_units(now)?;
         let lessons = self.process_lessons(now, since_last)?;
         // 修正閘門：修改後指標變差的退回（PLAN §9.7.8）
         let reviews = self.review_changes(now)?;

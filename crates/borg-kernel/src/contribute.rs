@@ -432,4 +432,76 @@ impl Kernel {
             asked
         )))
     }
+
+    /// 依鏈上指定重做前沿檢查（`outbox/recheck/`，`droned unit submit` 放進來的）：合格就更新前沿檢查紀錄並
+    /// 放回 outbox（單元編號不變，承諾不用重送）；不再合格的移到 `outbox/rejected/`。回傳處理的數量。
+    pub fn recheck_units(&mut self, now: u64) -> Result<usize, KernelError> {
+        let outbox = self.cfg.state_dir.join("outbox");
+        let dir = outbox.join("recheck");
+        let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(&dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x == "md"))
+            .collect();
+        files.sort();
+        let mut n = 0;
+        for f in files {
+            let Ok(mut u) = std::fs::read_to_string(&f)
+                .map_err(|e| e.to_string())
+                .and_then(|m| Unit::parse(&m))
+            else {
+                continue;
+            };
+            let des_path = f.with_extension("designated");
+            let designated: Vec<String> = std::fs::read_to_string(&des_path)
+                .unwrap_or_default()
+                .lines()
+                .map(|l| l.trim().to_owned())
+                .filter(|l| !l.is_empty())
+                .collect();
+            if designated.is_empty() {
+                continue;
+            }
+            let label = format!("recheck.{}", &u.header.unit[..16.min(u.header.unit.len())]);
+            let from = self.log.len();
+            let (attempts, asked) = self.frontier_check(now, &label, &u, Some(&designated))?;
+            if (asked as usize) < designated.len() {
+                // 有指定的 Locutus 不在 Pool 裡或連不上：下次再試
+                continue;
+            }
+            let cost: u64 = self.log.events()[from..]
+                .iter()
+                .filter(|e| e.task.as_deref() == Some(label.as_str()))
+                .filter_map(|e| match &e.body {
+                    EventBody::Infer { cost, .. } => Some(*cost),
+                    _ => None,
+                })
+                .sum();
+            let name = f.file_name().unwrap_or_default().to_owned();
+            let state = f.with_extension("state");
+            let target = match um::frontier_kind(&attempts) {
+                Some(kind) => {
+                    if u.header.kind != um::LOCALE {
+                        u.header.kind = kind.into();
+                    }
+                    u.header.frontier = attempts;
+                    u.header.frontier_locutus = asked;
+                    u.header.frontier_cost = cost;
+                    outbox.clone()
+                }
+                None => outbox.join("rejected"),
+            };
+            std::fs::create_dir_all(&target)?;
+            std::fs::write(target.join(&name), u.to_markdown())?;
+            let _ = std::fs::remove_file(&f);
+            let _ = std::fs::remove_file(&des_path);
+            if state.exists() {
+                let _ = std::fs::rename(&state, target.join(state.file_name().unwrap_or_default()));
+            }
+            n += 1;
+        }
+        Ok(n)
+    }
 }

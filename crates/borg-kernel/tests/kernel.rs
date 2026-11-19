@@ -44,6 +44,8 @@ struct Script {
     delay: Duration,
     /// 先失敗幾次（像回覆被截斷時 Strata 回 HTTP 502）
     fail: Arc<Mutex<u32>>,
+    /// 鏈上的營運者地址（前沿檢查的指定）
+    operator: String,
 }
 
 impl Script {
@@ -60,6 +62,7 @@ impl Script {
             images_seen: Arc::new(Mutex::new(0)),
             delay: Duration::ZERO,
             fail: Arc::new(Mutex::new(0)),
+            operator: String::new(),
         }
     }
 }
@@ -81,6 +84,9 @@ impl Locutus for Script {
     }
     fn vision(&self) -> bool {
         self.vision
+    }
+    fn operator(&self) -> &str {
+        &self.operator
     }
     fn complete(&mut self, req: &LlmRequest, _t: Duration) -> Result<LlmReply, LocutusError> {
         *self.images_seen.lock().unwrap() += req.images.len();
@@ -4409,4 +4415,56 @@ fn contribute_checks_training_value_and_runs_the_frontier_check() {
         .events()
         .iter()
         .any(|e| matches!(&e.body, EventBody::Contribution { kind, .. } if kind == "correction")));
+}
+
+/// 鏈上指定的 Locutus 和本機前沿檢查問的不同（`droned unit submit` 放進 `outbox/recheck/`）：睡眠時依指定
+/// 重做前沿檢查，合格就放回 outbox；單元編號不變，承諾不用重送。
+#[test]
+fn units_are_rechecked_against_the_chains_designation() {
+    let r = root("recheck");
+    let mut cfg = test_cfg("drone-1", &r);
+    cfg.sleep_at = None;
+    let mut pool = Pool::new(Box::new(ApproxTokenizer));
+    let mut a = Script::new("loc-a", &[]);
+    a.operator = "0xAAAA".into();
+    let mut b = Script::new(
+        "loc-b",
+        &[
+            r#"{"answer":"不知道","confidence":0.1}"#,
+            r#"{"answer":"大概一半","confidence":0.3}"#,
+            r#"{"answer":"不確定","confidence":0.2}"#,
+        ],
+    );
+    b.operator = "0xBBBB".into();
+    pool.add(Box::new(a), None);
+    pool.add(Box::new(b), None);
+    let mut k = Kernel::with_parts(
+        cfg,
+        EventLog::in_memory(),
+        BlobStore::in_memory(),
+        Box::new(chain_with_directive()),
+        pool,
+        Box::new(LocalExecutor),
+    );
+    k.refresh_directives(1).unwrap();
+    let mut u = borg_mind::unit::Unit::parse(
+        "---\ntype = \"sft\"\nlang = \"zh-TW\"\ndomain = \"taiwan-labor\"\nlicense = \"own\"\nkind = \"correction\"\n[verification]\njudge = \"source\"\nresult = \"ok\"\n[[frontier]]\nlocutus = \"loc-a\"\noperator = \"0xaaaa\"\nphrasing = \"original\"\nanswer = \"x\"\nconfidence = 0.9\nverdict = \"wrong\"\n---\n\n## 問題\n\n加班費前兩小時怎麼算？\n\n## 答案\n\n加給三分之一以上。\n",
+    )
+    .unwrap();
+    let md = u.to_markdown();
+    let id = u.header.unit.clone();
+    let dir = r.join("state/outbox/recheck");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(format!("{id}.md")), md).unwrap();
+    std::fs::write(dir.join(format!("{id}.state")), "promised\n").unwrap();
+    std::fs::write(dir.join(format!("{id}.designated")), "0xbbbb\n").unwrap();
+    assert_eq!(k.recheck_units(10).unwrap(), 1);
+    let back = std::fs::read_to_string(r.join(format!("state/outbox/{id}.md"))).unwrap();
+    let u2 = borg_mind::unit::Unit::parse(&back).unwrap();
+    assert_eq!(u2.header.unit, id, "the unit id (and its promise) stays");
+    assert_eq!(u2.header.kind, "frontier", "all three answers were unable");
+    assert!(u2.header.frontier.iter().all(|a| a.operator == "0xBBBB"));
+    assert_eq!(u2.header.frontier.len(), 3);
+    assert!(r.join(format!("state/outbox/{id}.state")).exists());
+    assert!(!dir.join(format!("{id}.designated")).exists());
 }

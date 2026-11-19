@@ -151,10 +151,18 @@ impl Unit {
         s
     }
 
-    /// 內容雜湊（不含 `unit` 欄位）。
+    /// 內容雜湊：不含 `unit` 欄位與前沿檢查的結果（`kind`、`template`、`frontier`、問到的數量與花費、
+    /// `errata`、`privacy`）。依鏈上指定的 Locutus 重做前沿檢查時，單元的編號（兩段式提交的承諾）不變。
     pub fn hash(&self) -> String {
         let h = Header {
             unit: String::new(),
+            kind: String::new(),
+            template: String::new(),
+            frontier: vec![],
+            frontier_locutus: 0,
+            frontier_cost: 0,
+            errata: String::new(),
+            privacy: String::new(),
             ..self.header.clone()
         };
         sha256(self.render(&h).as_bytes()).to_hex()
@@ -470,6 +478,11 @@ mod tests {
         let mut changed = back.clone();
         changed.answer.push('。');
         assert_ne!(changed.hash(), u.header.unit);
+        // 重做前沿檢查不改變編號
+        let mut rechecked = back.clone();
+        rechecked.header.frontier.clear();
+        rechecked.header.kind = FRONTIER.into();
+        assert_eq!(rechecked.hash(), u.header.unit);
     }
 
     #[test]

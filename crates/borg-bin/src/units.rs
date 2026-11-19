@@ -3,8 +3,8 @@
 //! 每個單元：
 //! 1. **承諾**：`promise(keccak256(unit ‖ 自己))`，等下一個區塊。
 //! 2. **指定**：讀鏈上信標指定的 Collective Locutus（`frontierLocutus`）。和單元裡前沿檢查問過的營運者不同
-//!    時不送出，移到 `outbox/recheck/`，由 Kernel 依指定重做前沿檢查（`Kernel::frontier_check` 的
-//!    `designated`）。
+//!    時不送出，移到 `outbox/recheck/` 並寫下指定的營運者（`<單元>.designated`）；Kernel 睡眠時依指定重做
+//!    前沿檢查（`Kernel::recheck_units`），合格就放回 outbox，下次送出時接著做（承諾不用重送）。
 //! 3. **推送**：把單元寫進自己的公開資料集倉庫 `borg://<自己>/dataset`（`units/<單元>.md`），push。
 //! 4. **認領**：`claimFrontier`（模板、前沿檢查紀錄的雜湊、問過的營運者、申報的查詢費）。成功後移到
 //!    `outbox/sent/`。
@@ -147,15 +147,20 @@ fn submit_one(root: &Path, chain_url: &str, key_hex: &str, f: &Path) -> Result<O
         .collect();
     asked.sort();
     asked.dedup();
-    if want.is_empty() || asked != want {
+    if want.is_empty() {
+        return Err("no Locutus serving the Collective model is designated yet".into());
+    }
+    if asked != want {
+        // Kernel 依鏈上的指定重做前沿檢查（睡眠時，`Kernel::recheck_units`）；單元編號與承諾不變
+        let dir = f.parent().unwrap_or(root).join("recheck");
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        std::fs::write(
+            dir.join(format!("{}.designated", u.header.unit)),
+            want.join("\n") + "\n",
+        )
+        .map_err(|e| e.to_string())?;
         move_to(f, "recheck")?;
-        let _ = std::fs::rename(
-            &state,
-            f.parent()
-                .unwrap_or(root)
-                .join("recheck")
-                .join(state.file_name().unwrap_or_default()),
-        );
+        let _ = std::fs::rename(&state, dir.join(state.file_name().unwrap_or_default()));
         return Ok(Outcome::Recheck {
             unit: u.header.unit.clone(),
         });

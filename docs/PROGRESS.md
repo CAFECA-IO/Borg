@@ -43,7 +43,8 @@
 
 | 日期 | 內容 | commit |
 |---|---|---|
-| 2026-11-19 | M5 第 3 步：稽核者以 llama.cpp 計分、合併判定；.147 實測通過 | 本次 |
+| 2026-11-19 | M5：依鏈上指定重做前沿檢查（`recheck_units`）；單元編號不含前沿檢查的結果 | 本次 |
+| 2026-11-19 | M5 第 3 步：稽核者以 llama.cpp 計分、合併判定；.147 實測通過 | eb1c4a9 |
 | 2026-11-19 | M5 第 3 步：似然稽核（`locutusd audit`）、`locutus.fraud_ratio`；Strata 上的實測 | 2daa15e |
 | 2026-11-18 | M5 第 2 步：鏈上的 Collective 模型、信標指定、`claimFrontier`、模板限量、補助、`redeemSplit`；`droned unit submit` | adfb8c1 |
 | 2026-11-18 | M5 第 1 步：單元格式、排除規則、前沿檢查、`tool contribute`、`ask_remote`；M5 範圍（主人決定） | bd1b51f |
