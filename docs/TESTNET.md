@@ -38,7 +38,7 @@ curl -s -XPOST -H content-type:application/json \
   --data '{"jsonrpc":"2.0","id":1,"method":"eth_blockNumber","params":[]}' http://127.0.0.1:8555
 ```
 
-平台操作在 .147（`borg-chain --seal keys/password.seal admin --key keys/platform.json --rpc http://127.0.0.1:8555 …`）：`beacon-committee --deal FILE`、`escrow-keys HEX…`、`param NAME VALUE`、`fund ADDRESS NANITE`。每個指令等到收據才回來。
+平台操作在 .147（`borg-chain --seal keys/password.seal admin --key keys/platform.json --rpc http://127.0.0.1:8555 …`）：`beacon-committee --deal FILE`、`escrow-keys HEX…`、`param NAME VALUE`、`fund ADDRESS NANITE`、`collective-model NAME`（M5）。每個指令等到收據才回來。
 
 - 行程以 `nohup` 啟動，**機器重開後不會自己起來**，要再執行 `start.sh`。要長期運作需改成 systemd 服務（尚未做，需主人同意）。
 - 同時重啟三台時共識會因 round 退避停約 3 分鐘再恢復；逐台重啟較快，但 .147 一停就少 2 席、整條鏈停住，直到它回來。
@@ -48,6 +48,7 @@ curl -s -XPOST -H content-type:application/json \
 
 | 日期 | 版本 | 方式 |
 |---|---|---|
+| 2026-11-19 | 11-14 之後的鏈修改與 M5（雇用爭議修正、主人驗證期限、引導 Locutus 上限、仲裁費、前沿檢查、`redeemSplit`、`admin collective-model`），執行檔 sha256 `2506ea6c…` | **進行中**：.149 已換（區塊約 153,109，第 10 期），.146、.147 待換。三台的新版都在 `~/borgnet/new/borg-chain.m5`，舊版留在 `bin/borg-chain.prev`（.149）。混合版本期間共識正常；要在下一期結算（區塊 158,400 之後）前換完 |
 | 2026-11-09 | C2（`a082f35` 之後：結算、陪審、委託、推論通道、設備、雇用、主人登錄） | 原地輪流重啟（.149 → .146 → .147），區塊約 8,660；舊執行檔留在 `bin/borg-chain.prev`。當時還在第 0 期（每期 14,400 個區塊），還沒有任何結算，舊區塊在新規則下的結果相同，所以不換創世；Locutus 登記、信標委員會與託管金鑰都保留 |
 
 ## 金鑰

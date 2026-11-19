@@ -160,6 +160,8 @@ enum AdminCmd {
     Param { name: String, value: String },
     /// Sends nanite from the platform to an account (e.g. a Locutus node, for its fees).
     Fund { to: Address, nanite: u64 },
+    /// `setCollectiveModel NAME` (the model served for frontier checks, CHAIN.md §4.2).
+    CollectiveModel { model: String },
 }
 
 /// Signs and sends a protocol call; waits for the receipt and fails when it reverted.
@@ -498,6 +500,9 @@ fn main() -> Result<()> {
                     value: value.parse().map_err(|e| anyhow::anyhow!("{e}"))?,
                 }
                 .abi_encode(),
+                AdminCmd::CollectiveModel { model } => {
+                    I::setCollectiveModelCall { model }.abi_encode()
+                }
                 AdminCmd::Fund { .. } => unreachable!("handled above"),
             };
             admin_send(&rpc, &k, data)?;
