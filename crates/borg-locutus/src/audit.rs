@@ -64,6 +64,23 @@ pub fn judge(ranks: &[u32], fraud_ratio_bp: u32) -> Verdict {
     }
 }
 
+/// 多份證據合併判定：所有回覆的 token 一起算比例（2026-11-19 實測：單一短回覆的比例變動大，同一個 Locutus
+/// 的多筆稽核合併後，照實與冒充分得開）。
+pub fn combine(vs: &[Verdict], fraud_ratio_bp: u32) -> Verdict {
+    let tokens: usize = vs.iter().map(|v| v.tokens).sum();
+    let outside: usize = vs.iter().map(|v| v.outside).sum();
+    let top1: f64 = vs.iter().map(|v| v.top1 * v.tokens as f64).sum();
+    let mut ranks = vec![1u32; tokens - outside];
+    ranks.extend(std::iter::repeat_n(TOP_K + 1, outside));
+    let mut v = judge(&ranks, fraud_ratio_bp);
+    v.top1 = if tokens == 0 {
+        1.0
+    } else {
+        top1 / tokens as f64
+    };
+    v
+}
+
 /// 計算輸出 token 的名次。
 pub trait Ranker {
     fn ranks(&mut self, req: &LocutusRequest, output: &str) -> Result<Vec<u32>, String>;
@@ -88,6 +105,18 @@ pub fn audit(
 pub struct LlamaRanker {
     pub base_url: String,
     pub timeout: std::time::Duration,
+    /// 聊天模板的參數；預設關閉思考（`{"enable_thinking": false}`），與稽核請求的送法相同。
+    pub template_kwargs: serde_json::Value,
+}
+
+impl LlamaRanker {
+    pub fn new(base_url: impl Into<String>, timeout: std::time::Duration) -> LlamaRanker {
+        LlamaRanker {
+            base_url: base_url.into(),
+            timeout,
+            template_kwargs: serde_json::json!({"enable_thinking": false}),
+        }
+    }
 }
 
 fn post(
@@ -127,8 +156,9 @@ pub fn parse_tokens(v: &serde_json::Value) -> Result<Vec<u64>, String> {
 /// `/completion`（`n_probs`）的回覆中，下一個 token 的候選 id（依機率排序）。
 pub fn parse_top(v: &serde_json::Value) -> Result<Vec<u64>, String> {
     let first = &v["completion_probabilities"][0];
-    let list = first["top_probs"]
+    let list = first["top_logprobs"]
         .as_array()
+        .or_else(|| first["top_probs"].as_array())
         .or_else(|| first["probs"].as_array())
         .ok_or("no completion_probabilities in /completion reply")?;
     Ok(list
@@ -154,7 +184,10 @@ impl Ranker for LlamaRanker {
         // 與服務時相同的聊天模板
         let prompt = post(
             &format!("{b}/apply-template"),
-            &serde_json::json!({"messages": body["messages"]}),
+            &serde_json::json!({
+                "messages": body["messages"],
+                "chat_template_kwargs": self.template_kwargs,
+            }),
             t,
         )?["prompt"]
             .as_str()
@@ -176,18 +209,30 @@ impl Ranker for LlamaRanker {
         let out = &full[p.len()..];
         let mut ranks = Vec::with_capacity(out.len());
         for i in 0..out.len() {
-            let v = post(
-                &format!("{b}/completion"),
-                &serde_json::json!({
-                    "prompt": &full[..p.len() + i],
-                    "n_predict": 1,
-                    "n_probs": TOP_K,
-                    "temperature": 0,
-                    "cache_prompt": true,
-                }),
-                t,
-            )?;
-            ranks.push(rank_of(&parse_top(&v)?, out[i]));
+            // 下一個 token 是不完整的 UTF-8 字元（中文常拆成多個 token）時，伺服器會先不回這一步的機率；
+            // 這時多產生幾個 token，取第一個
+            let mut top = None;
+            for n in [1, 4] {
+                let v = post(
+                    &format!("{b}/completion"),
+                    &serde_json::json!({
+                        "prompt": &full[..p.len() + i],
+                        "n_predict": n,
+                        "n_probs": TOP_K,
+                        "temperature": 0,
+                        // 模型在這裡想結束時也要給候選
+                        "ignore_eos": true,
+                        "cache_prompt": true,
+                    }),
+                    t,
+                )?;
+                if let Ok(x) = parse_top(&v) {
+                    top = Some(x);
+                    break;
+                }
+            }
+            let top = top.ok_or("no completion_probabilities in /completion reply")?;
+            ranks.push(rank_of(&top, out[i]));
         }
         Ok(ranks)
     }
@@ -256,6 +301,13 @@ mod tests {
         let v = audit(&ev, &op, Some("abc"), &mut Fake(fake), FRAUD_RATIO_BP).unwrap();
         assert_eq!(v.option, MISMATCH);
         assert!(v.ratio > 0.3);
+        // 合併：照實的回覆中偶爾有幾個 token 掉出前 5，合併後仍相符
+        let a = judge(&near, FRAUD_RATIO_BP);
+        assert_eq!(
+            combine(&[honest.clone(), a.clone(), v.clone()], FRAUD_RATIO_BP).option,
+            MISMATCH
+        );
+        assert_eq!(combine(&[honest, a], FRAUD_RATIO_BP).option, MATCH);
         // 不是被稽核者簽的、或改過內容的證據不能用
         let other = SigningKey::from_slice(&[4u8; 32]).unwrap();
         assert!(audit(
@@ -282,6 +334,10 @@ mod tests {
             (rank_of(&top, 9), rank_of(&top, 4), rank_of(&top, 77)),
             (1, 2, 6)
         );
+        // 目前的 llama.cpp（2026-11）：top_logprobs
+        let v = serde_json::json!({"completion_probabilities": [{"id": 11, "token": ",", "logprob": -1.1,
+            "top_logprobs": [{"id": 11, "token": ",", "logprob": -1.1}, {"id": 0, "token": "!", "logprob": -1.4}]}]});
+        assert_eq!(parse_top(&v).unwrap(), vec![11, 0]);
         // 舊版 llama.cpp 的格式
         let v = serde_json::json!({"completion_probabilities": [{"probs": [{"tok_id": 5, "prob": 0.9}]}]});
         assert_eq!(parse_top(&v).unwrap(), vec![5]);

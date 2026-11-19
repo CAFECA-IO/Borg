@@ -4,7 +4,8 @@
 //! locutusd init --config locutus.toml           # 產生節點金鑰（帳戶金鑰），印出地址與節點 ID
 //! locutusd register --config locutus.toml       # 在開發鏈的 LocutusRegistry 登記端點與模型價格
 //! locutusd run --config locutus.toml            # 提供 /borg/locutus/1
-//! locutusd audit --config locutus.toml EVIDENCE.json --accused 0x… [--case N]   # 似然稽核（投票）
+//! locutusd audit --config locutus.toml EVIDENCE.json --accused 0x… [--scorer http://127.0.0.1:8090] [--case N]
+//!                                                # 似然稽核（llama.cpp 伺服器逐 token 計分；--case 時投票）
 //! ```
 //!
 //! 設定（TOML）：
@@ -255,18 +256,20 @@ fn register(args: &[String]) -> Result<(), String> {
 }
 
 /// 似然稽核（LOCUTUS §6）：以自己的後端（同一個登記的模型）計算證據中輸出 token 的名次。
-/// `locutusd audit --config locutus.toml EVIDENCE.json --accused 0x… [--case N]`：印出判定；有 `--case` 時
+/// `locutusd audit --config locutus.toml EVIDENCE.json… --accused 0x… [--scorer URL] [--case N]`：印出每份與合併的判定；有 `--case` 時
 /// 以 `attest(case, 1|2)` 投票（不符的檢舉案件，CHAIN.md §4.11）。
 fn audit(args: &[String]) -> Result<(), String> {
     use borg_locutus::audit::{self as au, Evidence, LlamaRanker};
     let (cfg, base) = load(args)?;
-    let file = args.iter().skip(1).find(|a| a.ends_with(".json")).ok_or(
-        "usage: locutusd audit --config locutus.toml EVIDENCE.json --accused 0x… [--case N]",
-    )?;
+    let files: Vec<&String> = args
+        .iter()
+        .skip(1)
+        .filter(|a| a.ends_with(".json"))
+        .collect();
+    if files.is_empty() {
+        return Err("usage: locutusd audit --config locutus.toml EVIDENCE.json… --accused 0x… [--scorer URL] [--case N]".into());
+    }
     let accused = flag(args, "--accused").ok_or("--accused 0x… is required")?;
-    let ev: Evidence =
-        serde_json::from_str(&std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?)
-            .map_err(|e| format!("{file}: {e}"))?;
     let chain = match &cfg.chain_url {
         Some(url) => {
             let k = key(&cfg, &base)?;
@@ -281,16 +284,31 @@ fn audit(args: &[String]) -> Result<(), String> {
             .unwrap_or(au::FRAUD_RATIO_BP),
         None => au::FRAUD_RATIO_BP,
     };
-    let mut ranker = LlamaRanker {
-        base_url: cfg
-            .backend_url
-            .trim_end_matches('/')
-            .trim_end_matches("/v1")
-            .to_owned(),
-        timeout: Duration::from_secs(cfg.timeout_s.max(30)),
-    };
-    let v = au::audit(&ev, &accused, Some(&cfg.model_sha256), &mut ranker, ratio)?;
-    println!("{}", serde_json::to_string(&v).map_err(|e| e.to_string())?);
+    // 稽核用的後端：可逐 token 計分的 llama.cpp 伺服器（`--scorer URL`；主人決定 2026-11-19），預設是自己的後端
+    let scorer = flag(args, "--scorer").unwrap_or_else(|| cfg.backend_url.clone());
+    let mut ranker = LlamaRanker::new(
+        scorer.trim_end_matches('/').trim_end_matches("/v1"),
+        Duration::from_secs(cfg.timeout_s.max(30)),
+    );
+    // 每份證據各自判定，最後合併（同一個 Locutus 的多筆稽核一起算比例）
+    let mut all = Vec::new();
+    for f in &files {
+        let ev: Evidence =
+            serde_json::from_str(&std::fs::read_to_string(f).map_err(|e| format!("{f}: {e}"))?)
+                .map_err(|e| format!("{f}: {e}"))?;
+        let v = au::audit(&ev, &accused, Some(&cfg.model_sha256), &mut ranker, ratio)
+            .map_err(|e| format!("{f}: {e}"))?;
+        println!(
+            "{f} {}",
+            serde_json::to_string(&v).map_err(|e| e.to_string())?
+        );
+        all.push(v);
+    }
+    let v = au::combine(&all, ratio);
+    println!(
+        "combined {}",
+        serde_json::to_string(&v).map_err(|e| e.to_string())?
+    );
     if let Some(case) = flag(args, "--case") {
         let case: u64 = case.parse().map_err(|_| "--case must be a number")?;
         let c = chain.ok_or("chain_url is required to vote")?;

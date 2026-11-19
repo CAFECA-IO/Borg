@@ -9,7 +9,7 @@
 | 前沿檢查對同一單元結果可重現 | ◐ | Kernel：改寫問法是固定規則（不另外呼叫模型）、判定以檢查指令優先；鏈：同一個承諾由同一期的信標指定同樣的 Locutus（`units_are_claimed_with_a_designated_frontier_check`）。Kernel 依鏈上指定重做檢查要等 outbox 送出接上 |
 | 可計算、隨機、短暫、私人、有爭議的單元被拒 | ✅ | `borg-mind::unit` 的 `exclusions_catch_units_without_training_value`；`contribute_checks_training_value_and_runs_the_frontier_check` |
 | 同一模板第二個單元被拒 | ✅ | 本機：同一天同一個模板只收 1 個；鏈上：每身份每期 1 個、全網 `unit.template_max`（同上的鏈測試） |
-| Locutus 偽造答案時被似然稽核發現 | ◐ | 判定與工具完成（`borg-locutus::audit`、`locutusd audit`），以假排名的單元測試通過；**參考部署的 Strata 不能對給定輸出計分、溫度 0 也不確定**，實機無法照 LOCUTUS §6 做（`docs/eval/2026-11-19-likelihood-audit.md`），待主人決定後端 |
+| Locutus 偽造答案時被似然稽核發現 | ✅ | .147 實測（`docs/eval/2026-11-19-likelihood-audit.md`）：稽核者以 llama.cpp 計分（主人決定），以較小的模型（gemma4:e4b、12b）與人寫答案冒充的回覆，合併判定都不符（8–24%），照實的 1.5% 相符、沒有誤判 |
 
 ## 第 1 步：Kernel（2026-11-18）
 
@@ -48,9 +48,9 @@
 |---|---|---|
 | 回覆簽章：模型 sha256、請求雜湊、輸出雜湊、token 數、冪等鍵，Locutus 簽署（L1 已有） | ✅ | `borg-locutus::proto` |
 | 似然判定：不在前 5 名的 token 比例超過 `locutus.fraud_ratio`（500 bp）→ 不符；證據先驗簽章與請求 | ✅ | `audit::honest_output_matches_and_an_impostor_does_not` |
-| 排名：`LlamaRanker`（llama.cpp 的 `/apply-template`、`/tokenize`、`/completion` 的 `n_probs`，逐 token 計分） | ◐ | 回覆格式的單元測試通過；Strata 沒有這些端點 |
-| `locutusd audit EVIDENCE.json --accused 0x… [--case N]`：判定並以 `attest` 投票 | ✅ | |
+| 排名：`LlamaRanker`（llama.cpp 的 `/apply-template`、`/tokenize`、`/completion` 的 `n_probs`，逐 token 強制解碼，關閉思考） | ✅ | .147 實測；Strata 沒有這些端點，稽核者另以 llama.cpp 載入同一個 GGUF（`docs/decisions/2026-11-19-audit-backend.md`） |
+| `locutusd audit EVIDENCE.json… --accused 0x… --scorer URL [--case N]`：每份與合併的判定，以 `attest` 投票 | ✅ | `audit::combine` |
 | 鏈的參數 `locutus.fraud_ratio`（500）、`locutus.audit`（20） | ✅ | |
-| 在 Strata 上實測 | ❌ | 無法對給定輸出計分；溫度 0 不確定；「重產比對」分不出真假（`docs/eval/2026-11-19-likelihood-audit.md`） |
+| 在 Strata 上實測 | ❌ | 無法對給定輸出計分；溫度 0 不確定；「重產比對」分不出真假，改用 llama.cpp（同上） |
 | 主動稽核（信標指定稽核者、每期送 `locutus.audit` 筆） | ⏳ | 稽核後端決定之後 |
 | Kernel 交叉比對不一致時匯出證據（請求與兩份簽章回覆） | ⏳ | |
