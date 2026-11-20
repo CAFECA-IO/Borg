@@ -78,6 +78,13 @@ pub struct LocutusConfig {
     /// 模型能看圖片（`look` 只送這種 Locutus）。
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub vision: bool,
+    /// libp2p 端點（`url` 是 `/ip4/…/p2p/…`，L1）時：鏈上登記的營運者地址，回覆必須由它簽署；前沿檢查也以它
+    /// 對照信標指定的 Locutus。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub operator: Option<String>,
+    /// 只當裁決者（另一個 Locutus），不產生行動。
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub judge_only: bool,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -146,6 +153,13 @@ pub struct DronedConfig {
     /// 檢查與 `ask_remote`。空字串時不看模型（開發用）。
     #[serde(default)]
     pub collective_model: String,
+    /// 等一個 Locutus 回覆的上限（秒）；真模型的長上下文要幾十秒，預設 300。
+    #[serde(default = "d_locutus_timeout")]
+    pub locutus_timeout_s: u64,
+}
+
+fn d_locutus_timeout() -> u64 {
+    300
 }
 
 /// `[agenda]`：`enabled = true`、`daily_nanite = 1`、`drives = ["maintenance", "growth"]`。
@@ -579,6 +593,7 @@ pub fn init(o: &InitOptions) -> Result<PathBuf, String> {
         stage_variant: d_stage_variant(),
         agenda: AgendaConfig::default(),
         collective_model: String::new(),
+        locutus_timeout_s: d_locutus_timeout(),
     };
     let path = o.root.join("droned.toml");
     if !path.exists() {

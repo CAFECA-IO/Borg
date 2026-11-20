@@ -6,7 +6,7 @@
 
 | 驗收（PLAN §13） | 狀態 | 測試或說明 |
 |---|---|---|
-| 前沿檢查對同一單元結果可重現 | ◐ | Kernel：改寫問法是固定規則（不另外呼叫模型）、判定以檢查指令優先；鏈：同一個承諾由同一期的信標指定同樣的 Locutus（`units_are_claimed_with_a_designated_frontier_check`）；指定不同時 Kernel 依鏈上指定重做（`units_are_rechecked_against_the_chains_designation`）。測試網實測待做 |
+| 前沿檢查對同一單元結果可重現 | ✅ | Kernel：改寫問法是固定規則（不另外呼叫模型）、判定以檢查指令優先；鏈：同一個承諾由同一期的信標指定同樣的 Locutus（`units_are_claimed_with_a_designated_frontier_check`）；指定不同時 Kernel 依鏈上指定重做（`units_are_rechecked_against_the_chains_designation`）。測試網實測：drone 自己寫單元、真模型做前沿檢查、`droned unit submit` 承諾後鏈上指定的 Locutus 與問過的相同、`claimFrontier` 計分（`docs/eval/2026-11-20-testnet-contribution.md`） |
 | 可計算、隨機、短暫、私人、有爭議的單元被拒 | ✅ | `borg-mind::unit` 的 `exclusions_catch_units_without_training_value`；`contribute_checks_training_value_and_runs_the_frontier_check` |
 | 同一模板第二個單元被拒 | ✅ | 本機：同一天同一個模板只收 1 個；鏈上：每身份每期 1 個、全網 `unit.template_max`（同上的鏈測試） |
 | Locutus 偽造答案時被似然稽核發現 | ✅ | .147 實測（`docs/eval/2026-11-19-likelihood-audit.md`）：稽核者以 llama.cpp 計分（主人決定），以較小的模型（gemma4:e4b、12b）與人寫答案冒充的回覆，合併判定都不符（8–24%），照實的 1.5% 相符、沒有誤判 |
@@ -41,7 +41,9 @@
 | 單元的前沿檢查紀錄附營運者地址；Kernel 可依鏈上指定的營運者做前沿檢查（`frontier_check` 的 `designated`） | ✅ | |
 | 鏈上指定與本機問的不同時：`droned unit submit` 把單元與指定的營運者放進 `outbox/recheck/`，Kernel 睡眠時依指定重做前沿檢查（`recheck_units`），合格就放回 outbox（承諾保留）、不再合格的移到 `outbox/rejected/` | ✅ | `units_are_rechecked_against_the_chains_designation` |
 | 單元編號不含前沿檢查的結果（種類、模板、前沿紀錄、花費、勘誤、隱私結果），重做前沿檢查不改變承諾 | ✅ | `units_round_trip_and_hash_their_content` |
-| outbox 送出：`droned unit submit`：承諾 → 等下一個區塊 → 讀指定 → 和問過的營運者相同才 push 到資料集倉庫 `borg://<自己>/dataset`、`claimFrontier`（模板、紀錄雜湊、申報 Kernel 記下的查詢費）；不同時移到 `outbox/recheck/` | ◐ | 程式完成（`borg-bin::units`）；在測試網實機跑通與 `recheck` 的自動重做（Kernel 依指定重做前沿檢查）待做 |
+| 測試網完整流程（2026-11-20） | ✅ | `docs/eval/2026-11-20-testnet-contribution.md`：單元 `611923c2…` 在第 11 期計 1 分；過程中新增 `locutus_timeout_s`、libp2p 的 `[[locutus]]`（`operator`）、`judge_only` |
+| 主人交辦的內容要貢獻：主人在帳戶登錄登記貢獻同意（PLAN §9.6.6） | ⏳ | 目前請求本身被當成主人資料，照抄的問題被隱私掃描擋下 |
+| outbox 送出：`droned unit submit`：承諾 → 等下一個區塊 → 讀指定 → 和問過的營運者相同才 push 到資料集倉庫 `borg://<自己>/dataset`、`claimFrontier`（模板、紀錄雜湊、申報 Kernel 記下的查詢費）；不同時移到 `outbox/recheck/` | ✅ | 測試網跑通（同上） |
 | 測試網的 drone：Kernel 依鏈 id 取平台根地址（編譯進去的表，測試網 28222 → `0x333a…`）、`droned key`、`droned init --credential --nullifier`（發行者簽好的憑證，只登記與啟動）、`borg-chain credential --issuer-key`、`borg directive sign`、`borg-chain admin platform-directive` | ✅ | 程式完成；在測試網建立 drone 與發布平台指令要主人同意（`docs/TESTNET.md`） |
 | Locutus 回覆的簽章在鏈上驗證是否為指定者回答 | ⏳ | 目前協定只檢查申報的 `asked` 都是指定者；回覆簽章作為證據由抽樣陪審與稽核追究（第 3 步） |
 

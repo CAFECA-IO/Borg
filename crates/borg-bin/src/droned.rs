@@ -119,6 +119,8 @@ fn cmd_init(args: &[String]) -> Result<(), String> {
             gpu_layers: None,
             reasoning_effort: None,
             vision: false,
+            operator: None,
+            judge_only: false,
         }),
         _ => None,
     };
@@ -580,6 +582,8 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
 
     // Locutus
     let mut pool = Pool::new(Box::new(ApproxTokenizer));
+    pool.attempt_timeout = Duration::from_secs(cfg.locutus_timeout_s.max(10));
+    pool.failover_budget = pool.attempt_timeout;
     for l in &cfg.locutus {
         let kind = match l.kind.as_str() {
             "public" => Route::Public,
@@ -594,8 +598,48 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
             );
             continue;
         }
+        if l.url.contains("/p2p/") {
+            // L1：/borg/locutus/1，回覆必須由登記的營運者簽署
+            let op = l
+                .operator
+                .clone()
+                .ok_or_else(|| format!("locutus {}: a libp2p endpoint needs operator", l.id))?;
+            let addr = l
+                .url
+                .parse()
+                .map_err(|e| format!("Locutus endpoint {}: {e}", l.url))?;
+            let key = drone_key(&cfg.root)?;
+            pool.add(
+                Box::new(
+                    borg_locutus::P2pLocutus::new(
+                        l.id.clone(),
+                        kind,
+                        addr,
+                        op,
+                        &key,
+                        borg_llm::Price {
+                            input_per_mtok: 0,
+                            cached_per_mtok: 0,
+                            output_per_mtok: 0,
+                            cache_ttl_s: 300,
+                        },
+                    )?
+                    .with_model(l.model.clone())
+                    .with_vision(l.vision),
+                ),
+                None,
+            );
+            continue;
+        }
         let mut h = HttpLocutus::new(l.id.clone(), kind, l.url.clone(), l.model.clone())
             .with_vision(l.vision);
+        if l.judge_only {
+            if let Some(e) = &l.reasoning_effort {
+                h = h.with_reasoning_effort(e.clone());
+            }
+            pool.add_judge(Box::new(h));
+            continue;
+        }
         if let Some(e) = &l.reasoning_effort {
             h = h.with_reasoning_effort(e.clone());
         }

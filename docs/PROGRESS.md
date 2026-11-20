@@ -2,7 +2,7 @@
 
 > **這份文件隨時更新**：完成一項工作、改變計畫、遇到阻礙或做了決定時，在同一個 commit 裡更新這裡。
 > 里程碑的驗收細節在 `docs/*-STATUS.md`，階段計畫在 `docs/PHASE-*-PLAN.md`。
-> 最後更新：2026-11-19
+> 最後更新：2026-11-20
 
 ## 1. 總覽
 
@@ -13,7 +13,7 @@
 | M2 指令引擎與裁決者 | 3.5 週 | ✅ | — |
 | M3 基因組、檢索、工具 | 5 週 | ✅ | 「2 週使用回饋後漏找率下降」需要實際使用 |
 | M4 認知循環、playbook、delegate | 6.5 週 | ◐ 約 90% | 驗收的 core pass@3 已通過；不依賴 Hive／M6 的部分完成，剩下的接線（鏈上紅旗、委託結算、發問的送出）隨 M5、M6 |
-| M5 前沿檢查 | 2 週 | ◐ | 三項 Kernel／鏈／Locutus 都完成，似然稽核在 .147 實測通過；剩 `droned unit submit` 的測試網實測、主動稽核（`docs/M5-STATUS.md`） |
+| M5 前沿檢查 | 2 週 | ◐ | 四項驗收都通過：測試網上 drone 自己寫單元、前沿檢查、送出、鏈上計分（11-20）；剩主動稽核、主人的貢獻同意（`docs/M5-STATUS.md`） |
 | M6 生命、獎勵、陪審、委託、雇用 | 6.5 週 | ⏳ | 需鏈 C2 |
 | M7 Hive、檔案市場、部署、金鑰保存 | 6 週 | ⏳ | 金鑰保存提前到第 4 階段 |
 | 鏈 C0／C1／C1.5 | 10 週 | ✅ | — |
@@ -37,12 +37,13 @@
 | 鏈 C2 ③ `InferChannel`、Locutus 質押與稽核、`DeviceRegistry`、`Hire`、`OwnerRegistry` | ✅ | `docs/C2-STATUS.md`；整體模擬（100 個身份 14 天、垃圾單元）通過 |
 | 鏈 C2 剩餘細項：bootstrap 分成上限、憑證有效期與寬限期、使用分潤、仲裁費、雇用爭議測試 | ✅ | 穿插在 M4 各項之間（2026-11-14 主人決定）。雇用爭議（測試時找到並修正一個暫扣不放的錯誤）、憑證期限與發行者移除的寬限期、引導 Locutus 的收入上限與退場完成；仲裁費（爭議金額的比例）完成；使用分潤延到 M7 |
 | M4 其餘：8 階段與心跳、驅力與議程、上下文預算、`delegate`、唯讀平行、決策紀錄、睡眠反思、經驗試用區、失敗管線其餘 | ◐ | `delegate`、經驗試用區、睡眠反思、上下文預算與壓縮、教訓路由與自動升級、決策紀錄、唯讀平行、主張分級、knowledge 真值維護、修正閘門、工具層的重現與替換、8 階段、維護與成長驅力完成（`docs/M4-STATUS.md`；範圍與順序見 `docs/decisions/2026-11-14-m4-scope.md`）。M4 驗收：core pass@3 在步數條件相近時 Borg 30/31、Python 版 29/31（通過）；8 階段改為有 playbook 才走全部（`docs/decisions/2026-11-17-stage-variant.md`）。學習議程、互動記憶與姿態、遠期想像、卡關階梯與發問的隱私掃描完成（鏈上紅旗、委託結算、Hive 搜尋與發問的送出隨 M5、M6）。之後：M5 |
-| M5 前沿檢查 | ◐ | 範圍與順序：`docs/decisions/2026-11-18-m5-scope.md`（Kernel → 鏈 → Locutus）。Kernel 完成：單元格式、排除規則、模板鍵、前沿檢查、`tool contribute`、`ask_remote`。鏈完成：Collective 模型、信標指定、`claimFrontier`（模板限量、補助）、`redeemSplit`（`docs/M5-STATUS.md`，CHAIN.md 0.38）；`droned unit submit`。似然稽核：稽核者以 llama.cpp 計分（主人決定），.147 實測冒充 8–24%、照實 1.5%，驗收通過（`docs/eval/2026-11-19-likelihood-audit.md`）。之後：測試網跑一次完整的貢獻流程、主動稽核 |
+| M5 前沿檢查 | ◐ | 範圍與順序：`docs/decisions/2026-11-18-m5-scope.md`（Kernel → 鏈 → Locutus）。Kernel 完成：單元格式、排除規則、模板鍵、前沿檢查、`tool contribute`、`ask_remote`。鏈完成：Collective 模型、信標指定、`claimFrontier`（模板限量、補助）、`redeemSplit`（`docs/M5-STATUS.md`，CHAIN.md 0.38）；`droned unit submit`。似然稽核：稽核者以 llama.cpp 計分（主人決定），.147 實測冒充 8–24%、照實 1.5%，驗收通過（`docs/eval/2026-11-19-likelihood-audit.md`）。測試網（升級到 M5、指定 Collective 模型、平台指令 v1、一個 drone）跑通完整的貢獻流程（`docs/eval/2026-11-20-testnet-contribution.md`）。之後：主動稽核、主人的貢獻同意、M6 |
 
 ## 3. 最近的變更
 
 | 日期 | 內容 | commit |
 |---|---|---|
+| 2026-11-20 | 測試網：升級到 M5、Collective 模型、平台指令 v1、drone；完整的貢獻流程跑通；droned 的 Locutus 逾時、libp2p 設定、只裁決的 Locutus | 本次 |
 | 2026-11-19 | M5：依鏈上指定重做前沿檢查（`recheck_units`）；單元編號不含前沿檢查的結果 | 本次 |
 | 2026-11-19 | M5 第 3 步：稽核者以 llama.cpp 計分、合併判定；.147 實測通過 | eb1c4a9 |
 | 2026-11-19 | M5 第 3 步：似然稽核（`locutusd audit`）、`locutus.fraud_ratio`；Strata 上的實測 | 2daa15e |

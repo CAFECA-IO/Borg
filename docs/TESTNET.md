@@ -63,6 +63,8 @@ droned init --root ~/drone-t --owner 0xOWNER --chain devnet --chain-url http://1
   --credential 0xSIG --nullifier 0x<同上>
 ```
 
+目前的 drone（2026-11-20）：`0xeb8f5df7…134c`（主人 `0x257f…9a44`），在 .147 的 `/home/borgeval/drone-t`（borgeval）；Locutus 用 L1（libp2p，`operator`）與 Strata 的 HTTP（`judge_only`）。平台指令 v1 已發布。不常駐：需要時 `bin/droned run --config droned.toml`，用完停掉。
+
 ## 升級紀錄
 
 | 日期 | 版本 | 方式 |
