@@ -520,22 +520,22 @@ struct Discovered {
     operator: String,
     price: borg_llm::Price,
     vision: bool,
+    /// 付費模式：要開推論通道。
+    paid: bool,
 }
 
-/// 開發鏈的 Locutus 免費模式：`LocutusRegistry` 上公開的 Locutus。端點是 libp2p 位址（`/ip4/…/p2p/…`，L1）
-/// 或開發用的 HTTP 端點。
+/// `LocutusRegistry` 上公開的 Locutus。端點是 libp2p 位址（`/ip4/…/p2p/…`，L1）或開發用的 HTTP 端點。
+/// 免費模式（`locutus.free`）兩種都收；付費模式只收 libp2p（憑證隨請求送出，HTTP 端點沒有收憑證的地方）。
 fn discover_locutus(cfg: &DronedConfig) -> Result<Vec<Discovered>, String> {
     let url = cfg.chain.url.as_deref().unwrap_or_default();
     let key = borg_chain::rpc::key_from_hex(&drone_key(&cfg.root)?.to_hex())?;
     let c = RpcChain::connect(url, key).map_err(|e| e.to_string())?;
-    if c.param("locutus.free").map_err(|e| e.to_string())? == 0 {
-        return Ok(vec![]); // 付費 Locutus 需要推論通道（C2）
-    }
+    let paid = c.param("locutus.free").map_err(|e| e.to_string())? == 0;
     Ok(c.locutus_registry()
         .map_err(|e| e.to_string())?
         .into_iter()
         .filter(|l| !l.private && !l.models.is_empty())
-        .filter(|l| l.endpoint.starts_with("http") || l.endpoint.contains("/p2p/"))
+        .filter(|l| (!paid && l.endpoint.starts_with("http")) || l.endpoint.contains("/p2p/"))
         .map(|l| {
             let m = &l.models[0];
             let op = borg_chain::eth::addr_hex(&l.operator);
@@ -545,6 +545,7 @@ fn discover_locutus(cfg: &DronedConfig) -> Result<Vec<Discovered>, String> {
                 model: m.model.clone(),
                 operator: op,
                 vision: l.vision,
+                paid,
                 price: borg_llm::Price {
                     input_per_mtok: u64::try_from(m.input_price).unwrap_or(u64::MAX),
                     cached_per_mtok: u64::try_from(m.cached_price).unwrap_or(u64::MAX),
@@ -554,6 +555,33 @@ fn discover_locutus(cfg: &DronedConfig) -> Result<Vec<Discovered>, String> {
             }
         })
         .collect())
+}
+
+/// 付費模式：確保對營運者有推論通道（不夠就補押金），回傳帶簽章者的通道。
+fn open_paid_channel(cfg: &DronedConfig, operator: &str) -> Result<borg_llm::Channel, String> {
+    use borg_bin::channels;
+    let url = cfg.chain.url.as_deref().unwrap_or_default();
+    let key = borg_chain::rpc::key_from_hex(&drone_key(&cfg.root)?.to_hex())?;
+    let c = RpcChain::connect(url, key.clone()).map_err(|e| e.to_string())?;
+    let op: borg_chain::eth::Addr = hex::decode(operator.trim_start_matches("0x"))
+        .ok()
+        .and_then(|v| v.try_into().ok())
+        .ok_or_else(|| format!("{operator}: not an address"))?;
+    let path = channels::ledger_path(&cfg.root);
+    let ledger = channels::load_ledger(&path);
+    let o = channels::ensure(&c, &op, cfg.chain.channel_deposit, &ledger)?;
+    if o.funded {
+        eprintln!(
+            "droned: inference channel {} to {operator}: {} nanite locked",
+            o.id,
+            o.info.locked_wei / borg_chain::rpc::WEI_PER_MICRO / 1_000_000
+        );
+    }
+    Ok(channels::channel(
+        &o,
+        &ledger,
+        channels::signer(key, c.chain_id(), path),
+    ))
 }
 
 fn cmd_run(args: &[String]) -> Result<(), String> {
@@ -667,6 +695,17 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
                     .parse()
                     .map_err(|e| format!("Locutus endpoint {}: {e}", d.endpoint))?;
                 let key = drone_key(&cfg.root)?;
+                let channel = if d.paid {
+                    match open_paid_channel(&cfg, &d.operator) {
+                        Ok(ch) => Some(ch),
+                        Err(e) => {
+                            eprintln!("droned: Locutus {}: no inference channel: {e}", d.id);
+                            continue;
+                        }
+                    }
+                } else {
+                    None
+                };
                 pool.add(
                     Box::new(
                         borg_locutus::P2pLocutus::new(
@@ -679,7 +718,7 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
                         )?
                         .with_model(d.model),
                     ),
-                    None,
+                    channel,
                 );
             } else {
                 pool.add(

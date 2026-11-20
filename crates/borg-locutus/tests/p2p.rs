@@ -77,6 +77,8 @@ fn a_drone_thinks_through_a_locutus_node_over_libp2p() {
             allow: vec![],
             timeout: Duration::from_secs(10),
             meter_file: None,
+            chain_id: Some(28222),
+            voucher_file: None,
         },
         k256::ecdsa::SigningKey::from_slice(&node_key.secret_bytes()).unwrap(),
         Box::new(Backend(calls.clone())),
@@ -166,4 +168,67 @@ fn a_drone_thinks_through_a_locutus_node_over_libp2p() {
         model.complete(&request(3), Duration::from_secs(10)),
         Err(LocutusError::Rejected(e)) if e.contains("model")
     ));
+}
+
+#[test]
+fn paid_thinking_hands_the_locutus_signed_vouchers() {
+    let node_key = Key::generate().unwrap();
+    let server = Arc::new(Mutex::new(LocutusServer::new(
+        Config {
+            model: "drone-lm".into(),
+            model_sha256: "sha".into(),
+            vision: false,
+            private_owner: None,
+            allow: vec![],
+            timeout: Duration::from_secs(10),
+            meter_file: None,
+            chain_id: Some(28222),
+            voucher_file: None,
+        },
+        k256::ecdsa::SigningKey::from_slice(&node_key.secret_bytes()).unwrap(),
+        Box::new(Backend(Arc::new(Mutex::new(0)))),
+        None,
+    )));
+    let l = borg_locutus::p2p::serve(
+        server.clone(),
+        &node_key,
+        &["/ip4/127.0.0.1/tcp/0".parse().unwrap()],
+    )
+    .unwrap();
+    let drone = Key::generate().unwrap();
+    let sk = k256::ecdsa::SigningKey::from_slice(&drone.secret_bytes()).unwrap();
+    let signer: borg_llm::VoucherSigner = Arc::new(move |v: &borg_llm::Voucher| {
+        let (_, d) = borg_locutus::server::voucher_digest(28222, v).ok_or("channel")?;
+        Ok(hex::encode(borg_chain::rpc::sign_digest(&sk, &d)?))
+    });
+    let mut pool = Pool::new(Box::new(ApproxTokenizer));
+    pool.add(
+        Box::new(
+            P2pLocutus::new(
+                "node",
+                Route::Public,
+                l.addrs[0].clone(),
+                node_key.address(),
+                &drone,
+                price(),
+            )
+            .unwrap(),
+        ),
+        Some(borg_llm::Channel::open("7", 10_000_000).with_signer(signer)),
+    );
+    let route = RouteInput {
+        public_reachable: true,
+        ..RouteInput::default()
+    };
+    // 第一次推論的憑證隨第二個請求送到；Locutus 收下並記住最新的一張
+    pool.complete(&request(1), route, Purpose::Step, &[], 0)
+        .unwrap();
+    assert!(server.lock().unwrap().vouchers().is_empty());
+    pool.complete(&request(2), route, Purpose::Step, &[], 0)
+        .unwrap();
+    let s = server.lock().unwrap();
+    let (payer, v) = &s.vouchers()[&7];
+    assert_eq!(payer, &drone.address().to_ascii_lowercase());
+    assert_eq!(v.seq, 1);
+    assert!(v.cumulative > 0);
 }

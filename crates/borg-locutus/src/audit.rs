@@ -261,6 +261,7 @@ mod tests {
             schema: None,
             idem_key: hex::encode([7u8; 32]),
             images: vec![],
+            voucher: None,
         };
         let mut reply = LocutusReply {
             text: text.into(),

@@ -53,6 +53,8 @@ pub enum LlmError {
     CachePriceTooHigh { cached: u64, input: u64 },
     #[error("cache TTL {0}s is below the 300s minimum")]
     CacheTtlTooShort(u64),
+    #[error("voucher signing failed: {0}")]
+    Signing(String),
     #[error("channel deposit exhausted: need {need}, left {left}")]
     ChannelExhausted {
         need: MicroNanite,
@@ -265,14 +267,25 @@ pub struct Voucher {
     pub channel: String,
     pub seq: u64,
     pub cumulative: MicroNanite,
+    /// 累計中付給 Collective 模型（`ask_remote`、前沿檢查）的部分；兌付時其中 10% 進訓練基金（`redeemSplit`）。
+    #[serde(default)]
+    pub collective: MicroNanite,
+    /// 付款人對鏈上憑證摘要的簽章（hex，r‖s‖v）；開發用的免費模式沒有。
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub sig: String,
 }
+
+/// 憑證簽章：由 drone 以帳戶金鑰簽鏈上的憑證摘要（`borg-chain` 的 `sign_voucher`）。
+pub type VoucherSigner = std::sync::Arc<dyn Fn(&Voucher) -> Result<String, String> + Send + Sync>;
 
 /// drone 端的通道狀態。
 pub struct Channel {
     id: String,
     deposit: MicroNanite,
     cumulative: MicroNanite,
+    collective: MicroNanite,
     seq: u64,
+    signer: Option<VoucherSigner>,
     /// 冪等鍵 → 當時簽出的憑證。重送同一個請求時回傳同一張，不重複計費。
     charged: HashMap<Hash32, Voucher>,
 }
@@ -283,9 +296,24 @@ impl Channel {
             id: id.into(),
             deposit,
             cumulative: 0,
+            collective: 0,
             seq: 0,
+            signer: None,
             charged: HashMap::new(),
         }
+    }
+
+    /// 鏈上的通道：每張憑證由付款人簽章。
+    pub fn with_signer(mut self, s: VoucherSigner) -> Channel {
+        self.signer = Some(s);
+        self
+    }
+
+    /// 接著已兌付或已簽出的累計（重新啟動時從日誌或鏈上恢復）。
+    pub fn resume(mut self, cumulative: MicroNanite, collective: MicroNanite) -> Channel {
+        self.cumulative = cumulative.min(self.deposit);
+        self.collective = collective.min(self.cumulative);
+        self
     }
 
     pub fn remaining(&self) -> MicroNanite {
@@ -296,8 +324,13 @@ impl Channel {
         self.cumulative
     }
 
-    /// 為一次推論付費。同一個冪等鍵只收一次。
-    pub fn charge(&mut self, idem_key: Hash32, cost: MicroNanite) -> Result<Voucher, LlmError> {
+    /// 為一次推論付費（`collective`：付給 Collective 模型）。同一個冪等鍵只收一次。
+    pub fn charge(
+        &mut self,
+        idem_key: Hash32,
+        cost: MicroNanite,
+        collective: bool,
+    ) -> Result<Voucher, LlmError> {
         if let Some(v) = self.charged.get(&idem_key) {
             return Ok(v.clone());
         }
@@ -308,12 +341,20 @@ impl Channel {
             });
         }
         self.cumulative += cost;
+        if collective {
+            self.collective += cost;
+        }
         self.seq += 1;
-        let v = Voucher {
+        let mut v = Voucher {
             channel: self.id.clone(),
             seq: self.seq,
             cumulative: self.cumulative,
+            collective: self.collective,
+            sig: String::new(),
         };
+        if let Some(s) = &self.signer {
+            v.sig = s(&v).map_err(LlmError::Signing)?;
+        }
         self.charged.insert(idem_key, v.clone());
         Ok(v)
     }
@@ -458,20 +499,32 @@ mod tests {
     fn channel_is_idempotent_and_bounded() {
         let mut c = Channel::open("ch1", 1000);
         let k1 = sha256(b"req-1");
-        let v1 = c.charge(k1, 300).unwrap();
-        let again = c.charge(k1, 300).unwrap();
+        let v1 = c.charge(k1, 300, false).unwrap();
+        let again = c.charge(k1, 300, false).unwrap();
         assert_eq!(v1, again);
         assert_eq!(c.cumulative(), 300);
-        let v2 = c.charge(sha256(b"req-2"), 500).unwrap();
+        let v2 = c.charge(sha256(b"req-2"), 500, false).unwrap();
         assert_eq!(v2.seq, 2);
         assert_eq!(v2.cumulative, 800);
         assert!(matches!(
-            c.charge(sha256(b"req-3"), 500),
+            c.charge(sha256(b"req-3"), 500, false),
             Err(LlmError::ChannelExhausted {
                 need: 500,
                 left: 200
             })
         ));
+        // Collective 的部分另外累計；簽章者為每張憑證簽名
+        let mut c = Channel::open("ch2", 1000).with_signer(std::sync::Arc::new(|v: &Voucher| {
+            Ok(format!("sig-{}", v.cumulative))
+        }));
+        c.charge(sha256(b"a"), 100, false).unwrap();
+        let v = c.charge(sha256(b"b"), 50, true).unwrap();
+        assert_eq!(
+            (v.cumulative, v.collective, v.sig.as_str()),
+            (150, 50, "sig-150")
+        );
+        let c = Channel::open("ch3", 1000).resume(400, 100);
+        assert_eq!((c.cumulative(), c.remaining()), (400, 600));
     }
 
     #[test]

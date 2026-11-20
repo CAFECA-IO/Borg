@@ -37,6 +37,7 @@
 //! # ready_match = "loaded"                          # GET {backend_url}/models 含這段文字才算就緒
 //! # activity_file = "/srv/strata/serve.log"         # 後端被直接使用時也算使用中
 //! meter_file   = "meter.json"
+//! # voucher_file = "vouchers.json"                  # 付費模式：收下的憑證；有 chain_url 時每 redeem_every_s 秒兌付
 //! timeout_s    = 300
 //! [price]                                           # 每百萬 token 的 micro-nanite
 //! input_per_mtok = 0
@@ -83,6 +84,11 @@ struct Cfg {
     allow: Vec<String>,
     #[serde(default)]
     meter_file: Option<PathBuf>,
+    /// 收下的付費憑證（JSON）；有 `chain_id` 時，每 `redeem_every_s` 秒兌付各通道最新的一張。
+    #[serde(default)]
+    voucher_file: Option<PathBuf>,
+    #[serde(default = "default_redeem_every")]
+    redeem_every_s: u64,
     #[serde(default = "default_timeout")]
     timeout_s: u64,
     #[serde(default)]
@@ -129,6 +135,10 @@ fn flag(args: &[String], name: &str) -> Option<String> {
     args.iter()
         .position(|a| a == name)
         .and_then(|i| args.get(i + 1).cloned())
+}
+
+fn default_redeem_every() -> u64 {
+    3600
 }
 
 fn load(args: &[String]) -> Result<(Cfg, PathBuf), String> {
@@ -402,6 +412,13 @@ fn run(args: &[String]) -> Result<(), String> {
         (Some(_), None) => return Err("private_owner needs chain_url to look up owners".into()),
         _ => None,
     };
+    // 付費模式：有鏈就收下憑證並定期兌付（CHAIN.md §4.11；開發鏈的免費模式不會收到憑證）
+    let redeemer = match &cfg.chain_url {
+        Some(url) => {
+            Some(RpcChain::connect(url, key_from_hex(&k.to_hex())?).map_err(|e| e.to_string())?)
+        }
+        None => None,
+    };
     let server = LocutusServer::new(
         Config {
             model: cfg.model.clone(),
@@ -411,6 +428,13 @@ fn run(args: &[String]) -> Result<(), String> {
             allow: cfg.allow.clone(),
             timeout: Duration::from_secs(cfg.timeout_s),
             meter_file: cfg.meter_file.as_ref().map(|p| rel(&base, p)),
+            chain_id: redeemer.as_ref().map(|c| c.chain_id()),
+            voucher_file: Some(rel(
+                &base,
+                cfg.voucher_file
+                    .as_deref()
+                    .unwrap_or(Path::new("vouchers.json")),
+            )),
         },
         k256::ecdsa::SigningKey::from_slice(&k.secret_bytes()).map_err(|e| e.to_string())?,
         backend,
@@ -422,6 +446,37 @@ fn run(args: &[String]) -> Result<(), String> {
         .map(|a| a.parse().map_err(|e| format!("listen {a}: {e}")))
         .collect::<Result<_, String>>()?;
     let server = Arc::new(Mutex::new(server));
+    if let Some(chain) = redeemer {
+        let srv = server.clone();
+        let every = Duration::from_secs(cfg.redeem_every_s.max(60));
+        std::thread::spawn(move || {
+            // 已兌付到的累計（通道 → micro-nanite），避免重送同一張
+            let mut done: std::collections::HashMap<u64, u64> = Default::default();
+            loop {
+                std::thread::sleep(every);
+                let pending: Vec<(u64, borg_llm::Voucher)> = match srv.lock() {
+                    Ok(s) => s
+                        .vouchers()
+                        .iter()
+                        .filter(|(ch, (_, v))| done.get(ch).is_none_or(|d| *d < v.cumulative))
+                        .map(|(ch, (_, v))| (*ch, v.clone()))
+                        .collect(),
+                    Err(_) => continue,
+                };
+                for (ch, v) in pending {
+                    let wei = |m: u64| m as u128 * borg_chain::rpc::WEI_PER_MICRO;
+                    let sig = hex::decode(v.sig.trim_start_matches("0x")).unwrap_or_default();
+                    match chain.redeem(ch, wei(v.cumulative), wei(v.collective), &sig) {
+                        Ok(()) => {
+                            done.insert(ch, v.cumulative);
+                            println!("redeemed channel {ch}: {} micro-nanite", v.cumulative);
+                        }
+                        Err(e) => eprintln!("redeem channel {ch}: {e}"),
+                    }
+                }
+            }
+        });
+    }
     // 只供應平台的節點可以不聽任何 libp2p 位址（listen = []）
     let addrs = if listen.is_empty() {
         if cfg.platform.is_none() {

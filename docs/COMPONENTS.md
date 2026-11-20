@@ -55,6 +55,10 @@
 | 主動議程（驅力的規則層、當天額度、成長任務的套用） | `Kernel::agenda`、`proactive_spent_today`、`agenda::Agenda` | `borg-kernel::agenda` |
 | 生存監視器的接線：心跳計算、事件、生存驅力、冬眠、紅色搶占 | `Kernel::check_survival`、`survival_status`、`survival::header_from` | `borg-kernel::survival` |
 | 生命狀態（鏈） | `Chain::life`、`Life`、`RpcChain::life_of`、`MockChain::set_life` | `borg-chain` |
+| 推論通道的鏈上操作與憑證摘要 | `RpcChain::open_channel`、`top_up_channel`、`channel_of`、`redeem`；`rpc::voucher_digest`、`split_voucher_digest`、`sign_digest` | `borg-chain::rpc` |
+| 推論通道與憑證（池內計費、簽章者、接續累計） | `Channel`（`with_signer`、`resume`、`charge`）、`Voucher`、`VoucherSigner` | `borg-llm` |
+| drone 端的付費通道（開通道、補押金、簽章並記帳） | `channels::ensure`、`channel`、`signer`、`load_ledger` | `borg-bin::channels` |
+| Locutus 收憑證（驗證、保存） | `LocutusServer::accept_voucher`、`vouchers`、`server::voucher_digest` | `borg-locutus::server` |
 | 前沿檢查、`tool contribute`、`ask_remote` | `Kernel::frontier_check`、`contribute`、`collective_locutus` | `borg-kernel::contribute` |
 | 只問指定的 Locutus、服務某個模型的 Locutus | `Pool::complete_on`、`Pool::serving` | `borg-llm::pool` |
 | 發問前的隱私掃描（主人資料來源、Pool 的 secret） | `Kernel::privacy_scan` | `borg-kernel::privacy` |

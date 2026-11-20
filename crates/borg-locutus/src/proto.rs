@@ -27,6 +27,9 @@ pub struct LocutusRequest {
     /// 圖片（`look`）；包含在請求雜湊裡，所以回覆的簽章也涵蓋它們。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub images: Vec<borg_llm::Image>,
+    /// 付費通道上一次推論的累計憑證（付款人簽章）；先服務、下一個請求附上帳（CHAIN.md §4.11）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voucher: Option<borg_llm::Voucher>,
 }
 
 impl LocutusRequest {
@@ -39,6 +42,7 @@ impl LocutusRequest {
             schema: r.schema.as_ref().map(|s| s.to_string()),
             idem_key: hex::encode(r.idem_key.0),
             images: r.images.clone(),
+            voucher: None,
         }
     }
 
@@ -101,6 +105,19 @@ pub enum ReplyError {
 
 fn keccak(b: &[u8]) -> [u8; 32] {
     Keccak256::digest(b).into()
+}
+
+/// 從摘要與 r‖s‖v 簽章（v = 27/28 或 0/1）還原簽署者地址。
+pub fn recover_digest(digest: &[u8; 32], sig: &[u8]) -> Option<String> {
+    if sig.len() != 65 {
+        return None;
+    }
+    let s = Signature::from_slice(&sig[..64]).ok()?;
+    let v = if sig[64] >= 27 { sig[64] - 27 } else { sig[64] };
+    let rec = RecoveryId::from_byte(v)?;
+    VerifyingKey::recover_from_prehash(digest, &s, rec)
+        .ok()
+        .map(|vk| address_of(&vk))
 }
 
 pub fn address_of(vk: &VerifyingKey) -> String {
@@ -224,6 +241,7 @@ mod tests {
             schema: None,
             idem_key: hex::encode([7u8; 32]),
             images: vec![],
+            voucher: None,
         }
     }
 

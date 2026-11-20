@@ -38,6 +38,10 @@ pub struct Config {
     pub timeout: Duration,
     /// 用量寫到這個檔案（JSON）；沒有就只在記憶體。
     pub meter_file: Option<PathBuf>,
+    /// 付費模式的鏈 id：收下請求附的憑證（驗證是送出者簽的），留下每個通道最新的一張等兌付。
+    pub chain_id: Option<u64>,
+    /// 收下的憑證寫到這個檔案（JSON）。
+    pub voucher_file: Option<PathBuf>,
 }
 
 /// 查詢某個地址在帳戶登錄上的主人（私有模式用；通常接開發鏈）。
@@ -50,6 +54,27 @@ pub struct LocutusServer {
     owner_of: Option<OwnerOf>,
     idem: HashMap<String, (u64, LocutusReply)>,
     meters: HashMap<String, Meter>,
+    /// 通道編號 → (付款人, 最新的憑證)。
+    vouchers: HashMap<u64, (String, borg_llm::Voucher)>,
+}
+
+/// 憑證的鏈上摘要（Collective 部分不是 0 時是分項憑證，`redeemSplit`）。
+pub fn voucher_digest(chain_id: u64, v: &borg_llm::Voucher) -> Option<(u64, [u8; 32])> {
+    let ch: u64 = v.channel.parse().ok()?;
+    let wei = |m: u64| m as u128 * borg_chain::rpc::WEI_PER_MICRO;
+    Some((
+        ch,
+        if v.collective == 0 {
+            borg_chain::rpc::voucher_digest(chain_id, ch, wei(v.cumulative))
+        } else {
+            borg_chain::rpc::split_voucher_digest(
+                chain_id,
+                ch,
+                wei(v.cumulative),
+                wei(v.collective),
+            )
+        },
+    ))
 }
 
 impl LocutusServer {
@@ -65,6 +90,12 @@ impl LocutusServer {
             .and_then(|p| std::fs::read(p).ok())
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
+        let vouchers = cfg
+            .voucher_file
+            .as_ref()
+            .and_then(|p| std::fs::read(p).ok())
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default();
         LocutusServer {
             cfg,
             key,
@@ -72,7 +103,47 @@ impl LocutusServer {
             owner_of,
             idem: HashMap::new(),
             meters,
+            vouchers,
         }
+    }
+
+    /// 收下的憑證：通道編號 → (付款人, 最新的憑證)。
+    pub fn vouchers(&self) -> &HashMap<u64, (String, borg_llm::Voucher)> {
+        &self.vouchers
+    }
+
+    /// 收下一張憑證：必須是送出者簽的、累計不能倒退。回傳是否收下。
+    pub fn accept_voucher(&mut self, sender: &str, v: &borg_llm::Voucher) -> bool {
+        let Some(chain_id) = self.cfg.chain_id else {
+            return false;
+        };
+        let Some((ch, d)) = voucher_digest(chain_id, v) else {
+            return false;
+        };
+        let Ok(sig) = hex::decode(v.sig.trim_start_matches("0x")) else {
+            return false;
+        };
+        if !crate::proto::recover_digest(&d, &sig).is_some_and(|a| a.eq_ignore_ascii_case(sender)) {
+            return false;
+        }
+        if self
+            .vouchers
+            .get(&ch)
+            .is_some_and(|(_, old)| old.cumulative >= v.cumulative)
+        {
+            return false;
+        }
+        self.vouchers
+            .insert(ch, (sender.to_ascii_lowercase(), v.clone()));
+        if let Some(p) = &self.cfg.voucher_file {
+            if let Ok(b) = serde_json::to_vec_pretty(&self.vouchers) {
+                let tmp = p.with_extension("tmp");
+                if std::fs::write(&tmp, b).is_ok() {
+                    let _ = std::fs::rename(tmp, p);
+                }
+            }
+        }
+        true
     }
 
     pub fn address(&self) -> String {
@@ -130,6 +201,9 @@ impl LocutusServer {
                     "private Locutus: serves only drones of its owner".into(),
                 );
             }
+        }
+        if let Some(v) = &req.voucher {
+            self.accept_voucher(sender, v);
         }
         // 冪等鍵：24 小時內同一個送出者重送同一個鍵，回傳第一次的回覆（不另計算、不另計費）
         self.idem
@@ -223,6 +297,7 @@ mod tests {
             schema: None,
             idem_key: hex::encode([key; 32]),
             images: vec![],
+            voucher: None,
         }
     }
 
@@ -246,6 +321,8 @@ mod tests {
                     allow,
                     timeout: Duration::from_secs(5),
                     meter_file: None,
+                    chain_id: Some(28222),
+                    voucher_file: None,
                 },
                 SigningKey::from_slice(&[9u8; 32]).unwrap(),
                 Box::new(Echo(calls.clone())),
@@ -253,6 +330,41 @@ mod tests {
             ),
             calls,
         )
+    }
+
+    #[test]
+    fn vouchers_must_be_signed_by_the_sender_and_increase() {
+        let (mut s, _) = server(None);
+        let payer = SigningKey::from_slice(&[5u8; 32]).unwrap();
+        let me = crate::proto::address_of(payer.verifying_key());
+        let signed = |cum: u64, col: u64| {
+            let mut v = borg_llm::Voucher {
+                channel: "4".into(),
+                seq: 1,
+                cumulative: cum,
+                collective: col,
+                sig: String::new(),
+            };
+            let (_, d) = voucher_digest(28222, &v).unwrap();
+            v.sig = hex::encode(borg_chain::rpc::sign_digest(&payer, &d).unwrap());
+            v
+        };
+        assert!(s.accept_voucher(&me, &signed(100, 0)));
+        // 同一張或更小的累計不收
+        assert!(!s.accept_voucher(&me, &signed(100, 0)));
+        assert!(!s.accept_voucher(&me, &signed(50, 0)));
+        // 分項憑證
+        assert!(s.accept_voucher(&me, &signed(300, 120)));
+        // 簽章者不是送出請求的人
+        assert!(!s.accept_voucher(
+            "0x0000000000000000000000000000000000000001",
+            &signed(400, 0)
+        ));
+        // 竄改累計
+        let mut v = signed(500, 0);
+        v.cumulative = 900;
+        assert!(!s.accept_voucher(&me, &v));
+        assert_eq!(s.vouchers().get(&4).unwrap().1.cumulative, 300);
     }
 
     #[test]

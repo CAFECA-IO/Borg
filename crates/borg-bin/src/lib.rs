@@ -1,5 +1,6 @@
 //! `droned` 的設定、目錄配置與 `droned init`（開發環境）。
 
+pub mod channels;
 pub mod genome;
 pub mod toolpkg;
 pub mod units;
@@ -34,6 +35,13 @@ pub struct ChainConfig {
     /// 開發鏈的 Locutus 免費模式下，自動加入 `LocutusRegistry` 登記的 Locutus。
     #[serde(default = "d_true")]
     pub discover_locutus: bool,
+    /// 付費模式（`locutus.free` 為 0）下，對每個 Locutus 開的推論通道押金（micro-nanite；預設 1 nanite）。
+    #[serde(default = "d_channel_deposit")]
+    pub channel_deposit: u64,
+}
+
+fn d_channel_deposit() -> u64 {
+    1_000_000
 }
 
 fn d_true() -> bool {
@@ -555,6 +563,7 @@ pub fn init(o: &InitOptions) -> Result<PathBuf, String> {
                 },
                 url: Some(d.url.clone()),
                 discover_locutus: true,
+                channel_deposit: d_channel_deposit(),
             },
         ),
         None => {
@@ -567,6 +576,7 @@ pub fn init(o: &InitOptions) -> Result<PathBuf, String> {
                     platform: DEV_PLATFORM.into(),
                     url: None,
                     discover_locutus: true,
+                    channel_deposit: d_channel_deposit(),
                 },
             )
         }

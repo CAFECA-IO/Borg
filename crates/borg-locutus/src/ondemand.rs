@@ -191,6 +191,9 @@ impl Locutus for OnDemand {
     fn operator(&self) -> &str {
         self.inner.operator()
     }
+    fn set_voucher(&mut self, v: &borg_llm::Voucher) {
+        self.inner.set_voucher(v);
+    }
     fn complete(&mut self, r: &LlmRequest, t: Duration) -> Result<LlmReply, LocutusError> {
         self.ctl.begin()?;
         let out = self.inner.complete(r, t);

@@ -99,6 +99,50 @@ pub fn sign_credential(
     Ok(out)
 }
 
+/// 推論通道憑證的摘要（與協定 `locutus::voucher_digest` 相同）：`累計` 以 wei 計。
+pub fn voucher_digest(chain_id: u64, channel: u64, cumulative_wei: u128) -> [u8; 32] {
+    let mut b = b"BORG-VOUCHER\0".to_vec();
+    b.extend_from_slice(&chain_id.to_be_bytes());
+    b.extend_from_slice(&channel.to_be_bytes());
+    b.extend_from_slice(&eth::word_u128(cumulative_wei));
+    eth::keccak(&b)
+}
+
+/// 分項憑證的摘要（`redeemSplit`）：另含 Collective 模型的累計。
+pub fn split_voucher_digest(
+    chain_id: u64,
+    channel: u64,
+    cumulative_wei: u128,
+    collective_wei: u128,
+) -> [u8; 32] {
+    let mut b = b"BORG-VOUCHER2\0".to_vec();
+    b.extend_from_slice(&chain_id.to_be_bytes());
+    b.extend_from_slice(&channel.to_be_bytes());
+    b.extend_from_slice(&eth::word_u128(cumulative_wei));
+    b.extend_from_slice(&eth::word_u128(collective_wei));
+    eth::keccak(&b)
+}
+
+/// 簽一個摘要（r‖s‖v，v = 27 + recovery id）。
+pub fn sign_digest(key: &SigningKey, d: &[u8; 32]) -> Result<Vec<u8>, String> {
+    let (sig, rec) = key.sign_prehash_recoverable(d).map_err(|e| e.to_string())?;
+    let mut out = sig.to_bytes().to_vec();
+    out.push(27 + rec.to_byte());
+    Ok(out)
+}
+
+/// 推論通道的狀態（`channelOf`）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChannelInfo {
+    pub payer: Addr,
+    pub operator: Addr,
+    pub locked_wei: u128,
+    pub redeemed_wei: u128,
+    pub credit_wei: u128,
+    /// 1 開啟、2 關閉中、3 已關閉。
+    pub status: u8,
+}
+
 pub fn key_from_hex(h: &str) -> Result<SigningKey, String> {
     let b = hex::decode(h.trim().trim_start_matches("0x")).map_err(|e| e.to_string())?;
     SigningKey::from_slice(&b).map_err(|e| e.to_string())
@@ -532,6 +576,109 @@ impl RpcChain {
             credit_available: micro(credit),
             good_standing: good,
         })
+    }
+}
+
+impl RpcChain {
+    /// 付款人對 Locutus 的通道編號（沒有是 0）。
+    pub fn channel_id(&self, payer: &Addr, operator: &Addr) -> Result<u64, ChainError> {
+        Ret(&self.view(eth::call(
+            "channelId(address,address)",
+            &[Abi::addr(payer), Abi::addr(operator)],
+        ))?)
+        .u64(0)
+        .map_err(err)
+    }
+
+    pub fn channel_of(&self, id: u64) -> Result<ChannelInfo, ChainError> {
+        let out = self.view(eth::call("channelOf(uint64)", &[Abi::uint(id as u128)]))?;
+        let r = Ret(&out);
+        Ok(ChannelInfo {
+            payer: r.addr(0).map_err(err)?,
+            operator: r.addr(1).map_err(err)?,
+            locked_wei: r.u128(2).map_err(err)?,
+            redeemed_wei: r.u128(3).map_err(err)?,
+            credit_wei: r.u128(4).map_err(err)?,
+            status: r.u64(5).map_err(err)? as u8,
+        })
+    }
+
+    fn proto_tx(&self, data: Vec<u8>, idem: &[&[u8]]) -> Result<(), ChainError> {
+        let r = self.send(PROTOCOL, 0, data, borg_types::sha256_parts(idem), false)?;
+        if r.ok {
+            Ok(())
+        } else {
+            Err(ChainError::State(r.detail))
+        }
+    }
+
+    /// 開推論通道：鎖 `amount`（wei），其中可用成熟期預支 `credit`（wei）。
+    pub fn open_channel(
+        &self,
+        operator: &Addr,
+        amount_wei: u128,
+        credit_wei: u128,
+    ) -> Result<u64, ChainError> {
+        self.proto_tx(
+            eth::call(
+                "openChannel(address,uint256,uint256)",
+                &[
+                    Abi::addr(operator),
+                    Abi::uint(amount_wei),
+                    Abi::uint(credit_wei),
+                ],
+            ),
+            &[b"ch.open", operator, &self.height().to_be_bytes()],
+        )?;
+        self.channel_id(&self.address(), operator)
+    }
+
+    pub fn top_up_channel(&self, id: u64, amount_wei: u128) -> Result<(), ChainError> {
+        self.proto_tx(
+            eth::call(
+                "topUpChannel(uint64,uint256)",
+                &[Abi::uint(id as u128), Abi::uint(amount_wei)],
+            ),
+            &[b"ch.topup", &id.to_be_bytes(), &self.height().to_be_bytes()],
+        )
+    }
+
+    /// Locutus 兌付最新的憑證（有 Collective 部分時用 `redeemSplit`）。
+    pub fn redeem(
+        &self,
+        id: u64,
+        cumulative_wei: u128,
+        collective_wei: u128,
+        sig: &[u8],
+    ) -> Result<(), ChainError> {
+        let data = if collective_wei == 0 {
+            eth::call(
+                "redeem(uint64,uint256,bytes)",
+                &[
+                    Abi::uint(id as u128),
+                    Abi::uint(cumulative_wei),
+                    Abi::Bytes(sig.to_vec()),
+                ],
+            )
+        } else {
+            eth::call(
+                "redeemSplit(uint64,uint256,uint256,bytes)",
+                &[
+                    Abi::uint(id as u128),
+                    Abi::uint(cumulative_wei),
+                    Abi::uint(collective_wei),
+                    Abi::Bytes(sig.to_vec()),
+                ],
+            )
+        };
+        self.proto_tx(
+            data,
+            &[
+                b"ch.redeem",
+                &id.to_be_bytes(),
+                &eth::word_u128(cumulative_wei),
+            ],
+        )
     }
 }
 

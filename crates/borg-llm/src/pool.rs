@@ -62,6 +62,8 @@ pub trait Locutus: Send {
     fn operator(&self) -> &str {
         ""
     }
+    /// 付費通道的最新憑證：隨下一個請求送給 Locutus（付了才兌付得到）。
+    fn set_voucher(&mut self, _v: &crate::Voucher) {}
 }
 
 /// 重算 token 數。正式版用 `ModelRegistry` 登記的 tokenizer；開發模式以近似值代替。
@@ -326,7 +328,7 @@ impl Pool {
         };
         let timeout = self.attempt_timeout;
         match self.members[i].l.complete(req, timeout) {
-            Ok(reply) => self.settle(i, req, reply, vec![], now_s),
+            Ok(reply) => self.settle(i, req, reply, vec![], now_s, true),
             Err(e) => Err(PoolError::NoneAvailable(
                 Route::Public,
                 format!(" ({id}: {e})"),
@@ -500,7 +502,7 @@ impl Pool {
             let i = *i;
             match res {
                 Ok(reply) if i != usize::MAX => {
-                    out.push(self.settle(i, req, reply.clone(), vec![], now_s));
+                    out.push(self.settle(i, req, reply.clone(), vec![], now_s, false));
                 }
                 Ok(_) => out.push(Err(PoolError::NoneAvailable(preferred, String::new()))),
                 Err(e) => {
@@ -549,7 +551,7 @@ impl Pool {
             let m = &mut self.members[i];
             match m.l.complete(req, timeout) {
                 Ok(reply) => {
-                    let mut c = self.settle(i, req, reply, failovers, now_s)?;
+                    let mut c = self.settle(i, req, reply, failovers, now_s, false)?;
                     if purpose == Purpose::Step {
                         c.crosscheck = self.crosscheck(i, req, &c.text, now_s);
                     }
@@ -626,6 +628,7 @@ impl Pool {
         reply: LlmReply,
         failovers: Vec<(String, String)>,
         now_s: u64,
+        collective: bool,
     ) -> Result<Completion, PoolError> {
         let n = self.count(req, &reply.text);
         let m = &mut self.members[i];
@@ -642,11 +645,14 @@ impl Pool {
         }
         let voucher = match m.channel.as_mut() {
             Some(c) => Some(
-                c.charge(req.idem_key, cost)
+                c.charge(req.idem_key, cost, collective)
                     .map_err(|e| PoolError::Channel(e.to_string()))?,
             ),
             None => None,
         };
+        if let Some(v) = &voucher {
+            m.l.set_voucher(v);
+        }
         Ok(Completion {
             text: reply.text,
             locutus: id,

@@ -24,6 +24,8 @@ pub struct P2pLocutus {
     model: Option<String>,
     /// 登記為視覺 Locutus。
     vision: bool,
+    /// 付費通道上最新的憑證，隨下一個請求送出。
+    voucher: Option<borg_llm::Voucher>,
 }
 
 impl P2pLocutus {
@@ -45,6 +47,7 @@ impl P2pLocutus {
             model_sha256: None,
             model: None,
             vision: false,
+            voucher: None,
         })
     }
 
@@ -86,11 +89,15 @@ impl Locutus for P2pLocutus {
     fn operator(&self) -> &str {
         &self.operator
     }
+    fn set_voucher(&mut self, v: &borg_llm::Voucher) {
+        self.voucher = Some(v.clone());
+    }
     fn complete(&mut self, req: &LlmRequest, timeout: Duration) -> Result<LlmReply, LocutusError> {
         let mut wire = LocutusRequest::from_llm(req);
         if let Some(m) = &self.model {
             wire.model = m.clone();
         }
+        wire.voucher = self.voucher.clone();
         let resp = p2p::call(&self.key, &self.addr, &wire, timeout).map_err(|e| {
             if e.contains("timed out") {
                 LocutusError::Timeout

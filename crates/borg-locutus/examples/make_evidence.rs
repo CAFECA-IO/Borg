@@ -31,6 +31,7 @@ fn main() -> Result<(), String> {
             schema: None,
             idem_key: hex::encode(borg_types::sha256(format!("{i}-{}", s("name")).as_bytes()).0),
             images: vec![],
+            voucher: None,
         };
         let mut reply = LocutusReply {
             text: s("text"),
