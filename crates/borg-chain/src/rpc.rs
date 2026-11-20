@@ -490,7 +490,57 @@ fn dkind(k: DirectiveKind) -> u128 {
     }
 }
 
+impl RpcChain {
+    /// 生命狀態（`accountOf`、`epoch`、`scoreOf`、`creditOf`、`pauseOf`、`goodStanding`、參數）。
+    pub fn life_of(&self, a: &Addr) -> Result<crate::Life, ChainError> {
+        let p = self.protocol_account(a)?;
+        let e = self.view(eth::call("epoch()", &[]))?;
+        let er = Ret(&e);
+        let epoch = er.u64(0).map_err(err)?;
+        let slots = er.u64(1).map_err(err)?;
+        let score = Ret(&self.view(eth::call(
+            "scoreOf(address,uint64)",
+            &[Abi::addr(a), Abi::uint(epoch as u128)],
+        ))?)
+        .u64(0)
+        .map_err(err)?;
+        let credit = Ret(&self.view(eth::call("creditOf(address)", &[Abi::addr(a)]))?)
+            .u128(0)
+            .map_err(err)?;
+        let missed = Ret(&self.view(eth::call("pauseOf(address)", &[Abi::addr(a)]))?)
+            .u64(2)
+            .map_err(err)?;
+        let good = Ret(&self.view(eth::call("goodStanding(address)", &[Abi::addr(a)]))?)
+            .bool(0)
+            .map_err(err)?;
+        let micro = |w: u128| (w / WEI_PER_MICRO).min(MicroNanite::MAX as u128) as MicroNanite;
+        Ok(crate::Life {
+            balance: micro(self.balance_wei(a)?),
+            debt: micro(p.debt_wei),
+            floor: micro(p.floor_wei),
+            status: p.status,
+            activated_epoch: p.activated_epoch,
+            epoch,
+            epoch_slots: slots,
+            height: self.height(),
+            regen_fee: micro(self.param("regen.fee")?),
+            maturation: self.param("regen.maturation")? as u64,
+            score_half: score,
+            // 門檻以分計（每天 3 分），得分以半分計
+            score_needed_half: (self.param("reward.min_score")? as u64) * 2,
+            missed,
+            credit_available: micro(credit),
+            good_standing: good,
+        })
+    }
+}
+
 impl Chain for RpcChain {
+    fn life(&self, addr: &str) -> Result<Option<crate::Life>, ChainError> {
+        let a = eth::parse_addr(addr).map_err(|e| ChainError::State(e.to_string()))?;
+        self.life_of(&a).map(Some)
+    }
+
     fn height(&self) -> u64 {
         self.rpc("eth_blockNumber", json!([]))
             .ok()

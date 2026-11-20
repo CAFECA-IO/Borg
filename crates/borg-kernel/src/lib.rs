@@ -18,6 +18,7 @@ pub mod peers;
 pub mod privacy;
 pub mod providers;
 pub mod stages;
+pub mod survival;
 pub mod task;
 
 use borg_chain::{Chain, DirectiveKind, Tx, TxKind};
@@ -111,6 +112,8 @@ pub struct KernelConfig {
     /// Collective 模型（`ModelRegistry` 登記的名稱）：服務它的公開 Locutus 回答前沿檢查與 `ask_remote`。
     /// 空字串時不看模型（開發用）。
     pub collective_model: String,
+    /// 生存驅力一天（UTC）的推論花費上限（micro-nanite；預設 2 nanite，另計於 `agenda_daily`）。
+    pub survival_daily: MicroNanite,
 }
 
 impl KernelConfig {
@@ -141,6 +144,7 @@ impl KernelConfig {
             foresight: borg_mind::foresight::Prices::default(),
             forgive: 2,
             collective_model: String::new(),
+            survival_daily: 2 * NANITE,
             stages: true,
             stage_variant: "playbook".into(),
             agenda: true,
@@ -314,6 +318,10 @@ pub struct Kernel {
     cancels: Cancels,
     /// 同一步平行執行過的唯讀指令結果（依正規化指令的雜湊），由接下來的逐一管線取用。
     prerun: HashMap<Hash32, Result<borg_exec::ExecReport, String>>,
+    /// 生存監視器（PLAN §5.3）：最近一次的結果、最後讀到的生命狀態、連不上鏈的起點。
+    survival: Option<borg_mind::survival::Status>,
+    last_life: Option<borg_chain::Life>,
+    offline_since: Option<u64>,
 }
 
 /// `look` 一次最多幾張圖片、每張最大位元組數。
@@ -503,6 +511,9 @@ impl Kernel {
             directive_key: None,
             key_serial,
             chain_unreachable: false,
+            survival: None,
+            last_life: None,
+            offline_since: None,
             anchor_pending: false,
             heartbeats: 0,
             paused: false,
@@ -728,6 +739,7 @@ impl Kernel {
         }
         self.log.append(now, None, EventBody::Heartbeat)?;
         self.heartbeats += 1;
+        self.check_survival(now)?;
         // 錨定排隊（PLAN §10.5「斷網時」）：送不出去就留到下一次心跳重送，不讓心跳失敗
         if self.anchor_pending || self.heartbeats % self.cfg.anchor_every.max(1) == 0 {
             let head = self.log.head();
@@ -1106,6 +1118,25 @@ impl Kernel {
         if let Some(o) = state.outcome {
             return Ok(StepResult::Finished(o));
         }
+        // 紅色警戒搶占（PLAN §5.3）：主人、雇主交辦的任務暫停，保存進度，恢復後接著做
+        if self.survival_preempts(&state.from) {
+            let why = "因生存暫停（紅色警戒）：先做最快能保命的事，恢復到黃或綠色後接著做";
+            let noted = self.log.events().iter().rev().take(50).any(|e| {
+                e.task.as_deref() == Some(id)
+                    && matches!(&e.body, EventBody::Failure { reason, .. } if reason == why)
+            });
+            if !noted {
+                self.log.append(
+                    now,
+                    Some(id),
+                    EventBody::Failure {
+                        step: state.steps.len() as u32,
+                        reason: why.into(),
+                    },
+                )?;
+            }
+            return Ok(StepResult::Waiting(why.into()));
+        }
         // 別的 Borg 交辦的任務：先記下對象摘要（PLAN §6.5；陪審任務不放）
         if state.from.starts_with(peers::PEER_FROM) && !state.stages.contains_key(peers::PEER_STAGE)
         {
@@ -1185,12 +1216,14 @@ impl Kernel {
             return self.end(now, id, TaskOutcome::Abandoned);
         }
         let recent = self.recent_tools_text(&state);
+        let alert = survival::header_from(self.log.events());
         let input = state.build_input(
             &self.cfg.model,
             &prefix,
             self.owner_text().as_deref(),
             &self.cfg.context,
             recent.as_deref(),
+            alert.as_deref(),
         );
         let input = redact(&self.pool, &input);
         let h = record_request(&mut self.log, &mut self.blobs, now, id, &input, None)?;
@@ -3170,6 +3203,7 @@ impl Kernel {
                     owner.as_deref(),
                     &self.cfg.context,
                     recent.as_deref(),
+                    survival::header_from(&evs[..ri]).as_deref(),
                 ),
             );
             let reproduced = rebuilt.hash() == recorded.hash();

@@ -53,16 +53,21 @@ fn set_field(md: &str, key: &str, value: &str) -> String {
 }
 
 impl Kernel {
-    /// 今天（UTC）主動任務的推論花費（micro-nanite）。
+    /// 今天（UTC）主動任務的推論花費（micro-nanite；生存任務另計）。
     pub fn proactive_spent_today(&self, now: u64) -> u64 {
+        self.drive_spent_today(now, |f| {
+            f.starts_with(DRIVE_FROM) && f != crate::survival::SURVIVAL_FROM
+        })
+    }
+
+    /// 今天（UTC）`from` 符合條件的任務的推論花費。
+    pub(crate) fn drive_spent_today(&self, now: u64, pick: impl Fn(&str) -> bool) -> u64 {
         let day = now - now % 86_400;
         let drive: std::collections::HashSet<&str> = self
             .log
             .events()
             .iter()
-            .filter(|e| {
-                matches!(&e.body, EventBody::TaskStart { from, .. } if from.starts_with(DRIVE_FROM))
-            })
+            .filter(|e| matches!(&e.body, EventBody::TaskStart { from, .. } if pick(from)))
             .filter_map(|e| e.task.as_deref())
             .collect();
         self.log
@@ -95,6 +100,25 @@ impl Kernel {
         // 維護：不必思考的整理
         let _ = self.memory_index();
         let _ = std::fs::remove_dir_all(self.cfg.state_dir.join("repro"));
+        // 生存驅力（PLAN §5.3）：權重最高，花費另計在 `survival_daily` 之內
+        if let Some(request) = self.survival_candidate() {
+            let used = self.drive_spent_today(now, |f| f == crate::survival::SURVIVAL_FROM);
+            let left = self.cfg.survival_daily.saturating_sub(used);
+            if left > 0 {
+                let id = self.create_task_with_priority(
+                    now,
+                    &request,
+                    crate::survival::SURVIVAL_FROM,
+                    None,
+                    Some(left),
+                    Priority::High,
+                )?;
+                return Ok(Agenda::Started {
+                    task: id,
+                    drive: "survival".into(),
+                });
+            }
+        }
         let left = self
             .cfg
             .agenda_daily
@@ -158,6 +182,10 @@ impl Kernel {
                     None,
                 ));
             }
+        }
+        // 冬眠（PLAN §7.4）：會花 nanite 的成長與學習暫停
+        if self.hibernating() {
+            return out;
         }
         if self.cfg.drives.iter().any(|d| d == "learning") {
             if let Some((drive, request)) = self.learning_candidate() {

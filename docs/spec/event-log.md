@@ -62,6 +62,7 @@
 | `stage` | `name`, `report` | 認知循環的一個階段（understand、strategize、feasibility、directive、decision、plan、reflect、reflect-ledger、innovate），以及遠期想像的後果表（foresight）與對象摘要（peer）的結果（blob） |
 | `practice` | `ability`, `exercise`, `passed` | 學習議程的一次練習（任務成功且題目的檢查通過才算 passed） |
 | `interaction` | `peer`, `outcome`, `amount`, `paid` | 與某個對象的一次往來（success、failure、bad_faith、suspect；金額與對方實際付出的）；`cache/peers.db` 由這些事件重建 |
+| `survival` | `level`, `runway_days`, `reasons`, `hibernate`, `balance`, `epoch` | 生存監視器：等級（green、yellow、red）、續航、理由、冬眠；等級、冬眠或期數改變時記一筆（red 即 `survival_alert`） |
 | `contribution` | `unit`, `kind`, `template` | 通過貢獻條件與前沿檢查、放進 `state/outbox/` 的訓練資料單元 |
 | `genome_change` | `id`, `path`, `before`, `after`, `scope`, `reason` | 經過修正閘門的基因組修改 |
 | `genome_review` | `id`, `verdict`, `detail` | 修改後的判斷：`kept` 或 `reverted` |

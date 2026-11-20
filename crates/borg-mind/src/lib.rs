@@ -17,6 +17,7 @@ pub mod playbook;
 pub mod privacy;
 pub mod selfcheck;
 pub mod stages;
+pub mod survival;
 pub mod unit;
 
 pub use action::{action_schema, attached_subgoal, ActionError, ModelAction, SubgoalStatus};

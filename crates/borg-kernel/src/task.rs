@@ -719,6 +719,7 @@ impl TaskState {
         owner_directive: Option<&str>,
         ctx: &Budget,
         recent_tools: Option<&str>,
+        survival: Option<&str>,
     ) -> ModelInput {
         let mut sections = prefix.to_vec();
         if let Some(o) = owner_directive {
@@ -785,7 +786,9 @@ impl TaskState {
         }
         let thinks = self.steps.len() as u32 - self.acting_steps();
         // 上下文標頭（PLAN §6.1）：依優先順序放，超過預算時從後面丟；預算與進度行、格式提醒一定保留
-        let mut items = vec![HeaderItem::keep(format!(
+        // 生存警戒排第一（PLAN §6.1）
+        let mut items: Vec<HeaderItem> = survival.map(HeaderItem::keep).into_iter().collect();
+        items.push(HeaderItem::keep(format!(
             "預算：步數 {}/{}{}、推論花費 {}/{}（micro-nanite）",
             self.acting_steps(),
             self.max_steps,
@@ -800,7 +803,7 @@ impl TaskState {
             } else {
                 self.budget.to_string()
             }
-        ))];
+        )));
         if let Some(p) = &self.playbook {
             let done = self.subgoals();
             let skipped = done
@@ -960,7 +963,7 @@ mod tests {
         assert_eq!(st.steps[0].observation.as_deref(), Some("a.txt"));
         assert_eq!(st.spent, 7);
         assert_eq!(st.steers, vec![(1, "also check b".to_owned())]);
-        let input = st.build_input("m", &[], None, &Budget::default(), None);
+        let input = st.build_input("m", &[], None, &Budget::default(), None, None);
         assert!(input.sections.iter().any(|s| s.name == "steer"));
         // 同樣的日誌兩次推導出相同的輸入
         let again = TaskState::load(&log, &blobs, "t1").unwrap().build_input(
@@ -968,6 +971,7 @@ mod tests {
             &[],
             None,
             &Budget::default(),
+            None,
             None,
         );
         assert_eq!(input.hash(), again.hash());

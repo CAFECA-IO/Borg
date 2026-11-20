@@ -111,6 +111,49 @@ pub struct Account {
     pub last_anchor: Option<(Hash32, u64)>,
 }
 
+/// 生命狀態（PLAN §5；CHAIN.md §4.6、§4.8）：生存監視器的輸入。金額都是 micro-nanite。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Life {
+    pub balance: MicroNanite,
+    pub debt: MicroNanite,
+    /// 轉出下限（成熟期與之後的遞減期）。
+    pub floor: MicroNanite,
+    /// 協定的狀態：1 已登記、2 存活、3 死亡、4 凍結。
+    pub status: u8,
+    pub activated_epoch: u64,
+    pub epoch: u64,
+    /// 每期的區塊數。
+    pub epoch_slots: u64,
+    pub height: u64,
+    pub regen_fee: MicroNanite,
+    /// 成熟期（期數）。
+    pub maturation: u64,
+    /// 這一期已認領的得分（半分）與門檻（半分）。
+    pub score_half: u64,
+    pub score_needed_half: u64,
+    /// 連續未達標的期數。
+    pub missed: u64,
+    /// 成熟期預支還能用的額度。
+    pub credit_available: MicroNanite,
+    pub good_standing: bool,
+}
+
+impl Life {
+    /// 這一期還剩幾個區塊。
+    pub fn blocks_left(&self) -> u64 {
+        if self.epoch_slots == 0 {
+            return 0;
+        }
+        // 第 e 期是區塊 e·slots+1 … (e+1)·slots
+        ((self.epoch + 1) * self.epoch_slots).saturating_sub(self.height)
+    }
+
+    /// 還在成熟期。
+    pub fn maturing(&self) -> bool {
+        self.epoch.saturating_sub(self.activated_epoch) < self.maturation
+    }
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum ChainError {
     #[error("io: {0}")]
@@ -132,6 +175,10 @@ pub trait Chain: Send {
         kind: DirectiveKind,
         drone: Option<&str>,
     ) -> Result<Option<DirectiveRecord>, ChainError>;
+    /// 生命狀態；鏈沒有經濟模組（模擬鏈預設）時 `Ok(None)`。
+    fn life(&self, _addr: &str) -> Result<Option<Life>, ChainError> {
+        Ok(None)
+    }
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -140,6 +187,9 @@ struct State {
     platform: String,
     accounts: BTreeMap<String, Account>,
     directives: BTreeMap<String, DirectiveRecord>,
+    /// 測試設定的生命狀態（餘額以帳戶為準）。
+    #[serde(default)]
+    life: BTreeMap<String, Life>,
     /// 撤銷後保留最後的版本號，新版本不能比它小。
     last_version: BTreeMap<String, u32>,
     idem: BTreeMap<String, (Receipt, u64)>,
@@ -343,9 +393,23 @@ impl MockChain {
     }
 }
 
+impl MockChain {
+    /// 測試用：設定一個帳戶的生命狀態（餘額另以帳戶為準）。
+    pub fn set_life(&mut self, addr: &str, life: Life) {
+        self.s.life.insert(addr.to_owned(), life);
+    }
+}
+
 impl Chain for MockChain {
     fn height(&self) -> u64 {
         self.s.height
+    }
+
+    fn life(&self, addr: &str) -> Result<Option<Life>, ChainError> {
+        Ok(self.s.life.get(addr).map(|l| Life {
+            balance: self.s.accounts.get(addr).map_or(l.balance, |a| a.balance),
+            ..l.clone()
+        }))
     }
 
     fn account(&self, addr: &str) -> Option<Account> {

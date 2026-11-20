@@ -1,0 +1,19 @@
+# M6 進度
+
+> 對照 PLAN §13 的 M6 列。範圍、順序與驗收方式：`docs/decisions/2026-11-20-m6-scope.md`（生命 → 陪審 → 委託 → 雇用；長時間的驗收以開發鏈加速、測試網抽驗；付費推論在開發鏈上測）。2026-11-20 開始。
+
+## 第 1 段：生命
+
+| 項目 | 狀態 | 測試或說明 |
+|---|---|---|
+| 鏈的客戶端：生命狀態 `Chain::life`（餘額、負債、轉出下限、狀態、成熟期、期數與每期區塊數、再生費、本期得分與門檻、連續未達標、預支額度、good standing）；`RpcChain::life_of` 讀 `accountOf`、`epoch`、`scoreOf`、`creditOf`、`pauseOf`、`goodStanding` 與參數；模擬鏈可由測試設定 | ✅ | `RpcChain` 的部分在開發鏈加速測試時驗證（⏳） |
+| 生存監視器（PLAN §5.3）：續航、收入缺口、今日貢獻、連線、身體 → 綠／黃／紅；三區餘額、冬眠、¼ Kelly | ✅ | `borg-mind::survival` 單元測試；待審風險（`reject` 比例）等抽樣審核接上 |
+| 心跳時計算，等級、冬眠或期數改變時記 `Survival` 事件（紅色即 `survival_alert`） | ✅ | `the_survival_monitor_raises_alerts_and_preempts_owner_tasks` |
+| 生存警戒放在上下文標頭第一項（由日誌推導，重播相同） | ✅ | 同上 |
+| 生存驅力：黃、紅或今天未達標時，主動議程先發起「補足今日貢獻」（主人沒有禁止 `data.contribute`），花費另計 `survival_daily`（2 nanite） | ✅ | 同上 |
+| 冬眠：成長與學習的主動任務暫停 | ✅ | |
+| 紅色搶占：主人、雇主交辦的任務暫停並保留進度，恢復後接著做；進入紅色時寫進 `memory/notes/survival.md` | ✅ | `red_alert_pauses_owner_tasks_and_is_remembered` |
+| 推論付款通道（開通道、簽憑證、思考津貼） | ⏳ | |
+| 身份獎勵與入門練習（`starter`）、基本貢獻類型 | ⏳ | |
+| 財務反思（哪些行動賺或賠、撥款與提領分開） | ⏳ | |
+| 開發鏈加速：存款只夠 3 天的 drone 進入黃、紅並以單元恢復；不貢獻也沒收入的餓死；主人撥款時長期存活；21 天打平 | ⏳ | |

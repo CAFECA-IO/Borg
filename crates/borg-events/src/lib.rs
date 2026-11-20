@@ -252,6 +252,16 @@ pub enum EventBody {
         amount: MicroNanite,
         paid: MicroNanite,
     },
+    /// 生存監視器（PLAN §5.3）：等級、續航、理由、冬眠與當時的餘額（micro-nanite）與期數。等級、冬眠或期數
+    /// 改變時記一筆；紅色就是 `survival_alert`。
+    Survival {
+        level: String,
+        runway_days: f64,
+        reasons: Vec<String>,
+        hibernate: bool,
+        balance: i128,
+        epoch: u64,
+    },
     /// 通過貢獻條件與前沿檢查、放進 `state/outbox/` 的訓練資料單元（PLAN §9.6.2）。
     Contribution {
         unit: String,

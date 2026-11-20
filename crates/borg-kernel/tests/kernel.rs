@@ -4468,3 +4468,118 @@ fn units_are_rechecked_against_the_chains_designation() {
     assert!(r.join(format!("state/outbox/{id}.state")).exists());
     assert!(!dir.join(format!("{id}.designated")).exists());
 }
+
+fn life(debt: u64) -> borg_chain::Life {
+    borg_chain::Life {
+        balance: 0,
+        debt: debt * NANITE,
+        status: 2,
+        activated_epoch: 0,
+        epoch: 20,
+        epoch_slots: 14_400,
+        height: 20 * 14_400 + 100,
+        regen_fee: 48 * NANITE,
+        maturation: 14,
+        score_half: 0,
+        score_needed_half: 6,
+        good_standing: true,
+        ..Default::default()
+    }
+}
+
+/// 生存監視器（PLAN §5.3）：存款只夠幾天 → 黃色、冬眠，主動議程先發起「補足今日貢獻」，警戒放在上下文標頭
+/// 第一項；負債到續航不足 2 天 → 紅色，主人交辦的任務暫停（恢復後接著做），原因寫進 memory。
+#[test]
+fn the_survival_monitor_raises_alerts_and_preempts_owner_tasks() {
+    let r = root("survival");
+    let mut cfg = test_cfg("drone-1", &r);
+    cfg.agenda = true;
+    let mut chain = chain_with_directive();
+    chain.set_life("drone-1", life(0)); // 餘額 100（帳戶）：續航 (100 + 144) ÷ 48 ≈ 5 天
+    let mut pool = Pool::new(Box::new(ApproxTokenizer));
+    pool.add(
+        Box::new(Script::new(
+            "loc-a",
+            &[
+                r#"{"action":"run","argv":["ls"]}"#,
+                r#"{"action":"done","summary":"ok"}"#,
+            ],
+        )),
+        None,
+    );
+    let mut k = Kernel::with_parts(
+        cfg,
+        EventLog::in_memory(),
+        BlobStore::in_memory(),
+        Box::new(chain),
+        pool,
+        Box::new(LocalExecutor),
+    );
+    k.refresh_directives(1).unwrap();
+    k.heartbeat(10).unwrap();
+    let s = k.survival_status().unwrap().clone();
+    assert_eq!(s.level, borg_mind::survival::Level::Yellow, "{s:?}");
+    assert!(s.hibernate && s.contribution_short);
+    assert!(k
+        .log()
+        .events()
+        .iter()
+        .any(|e| matches!(&e.body, EventBody::Survival { level, .. } if level == "yellow")));
+    // 生存驅力
+    match k.agenda(20).unwrap() {
+        borg_kernel::agenda::Agenda::Started { drive, task } => {
+            assert_eq!(drive, "survival");
+            assert!(k.task(&task).unwrap().request.contains("補足今日貢獻"));
+            k.cancel(30, &task).unwrap();
+        }
+        other => panic!("{other:?}"),
+    }
+    // 主人交辦的任務：標頭第一項是生存警戒
+    let id = k.create_task(40, "列出檔案", "owner", None, None).unwrap();
+    k.step(41, &id).unwrap();
+    let status = section_texts(&k, "status");
+    assert!(
+        status.last().unwrap().starts_with("生存警戒（黃）"),
+        "{:?}",
+        status.last()
+    );
+}
+
+#[test]
+fn red_alert_pauses_owner_tasks_and_is_remembered() {
+    let r = root("survival-red");
+    let mut chain = chain_with_directive();
+    chain.set_life("drone-1", life(300));
+    let mut pool = Pool::new(Box::new(ApproxTokenizer));
+    pool.add(
+        Box::new(Script::new(
+            "loc-a",
+            &[r#"{"action":"done","summary":"ok"}"#],
+        )),
+        None,
+    );
+    let mut k = Kernel::with_parts(
+        test_cfg("drone-1", &r),
+        EventLog::in_memory(),
+        BlobStore::in_memory(),
+        Box::new(chain),
+        pool,
+        Box::new(LocalExecutor),
+    );
+    k.refresh_directives(1).unwrap();
+    k.heartbeat(10).unwrap();
+    assert_eq!(
+        k.survival_status().unwrap().level,
+        borg_mind::survival::Level::Red
+    );
+    let id = k.create_task(20, "列出檔案", "owner", None, None).unwrap();
+    assert!(matches!(k.step(21, &id).unwrap(), StepResult::Waiting(w) if w.contains("因生存暫停")));
+    assert!(matches!(k.step(22, &id).unwrap(), StepResult::Waiting(_)));
+    assert_eq!(
+        k.task(&id).unwrap().steps.len(),
+        0,
+        "progress is kept, nothing ran"
+    );
+    let note = std::fs::read_to_string(r.join("drone/memory/notes/survival.md")).unwrap();
+    assert!(note.contains("生命續航"));
+}
