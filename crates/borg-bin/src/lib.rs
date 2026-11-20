@@ -322,6 +322,83 @@ pub struct DevnetInit {
     pub url: String,
     /// drone 金鑰（hex）；drone 的 ID 就是它的地址。
     pub drone_key_hex: String,
+    /// 發行者簽好的主人憑證（測試網）：有它就只登記與啟動，不用開發金鑰發布指令、撥款或登記種子。
+    pub credential: Option<IssuedCredential>,
+}
+
+/// 發行者簽好的主人憑證（`borg-chain credential --issuer-key …`）。
+pub struct IssuedCredential {
+    /// 主人地址（無主 drone 為 None）。
+    pub owner: Option<String>,
+    /// 身分的 nullifier（32 位元組 hex）。
+    pub nullifier: String,
+    /// 發行者簽章（hex）。
+    pub signature: String,
+}
+
+/// 以發行者簽好的憑證登記 drone（免費系統交易），有餘額時 `activate()`。平台指令與撥款由平台另外處理
+/// （測試網：`borg-chain admin fund`）。每一步都可重跑。回傳 drone 的地址。
+pub fn register_with_credential(
+    url: &str,
+    drone_key_hex: &str,
+    c: &IssuedCredential,
+) -> Result<String, String> {
+    use borg_chain::rpc::key_from_hex;
+    use borg_chain::{eth, RpcChain};
+    let s = |e: borg_chain::ChainError| e.to_string();
+    let drone = RpcChain::connect(url, key_from_hex(drone_key_hex)?).map_err(s)?;
+    let me = drone.address_hex();
+    let mut drone = drone;
+    let w32 = |h: &str| -> Result<[u8; 32], String> {
+        hex::decode(h.trim_start_matches("0x"))
+            .ok()
+            .and_then(|v| v.try_into().ok())
+            .ok_or_else(|| format!("{h}: not 32 bytes of hex"))
+    };
+    if drone.protocol_account(&drone.address()).map_err(s)?.kind == 0 {
+        let owner = match &c.owner {
+            Some(o) => Some(eth::addr_hex(&eth::parse_addr(o)?)),
+            None => None,
+        };
+        let r = drone
+            .submit(
+                Tx {
+                    from: me.clone(),
+                    idem_key: borg_types::sha256_parts(&[b"register", me.as_bytes()]),
+                    kind: TxKind::RegisterSelf {
+                        owner,
+                        nullifier: borg_types::Hash32(w32(&c.nullifier)?),
+                        credential: c.signature.trim_start_matches("0x").to_owned(),
+                        node_id: me.clone(),
+                    },
+                },
+                0,
+            )
+            .map_err(s)?;
+        if !r.ok {
+            return Err(format!("registering the drone failed: {}", r.detail));
+        }
+    }
+    let acct = drone.protocol_account(&drone.address()).map_err(s)?;
+    if acct.status == 1 {
+        let r = drone
+            .submit(
+                Tx {
+                    from: me.clone(),
+                    idem_key: borg_types::sha256_parts(&[b"activate", me.as_bytes()]),
+                    kind: TxKind::Activate,
+                },
+                0,
+            )
+            .map_err(s)?;
+        if !r.ok {
+            eprintln!(
+                "droned: not activated yet ({}); fund the drone and run init again",
+                r.detail
+            );
+        }
+    }
+    Ok(me)
 }
 
 /// 開發鏈上建立 drone（CHAIN-C0 §7.2）：沒有平台指令就以開發平台金鑰發布、以開發發行者金鑰簽主人憑證、
@@ -442,17 +519,26 @@ pub fn init(o: &InitOptions) -> Result<PathBuf, String> {
     let chain_path = o.root.join("state/chain.json");
     let (drone_id, chain_cfg) = match &o.devnet {
         Some(d) => (
-            {
-                let id = bootstrap_devnet(&d.url, &d.drone_key_hex, &o.owner)?;
-                genome::register_dev_seed(&d.url, &o.root.join("run"))?;
-                id
+            match &d.credential {
+                Some(c) => register_with_credential(&d.url, &d.drone_key_hex, c)?,
+                None => {
+                    let id = bootstrap_devnet(&d.url, &d.drone_key_hex, &o.owner)?;
+                    genome::register_dev_seed(&d.url, &o.root.join("run"))?;
+                    id
+                }
             },
             ChainConfig {
                 mode: "devnet".into(),
                 path: chain_path.clone(),
-                platform: borg_chain::eth::addr_hex(&borg_chain::eth::parse_addr(
-                    "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266",
-                )?),
+                platform: {
+                    let id = borg_chain::RpcChain::connect(
+                        &d.url,
+                        borg_chain::rpc::key_from_hex(&d.drone_key_hex)?,
+                    )
+                    .map_err(|e| e.to_string())?
+                    .chain_id();
+                    borg_directive::sig::platform_root(id).to_owned()
+                },
                 url: Some(d.url.clone()),
                 discover_locutus: true,
             },

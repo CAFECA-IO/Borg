@@ -7,7 +7,7 @@
 //! borg-chain genesis --validators 4 --out borg-4v.json   # HotStuff validators (C1.5)
 //! borg-chain validator --genesis borg-4v.json --key v0.key --account-key 0x… [--beacon-share 1:0x…]
 //! borg-chain dev-keys
-//! borg-chain credential --drone 0x… --owner 0x… --nullifier 0x…
+//! borg-chain credential --drone 0x… --owner 0x… --nullifier 0x… [--issuer-key keys/issuer.json --chain-id N]
 //! borg-chain beacon-deal --seed TEXT --members 4 --threshold 3
 //! borg-chain beacon-sign --share 0x… --epoch N
 //! borg-chain receipt-sign --key 0x… --tx 0x… --seen-block N
@@ -92,8 +92,12 @@ enum Command {
         #[command(subcommand)]
         cmd: AdminCmd,
     },
-    /// Signs an owner credential with the development issuer key.
+    /// Signs an owner credential: with the development issuer key, or with `--issuer-key FILE` (a
+    /// registered issuer's keystore, opened with `--seal`; e.g. the testnet issuer on .147).
     Credential {
+        /// Issuer keystore (default: the development issuer key, development chains only).
+        #[arg(long)]
+        issuer_key: Option<String>,
         /// Drone address.
         #[arg(long)]
         drone: Address,
@@ -162,6 +166,13 @@ enum AdminCmd {
     Fund { to: Address, nanite: u64 },
     /// `setCollectiveModel NAME` (the model served for frontier checks, CHAIN.md §4.2).
     CollectiveModel { model: String },
+    /// `publishDirective`: a platform directive already signed with `borg directive sign`.
+    PlatformDirective {
+        #[arg(long)]
+        file: std::path::PathBuf,
+        #[arg(long)]
+        version: u64,
+    },
 }
 
 /// Signs and sends a protocol call; waits for the receipt and fails when it reverted.
@@ -500,6 +511,14 @@ fn main() -> Result<()> {
                     value: value.parse().map_err(|e| anyhow::anyhow!("{e}"))?,
                 }
                 .abi_encode(),
+                AdminCmd::PlatformDirective { file, version } => I::publishDirectiveCall {
+                    kind: borg_protocol::DIRECTIVE_PLATFORM,
+                    drone: Address::ZERO,
+                    version,
+                    text: std::fs::read_to_string(&file)
+                        .with_context(|| format!("{}", file.display()))?,
+                }
+                .abi_encode(),
                 AdminCmd::CollectiveModel { model } => {
                     I::setCollectiveModelCall { model }.abi_encode()
                 }
@@ -521,15 +540,19 @@ fn main() -> Result<()> {
             println!("protocol {}", borg_protocol::PROTOCOL);
             println!("chain id {DEV_CHAIN_ID}");
         }
-        Command::Credential { drone, owner, nullifier, chain_id } => {
-            let sig = borg_protocol::sign_credential(
-                &key(DEV_ISSUER_KEY),
-                chain_id,
-                drone,
-                owner,
-                nullifier,
-            )
-            .map_err(anyhow::Error::msg)?;
+        Command::Credential { issuer_key, drone, owner, nullifier, chain_id } => {
+            let issuer = match issuer_key {
+                Some(k) => key_arg(&k, seal, plaintext_ok(chain_id))?,
+                None => {
+                    anyhow::ensure!(
+                        plaintext_ok(chain_id),
+                        "the development issuer key signs for development chains only; give --issuer-key"
+                    );
+                    key(DEV_ISSUER_KEY)
+                }
+            };
+            let sig = borg_protocol::sign_credential(&issuer, chain_id, drone, owner, nullifier)
+                .map_err(anyhow::Error::msg)?;
             println!("0x{}", hex::encode(sig));
         }
         Command::BeaconDeal { seed, members, threshold } => {

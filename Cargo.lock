@@ -311,6 +311,7 @@ dependencies = [
  "borg-kernel",
  "borg-llm",
  "borg-locutus",
+ "borg-keystore",
  "borg-memory",
  "borg-mind",
  "borg-organs",

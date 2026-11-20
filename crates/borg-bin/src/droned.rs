@@ -28,6 +28,8 @@ use std::time::{Duration, Instant};
 const USAGE: &str = "\
 usage:
   droned init [--root DIR] [--drone-id ID] [--owner 0xADDR] [--locutus URL --model NAME]
+              [--chain devnet --chain-url URL [--credential 0xSIG --nullifier 0x…]]   (testnet: issuer-signed credential)
+  droned key [--root DIR]                                   (create the drone key, print its address; for the credential)
   droned run [--config FILE]
   droned sandbox-check [--config FILE]
   droned id [--config FILE]
@@ -55,6 +57,12 @@ fn main() -> ExitCode {
         }
         Some("init") => cmd_init(&args[1..]),
         Some("id") => cmd_id(&args[1..]),
+        Some("key") => {
+            let root = flag(&args[1..], "--root")
+                .map(PathBuf::from)
+                .unwrap_or_else(default_root);
+            drone_key(&root).map(|k| println!("{}", k.address()))
+        }
         Some("run") => cmd_run(&args[1..]),
         Some("sandbox-check") => cmd_sandbox_check(&args[1..]),
         Some("genome") => cmd_genome(&args[1..]),
@@ -119,6 +127,16 @@ fn cmd_init(args: &[String]) -> Result<(), String> {
         Some("devnet") => Some(borg_bin::DevnetInit {
             url: flag(args, "--chain-url").unwrap_or_else(|| "http://127.0.0.1:8545".into()),
             drone_key_hex: drone_key(&root)?.to_hex(),
+            // 測試網：發行者簽好的憑證（`borg-chain credential --issuer-key …`）
+            credential: match (flag(args, "--credential"), flag(args, "--nullifier")) {
+                (Some(signature), Some(nullifier)) => Some(borg_bin::IssuedCredential {
+                    owner: flag(args, "--owner"),
+                    nullifier,
+                    signature,
+                }),
+                (None, None) => None,
+                _ => return Err("--credential and --nullifier go together".into()),
+            },
         }),
         Some(other) => return Err(format!("--chain {other}: expected mock or devnet")),
     };
@@ -539,6 +557,8 @@ fn discover_locutus(cfg: &DronedConfig) -> Result<Vec<Discovered>, String> {
 fn cmd_run(args: &[String]) -> Result<(), String> {
     let t0 = Instant::now();
     let cfg = DronedConfig::load(&config_path(args))?;
+    // 鏈 id 決定平台根地址（編譯進 Kernel 的表，`sig::platform_root`）與指令簽章的網域
+    let mut chain_id = borg_directive::sig::DEV_CHAIN_ID;
     let chain: Box<dyn Chain> = match cfg.chain.mode.as_str() {
         "mock" => Box::new(
             MockChain::open(&cfg.chain.path, cfg.chain.platform.clone())
@@ -551,7 +571,9 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
                 .as_deref()
                 .ok_or("chain.url is required for devnet")?;
             let key = borg_chain::rpc::key_from_hex(&drone_key(&cfg.root)?.to_hex())?;
-            Box::new(RpcChain::connect(url, key).map_err(|e| format!("{url}: {e}"))?)
+            let c = RpcChain::connect(url, key).map_err(|e| format!("{url}: {e}"))?;
+            chain_id = c.chain_id();
+            Box::new(c)
         }
         m => return Err(format!("chain mode '{m}': expected mock or devnet")),
     };
@@ -666,6 +688,8 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
     };
 
     let mut kc = KernelConfig::new(cfg.drone_id.clone(), &cfg.root);
+    kc.chain_id = chain_id;
+    kc.platform_root = borg_directive::sig::platform_root(chain_id).into();
     kc.model = cfg.model.clone();
     kc.default_max_steps = cfg.max_steps;
     kc.owner_forbids_public = cfg.owner_forbids_public;

@@ -104,6 +104,7 @@ fn a_tool_is_published_installed_and_withdrawn() {
             devnet: Some(DevnetInit {
                 url: url.clone(),
                 drone_key_hex: key.clone(),
+                credential: None,
             }),
         })
         .unwrap();

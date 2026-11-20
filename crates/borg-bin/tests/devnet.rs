@@ -195,6 +195,7 @@ fn drone_lives_on_the_devnet() {
         devnet: Some(DevnetInit {
             url: url.clone(),
             drone_key_hex: drone_hex.clone(),
+            credential: None,
         }),
     })
     .unwrap();
@@ -227,6 +228,7 @@ fn drone_lives_on_the_devnet() {
         devnet: Some(DevnetInit {
             url: url.clone(),
             drone_key_hex: drone_hex.clone(),
+            credential: None,
         }),
     })
     .unwrap();

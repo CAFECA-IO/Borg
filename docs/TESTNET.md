@@ -44,6 +44,25 @@ curl -s -XPOST -H content-type:application/json \
 - 同時重啟三台時共識會因 round 退避停約 3 分鐘再恢復；逐台重啟較快，但 .147 一停就少 2 席、整條鏈停住，直到它回來。
 - 換創世要清掉三台的 `data/` 並重新登記 Locutus。
 
+## 測試網的 drone（M5，2026-11-20 起）
+
+測試網的平台根地址（.147 `keys/platform.json`，`0x333a…c62b`）與鏈 id 28222 編譯進 Kernel（`sig::platform_root`）；drone 不用開發金鑰。建立一個 drone：
+
+```sh
+# 1. drone 金鑰與地址（測試網允許明文金鑰檔，PLAN §11.5 的開發鏈例外）
+droned key --root ~/drone-t                       # 印出 0xDRONE
+borg key new --out ~/drone-t/owner.key            # 主人金鑰（印出 0xOWNER）
+# 2. 平台（.147 的 ~/borgnet）：主人憑證、平台指令（只需一次）、撥款
+bin/borg-chain --seal keys/password.seal credential --issuer-key keys/issuer.json --chain-id 28222 \
+  --drone 0xDRONE --owner 0xOWNER --nullifier 0x<32 位元組>
+borg directive sign platform.toml --version 1 --chain-id 28222 --key keys/platform.json --seal keys/password.seal --out platform-v1.toml
+bin/borg-chain --seal keys/password.seal admin --key keys/platform.json --rpc http://127.0.0.1:8555 platform-directive --file platform-v1.toml --version 1
+bin/borg-chain --seal keys/password.seal admin --key keys/platform.json --rpc http://127.0.0.1:8555 fund 0xDRONE 200
+# 3. drone 登記並啟動
+droned init --root ~/drone-t --owner 0xOWNER --chain devnet --chain-url http://127.0.0.1:8555 \
+  --credential 0xSIG --nullifier 0x<同上>
+```
+
 ## 升級紀錄
 
 | 日期 | 版本 | 方式 |

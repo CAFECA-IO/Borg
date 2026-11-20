@@ -20,6 +20,19 @@ pub const ALG: &str = "secp256k1-eip712";
 /// 編譯進 Kernel 的平台根地址。開發鏈使用 Hardhat #0（`dev::PLATFORM_KEY`）；主網前換成離線保存的根金鑰。
 pub const PLATFORM_ROOT: &str = "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266";
 
+/// Borg 測試網（.146／.147／.149，`docs/TESTNET.md`）的鏈 id 與平台根地址（.147 的 `keys/platform.json`）。
+pub const TESTNET_CHAIN_ID: u64 = 28222;
+pub const TESTNET_PLATFORM_ROOT: &str = "0x333ac7c4cf17f67ad6fd1be6f8cacc15f9abc62b";
+
+/// 鏈 id 對應的平台根地址：編譯進 Kernel，不從設定檔讀取（PLAN §10.5）。不認得的鏈用開發鏈的根地址
+/// （主網的根地址在主網創世時加入）。
+pub fn platform_root(chain_id: u64) -> &'static str {
+    match chain_id {
+        TESTNET_CHAIN_ID => TESTNET_PLATFORM_ROOT,
+        _ => PLATFORM_ROOT,
+    }
+}
+
 /// 開發鏈的鏈 id（`CHAIN-C0.md`）。
 pub const DEV_CHAIN_ID: u64 = 28221;
 

@@ -42,6 +42,7 @@
 | 鏈上指定與本機問的不同時：`droned unit submit` 把單元與指定的營運者放進 `outbox/recheck/`，Kernel 睡眠時依指定重做前沿檢查（`recheck_units`），合格就放回 outbox（承諾保留）、不再合格的移到 `outbox/rejected/` | ✅ | `units_are_rechecked_against_the_chains_designation` |
 | 單元編號不含前沿檢查的結果（種類、模板、前沿紀錄、花費、勘誤、隱私結果），重做前沿檢查不改變承諾 | ✅ | `units_round_trip_and_hash_their_content` |
 | outbox 送出：`droned unit submit`：承諾 → 等下一個區塊 → 讀指定 → 和問過的營運者相同才 push 到資料集倉庫 `borg://<自己>/dataset`、`claimFrontier`（模板、紀錄雜湊、申報 Kernel 記下的查詢費）；不同時移到 `outbox/recheck/` | ◐ | 程式完成（`borg-bin::units`）；在測試網實機跑通與 `recheck` 的自動重做（Kernel 依指定重做前沿檢查）待做 |
+| 測試網的 drone：Kernel 依鏈 id 取平台根地址（編譯進去的表，測試網 28222 → `0x333a…`）、`droned key`、`droned init --credential --nullifier`（發行者簽好的憑證，只登記與啟動）、`borg-chain credential --issuer-key`、`borg directive sign`、`borg-chain admin platform-directive` | ✅ | 程式完成；在測試網建立 drone 與發布平台指令要主人同意（`docs/TESTNET.md`） |
 | Locutus 回覆的簽章在鏈上驗證是否為指定者回答 | ⏳ | 目前協定只檢查申報的 `asked` 都是指定者；回覆簽章作為證據由抽樣陪審與稽核追究（第 3 步） |
 
 ## 第 3 步：Locutus（2026-11-19）

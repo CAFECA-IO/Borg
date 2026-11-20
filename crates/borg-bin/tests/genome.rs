@@ -106,6 +106,7 @@ fn a_drone_is_reborn_from_its_genome_on_another_machine() {
         devnet: Some(DevnetInit {
             url: url.clone(),
             drone_key_hex: drone_hex.clone(),
+            credential: None,
         }),
     })
     .unwrap();

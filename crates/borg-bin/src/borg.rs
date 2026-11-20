@@ -16,6 +16,8 @@ usage:
   borg --version
   borg log verify <events.jsonl>
   borg directive check <platform.toml> [--owner <owner.toml>] [--untrusted] <action.json>
+  borg directive sign <directive.toml> --version N --chain-id N --key KEYSTORE [--seal FILE] [--out FILE]
+       （平台指令；金鑰是 v3 keystore，密碼由 --seal 的 TPM 封存檔或終端機輸入，PLAN §11.5）
   borg key new [--out FILE]
   （以下子命令可加 --peer /ip4/…/tcp/…/p2p/<節點 ID> 改經 libp2p 直連）
   borg [--root DIR] status
@@ -50,6 +52,7 @@ fn main() -> ExitCode {
         }
         ["log", "verify", path] => log_verify(path),
         ["directive", "check", rest @ ..] => directive_check(rest),
+        ["directive", "sign", rest @ ..] => directive_sign(rest),
         ["key", "new", rest @ ..] => key_new(rest),
         [cmd, rest @ ..] if is_rpc(cmd) => rpc(&root, peer.as_deref(), cmd, rest),
         _ => Err(USAGE.to_owned()),
@@ -89,6 +92,57 @@ fn log_verify(path: &str) -> Result<(), String> {
 
 fn read(path: &str) -> Result<String, String> {
     std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))
+}
+
+/// 以平台金鑰簽署平台指令（測試網、主網由平台執行；開發鏈用 `sig::dev`）。
+fn directive_sign(args: &[&str]) -> Result<(), String> {
+    use borg_directive::sig;
+    let opt = |n: &str| {
+        args.iter()
+            .position(|a| *a == n)
+            .and_then(|i| args.get(i + 1))
+            .map(|s| s.to_string())
+    };
+    let file = args.first().filter(|a| !a.starts_with("--")).ok_or(
+        "usage: borg directive sign <directive.toml> --version N --chain-id N --key KEYSTORE",
+    )?;
+    let version: u32 = opt("--version")
+        .ok_or("--version is required")?
+        .parse()
+        .map_err(|_| "--version must be a number")?;
+    let chain_id: u64 = opt("--chain-id")
+        .ok_or("--chain-id is required")?
+        .parse()
+        .map_err(|_| "--chain-id must be a number")?;
+    let key_file = opt("--key").ok_or("--key KEYSTORE is required")?;
+    let seal = opt("--seal").map(PathBuf::from);
+    let text = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
+    let secret = borg_keystore::load_secret(
+        std::path::Path::new(&key_file),
+        &borg_keystore::Password::from_seal(seal.as_deref()),
+        borg_keystore::allow_plaintext(chain_id),
+    )?;
+    let key = sig::key_from_hex(&hex::encode(*secret)).map_err(|e| e.to_string())?;
+    let root = sig::platform_root(chain_id);
+    let me = sig::key_address(&key);
+    if !me.eq_ignore_ascii_case(root) {
+        eprintln!("warning: {me} is not the platform root {root} of chain {chain_id}");
+    }
+    let signed = sig::sign(
+        &text,
+        borg_directive::Issuer::Platform,
+        None,
+        version,
+        chain_id,
+        &key,
+        None,
+    )
+    .map_err(|e| e.to_string())?;
+    match opt("--out") {
+        Some(o) => std::fs::write(&o, signed).map_err(|e| format!("{o}: {e}"))?,
+        None => print!("{signed}"),
+    }
+    Ok(())
 }
 
 fn directive_check(args: &[&str]) -> Result<(), String> {
