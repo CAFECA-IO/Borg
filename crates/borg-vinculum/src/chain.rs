@@ -247,6 +247,17 @@ impl Vinculum {
         )
     }
 
+    /// Claims a unit without a frontier check (maturing drones' starter units; CHAIN.md §4.6).
+    pub fn claim(&self, repo: &[u8; 32], unit: &[u8; 32], commit: &[u8; 32]) -> Result<(), String> {
+        self.send(
+            eth::call(
+                "claim(bytes32,bytes32,bytes32)",
+                &[Abi::Word(*repo), Abi::Word(*unit), Abi::Word(*commit)],
+            ),
+            &[b"vin.claim", unit],
+        )
+    }
+
     /// Withdraws a published commit (errata, PLAN §9.7.6); owner or maintainer only.
     pub fn retract(&self, repo: &[u8; 32], commit: &[u8; 32], reason: &str) -> Result<(), String> {
         self.send(

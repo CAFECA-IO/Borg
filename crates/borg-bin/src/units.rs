@@ -7,7 +7,7 @@
 //!    前沿檢查（`Kernel::recheck_units`），合格就放回 outbox，下次送出時接著做（承諾不用重送）。
 //! 3. **推送**：把單元寫進自己的公開資料集倉庫 `borg://<自己>/dataset`（`units/<單元>.md`），push。
 //! 4. **認領**：`claimFrontier`（模板、前沿檢查紀錄的雜湊、問過的營運者、申報的查詢費）。成功後移到
-//!    `outbox/sent/`。
+//!    `outbox/sent/`。成熟期的入門練習（`kind: starter`）跳過第 2 步，以一般的 `claim` 認領。
 //!
 //! 進度寫在 `outbox/<單元>.state`（`promised`），中斷後重跑會接著做。
 
@@ -131,7 +131,8 @@ fn submit_one(root: &Path, chain_url: &str, key_hex: &str, f: &Path) -> Result<O
         std::fs::write(&state, "promised\n").map_err(|e| e.to_string())?;
         wait_next_block(&vin.chain, h + 1)?;
     }
-    // 2. 指定
+    let starter = u.header.kind == borg_mind::unit::STARTER;
+    // 2. 指定（入門練習沒有前沿檢查，跳過）
     let mut want: Vec<String> = vin
         .frontier_locutus(&c)?
         .iter()
@@ -147,10 +148,12 @@ fn submit_one(root: &Path, chain_url: &str, key_hex: &str, f: &Path) -> Result<O
         .collect();
     asked.sort();
     asked.dedup();
-    if want.is_empty() {
+    if starter {
+        want.clear();
+    } else if want.is_empty() {
         return Err("no Locutus serving the Collective model is designated yet".into());
     }
-    if asked != want {
+    if !starter && asked != want {
         // Kernel 依鏈上的指定重做前沿檢查（睡眠時，`Kernel::recheck_units`）；單元編號與承諾不變
         let dir = f.parent().unwrap_or(root).join("recheck");
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -216,7 +219,16 @@ fn submit_one(root: &Path, chain_url: &str, key_hex: &str, f: &Path) -> Result<O
             license: "per-unit".into(),
         }),
     )?;
-    // 4. 認領
+    // 4. 認領（入門練習用一般認領；成熟期過後鏈會要求前沿檢查而拒收）
+    if starter {
+        vin.claim(&repo_id(&me, DATASET_REPO), &unit, &w32(head.trim())?)?;
+        move_to(f, "sent")?;
+        let _ = std::fs::remove_file(&state);
+        return Ok(Outcome::Sent {
+            unit: u.header.unit.clone(),
+            commit: head.trim().to_owned(),
+        });
+    }
     let ops: Vec<[u8; 20]> = want
         .iter()
         .map(|o| {

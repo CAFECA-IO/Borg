@@ -4583,3 +4583,104 @@ fn red_alert_pauses_owner_tasks_and_is_remembered() {
     let note = std::fs::read_to_string(r.join("drone/memory/notes/survival.md")).unwrap();
     assert!(note.contains("生命續航"));
 }
+
+/// 成熟期的入門練習（PLAN §5.2）：生存驅力列出今天依帳戶產生的題目；答對的放進 outbox（`kind: starter`，
+/// 不做前沿檢查），答錯、不是今天的題目、同一題重交都不收。
+#[test]
+fn maturing_drones_earn_their_first_points_with_starter_exercises() {
+    let r = root("starter");
+    let mut cfg = test_cfg("drone-1", &r);
+    cfg.agenda = true;
+    let mut chain = chain_with_directive();
+    let young = borg_chain::Life {
+        balance: 30 * NANITE,
+        epoch: 3,
+        ..life(0)
+    };
+    chain.set_life("drone-1", young);
+    let ex = borg_mind::starter::exercises("drone-1", 3);
+    let unit = |q: &str, a: &str| {
+        format!(
+            "---\ntype = \"shell\"\nlang = \"zh-TW\"\ndomain = \"starter\"\nkind = \"starter\"\nlicense = \"CC0-1.0\"\n[verification]\njudge = \"test\"\nresult = \"在 shell 裡跑過\"\n---\n\n## 問題\n\n{q}\n\n## 答案\n\n{a}\n"
+        )
+    };
+    let q0 = &ex[0].question; // multiples
+    let num = |after: &str| -> String {
+        let i = q0.find(after).unwrap() + after.len();
+        q0[i..].chars().take_while(|c| c.is_ascii_digit()).collect()
+    };
+    let right = format!("seq {k} {k} {n}", k = num("之間所有 "), n = num("1 到 "));
+    let mut pool = Pool::new(Box::new(ApproxTokenizer));
+    pool.add(
+        Box::new(Script::new(
+            "loc-a",
+            &[
+                r#"{"action":"run","argv":["tool","contribute","ok.md"]}"#,
+                r#"{"action":"run","argv":["tool","contribute","again.md"]}"#,
+                r#"{"action":"run","argv":["tool","contribute","wrong.md"]}"#,
+                r#"{"action":"run","argv":["tool","contribute","made-up.md"]}"#,
+                r#"{"action":"done","summary":"交了一題"}"#,
+            ],
+        )),
+        None,
+    );
+    let mut k = Kernel::with_parts(
+        cfg,
+        EventLog::in_memory(),
+        BlobStore::in_memory(),
+        Box::new(chain),
+        pool,
+        Box::new(LocalExecutor),
+    );
+    k.refresh_directives(1).unwrap();
+    k.heartbeat(10).unwrap();
+    let task = match k.agenda(20).unwrap() {
+        borg_kernel::agenda::Agenda::Started { drive, task } => {
+            assert_eq!(drive, "survival");
+            let req = k.task(&task).unwrap().request.clone();
+            assert!(
+                req.contains("入門練習") && req.contains(q0.as_str()),
+                "{req}"
+            );
+            task
+        }
+        other => panic!("{other:?}"),
+    };
+    let wd = k.workdir(&task);
+    std::fs::create_dir_all(&wd).unwrap();
+    std::fs::write(wd.join("ok.md"), unit(q0, &right)).unwrap();
+    std::fs::write(wd.join("again.md"), unit(q0, &right)).unwrap();
+    std::fs::write(wd.join("wrong.md"), unit(&ex[1].question, "echo 42")).unwrap();
+    std::fs::write(
+        wd.join("made-up.md"),
+        unit("寫一行 shell 指令，印出 hello。", "echo hello"),
+    )
+    .unwrap();
+    let _ = k.run_task(|| 30, &task);
+    let obs: Vec<String> = k
+        .task(&task)
+        .unwrap()
+        .steps
+        .iter()
+        .filter_map(|s| s.observation.clone())
+        .collect();
+    assert!(
+        obs[0].contains("入門練習") && obs[0].contains("通過檢查"),
+        "{}",
+        obs[0]
+    );
+    assert!(obs[1].contains("已經交過"), "{}", obs[1]);
+    assert!(obs[2].contains("沒有通過檢查"), "{}", obs[2]);
+    assert!(obs[3].contains("不是今天的入門練習"), "{}", obs[3]);
+    let outbox: Vec<_> = std::fs::read_dir(k.cfg.state_dir.join("outbox"))
+        .unwrap()
+        .flatten()
+        .collect();
+    assert_eq!(outbox.len(), 1);
+    let u =
+        borg_mind::unit::Unit::parse(&std::fs::read_to_string(outbox[0].path()).unwrap()).unwrap();
+    assert_eq!(u.header.kind, "starter");
+    assert!(u.header.frontier.is_empty());
+    assert_eq!(u.check.as_deref(), Some(ex[0].check.as_str()));
+    assert_eq!(u.hash(), u.header.unit);
+}

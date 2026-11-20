@@ -101,7 +101,7 @@ impl Kernel {
         let _ = self.memory_index();
         let _ = std::fs::remove_dir_all(self.cfg.state_dir.join("repro"));
         // 生存驅力（PLAN §5.3）：權重最高，花費另計在 `survival_daily` 之內
-        if let Some(request) = self.survival_candidate() {
+        if let Some(request) = self.survival_candidate(now) {
             let used = self.drive_spent_today(now, |f| f == crate::survival::SURVIVAL_FROM);
             let left = self.cfg.survival_daily.saturating_sub(used);
             if left > 0 {

@@ -31,6 +31,7 @@
 | 上下文預算：token 估算、標頭截斷、歷史壓縮、找出用過的工具 | `context::Budget`、`estimate_tokens`、`fit_header`、`compress_history`、`tools_used`、`clip_middle` | `borg-mind::context` |
 | 認知循環的階段：說明、回覆解析、可行性的 EV 決定、取出指令、目標與計畫段落 | `stages::decide`、`parse_*`、`commands`、`plan_section`、`is_simple` | `borg-mind::stages` |
 | 生存監視器：等級、三區餘額、冬眠、¼ Kelly、標頭 | `survival::assess`、`zones`、`kelly_fraction`、`header` | `borg-mind::survival` |
+| 成熟期入門練習（依帳戶與當期產生題目與檢查） | `starter::exercises`、`find`、`brief` | `borg-mind::starter` |
 | 訓練資料單元：格式、排除規則、模板鍵、前沿判定、標準問法與改寫 | `unit::Unit`、`exclusions`、`template_key`、`frontier_kind` | `borg-mind::unit` |
 | 隱私掃描：個資樣式、秘密、照抄主人資料（遮蔽後回報） | `privacy::scan`、`Sources`、`explain` | `borg-mind::privacy` |
 | 卡關階梯：依做過的動作算出下一階 | `ladder::next_rung`、`AVAILABLE` | `borg-mind::ladder` |

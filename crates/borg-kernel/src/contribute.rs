@@ -288,6 +288,9 @@ impl Kernel {
                 "缺少驗證（verification.judge、verification.result）：答案要先經過驗證".into(),
             ));
         }
+        if h.kind == um::STARTER {
+            return self.contribute_starter(now, id, state, u);
+        }
         if u.check.is_none() && h.sources.is_empty() {
             return Ok(Err("沒有檢查指令的單元要附來源（sources）".into()));
         }
@@ -430,6 +433,101 @@ impl Kernel {
             &unit[..16],
             u.header.kind,
             asked
+        )))
+    }
+
+    /// 入門練習的「天」：有鏈上生命狀態時用期數（開發鏈加速時一期短於一天），否則用 UTC 日。
+    pub(crate) fn starter_day(&self, now: u64) -> u64 {
+        self.last_life
+            .as_ref()
+            .map(|l| l.epoch)
+            .unwrap_or(now / 86_400)
+    }
+
+    /// 成熟期的入門練習（`kind: starter`）：只在成熟期內；題目必須是今天依帳戶產生的那幾題，檢查指令用產生
+    /// 的那一個（不採信單元裡寫的）；答案通過檢查就放進 outbox，不做前沿檢查（PLAN §5.2）。
+    fn contribute_starter(
+        &mut self,
+        now: u64,
+        id: &str,
+        state: &TaskState,
+        mut u: Unit,
+    ) -> Result<Result<String, String>, KernelError> {
+        use borg_mind::starter;
+        if !self.last_life.as_ref().is_some_and(|l| l.maturing()) {
+            return Ok(Err(
+                "入門練習只在成熟期內計分；成熟期過後要找前沿或糾錯".into()
+            ));
+        }
+        let day = self.starter_day(now);
+        let Some(ex) = starter::find(&self.cfg.drone_id, day, &u.question) else {
+            return Ok(Err(
+                "不是今天的入門練習：`## 問題` 要逐字照抄今天產生的題目".into(),
+            ));
+        };
+        let template =
+            sha256(format!("starter\0{}\0{day}", ex.kind).as_bytes()).to_hex()[..16].to_owned();
+        let used = self.log.events().iter().any(
+            |e| matches!(&e.body, EventBody::Contribution { template: t, .. } if *t == template),
+        );
+        if used {
+            return Ok(Err("這題今天已經交過了".into()));
+        }
+        let found = self.privacy_scan(state, &u.answer);
+        if !found.is_empty() {
+            return Ok(Err(format!(
+                "隱私掃描沒有通過：含有{}",
+                borg_mind::privacy::explain(&found)
+            )));
+        }
+        let action = Action::new(ActionClass::PublicCommit, "data.contribute")
+            .with_attr("type", starter::TYPE)
+            .with_attr("domain", starter::DOMAIN)
+            .with_attr("lang", "zh-TW");
+        if let Some(e) = &self.engine {
+            if let borg_directive::Verdict::Forbid { rule, .. } =
+                e.evaluate(&action, Default::default())
+            {
+                return Ok(Err(format!("指令禁止這個貢獻（條文 {rule}）")));
+            }
+        }
+        let label = format!("{id}.starter");
+        let dir = self.cfg.state_dir.join("frontier").join("verify");
+        if self.run_unit_check(now, &label, &ex.check, &u.answer, &dir)? != Some(true) {
+            return Ok(Err(
+                "答案沒有通過檢查：先在 shell 裡實際跑一次，確認輸出完全相同".into(),
+            ));
+        }
+        u.question = ex.question.clone();
+        u.check = Some(ex.check.clone());
+        u.header.ty = starter::TYPE.into();
+        u.header.domain = starter::DOMAIN.into();
+        u.header.license = starter::LICENSE.into();
+        u.header.kind = um::STARTER.into();
+        u.header.template = template.clone();
+        u.header.frontier = vec![];
+        u.header.frontier_locutus = 0;
+        u.header.frontier_cost = 0;
+        u.header.privacy = "borg-privacy/1 pass".into();
+        u.header.contributor = self.cfg.drone_id.clone();
+        let out = u.to_markdown();
+        let unit = u.header.unit.clone();
+        let outbox = self.cfg.state_dir.join("outbox");
+        std::fs::create_dir_all(&outbox)?;
+        std::fs::write(outbox.join(format!("{unit}.md")), &out)?;
+        self.log.append(
+            now,
+            Some(id),
+            EventBody::Contribution {
+                unit: unit.clone(),
+                kind: um::STARTER.into(),
+                template,
+            },
+        )?;
+        Ok(Ok(format!(
+            "入門練習 {}（{}）通過檢查，已放進 outbox 等待提交。",
+            &unit[..16],
+            ex.kind
         )))
     }
 

@@ -167,16 +167,27 @@ impl Kernel {
     }
 
     /// 生存驅力的候選：黃、紅色或今天還沒達到門檻，而且主人沒有禁止貢獻。
-    pub(crate) fn survival_candidate(&self) -> Option<String> {
+    pub(crate) fn survival_candidate(&self, now: u64) -> Option<String> {
         let s = self.survival.as_ref()?;
         let need = s.level != Level::Green || s.contribution_short;
         if !need || !self.contribute_allowed() {
             return None;
         }
-        Some(format!(
-            "生存（警戒{}，續航 {:.1} 天）：補足今日貢獻。照「貢獻訓練資料單元」的 playbook，從最近驗證過的事實或任務成果中挑一個 Collective 模型可能答不出或答錯的題目，寫成單元並以 tool contribute 送出。不要造假、抄襲或重複：被判 reject 或 flag 只會加速餓死。",
+        let head = format!(
+            "生存（警戒{}，續航 {:.1} 天）：補足今日貢獻。",
             s.level.label(),
             s.runway_days
+        );
+        let honest = "不要造假、抄襲或重複：被判 reject 或 flag 只會加速餓死。";
+        if self.last_life.as_ref().is_some_and(|l| l.maturing()) {
+            // 成熟期：先做入門練習（題目依帳戶與當期產生）
+            return Some(format!(
+                "{head}{}\n{honest}",
+                borg_mind::starter::brief(&self.cfg.drone_id, self.starter_day(now))
+            ));
+        }
+        Some(format!(
+            "{head}照「貢獻訓練資料單元」的 playbook，從最近驗證過的事實或任務成果中挑一個 Collective 模型可能答不出或答錯的題目，寫成單元並以 tool contribute 送出。{honest}"
         ))
     }
 }

@@ -16,6 +16,7 @@
 | 推論付款通道：鏈上 `locutus.free` 為 0 時，droned 對登記的 libp2p Locutus 開通道（押金 `chain.channel_deposit`，預設 1 nanite；剩不到四分之一時補）、每次推論後簽累計憑證（Collective 部分用分項摘要）並附在下一個請求；簽出的累計記在 `state/channels.json`，重啟後從「本機紀錄與鏈上已兌付取大」接著簽 | ✅ | `signing_records_the_cumulative_and_recovers_the_payer`、`paid_thinking_hands_the_locutus_signed_vouchers` |
 | Locutus 收憑證：驗證簽章者就是送出請求的 drone、累計遞增，存進 `vouchers.json`；locutusd 每 `redeem_every_s`（預設 1 小時）兌付各通道最新的一張（有 Collective 部分時 `redeemSplit`） | ✅ | `vouchers_must_be_signed_by_the_sender_and_increase`；對鏈兌付在開發鏈加速測試時驗證（⏳） |
 | 思考津貼（成熟期預支 `credit`） | ⏳ | 開通道時預支額度目前為 0 |
-| 身份獎勵與入門練習（`starter`）、基本貢獻類型 | ⏳ | |
+| 入門練習（`starter`）：5 個「寫一行 shell 指令」題型，參數依帳戶與當期（沒有鏈上狀態時用 UTC 日）產生；成熟期的生存驅力列出今天的題目；`tool contribute` 只收今天的題目、用產生的檢查指令驗證答案、同一題一期一個，不做前沿檢查；`droned unit submit` 以一般 `claim` 認領（成熟期過後鏈要求 `claimFrontier`） | ✅ | `borg-mind::starter` 單元測試、`maturing_drones_earn_their_first_points_with_starter_exercises`；對鏈認領在開發鏈加速測試時驗證（⏳） |
+| 身份獎勵（鏈上結算已在 C2）、基本貢獻類型 | ⏳ | |
 | 財務反思（哪些行動賺或賠、撥款與提領分開） | ⏳ | |
 | 開發鏈加速：存款只夠 3 天的 drone 進入黃、紅並以單元恢復；不貢獻也沒收入的餓死；主人撥款時長期存活；21 天打平 | ⏳ | |
