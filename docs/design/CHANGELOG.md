@@ -62,6 +62,8 @@
 
 - **0.57**（2026-11-18）：§9.6.2 主人指令限制貢獻的範例改為 `check` 語言支援的寫法（原本的 `in`、`.startswith()` 不在語法內）；`data.contribute` 動作的 `type`、`domain`、`lang` 可在 `check` 中當變數。
 - **0.58**（2026-11-19）：LOCUTUS §6 似然稽核：稽核者以 llama.cpp 載入同一個登記的模型逐 token 計分（參考部署的 Strata 不能對給定輸出計分、溫度 0 也不確定）；同一個 Locutus 的多筆稽核合併算比例；稽核請求關閉思考。依 .147 實測：照實 1.5%、冒充 8–24%（`docs/eval/2026-11-19-likelihood-audit.md`）。
+- **0.59**（2026-11-23）：§6、§6.1 驗收檢查：理解目的時每項驗收條件附驗證方法（`command`、`look`、`review`），清單由 Kernel 保管並寫進事件日誌，宣告完成前 Kernel 執行檢查與截圖判讀；模型以 `revise_acceptance` 修改時要寫正當理由；內建的 `tool shot` 在沙箱截圖；`acceptance_checks` 預設關閉，依評估再決定（`docs/decisions/2026-11-23-acceptance-checks.md`，主人決定）。
+
 ## 鏈設計（`CHAIN.md`）
 
 - **0.2**：Hive 相關合約移到 `HIVE.md`，本文件只負責 Hive 公庫的撥入。

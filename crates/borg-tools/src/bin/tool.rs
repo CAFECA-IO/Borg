@@ -7,6 +7,7 @@
 //! tool save <目錄>        檢查格式、通過自我測試後存入基因組（舊版保留）
 //! tool rollback <名稱>    回到上一個版本
 //! tool import-skill <技能目錄> <新目錄>   把 SinoBee 技能轉成工具
+//! tool shot <頁面> <截圖.png> [寬x高] [等待毫秒]   以 headless Chromium 截圖（驗收檢查）
 //! ```
 
 use borg_tools::Tools;
@@ -75,6 +76,7 @@ fn main() -> ExitCode {
             }),
             _ => Err("tool import-skill <SinoBee skill dir> <new tool dir>".into()),
         },
+        Some("shot") => borg_tools::shot::run(&args[1..]),
         Some(name) => t.run(name, &args[1..]),
     };
     match r {

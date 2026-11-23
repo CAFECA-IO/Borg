@@ -4684,3 +4684,99 @@ fn maturing_drones_earn_their_first_points_with_starter_exercises() {
     assert_eq!(u.check.as_deref(), Some(ex[0].check.as_str()));
     assert_eq!(u.hash(), u.header.unit);
 }
+
+/// 驗收檢查（PLAN §6.1，v0.59）：理解目的時每項附驗證方法；恆真的檢查會被要求重寫；清單由 Kernel 保管、
+/// 放在上下文；宣告完成時 Kernel 執行檢查，不過就退回；修改清單要寫正當理由、不能改到沒有可執行的檢查，
+/// 主人交辦的任務在交付摘要列出修改；全部通過時不再要求逐項核對。
+#[test]
+fn acceptance_checks_are_written_first_and_run_by_the_kernel() {
+    let r = root("acceptance");
+    let mut cfg = test_cfg("drone-1", &r);
+    cfg.stages = true;
+    cfg.stage_variant = "goal".into();
+    cfg.acceptance_checks = true;
+    cfg.screenshot = false;
+    cfg.assess_progress = false;
+    let mut pool = Pool::new(Box::new(ApproxTokenizer));
+    pool.add(
+        Box::new(Script::new(
+            "loc-a",
+            &[
+                // 理解目的：第 3 項恆真 → 要求重寫
+                r#"{"goal":"有 canvas 的頁面","beneficiary":"主人","acceptance":[{"item":"有 index.html","verify":"command","check":"test -s index.html"},{"item":"頁面有 canvas","verify":"command","check":"grep -q canvas index.html"},{"item":"能玩","verify":"command","check":"true"}]}"#,
+                r#"{"goal":"有 canvas 的頁面","beneficiary":"主人","acceptance":[{"item":"有 index.html","verify":"command","check":"test -s index.html"},{"item":"頁面有 canvas","verify":"command","check":"grep -q canvas index.html"},{"item":"畫面好看","verify":"look","shot":"shots/a.png","check":"版面是否整齊"},{"item":"手感","verify":"review","why":"主觀感受"}]}"#,
+                r#"{"action":"write","path":"index.html","content":"<p>hi</p>"}"#,
+                r#"{"action":"run","argv":["cat","index.html"]}"#,
+                r#"{"action":"done","summary":"做好了"}"#,
+                r#"{"action":"revise_acceptance","acceptance":[{"item":"有 index.html","verify":"command","check":"test -s index.html"}],"reason":"太難"}"#,
+                r#"{"action":"revise_acceptance","acceptance":[{"item":"手感","verify":"review","why":"主觀"}],"reason":"其他條件都不需要了，只留主觀感受"}"#,
+                r#"{"action":"revise_acceptance","acceptance":[{"item":"有 index.html","verify":"command","check":"test -s index.html"},{"item":"頁面有 canvas","verify":"command","check":"grep -qi canvas index.html"}],"reason":"標籤可能大寫，改成不分大小寫比對"}"#,
+                r#"{"action":"write","path":"index.html","content":"<CANVAS id=c></CANVAS>"}"#,
+                r#"{"action":"run","argv":["cat","index.html"]}"#,
+                r#"{"action":"done","summary":"頁面有 canvas〔實測：index.html:1〕"}"#,
+                r#"{"why_different":"沒有差別","lessons":[]}"#,
+                r#"{"kind":"none"}"#,
+            ],
+        )),
+        None,
+    );
+    let mut k = Kernel::with_parts(
+        cfg,
+        EventLog::in_memory(),
+        BlobStore::in_memory(),
+        Box::new(chain_with_directive()),
+        pool,
+        Box::new(LocalExecutor),
+    );
+    k.refresh_directives(1).unwrap();
+    let id = k
+        .create_task(1, "做一個有 canvas 的網頁", "owner", None, None)
+        .unwrap();
+    let _ = k.run_task(|| 2, &id);
+    let st = k.task(&id).unwrap();
+    let obs: Vec<&str> = st
+        .steps
+        .iter()
+        .filter_map(|s| s.observation.as_deref())
+        .collect();
+    // 第一次 done：canvas 的檢查沒過（look 沒有截圖工具，降級為 review，不擋）
+    assert!(
+        obs[2].contains("驗收檢查沒有通過（1／2 項不過）") && obs[2].contains("2. 頁面有 canvas"),
+        "{}",
+        obs[2]
+    );
+    assert!(obs[3].contains("正當理由"), "{}", obs[3]);
+    assert!(
+        obs[4].contains("至少一項要用 command 或 look"),
+        "{}",
+        obs[4]
+    );
+    assert!(obs[5].contains("驗收清單已修改（第 1 次"), "{}", obs[5]);
+    // 第二次 done：通過，沒有再要求逐項核對；摘要列出修改
+    assert_eq!(
+        st.outcome,
+        Some(borg_events::TaskOutcome::Success),
+        "{obs:?}"
+    );
+    let last = obs.last().unwrap();
+    assert!(!obs.iter().any(|o| o.contains("完成前逐項核對")), "{obs:?}");
+    assert!(
+        last.contains("驗收清單修改過：第 6 步：標籤可能大寫"),
+        "{last}"
+    );
+    // 上下文有 Kernel 保管的清單，失敗後顯示結果；目標與計畫不再重複列出
+    let acc = section_texts(&k, "acceptance");
+    assert!(
+        acc.iter()
+            .any(|t| t
+                .contains("2. 頁面有 canvas：檢查指令 `grep -q canvas index.html`；上次：失敗")),
+        "{acc:?}"
+    );
+    assert!(
+        acc.iter()
+            .any(|t| t.contains("3. 畫面好看：獨立審查（沒有截圖工具，畫面未檢查")),
+        "{acc:?}"
+    );
+    let goal = section_texts(&k, "goal");
+    assert!(goal.iter().all(|t| !t.contains("驗收清單")), "{goal:?}");
+}

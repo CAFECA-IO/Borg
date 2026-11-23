@@ -11,6 +11,7 @@
 //! 執行時的沙箱與 `network` 的實際放行由 droned 的執行世界負責（§10.6）；這裡只負責格式與流程。
 
 pub mod migrate;
+pub mod shot;
 
 /// 自我測試暫存目錄的序號（同一個程序裡可能同時有好幾個測試）。
 static SCRATCH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);

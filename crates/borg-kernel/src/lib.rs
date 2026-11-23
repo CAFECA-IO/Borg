@@ -5,6 +5,7 @@
 //!
 //! [`Kernel`] 本身是同步的、以參數傳入時間，方便測試與重播；常駐程式的工作執行緒在 [`daemon`]。
 
+pub mod acceptance;
 pub mod agenda;
 pub mod contribute;
 pub mod daemon;
@@ -97,6 +98,11 @@ pub struct KernelConfig {
     /// 不做策略與可行性；反思、創新照做）、`noaccept`（全部，但目標與計畫不放驗收清單）、`long`（題目的
     /// 步數上限 ≥ 15 或對上 playbook 才走全部，其餘只做理解目的）。
     pub stage_variant: String,
+    /// 驗收檢查（PLAN §6.1，v0.59）：理解目的時每項驗收條件附驗證方法，宣告完成前由 Kernel 執行。
+    /// 預設關閉，依評估結果再決定（主人決定 2026-11-23，`docs/decisions/2026-11-23-acceptance-checks.md`）。
+    pub acceptance_checks: bool,
+    /// 沙箱裡有截圖工具（`tool shot` 找得到瀏覽器）；沒有時驗收清單的 `look` 項目降級為 `review`。
+    pub screenshot: bool,
     /// 主動議程（PLAN §5）：心跳時閒置就依驅力挑一件主動工作（預設開啟，主人決定 2026-11-14）。
     pub agenda: bool,
     /// 主動任務一天（UTC）的推論花費上限（micro-nanite；預設 1 nanite）。
@@ -135,6 +141,8 @@ impl KernelConfig {
             checklist_before_done: true,
             embed: None,
             review_done: true,
+            acceptance_checks: false,
+            screenshot: false,
             look_reviewers: 2,
             tool_bin: None,
             assess_progress: true,
@@ -253,6 +261,11 @@ const FORMAT: &str = "每一步只輸出一個 JSON 物件（行動格式）：\
 做法：改檔案前先讀出完整內容（write 會整個覆蓋）；宣告完成前先檢查結果（例如讀出產生的檔案），不要憑推測回報。\n\
 Python：`python3 -c` 只適合用分號串起的簡單敘述；有 for、with、if、def 等區塊時，先 write 一個 .py 檔再執行。\n\
 語言：所有文字（思考、摘要、寫出的中文內容）一律使用繁體中文（台灣用語），不使用簡體字。";
+
+/// 驗收檢查開啟時（PLAN §6.1）加在行動格式後面。
+const REVISE_FORMAT: &str = "- {\"action\":\"revise_acceptance\",\"acceptance\":[{\"item\":…,\"verify\":\"command\",\"check\":…}],\"reason\":…}：\
+驗收條件或檢查本身不對時，送出整份新清單並寫正當理由（Kernel 記下，主人交辦的任務在交付時列出）；至少一項要用 command 或 look\n\
+- 截圖：`tool shot <頁面.html 或 http://127.0.0.1:埠/> <截圖.png> [寬x高]`（主控台錯誤寫在 <截圖.png>.console.txt），再以 look 看";
 
 /// 執行環境的說明：模型預設以 GNU/Linux 的指令思考，在 macOS 上常用到 BSD 版沒有的選項。
 fn environment_text() -> String {
@@ -998,7 +1011,11 @@ impl Kernel {
             InputSection {
                 name: "format".into(),
                 private: false,
-                text: FORMAT.into(),
+                text: if self.cfg.acceptance_checks {
+                    format!("{FORMAT}\n{REVISE_FORMAT}")
+                } else {
+                    FORMAT.into()
+                },
             },
             InputSection {
                 name: "environment".into(),
@@ -1189,6 +1206,14 @@ impl Kernel {
                 name: "goal".into(),
                 private: true,
                 text: plan.clone(),
+            });
+        }
+        if let Some(r) = state.acceptance().filter(|_| self.cfg.acceptance_checks) {
+            // Kernel 保管的驗收清單（PLAN §6.1「驗收檢查」）：只在修改或宣告完成之後改變
+            prefix.push(InputSection {
+                name: "acceptance".into(),
+                private: true,
+                text: r.render(),
             });
         }
         if let Some((_, text)) = &state.experience {
@@ -2437,7 +2462,17 @@ impl Kernel {
                         None,
                     ));
                 }
-                if self.cfg.checklist_before_done && state.produced_output() && !state.checklist_asked() {
+                // 驗收檢查（PLAN §6.1，v0.59）：Kernel 執行清單上的檢查；全部通過時不再要求逐項核對
+                let accepted = match self.acceptance_gate(now, id, state, n, &workdir)? {
+                    acceptance::Gate::Failed(obs) => return Ok((obs, None, None)),
+                    acceptance::Gate::Passed => true,
+                    acceptance::Gate::Off => false,
+                };
+                if self.cfg.checklist_before_done
+                    && !accepted
+                    && state.produced_output()
+                    && !state.checklist_asked()
+                {
                     return Ok((
                         format!(
                             "{ERROR_PREFIX}{}：先不要結束。把任務要求拆成清單（含格式、排序、特例與邊界情況），每一項用和產生結果不同的方法實際驗證，例如另寫一小段程式從原始資料重新計算再與輸出比對、逐列檢查格式。發現不符就修正；全部通過後再送出 done，summary 逐項寫出要求與驗證結果（每項一行，全部不超過 20 行）。這一步只做一件事：寫一個驗證程式（不超過約 150 行），或執行檢查。",
@@ -2484,7 +2519,11 @@ impl Kernel {
                         self.cfg.max_tokens,
                         route,
                         &[locutus.to_owned()],
-                        &state.request,
+                        &format!(
+                            "{}{}",
+                            state.request,
+                            Self::acceptance_review_context(state)
+                        ),
                         &state.review_context(),
                         &summary,
                     )?;
@@ -2505,8 +2544,17 @@ impl Kernel {
                 } else {
                     format!("\n（主張分級仍不合格，交付時註明：{}）", problems.join("；"))
                 };
-                Ok((format!("{summary}{note}"), Some(TaskOutcome::Success), None))
+                Ok((
+                    format!("{summary}{note}{}", state.acceptance_note()),
+                    Some(TaskOutcome::Success),
+                    None,
+                ))
             }
+            ModelAction::ReviseAcceptance { acceptance, reason } => Ok((
+                self.revise_acceptance(now, id, state, n, acceptance, &reason)?,
+                None,
+                None,
+            )),
             ModelAction::Look { paths, check } => Ok((
                 self.look(now, id, &workdir, &state.request, &paths, &check)?,
                 None,

@@ -19,6 +19,7 @@ borg-organs.workspace = true
 borg-chain.workspace = true
 borg-kernel.workspace = true
 borg-bin = { path = "../borg-bin" }
+borg-tools.workspace = true
 borg-locutus.workspace = true
 borg-rpc.workspace = true
 libp2p.workspace = true

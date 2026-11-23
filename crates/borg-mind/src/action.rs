@@ -69,6 +69,11 @@ pub enum ModelAction {
     Done {
         summary: String,
     },
+    /// 修改 Kernel 保管的驗收清單（PLAN §6.1「驗收檢查」）：整份新清單與正當理由。
+    ReviseAcceptance {
+        acceptance: Vec<crate::acceptance::Item>,
+        reason: String,
+    },
     /// 同一步的多個唯讀動作（PLAN §6.1「平行執行」）：`commands` 是唯讀的 shell 指令（由 Kernel 以規則引擎
     /// 確認是工作目錄內的讀取、不需要裁決），同時執行；`recalls` 是檢索。合計最多 [`MAX_BATCH`] 個。
     Batch {
@@ -108,6 +113,8 @@ pub enum ActionError {
     DelegateSteps,
     #[error("batch needs 1 to {MAX_BATCH} actions")]
     BatchSize,
+    #[error("acceptance needs 1 to {} items", crate::acceptance::MAX_ITEMS)]
+    AcceptanceSize,
 }
 
 /// 去掉包住整個回覆的 Markdown 程式碼框（```json … ```）：有些模型（例如經 Ollama 的 Gemma 4）
@@ -202,6 +209,16 @@ impl ModelAction {
                 text("check", check, MAX_TEXT)
             }
             ModelAction::Recall { query } => text("query", query, MAX_TEXT),
+            ModelAction::ReviseAcceptance { acceptance, reason } => {
+                text("reason", reason, MAX_TEXT)?;
+                if acceptance.is_empty() || acceptance.len() > crate::acceptance::MAX_ITEMS {
+                    return Err(ActionError::AcceptanceSize);
+                }
+                for a in acceptance {
+                    text("item", &a.item, MAX_TEXT)?;
+                }
+                Ok(())
+            }
             ModelAction::AskRemote { question } => text("question", question, MAX_TEXT),
             ModelAction::Delegate {
                 brief, max_steps, ..
@@ -402,6 +419,16 @@ pub fn action_schema() -> serde_json::Value {
                 "next": {"type": "array", "items": s(MAX_TEXT)}
             }), &["reason", "tried", "next"]),
             variant("done", json!({"summary": s(MAX_TEXT)}), &["summary"]),
+            variant("revise_acceptance", json!({
+                "acceptance": {"type": "array", "minItems": 1, "items": {"type": "object", "properties": {
+                    "item": s(MAX_TEXT),
+                    "verify": {"enum": ["command", "look", "review"]},
+                    "check": {"type": "string"},
+                    "shot": {"type": "string"},
+                    "why": {"type": "string"}
+                }, "required": ["item", "verify"], "additionalProperties": false}},
+                "reason": s(MAX_TEXT)
+            }), &["acceptance", "reason"]),
             variant("batch", json!({
                 "commands": {"type": "array", "items": s(MAX_TEXT)},
                 "recalls": {"type": "array", "items": s(MAX_TEXT)}

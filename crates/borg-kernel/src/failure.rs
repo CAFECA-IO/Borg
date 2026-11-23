@@ -102,6 +102,34 @@ impl Kernel {
         dir: &Path,
         genome: &Path,
     ) -> Result<Option<bool>, KernelError> {
+        Ok(self
+            .rerun_full(now, label, n, argv, shell, dir, genome)?
+            .map(|(ok, _)| ok))
+    }
+
+    /// 驗收清單的檢查指令（PLAN §6.1「驗收檢查」）：在任務工作目錄以 shell 執行，回傳（通過, 輸出）。
+    pub(crate) fn rerun_output(
+        &mut self,
+        now: u64,
+        label: &str,
+        check: &str,
+        dir: &Path,
+        genome: &Path,
+    ) -> Result<Option<(bool, String)>, KernelError> {
+        self.rerun_full(now, label, 0, &[], Some(check), dir, genome)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn rerun_full(
+        &mut self,
+        now: u64,
+        label: &str,
+        n: u32,
+        argv: &[String],
+        shell: Option<&str>,
+        dir: &Path,
+        genome: &Path,
+    ) -> Result<Option<(bool, String)>, KernelError> {
         let RunPlan::Check {
             exec,
             checks,
@@ -144,8 +172,15 @@ impl Kernel {
             &mut NoJudge,
             &mut provider,
         )?;
+        let out = provider
+            .report
+            .as_ref()
+            .map(|r| format!("{}{}", r.stdout, r.stderr))
+            .unwrap_or_default();
         Ok(match r {
-            ExecResult::Done { ok, .. } => Some(ok),
+            ExecResult::Done { ok, detail, .. } => {
+                Some((ok, if out.is_empty() { detail } else { out }))
+            }
             _ => None,
         })
     }

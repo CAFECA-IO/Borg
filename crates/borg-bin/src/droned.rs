@@ -779,6 +779,9 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
     kc.context = cfg.context.clone();
     kc.stages = cfg.stages;
     kc.stage_variant = cfg.stage_variant.clone();
+    kc.acceptance_checks = cfg.acceptance_checks;
+    // 截圖工具（`tool shot`）找得到瀏覽器時，驗收清單才能用 look
+    kc.screenshot = borg_tools::shot::browser().is_some();
     kc.agenda = cfg.agenda.enabled;
     kc.agenda_daily = cfg.agenda.daily_nanite * borg_types::NANITE;
     kc.drives = cfg.agenda.drives.clone();

@@ -30,6 +30,7 @@
 | 經驗條目（試用、升級、期限、重測、上下文段落） | `experience::Entry`、`context_section` | `borg-mind::experience` |
 | 上下文預算：token 估算、標頭截斷、歷史壓縮、找出用過的工具 | `context::Budget`、`estimate_tokens`、`fit_header`、`compress_history`、`tools_used`、`clip_middle` | `borg-mind::context` |
 | 認知循環的階段：說明、回覆解析、可行性的 EV 決定、取出指令、目標與計畫段落 | `stages::decide`、`parse_*`、`commands`、`plan_section`、`is_simple` | `borg-mind::stages` |
+| 驗收檢查的規則：驗收項目、恆真檢查、降級、清單紀錄與上下文 | `acceptance::Item`、`Record`、`problems`、`trivial`、`degrade`、`salvage` | `borg-mind::acceptance` |
 | 生存監視器：等級、三區餘額、冬眠、¼ Kelly、標頭 | `survival::assess`、`zones`、`kelly_fraction`、`header` | `borg-mind::survival` |
 | 成熟期入門練習（依帳戶與當期產生題目與檢查） | `starter::exercises`、`find`、`brief` | `borg-mind::starter` |
 | 訓練資料單元：格式、排除規則、模板鍵、前沿判定、標準問法與改寫 | `unit::Unit`、`exclusions`、`template_key`、`frontier_kind` | `borg-mind::unit` |
@@ -54,6 +55,8 @@
 | 基本能力（sys、sense、mem）；分出執行器平行執行 | `Executor`（`fork`）、`SandboxExecutor`、`sense_self`、`recall` | `borg-organs` |
 | 任務迴圈、裁決者、審查、重播 | `Kernel`、`KernelConfig`、`daemon::spawn` | `borg-kernel` |
 | 主動議程（驅力的規則層、當天額度、成長任務的套用） | `Kernel::agenda`、`proactive_spent_today`、`agenda::Agenda` | `borg-kernel::agenda` |
+| 驗收檢查的接線：Kernel 保管清單、`revise_acceptance`、宣告完成前執行檢查、交付摘要附註 | `Kernel::acceptance_gate`、`revise_acceptance`、`TaskState::acceptance`、`looked_since_output` | `borg-kernel::acceptance` |
+| 截圖（headless Chromium，只開工作目錄或本機網址，記主控台錯誤） | `tool shot`、`shot::browser`、`shot::run_in` | `borg-tools::shot` |
 | 生存監視器的接線：心跳計算、事件、生存驅力、冬眠、紅色搶占 | `Kernel::check_survival`、`survival_status`、`survival::header_from` | `borg-kernel::survival` |
 | 生命狀態（鏈） | `Chain::life`、`Life`、`RpcChain::life_of`、`MockChain::set_life` | `borg-chain` |
 | 推論通道的鏈上操作與憑證摘要 | `RpcChain::open_channel`、`top_up_channel`、`channel_of`、`redeem`；`rpc::voucher_digest`、`split_voucher_digest`、`sign_digest` | `borg-chain::rpc` |

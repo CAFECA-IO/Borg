@@ -30,6 +30,16 @@ pub fn is_simple(request: &str, has_playbook: bool) -> bool {
     !has_playbook && request.trim().chars().count() <= SIMPLE_MAX_CHARS
 }
 
+/// 理解目的（驗收檢查開啟時，PLAN §6.1「驗收檢查」）：每項驗收條件附驗證方法。
+pub const UNDERSTAND_CHECKS: &str = "階段：理解目的。釐清真正要的結果、對誰有用、成功長什麼樣，並在動手之前決定每一項怎麼驗證。只輸出一個 JSON 物件：\
+{\"goal\":\"一句話的目標\",\"beneficiary\":\"受益者\",\"acceptance\":[\
+{\"item\":\"驗收條件\",\"verify\":\"command\",\"check\":\"一行檢查指令，在任務工作目錄執行，結束碼 0 = 通過\"},\
+{\"item\":\"畫面條件\",\"verify\":\"look\",\"shot\":\"shots/xxx.png\",\"check\":\"看截圖時要判斷什麼\"},\
+{\"item\":\"無法機器驗證的條件\",\"verify\":\"review\",\"why\":\"為什麼不能以指令或截圖驗證\"}]}。\
+驗收條件 3–7 項，至少一項用 command 或 look。檢查指令要真的驗到那一項（例如執行測試、grep 產出、比對數字），\
+不能是 true、echo 或結尾 || true；可以檢查之後才會寫的測試檔或產出。畫面類的條件用 look：截圖以 `tool shot <頁面> <截圖.png>` 產生。\
+不要執行任何事。";
+
 /// 各階段給模型的說明（只輸出一個 JSON 物件）。
 pub fn instructions(stage: &str) -> &'static str {
     match stage {
@@ -77,14 +87,18 @@ pub struct Understanding {
     pub goal: String,
     pub beneficiary: String,
     pub acceptance: Vec<String>,
+    /// 驗收條件與驗證方法（`acceptance` 是它們的條件文字）。
+    pub items: Vec<crate::acceptance::Item>,
 }
 
 pub fn parse_understanding(text: &str) -> Option<Understanding> {
     let v = json(text)?;
+    let items = crate::acceptance::from_value(&v["acceptance"]);
     let u = Understanding {
         goal: v["goal"].as_str().unwrap_or("").trim().to_owned(),
         beneficiary: v["beneficiary"].as_str().unwrap_or("").trim().to_owned(),
-        acceptance: strs(&v["acceptance"]),
+        acceptance: items.iter().map(|i| i.item.clone()).collect(),
+        items,
     };
     (!u.goal.is_empty()).then_some(u)
 }
@@ -275,7 +289,8 @@ pub fn plan_section(
     if !u.beneficiary.is_empty() {
         t.push_str(&format!("\n受益者：{}", u.beneficiary));
     }
-    if !u.acceptance.is_empty() {
+    // 有可執行的驗收檢查時，清單由 Kernel 保管、另外放在上下文（`acceptance::Record::render`）
+    if !u.acceptance.is_empty() && !crate::acceptance::gated(&u.items) {
         t.push_str("\n驗收清單（宣告完成前逐項檢查）：");
         for a in &u.acceptance {
             t.push_str(&format!("\n- {a}"));
@@ -425,6 +440,7 @@ mod tests {
             goal: "月報".into(),
             beneficiary: String::new(),
             acceptance: vec!["12 列".into()],
+            items: vec![],
         };
         let t = plan_section(Some(&u), Some(&s), "花費超過 1", &[]).unwrap();
         assert!(

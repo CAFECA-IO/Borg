@@ -368,6 +368,7 @@ dependencies = [
  "borg-mind",
  "borg-organs",
  "borg-rpc",
+ "borg-tools",
  "borg-types",
  "libp2p",
  "serde",

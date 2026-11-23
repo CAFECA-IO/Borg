@@ -54,10 +54,15 @@ impl Kernel {
         stage: &str,
         context: Vec<(&str, String)>,
     ) -> Result<Option<String>, KernelError> {
+        let text = if stage == sg::UNDERSTAND && self.cfg.acceptance_checks {
+            sg::UNDERSTAND_CHECKS
+        } else {
+            sg::instructions(stage)
+        };
         let mut sections = vec![InputSection {
             name: format!("stage-{stage}"),
             private: false,
-            text: sg::instructions(stage).into(),
+            text: text.into(),
         }];
         for (n, t) in context {
             sections.push(InputSection {
@@ -184,6 +189,62 @@ impl Kernel {
         v as f64 / NANITE as f64
     }
 
+    /// 驗收檢查（PLAN §6.1）：檢查驗證方法的規則，不合時請模型重寫一次，仍不合的項目改由獨立審查；
+    /// 有可執行的檢查時把清單交給 Kernel 保管（`Stage` 事件 `acceptance`），「目標與計畫」就不再重複列出
+    /// （清單另外放在上下文，附驗證方法與最近的結果）。
+    fn settle_acceptance(
+        &mut self,
+        now: u64,
+        id: &str,
+        request: &str,
+        u: sg::Understanding,
+    ) -> Result<sg::Understanding, KernelError> {
+        use borg_mind::acceptance as ac;
+        let screenshot = self.cfg.screenshot;
+        let mut items = ac::degrade(u.items.clone(), screenshot);
+        let problems = ac::problems(&items);
+        if !problems.is_empty() {
+            let mut fix = format!(
+                "上一次的驗收清單不合規則：{}。請重寫整個 JSON 物件。",
+                problems.join("；")
+            );
+            if !screenshot {
+                fix.push_str("這台設備沒有截圖工具，不要用 look。");
+            }
+            let again = self
+                .stage_call(
+                    now,
+                    id,
+                    sg::UNDERSTAND,
+                    vec![("task", request.to_owned()), ("problems", fix)],
+                )?
+                .and_then(|t| sg::parse_understanding(&t));
+            if let Some(a) = again {
+                items = ac::degrade(a.items, screenshot);
+            }
+            items = ac::salvage(items);
+        }
+        if !ac::gated(&items) {
+            // 沒有可執行的檢查：照原本的流程（驗收清單放在目標與計畫裡，完成前逐項核對）
+            return Ok(sg::Understanding {
+                acceptance: items.iter().map(|i| i.item.clone()).collect(),
+                items,
+                ..u
+            });
+        }
+        self.record_stage(
+            now,
+            id,
+            ACCEPTANCE,
+            &ac::Record::new(items.clone()).encode(),
+        )?;
+        Ok(sg::Understanding {
+            acceptance: items.iter().map(|i| i.item.clone()).collect(),
+            items,
+            ..u
+        })
+    }
+
     /// 行動前的階段。任務因此結束時回傳結果。
     pub(crate) fn pre_stages(
         &mut self,
@@ -211,8 +272,11 @@ impl Kernel {
         let u = if variant == "noaccept" {
             sg::Understanding {
                 acceptance: vec![],
+                items: vec![],
                 ..u
             }
+        } else if self.cfg.acceptance_checks {
+            self.settle_acceptance(now, id, &request, u)?
         } else {
             u
         };
@@ -463,3 +527,6 @@ impl Kernel {
         Ok(())
     }
 }
+
+/// 驗收清單的 `Stage` 事件名稱（PLAN §6.1「驗收檢查」）。
+pub(crate) const ACCEPTANCE: &str = "acceptance";

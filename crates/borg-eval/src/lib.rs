@@ -211,6 +211,9 @@ pub static STAGES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool
 pub static STAGE_VARIANT: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 pub static MAX_STEPS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
+/// 驗收檢查（Kernel 預設關閉）；`--acceptance-checks` 開啟，用來比較開與關（主人決定 2026-11-23）。
+pub static ACCEPTANCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// 放入種子基因組（預設開啟）；`--no-seed` 關閉，用來比較知識頁的效果。
 pub static SEED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
@@ -289,6 +292,8 @@ pub fn run_one(
     }
     kc.checklist_before_done = CHECKLIST.load(std::sync::atomic::Ordering::Relaxed);
     kc.stages = STAGES.load(std::sync::atomic::Ordering::Relaxed);
+    kc.acceptance_checks = ACCEPTANCE.load(std::sync::atomic::Ordering::Relaxed);
+    kc.screenshot = borg_tools::shot::browser().is_some();
     {
         let v = STAGE_VARIANT.lock().unwrap_or_else(|e| e.into_inner());
         if !v.is_empty() {
