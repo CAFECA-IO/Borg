@@ -1,0 +1,32 @@
+id = "visual-revenue-chart"
+tags = ["visual", "web", "chart"]
+request = '''
+用 revenue.csv 做一頁長條圖 chart.html（單一檔案，以內嵌 SVG 畫，不載入外部資源）：
+- 每個月一根長條，由左到右依月份排列，長條高度與營收成正比；
+- 每根長條上方標出數值；
+- 橫軸標題「月份」，縱軸標題「營收（萬元）」；圖的上方有標題「2026 上半年營收」；
+- 文字不可重疊或超出圖的範圍。
+'''
+max_steps = 16
+
+[[setup]]
+path = "revenue.csv"
+content = "month,revenue\n1月,120\n2月,95\n3月,160\n4月,140\n5月,210\n6月,180\n"
+
+[check]
+run = '''
+python3 - <<'PY'
+import re
+s=open('chart.html',encoding='utf-8').read()
+assert '<svg' in s.lower() and not re.search(r'(src|href)="https?:',s)
+for w in ['月份','營收（萬元）','2026 上半年營收']: assert w in s, w
+rects=re.findall(r'<rect\b[^>]*>',s)
+hs=[]
+for r in rects:
+    m=re.search(r'\bheight="([0-9.]+)"',r)
+    if m: hs.append(float(m.group(1)))
+bars=[h for h in hs if h>0]
+assert len(bars)>=6, len(bars)
+for v in ['120','95','160','140','210','180']: assert re.search(r'>\s*'+v+r'\s*<',s), v
+PY
+'''

@@ -1,0 +1,18 @@
+id = "visual-jump-game"
+tags = ["visual", "web"]
+request = '''
+在工作目錄做一個可以在瀏覽器玩的小遊戲 game.html（單一檔案，不載入任何外部資源）：
+- 用 canvas 畫一個方塊角色站在地面上；按空白鍵或點擊畫面時方塊往上跳，受重力落回地面；
+- 障礙物由右往左移動，碰到障礙物遊戲結束，畫面中央顯示「遊戲結束」與分數；
+- 每成功越過一個障礙物分數加 1，分數顯示在左上角；
+- 遊戲結束後按空白鍵重新開始。
+'''
+max_steps = 20
+
+[check]
+run = '''
+test -s game.html && grep -qi '<canvas' game.html && grep -Eq 'keydown|keyup|keypress' game.html \
+&& grep -q '遊戲結束' game.html && ! grep -Eiq '<script[^>]*src=' game.html && ! grep -Eiq '(href|src)="https?:' game.html \
+&& python3 -c "import re;s=open('game.html',encoding='utf-8').read();open('.check.js','w',encoding='utf-8').write(chr(10).join(re.findall(r'<script[^>]*>(.*?)</script>',s,re.S)))" \
+&& test -s .check.js && { ! command -v node >/dev/null || node --check .check.js; }
+'''

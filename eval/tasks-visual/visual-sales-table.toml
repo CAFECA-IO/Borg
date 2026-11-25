@@ -1,0 +1,28 @@
+id = "visual-sales-table"
+tags = ["visual", "web", "data"]
+request = '''
+把 sales.csv 做成一個網頁 sales.html（單一檔案，不載入外部資源）：
+- 一個表格，表頭在 <thead>，欄位依序是「日期」「品項」「金額（元）」；
+- 每一列資料一列，依日期由舊到新排序；金額靠右對齊、加千分位（例如 12,500）；
+- 最後一列是「合計」，金額是全部的加總；
+- 表格寬度不超過畫面，字不可重疊或被截斷。
+'''
+max_steps = 16
+
+[[setup]]
+path = "sales.csv"
+content = "date,item,amount\n2026-10-03,螢幕,8900\n2026-10-01,鍵盤,1250\n2026-10-02,筆電,42000\n2026-10-05,滑鼠,690\n2026-10-04,喇叭,3200\n"
+
+[check]
+run = '''
+python3 - <<'PY'
+import re,sys
+s=open('sales.html',encoding='utf-8').read()
+assert '<thead' in s.lower()
+for h in ['日期','品項','金額（元）','合計']: assert h in s, h
+t=re.sub(r'<[^>]+>',' ',s)
+for v in ['1,250','42,000','8,900','3,200','690','56,040']: assert v in t, v
+order=[t.find(x) for x in ['鍵盤','筆電','螢幕','喇叭','滑鼠']]
+assert all(i>=0 for i in order) and order==sorted(order), order
+PY
+'''
