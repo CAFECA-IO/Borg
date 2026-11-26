@@ -211,8 +211,8 @@ pub static STAGES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool
 pub static STAGE_VARIANT: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 pub static MAX_STEPS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
-/// 驗收檢查（Kernel 預設關閉）；`--acceptance-checks` 開啟，用來比較開與關（主人決定 2026-11-23）。
-pub static ACCEPTANCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// 驗收檢查（Kernel 預設開啟，主人決定 2026-11-25）；`--no-acceptance-checks` 關閉，用來比較開與關。
+pub static ACCEPTANCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
 /// 放入種子基因組（預設開啟）；`--no-seed` 關閉，用來比較知識頁的效果。
 pub static SEED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);

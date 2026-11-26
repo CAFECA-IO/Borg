@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 fn usage() -> &'static str {
-    "usage: borg-eval gen --out DIR [--seed N] [--count N]\n       borg-eval --tasks DIR (--locutus NAME=URL#MODEL[@KEY_ENV] | --p2p NAME=MULTIADDR@OPERATOR#MODEL | --gguf NAME=PATH)... [--judge NAME=URL#MODEL] [--vision NAME=URL#MODEL | --vision NAME=MULTIADDR@OPERATOR#MODEL]... [--reasoning NAME=EFFORT] [--repeat N] [--only ID,ID] [--no-checklist] [--acceptance-checks] [--no-seed] [--timeout SECS] [--export-traces FILE.jsonl] [--out DIR]"
+    "usage: borg-eval gen --out DIR [--seed N] [--count N]\n       borg-eval --tasks DIR (--locutus NAME=URL#MODEL[@KEY_ENV] | --p2p NAME=MULTIADDR@OPERATOR#MODEL | --gguf NAME=PATH)... [--judge NAME=URL#MODEL] [--vision NAME=URL#MODEL | --vision NAME=MULTIADDR@OPERATOR#MODEL]... [--reasoning NAME=EFFORT] [--repeat N] [--only ID,ID] [--no-checklist] [--no-acceptance-checks] [--no-seed] [--timeout SECS] [--export-traces FILE.jsonl] [--out DIR]"
 }
 
 /// `--reasoning NAME=EFFORT`：只對這個受測對象送 `reasoning_effort`（例如 Gemma 4 用 `none` 關閉思考）。
@@ -327,8 +327,8 @@ fn run() -> Result<(), String> {
     if args.iter().any(|a| a == "--no-stages") {
         borg_eval::STAGES.store(false, std::sync::atomic::Ordering::Relaxed);
     }
-    if args.iter().any(|a| a == "--acceptance-checks") {
-        borg_eval::ACCEPTANCE.store(true, std::sync::atomic::Ordering::Relaxed);
+    if args.iter().any(|a| a == "--no-acceptance-checks") {
+        borg_eval::ACCEPTANCE.store(false, std::sync::atomic::Ordering::Relaxed);
     }
     if args.iter().any(|a| a == "--no-checklist") {
         borg_eval::CHECKLIST.store(false, std::sync::atomic::Ordering::Relaxed);

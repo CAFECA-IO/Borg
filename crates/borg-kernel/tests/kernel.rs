@@ -150,6 +150,8 @@ fn test_cfg(drone: &str, r: &std::path::Path) -> KernelConfig {
     let mut c = KernelConfig::new(drone, r);
     c.stages = false;
     c.agenda = false;
+    // 腳本化的理解目的回覆是舊格式（沒有驗證方法）；驗收檢查另有自己的測試
+    c.acceptance_checks = false;
     c
 }
 

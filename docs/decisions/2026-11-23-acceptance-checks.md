@@ -1,6 +1,6 @@
 # 驗收條件附驗證方法（2026-11-23）
 
-> 狀態：**主人決定採用**（2026-11-23，見文末「主人的決定」）。起因：主人問「開發一個 Flappy Bird 網頁」時，流程中是否有建立驗收方法。相關：PLAN §6（理解目的、驗證品質）、§6.1、§3.3（`look`）；`docs/decisions/2026-11-17-stage-variant.md`。
+> 狀態：**主人決定採用**（2026-11-23）；**預設開啟**（2026-11-25，依評估）。見文末「主人的決定」。起因：主人問「開發一個 Flappy Bird 網頁」時，流程中是否有建立驗收方法。相關：PLAN §6（理解目的、驗證品質）、§6.1、§3.3（`look`）；`docs/decisions/2026-11-17-stage-variant.md`。
 
 ## 現況
 
@@ -108,6 +108,13 @@
 3. 沙箱**提供**截圖工具 `shot`（headless Chromium；沒有瀏覽器的設備降級為 `review`）。
 4. 預設**先關閉**（`acceptance_checks = false`），依「如何驗收這個提案」的評估結果再決定是否預設開啟。
 
+## 主人的決定（2026-11-25）
+
+依評估（`docs/eval/2026-11-24-acceptance-checks.md`）：
+
+1. 驗收檢查**預設開啟**（Kernel、`droned.toml`、`borg-eval` 都改為開啟；`borg-eval --no-acceptance-checks` 關閉以比較）。
+2. 同意在 .147 下載 Chrome 官方的 headless 版本（Chrome for Testing 的 `chrome-headless-shell`）放在 `/home/borgeval/eval/chrome`，補跑畫面題組，量截圖判讀的效果。
+
 ## 實作（2026-11-23）
 
 | 項目 | 狀態 | 測試或說明 |
@@ -120,4 +127,4 @@
 | 獨立審查看得到驗收清單，判斷 `review` 項目與檢查本身有沒有驗到條件 | ✅ | |
 | 截圖工具 `tool shot`：內建在 `tool` 指令（不是基因組工具：放進種子會改變種子樹的雜湊，測試網要重新 `addSeed`）；只開工作目錄內的檔案或本機網址；主控台錯誤寫到 `<截圖>.console.txt`；找不到瀏覽器時以 3 結束，droned 啟動時偵測，沒有就把 `look` 降級 | ✅ | `borg-tools::shot` 單元測試（有瀏覽器時實際截圖並抓到主控台錯誤） |
 | `droned.toml` 的 `acceptance_checks`（預設關閉）、`borg-eval --acceptance-checks` | ✅ | |
-| 評估：.147 上 core 與長任務、開與關各 3 次，另加 3 題有畫面的任務 | ✅ | `docs/eval/2026-11-24-acceptance-checks.md`：長任務 14/21 → 21/21（扣掉後端錯誤 14/17）、core 90/93 不變且步數 8.5 → 6.8、畫面 9/9 → 7/9（沒有瀏覽器，畫面項目降級）。待主人決定是否預設開啟 |
+| 評估：.147 上 core 與長任務、開與關各 3 次，另加 3 題有畫面的任務 | ✅ | `docs/eval/2026-11-24-acceptance-checks.md`：長任務 14/21 → 21/21（扣掉後端錯誤 14/17）、core 90/93 不變且步數 8.5 → 6.8、畫面 9/9 → 7/9（沒有瀏覽器，畫面項目降級）。主人決定預設開啟（2026-11-25） |

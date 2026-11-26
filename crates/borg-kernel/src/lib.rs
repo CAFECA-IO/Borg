@@ -99,7 +99,7 @@ pub struct KernelConfig {
     /// 步數上限 ≥ 15 或對上 playbook 才走全部，其餘只做理解目的）。
     pub stage_variant: String,
     /// 驗收檢查（PLAN §6.1，v0.59）：理解目的時每項驗收條件附驗證方法，宣告完成前由 Kernel 執行。
-    /// 預設關閉，依評估結果再決定（主人決定 2026-11-23，`docs/decisions/2026-11-23-acceptance-checks.md`）。
+    /// 預設開啟（主人決定 2026-11-25，依 `docs/eval/2026-11-24-acceptance-checks.md`）。
     pub acceptance_checks: bool,
     /// 沙箱裡有截圖工具（`tool shot` 找得到瀏覽器）；沒有時驗收清單的 `look` 項目降級為 `review`。
     pub screenshot: bool,
@@ -141,7 +141,7 @@ impl KernelConfig {
             checklist_before_done: true,
             embed: None,
             review_done: true,
-            acceptance_checks: false,
+            acceptance_checks: true,
             screenshot: false,
             look_reviewers: 2,
             tool_bin: None,

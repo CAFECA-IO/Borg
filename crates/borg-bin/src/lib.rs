@@ -155,8 +155,8 @@ pub struct DronedConfig {
     #[serde(default = "d_stage_variant")]
     pub stage_variant: String,
     /// 驗收檢查（PLAN §6.1，v0.59）：理解目的時每項驗收條件附驗證方法，宣告完成前由 Kernel 執行。
-    /// 預設關閉，依評估結果再決定（主人決定 2026-11-23）。
-    #[serde(default)]
+    /// 預設開啟（主人決定 2026-11-25）。
+    #[serde(default = "d_true")]
     pub acceptance_checks: bool,
     /// `[agenda]`：主動議程（PLAN §5；預設開啟，一天 1 nanite，驅力 maintenance、growth）。
     #[serde(default)]
@@ -605,7 +605,7 @@ pub fn init(o: &InitOptions) -> Result<PathBuf, String> {
         context: Default::default(),
         stages: true,
         stage_variant: d_stage_variant(),
-        acceptance_checks: false,
+        acceptance_checks: true,
         agenda: AgendaConfig::default(),
         collective_model: String::new(),
         locutus_timeout_s: d_locutus_timeout(),
