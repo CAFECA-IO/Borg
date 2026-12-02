@@ -575,6 +575,9 @@ impl RpcChain {
             missed,
             credit_available: micro(credit),
             good_standing: good,
+            // 鏈還沒有提供主人撥款與提領的累計（需要協定的檢視函式）
+            funded: 0,
+            withdrawn: 0,
         })
     }
 }

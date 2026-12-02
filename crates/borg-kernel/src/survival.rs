@@ -8,8 +8,8 @@
 //! - **冬眠**（餘額低於 7 天再生費）：成長與學習的主動任務暫停（維護的規則層照常）。
 //! - **紅色搶占**：主人交辦的任務暫停（保存進度、記一次 `Failure` 說明「因生存暫停」），恢復到黃或綠色後
 //!   接著做；值勤與生存任務不暫停。第一次進入紅色時寫進 `memory/notes/survival.md`。
-//! - 收入缺口以每期最後一筆 `Survival` 的餘額相減（主人撥款會讓它變正，不會誤判成缺口；但也會掩蓋缺口，
-//!   撥款的區分在財務反思）。待審風險（`reject` 比例）等抽樣審核接上後再算。
+//! - 收入缺口以每期最後一筆 `Survival` 的餘額相減，先扣掉主人累計的撥款、加回提領（鏈有提供時），撥款不會
+//!   掩蓋缺口、提領不會被當成虧損。待審風險（`reject` 比例）等抽樣審核接上後再算。
 
 use crate::{Kernel, KernelError};
 use borg_events::{Event, EventBody};
@@ -77,13 +77,24 @@ impl Kernel {
         };
         self.last_life = Some(life.clone());
         // 每期最後的餘額 → 淨變化
+        // 扣掉主人累計的撥款、加回提領：比較的是 drone 自己的盈虧（PLAN §7.5），撥款不會掩蓋收入缺口
         let mut last: std::collections::BTreeMap<u64, i128> = std::collections::BTreeMap::new();
         for e in self.log.events() {
-            if let EventBody::Survival { balance, epoch, .. } = &e.body {
-                last.insert(*epoch, *balance);
+            if let EventBody::Survival {
+                balance,
+                epoch,
+                funded,
+                withdrawn,
+                ..
+            } = &e.body
+            {
+                last.insert(*epoch, *balance - *funded + *withdrawn);
             }
         }
-        last.insert(life.epoch, life.balance as i128 - life.debt as i128);
+        last.insert(
+            life.epoch,
+            life.balance as i128 - life.debt as i128 - life.funded as i128 + life.withdrawn as i128,
+        );
         let vals: Vec<i128> = last.values().copied().collect();
         let net: Vec<i128> = vals.windows(2).map(|w| w[1] - w[0]).collect();
         let disk_low = borg_organs::sense_self(&self.cfg.work_root)
@@ -129,6 +140,8 @@ impl Kernel {
                     hibernate: s.hibernate,
                     balance: life.balance as i128 - life.debt as i128,
                     epoch: life.epoch,
+                    funded: life.funded as i128,
+                    withdrawn: life.withdrawn as i128,
                 },
             )?;
             if entering_red {

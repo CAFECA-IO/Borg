@@ -557,6 +557,11 @@ impl Kernel {
                     .join("\n")
             )
         };
+        // 財務反思（PLAN §7.4）：確定性的對帳，接在成長報告後面
+        let text = match self.finance_reflect(now, since_last)? {
+            Some(f) => format!("{text}\n{f}"),
+            None => text,
+        };
         let report = self.blobs.put(text.as_bytes())?;
         self.log.append(
             now,

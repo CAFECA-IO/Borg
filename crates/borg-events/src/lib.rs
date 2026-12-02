@@ -261,6 +261,24 @@ pub enum EventBody {
         hibernate: bool,
         balance: i128,
         epoch: u64,
+        /// 主人累計的撥款與提領（micro-nanite）：淨變化扣掉這些才是 drone 自己的盈虧。
+        #[serde(default)]
+        funded: i128,
+        #[serde(default)]
+        withdrawn: i128,
+    },
+    /// 財務反思（PLAN §7.4）：睡眠時由 Kernel 對帳。`report` 是報告全文（blob）；`net` 是當時的餘額 − 負債，
+    /// `funded`、`withdrawn` 是主人累計的撥款與提領（下一次反思的起點）；`own_net` 是這段期間扣掉主人撥款
+    /// 與提領後自己的盈虧，`spent` 是推論花費；`tighten`：自己的盈虧為負而且有主動花費，下一天的主動額度減半。
+    Finance {
+        report: Hash32,
+        epoch: u64,
+        net: i128,
+        funded: i128,
+        withdrawn: i128,
+        own_net: i128,
+        spent: MicroNanite,
+        tighten: bool,
     },
     /// 通過貢獻條件與前沿檢查、放進 `state/outbox/` 的訓練資料單元（PLAN §9.6.2）。
     Contribution {

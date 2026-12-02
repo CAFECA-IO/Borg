@@ -136,6 +136,12 @@ pub struct Life {
     /// 成熟期預支還能用的額度。
     pub credit_available: MicroNanite,
     pub good_standing: bool,
+    /// 主人（控制者）累計撥入與提領的金額（PLAN §7.5：財務反思把這些記為撥款／提領，不算 drone 自己的盈虧）。
+    /// 鏈沒有提供時是 0。
+    #[serde(default)]
+    pub funded: MicroNanite,
+    #[serde(default)]
+    pub withdrawn: MicroNanite,
 }
 
 impl Life {

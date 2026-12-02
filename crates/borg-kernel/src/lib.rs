@@ -12,6 +12,7 @@ pub mod daemon;
 pub mod decisions;
 pub mod experience;
 pub mod failure;
+pub mod finance;
 pub mod gate;
 pub mod learning;
 pub mod lessons;

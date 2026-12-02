@@ -4782,3 +4782,127 @@ fn acceptance_checks_are_written_first_and_run_by_the_kernel() {
     let goal = section_texts(&k, "goal");
     assert!(goal.iter().all(|t| !t.contains("驗收清單")), "{goal:?}");
 }
+
+/// 生命狀態可以在測試中途改變的鏈（其餘交給模擬鏈）。
+struct LifeChain {
+    inner: MockChain,
+    life: Arc<Mutex<borg_chain::Life>>,
+}
+
+impl Chain for LifeChain {
+    fn height(&self) -> u64 {
+        self.inner.height()
+    }
+    fn account(&self, addr: &str) -> Option<borg_chain::Account> {
+        self.inner.account(addr)
+    }
+    fn submit(
+        &mut self,
+        tx: Tx,
+        now_s: u64,
+    ) -> Result<borg_chain::Receipt, borg_chain::ChainError> {
+        self.inner.submit(tx, now_s)
+    }
+    fn directive(
+        &self,
+        kind: DirectiveKind,
+        drone: Option<&str>,
+    ) -> Result<Option<borg_chain::DirectiveRecord>, borg_chain::ChainError> {
+        self.inner.directive(kind, drone)
+    }
+    fn life(&self, _addr: &str) -> Result<Option<borg_chain::Life>, borg_chain::ChainError> {
+        Ok(Some(self.life.lock().unwrap().clone()))
+    }
+}
+
+/// 財務反思（PLAN §7.4、§7.5）：睡眠時 Kernel 對帳。主人撥款不算自己的盈虧；花費依任務來源歸戶；
+/// 自己的盈虧為負而且有主動花費時，下一天的主動額度減半；結果寫進 memory 與成長報告。
+#[test]
+fn financial_reflection_separates_owner_funding_and_tightens_the_agenda() {
+    let r = root("finance");
+    let mut cfg = test_cfg("drone-1", &r);
+    cfg.sleep_at = None;
+    let rich = borg_chain::Life {
+        balance: 1000 * NANITE,
+        epoch: 30,
+        ..life(0)
+    };
+    let shared = Arc::new(Mutex::new(rich.clone()));
+    let chain = LifeChain {
+        inner: chain_with_directive(),
+        life: shared.clone(),
+    };
+    let done = r#"{"action":"done","summary":"ok"}"#;
+    let mut pool = Pool::new(Box::new(ApproxTokenizer));
+    pool.add(
+        Box::new(Script::new("loc-a", &[done, done, done, done, done, done])),
+        None,
+    );
+    let mut k = Kernel::with_parts(
+        cfg,
+        EventLog::in_memory(),
+        BlobStore::in_memory(),
+        Box::new(chain),
+        pool,
+        Box::new(LocalExecutor),
+    );
+    k.refresh_directives(1).unwrap();
+    let day = 86_400;
+    // 第一次睡眠：只有基準
+    let first = k.sleep(day).unwrap();
+    assert!(first.text.contains("第一次對帳"), "{}", first.text);
+    assert_eq!(k.agenda_daily_now(), NANITE);
+    // 第二天：主人交辦一件、成長驅力一件；餘額多 50，但主人撥了 80
+    let a = k
+        .create_task(day + 10, "列出檔案", "owner", None, None)
+        .unwrap();
+    let _ = k.run_task(|| day + 11, &a);
+    let b = k
+        .create_task(day + 20, "落實一個提案", "drive:growth", None, None)
+        .unwrap();
+    let _ = k.run_task(|| day + 21, &b);
+    *shared.lock().unwrap() = borg_chain::Life {
+        balance: 1050 * NANITE,
+        epoch: 31,
+        funded: 80 * NANITE,
+        ..rich
+    };
+    let second = k.sleep(2 * day).unwrap();
+    assert!(
+        second.text.contains("主人撥款 +80.00")
+            && second.text.contains("**自己的盈虧 -30.00 nanite**"),
+        "{}",
+        second.text
+    );
+    assert!(
+        second.text.contains("| 成長驅力 | 1（1） |")
+            && second.text.contains("| 主人交辦 | 1（1） |"),
+        "{}",
+        second.text
+    );
+    let fin = k
+        .log()
+        .events()
+        .iter()
+        .rev()
+        .find_map(|e| match &e.body {
+            EventBody::Finance {
+                own_net,
+                tighten,
+                spent,
+                epoch,
+                ..
+            } => Some((*own_net, *tighten, *spent, *epoch)),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!((fin.0, fin.1, fin.3), (-30 * NANITE as i128, true, 31));
+    assert!(fin.2 > 0);
+    // 下一天的主動額度減半；memory 有最新的對帳
+    assert_eq!(k.agenda_daily_now(), NANITE / 2);
+    let note = std::fs::read_to_string(k.cfg.genome_dir.join("memory/notes/finance.md")).unwrap();
+    assert!(
+        note.contains("第 31 期") && note.contains("下一天的主動額度減半"),
+        "{note}"
+    );
+}

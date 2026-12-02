@@ -85,7 +85,20 @@ pub struct Opened {
     pub funded: bool,
 }
 
-/// 確保對 `operator` 有一條開著的通道；沒有就開一條鎖 `deposit`；剩不到四分之一時補 `deposit`。
+/// 開通道的押金從哪裡來（CHAIN.md §4.11；PLAN §7.2「思考津貼與成熟期預支」）：先用可動用的餘額（餘額 − 轉出
+/// 下限），不夠的部分用成熟期預支。回傳（從餘額鎖的, 預支的）；兩者都是 0 表示開不了。
+pub fn funding(
+    deposit: MicroNanite,
+    spendable: MicroNanite,
+    credit_available: MicroNanite,
+) -> (MicroNanite, MicroNanite) {
+    let from_balance = deposit.min(spendable);
+    let credit = (deposit - from_balance).min(credit_available);
+    (from_balance, credit)
+}
+
+/// 確保對 `operator` 有一條開著的通道；沒有就開一條鎖 `deposit`（餘額不夠的部分用成熟期預支，餘額 0 出生的
+/// drone 第一天就能思考）；剩不到四分之一時從餘額補（預支只能在開通道時用）。
 pub fn ensure(
     c: &RpcChain,
     operator: &Addr,
@@ -95,16 +108,26 @@ pub fn ensure(
     let me = c.address();
     let mut id = c.channel_id(&me, operator).map_err(|e| e.to_string())?;
     let mut funded = false;
+    let life = c.life_of(&me).map_err(|e| e.to_string())?;
+    let spendable = life
+        .balance
+        .saturating_sub(life.floor)
+        .saturating_sub(life.debt);
     if id == 0 || c.channel_of(id).map_err(|e| e.to_string())?.status != 1 {
+        let (amount, credit) = funding(deposit, spendable, life.credit_available);
+        if amount + credit == 0 {
+            return Err("no spendable balance and no maturation credit to open a channel".into());
+        }
         id = c
-            .open_channel(operator, wei(deposit), 0)
+            .open_channel(operator, wei(amount), wei(credit))
             .map_err(|e| e.to_string())?;
         funded = true;
     }
     let mut info = c.channel_of(id).map_err(|e| e.to_string())?;
     let used = spent(&info, ledger.get(&id));
-    if micro(info.locked_wei).saturating_sub(used) < deposit / 4 {
-        c.top_up_channel(id, wei(deposit))
+    let top_up = deposit.min(spendable);
+    if !funded && micro(info.locked_wei).saturating_sub(used) < deposit / 4 && top_up > 0 {
+        c.top_up_channel(id, wei(top_up))
             .map_err(|e| e.to_string())?;
         info = c.channel_of(id).map_err(|e| e.to_string())?;
         funded = true;
@@ -138,6 +161,17 @@ mod tests {
             credit_wei: 0,
             status: 1,
         }
+    }
+
+    #[test]
+    fn the_deposit_uses_balance_first_then_maturation_credit() {
+        // 餘額夠：不預支
+        assert_eq!(funding(1_000_000, 5_000_000, 9_000_000), (1_000_000, 0));
+        // 餘額 0 出生：全用預支
+        assert_eq!(funding(1_000_000, 0, 9_000_000), (0, 1_000_000));
+        // 各出一部分；預支額度不夠時通道小一點
+        assert_eq!(funding(1_000_000, 300_000, 500_000), (300_000, 500_000));
+        assert_eq!(funding(1_000_000, 0, 0), (0, 0));
     }
 
     #[test]

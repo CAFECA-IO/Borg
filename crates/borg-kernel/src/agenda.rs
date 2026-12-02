@@ -60,6 +60,25 @@ impl Kernel {
         })
     }
 
+    /// 今天的主動額度：上一次財務反思判定要收緊時減半（PLAN §7.4「調整驅力權重」）。
+    pub fn agenda_daily_now(&self) -> u64 {
+        let tighten = self
+            .log
+            .events()
+            .iter()
+            .rev()
+            .find_map(|e| match &e.body {
+                EventBody::Finance { tighten, .. } => Some(*tighten),
+                _ => None,
+            })
+            .unwrap_or(false);
+        if tighten {
+            self.cfg.agenda_daily / 2
+        } else {
+            self.cfg.agenda_daily
+        }
+    }
+
     /// 今天（UTC）`from` 符合條件的任務的推論花費。
     pub(crate) fn drive_spent_today(&self, now: u64, pick: impl Fn(&str) -> bool) -> u64 {
         let day = now - now % 86_400;
@@ -120,8 +139,7 @@ impl Kernel {
             }
         }
         let left = self
-            .cfg
-            .agenda_daily
+            .agenda_daily_now()
             .saturating_sub(self.proactive_spent_today(now));
         if left == 0 {
             return Ok(Agenda::OverBudget);

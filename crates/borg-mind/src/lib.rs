@@ -9,6 +9,7 @@ pub mod claims;
 pub mod context;
 pub mod delegate;
 pub mod experience;
+pub mod finance;
 pub mod foresight;
 pub mod ladder;
 pub mod learning;
