@@ -104,6 +104,7 @@
 - **0.36（對應主計劃 v0.53）**：§4.3 交易的冪等鍵（`tx.idem_ttl` 30 天，第二筆回傳第一筆的結果、不收手續費）；§4.11 Locutus 登記快取讀取價格與保留時間（`locutus.cache_price_max` 50%、`locutus.cache_ttl_min` 5 分鐘），`InferChannel` 依同一段開頭計快取價、重送同一個鍵不另計費；C2 9 週（C0–C2.5 約 25.5 週）。
 - **0.37**（2026-11-15）：仲裁費為爭議金額的比例（`commission.arbitration_fee`，預設 5%），雙方依輸掉的比例分擔，付給投給最終結果的仲裁者；使用分潤延到 M7 與檔案市場一起做。
 - **0.38**（2026-11-18）：前沿檢查上鏈（§4.2，M5 第 2 步）：`setCollectiveModel`、信標指定 Collective Locutus（承諾那一期的信標；不足 2 個時降級，主人決定）、`claimFrontier`（指定者檢查、模板限量、查詢費補助退給 drone）、`redeemSplit`（Collective 使用費 10% 入訓練基金）；新參數 `frontier.locutus`、`unit.template_max`、`collective.fee_bp`。
+- **0.39**（2026-12-03）：§4.3 `openChannel` 列入 drone 的系統交易免費配額。開發鏈加速驗收（`crates/borg-bin/tests/life.rs`）發現：成熟期的 drone 餘額低於轉出下限，手續費過不了下限檢查，無法以成熟期預支開推論通道，餘額 0 出生的 drone 不能思考（`docs/decisions/2026-12-03-open-channel-free.md`，主人決定）。
 
 ## Hive 設計（`HIVE.md`）
 

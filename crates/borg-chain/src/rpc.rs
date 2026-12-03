@@ -607,7 +607,16 @@ impl RpcChain {
     }
 
     fn proto_tx(&self, data: Vec<u8>, idem: &[&[u8]]) -> Result<(), ChainError> {
-        let r = self.send(PROTOCOL, 0, data, borg_types::sha256_parts(idem), false)?;
+        self.proto_tx_with(data, idem, false)
+    }
+
+    fn proto_tx_with(
+        &self,
+        data: Vec<u8>,
+        idem: &[&[u8]],
+        try_free: bool,
+    ) -> Result<(), ChainError> {
+        let r = self.send(PROTOCOL, 0, data, borg_types::sha256_parts(idem), try_free)?;
         if r.ok {
             Ok(())
         } else {
@@ -622,7 +631,8 @@ impl RpcChain {
         amount_wei: u128,
         credit_wei: u128,
     ) -> Result<u64, ChainError> {
-        self.proto_tx(
+        // 免費配額內（CHAIN.md §4.3）：低於轉出下限的 drone 付不出手續費，仍要能以成熟期預支開通道
+        self.proto_tx_with(
             eth::call(
                 "openChannel(address,uint256,uint256)",
                 &[
@@ -632,6 +642,7 @@ impl RpcChain {
                 ],
             ),
             &[b"ch.open", operator, &self.height().to_be_bytes()],
+            true,
         )?;
         self.channel_id(&self.address(), operator)
     }

@@ -1133,6 +1133,9 @@ impl ProtocolHooks for BorgProtocol {
                 kind == KIND_DRONE as u64
             }
             Some(s) if vinculum::free_for_drones(s) => kind == KIND_DRONE as u64,
+            // Opening an inference channel: a drone below its transfer floor (every maturing
+            // drone) cannot pay gas, yet must be able to lock maturation credit on its first day.
+            Some(s) if s == I::openChannelCall::SELECTOR => kind == KIND_DRONE as u64,
             _ => false,
         };
         let free = tx.max_fee_per_gas == 0
