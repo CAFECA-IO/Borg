@@ -83,6 +83,8 @@
 | 協定狀態的讀寫 | `store` | `borg-protocol/src/store.rs` |
 | 隨機信標（發分片、組合、驗證） | `beacon::deal` 等 | `borg-protocol/src/beacon.rs` |
 | 收錄回執 | `inclusion` | `borg-protocol/src/inclusion.rs` |
+| 主人撥款與提領的累計 | `fundingOf`、`add_funding` | `borg-protocol/src/lib.rs` |
+| 內建瀏覽器的 Borg 頁面與 API（drone 頁、協定狀態） | `explorer::install`、`respond`；協定檢視 `sidecar::view` | `borg-node/src/explorer.rs` |
 | 金鑰託管 | `escrow` | `borg-protocol/src/escrow.rs` |
 | 結算、身份獎勵、發行與分配、暫停 | `economy`（`TRAINING_POOL`、`SUBSIDY_POOL`、`add_score`） | `borg-protocol/src/economy.rs` |
 | 陪審案件、good standing、conflict、incidents、ask／bad_faith | `jury::open`、`good_standing`、`conflict`、`add_incident` | `borg-protocol/src/jury.rs` |

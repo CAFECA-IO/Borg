@@ -64,6 +64,7 @@
 - **0.58**（2026-11-19）：LOCUTUS §6 似然稽核：稽核者以 llama.cpp 載入同一個登記的模型逐 token 計分（參考部署的 Strata 不能對給定輸出計分、溫度 0 也不確定）；同一個 Locutus 的多筆稽核合併算比例；稽核請求關閉思考。依 .147 實測：照實 1.5%、冒充 8–24%（`docs/eval/2026-11-19-likelihood-audit.md`）。
 - **0.59**（2026-11-23）：§6、§6.1 驗收檢查：理解目的時每項驗收條件附驗證方法（`command`、`look`、`review`），清單由 Kernel 保管並寫進事件日誌，宣告完成前 Kernel 執行檢查與截圖判讀；模型以 `revise_acceptance` 修改時要寫正當理由；內建的 `tool shot` 在沙箱截圖；`acceptance_checks` 預設關閉，依評估再決定（`docs/decisions/2026-11-23-acceptance-checks.md`，主人決定）。
 - **0.60**（2026-11-25）：§6.1 驗收檢查預設開啟。依 .147 的開關比較：長任務 14/21 → 21/21（扣掉後端錯誤 14/17）、core 90/93 不變而平均步數 8.5 → 6.8、輸入 token −10%；畫面題組 9/9 → 7/9（沒有瀏覽器，畫面項目降級為審查）（`docs/eval/2026-11-24-acceptance-checks.md`，主人決定）。
+- **0.61**（2026-12-04）：§7.2 的思考津貼與基本推論花費改回 2026-11-06 已採納的數值（0.25、約 0.2 nanite）；文件原本還寫著最初暫定的 27 與 24，與程式和 PARAMS 不一致。重新試算見 `docs/eval/2026-12-04-reward-think.md`。
 
 ## 鏈設計（`CHAIN.md`）
 
@@ -105,6 +106,7 @@
 - **0.37**（2026-11-15）：仲裁費為爭議金額的比例（`commission.arbitration_fee`，預設 5%），雙方依輸掉的比例分擔，付給投給最終結果的仲裁者；使用分潤延到 M7 與檔案市場一起做。
 - **0.38**（2026-11-18）：前沿檢查上鏈（§4.2，M5 第 2 步）：`setCollectiveModel`、信標指定 Collective Locutus（承諾那一期的信標；不足 2 個時降級，主人決定）、`claimFrontier`（指定者檢查、模板限量、查詢費補助退給 drone）、`redeemSplit`（Collective 使用費 10% 入訓練基金）；新參數 `frontier.locutus`、`unit.template_max`、`collective.fee_bp`。
 - **0.39**（2026-12-03）：§4.3 `openChannel` 列入 drone 的系統交易免費配額。開發鏈加速驗收（`crates/borg-bin/tests/life.rs`）發現：成熟期的 drone 餘額低於轉出下限，手續費過不了下限檢查，無法以成熟期預支開推論通道，餘額 0 出生的 drone 不能思考（`docs/decisions/2026-12-03-open-channel-free.md`，主人決定）。
+- **0.40**（2026-12-04）：§4.3 `fundingOf`：協定累計主人與平台對 drone 的撥款，以及 drone 轉給主人或控制者 `transferFrom` 的提領（財務反思把它們和自己的盈虧分開）；§3A.1 內建瀏覽器的 drone 頁與協定狀態（`/borg`，經上游瀏覽器的擴充掛點）；`reward.think` 的說明改回已採納的 0.25（`docs/decisions/2026-12-04-funding-view-explorer.md`，主人決定）。
 
 ## Hive 設計（`HIVE.md`）
 

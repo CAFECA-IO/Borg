@@ -91,7 +91,7 @@ drone 每一步都重送大致相同的開頭：平台與主人指令的摘要�
 
 **做法**：身份獎勵改為 `regen.fee` ＋ `reward.think`（思考津貼）。
 
-- `reward.think` = 基本推論花費 ÷ 0.9。基本推論花費指例行心跳加上完成每日貢獻門檻所需的推論；除以 0.9 是因為沒達標的日子也已經花了推論費，卻領不到津貼。M0 以實測訂定；暫定基本推論花費 24 nanite（半期再生費），所以 `reward.think` 約 27。
+- `reward.think` = 基本推論花費 ÷ 0.9。基本推論花費指例行心跳加上完成每日貢獻門檻所需的推論；除以 0.9 是因為沒達標的日子也已經花了推論費，卻領不到津貼。2026-11-06 依實測與 Locutus 的成本訂為 **0.25 nanite**（`docs/decisions/2026-11-06-reward-think.md`）；最初暫定的 24 nanite（半期再生費）已不採用。
 - 津貼不指定用途：省著用的 drone 能存下來，浪費的 drone 會虧。這是讓 drone 講求推論效率的價格訊號。
 - 全網的淨增發多了約 `reward.think` × N，但全部付給 Locutus 的算力，這是可驗證的工作，和驗證者份額同一類。
 
@@ -185,7 +185,7 @@ drone 每一步都重送大致相同的開頭：平台與主人指令的摘要�
 | 參數 | 預設 | 說明 |
 |---|---|---|
 | `reward.per_identity` | = `regen.fee` ＋ `reward.think` | 原本 = `regen.fee` |
-| `reward.think` | 約 27（= 基本推論花費 24 ÷ 0.9；M0 實測後訂定） | 思考津貼，與身份獎勵一起放款 |
+| `reward.think` | 0.25（2026-11-06 主人採納；一天基本推論花費約 0.18 ÷ 0.9 再留約 25% 餘裕，`docs/decisions/2026-11-06-reward-think.md`、`docs/eval/2026-12-04-reward-think.md`） | 思考津貼，與身份獎勵一起放款 |
 | `regen.maturation_credit` | = 3 × `regen.fee`（144） | 成熟期預支，只能鎖進推論通道，從之後的獎勵扣回 |
 | `locutus.stake` | = 30 × `regen.fee`（1,440） | 取代「託管者最低質押」 |
 | `locutus.unbond` | 14 天 | 取消質押後的追究期 |

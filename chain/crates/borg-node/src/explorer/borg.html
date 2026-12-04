@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Borg 瀏覽器</title>
+<style>
+  :root { --bg:#f7f7f5; --card:#fff; --ink:#1c1c1a; --quiet:#6b6b66; --line:#deded8; --accent:#1f6feb; --good:#1a7f37; --warn:#9a6700; --bad:#cf222e; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161614; --card:#20201d; --ink:#ecece6; --quiet:#a3a39b; --line:#3a3a35; --accent:#6ea8fe; --good:#4ac26b; --warn:#d4a72c; --bad:#ff7b72; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.6 system-ui, "Noto Sans TC", sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  a { color: var(--accent); }
+  .quiet { color: var(--quiet); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin-top:16px; }
+  form { display:flex; gap:8px; margin-top:16px; }
+  input { flex:1; min-width:0; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--ink); font:inherit; }
+  button { padding:8px 14px; border:1px solid var(--accent); border-radius:8px; background:var(--accent); color:#fff; font:inherit; cursor:pointer; }
+  dl { display:grid; grid-template-columns: minmax(120px, 34%) 1fr; gap:6px 12px; margin:0; }
+  dt { color:var(--quiet); }
+  dd { margin:0; overflow-wrap:anywhere; font-variant-numeric: tabular-nums; }
+  .tag { display:inline-block; padding:0 8px; border-radius:999px; border:1px solid currentColor; font-size:13px; }
+  .good { color:var(--good); } .warn { color:var(--warn); } .bad { color:var(--bad); }
+  .big { font-size:22px; font-weight:600; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap:12px; }
+  .stat { border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
+  .stat .k { color:var(--quiet); font-size:13px; }
+  code { font-family: ui-monospace, monospace; font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Borg 瀏覽器</h1>
+  <div class="quiet">drone 的生命狀態、主人的撥款與提領；資料直接讀鏈上最新狀態。<a href="/">區塊與交易</a></div>
+  <form id="f"><input id="q" placeholder="drone 地址（0x…）" autocomplete="off" spellcheck="false"><button>查詢</button></form>
+  <div id="drone"></div>
+  <div class="card"><h2>協定狀態</h2><dl id="status"><dt>讀取中…</dt><dd></dd></dl></div>
+</main>
+<script>
+const N = 10n ** 18n;
+function nanite(w, sign) {
+  let v = BigInt(w); const neg = v < 0n; if (neg) v = -v;
+  const whole = v / N, frac = (v % N) * 10000n / N;
+  let s = whole.toLocaleString("en-US") + (frac ? "." + frac.toString().padStart(4, "0").replace(/0+$/, "") : "");
+  return (neg ? "−" : sign ? "+" : "") + s + " nanite";
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+function rows(el, pairs) { el.innerHTML = pairs.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join(""); }
+const ZERO = "0x0000000000000000000000000000000000000000";
+function addr(a) { return a.toLowerCase() === ZERO ? '<span class="quiet">沒有</span>' : `<code>${esc(a)}</code>`; }
+
+async function loadStatus() {
+  const s = await (await fetch("/api/borg/status")).json();
+  if (s.error) { rows(document.getElementById("status"), [["錯誤", esc(s.error)]]); return; }
+  rows(document.getElementById("status"), [
+    ["鏈 id", s.chainId],
+    ["目前第幾期", `${s.epoch}（每期 ${Number(s.epochSlots).toLocaleString()} 個區塊）`],
+    ["再生費（每期）", nanite(s.regenFee)],
+    ["思考津貼（每期）", nanite(s.rewardThink)],
+    ["貢獻門檻", `每期 ${s.minScore} 分`],
+    ["成熟期", `${s.maturation} 期`],
+    ["Locutus 推論", s.locutusFree ? "免費模式（開發）" : "付費"],
+    ["Collective 模型", s.collectiveModel ? esc(s.collectiveModel) : '<span class="quiet">尚未指定</span>'],
+    ["平台指令版本", s.platformDirectiveVersion || '<span class="quiet">沒有</span>'],
+    ["累計銷毀", nanite(s.burned)],
+  ]);
+}
+
+const KIND = {0: "未登記", 1: "drone", 2: "人類"};
+const STATUS = {1: ["已登記（未啟動）", "warn"], 2: ["存活", "good"], 3: ["死亡", "bad"], 4: ["凍結", "warn"]};
+
+async function loadDrone(a) {
+  const box = document.getElementById("drone");
+  box.innerHTML = '<div class="card quiet">讀取中…</div>';
+  const d = await (await fetch("/api/borg/drone/" + encodeURIComponent(a))).json();
+  if (d.error) { box.innerHTML = `<div class="card bad">${esc(d.error)}</div>`; return; }
+  if (d.kind === 0) { box.innerHTML = `<div class="card">地址 <code>${esc(d.address)}</code> 沒有登記成協定帳戶。<a href="/address/${esc(d.address)}">看一般的地址頁</a></div>`; return; }
+  const [st, cls] = STATUS[d.status] || ["未知", "warn"];
+  const balance = BigInt(d.balance), debt = BigInt(d.debt), funded = BigInt(d.funded), withdrawn = BigInt(d.withdrawn);
+  const net = balance - debt;
+  const own = net - funded + withdrawn;
+  const fee = BigInt(window.__fee || "0");
+  const runway = fee > 0n ? Number((net + 3n * fee) * 10n / fee) / 10 : null;
+  const needed = Number(d.scoreNeeded), have = d.scoreHalf / 2;
+  box.innerHTML = `
+  <div class="card">
+    <h2>${esc(KIND[d.kind] || "帳戶")} <code>${esc(d.address)}</code> <span class="tag ${cls}">${st}</span>
+      ${d.maturing ? '<span class="tag warn">成熟期</span>' : ""} ${d.goodStanding ? '<span class="tag good">good standing</span>' : ""}</h2>
+    <div class="grid">
+      <div class="stat"><div class="k">餘額 − 負債</div><div class="big">${nanite(net)}</div></div>
+      <div class="stat"><div class="k">自己的累計盈虧（扣掉撥款、加回提領）</div><div class="big ${own < 0n ? "bad" : "good"}">${nanite(own, true)}</div></div>
+      <div class="stat"><div class="k">本期貢獻</div><div class="big ${have >= needed ? "good" : "warn"}">${have}／${needed} 分</div></div>
+      ${runway === null ? "" : `<div class="stat"><div class="k">生命續航</div><div class="big ${runway < 2 ? "bad" : runway < 7 ? "warn" : "good"}">${runway.toFixed(1)} 天</div></div>`}
+    </div>
+  </div>
+  <div class="card"><h2>主人的撥款與提領</h2><dl id="fund"></dl>
+    <div class="quiet" style="margin-top:8px">撥款：主人或平台轉給這個 drone 的累計。提領：drone 轉給主人，或主人以控制者身分轉出的累計。這兩項不算 drone 自己賺的或賠的。</div></div>
+  <div class="card"><h2>帳戶</h2><dl id="acct"></dl></div>`;
+  rows(document.getElementById("fund"), [
+    ["累計撥款", nanite(funded)], ["累計提領", nanite(withdrawn)],
+    ["餘額", nanite(balance)], ["負債", nanite(debt)],
+  ]);
+  rows(document.getElementById("acct"), [
+    ["主人", addr(d.owner) + (d.ownerId ? ` <span class="quiet">（主人編號 ${d.ownerId}）</span>` : "")],
+    ["控制者", addr(d.controller)],
+    ["啟動於", `第 ${d.activatedEpoch} 期（現在第 ${d.epoch} 期）`],
+    ["轉出下限", nanite(d.floor)],
+    ["成熟期預支", `可用 ${nanite(d.creditAvailable)}、已預支 ${nanite(d.creditOwed)}`],
+    ["花費上限", `每筆 ${BigInt(d.limitPerTx) ? nanite(d.limitPerTx) : "不限"}、每期 ${BigInt(d.limitDaily) ? nanite(d.limitDaily) : "不限"}；本期已花 ${nanite(d.spentThisEpoch)}`],
+    ["連續未達標", `${d.missed} 期`],
+    ["暫停到", d.pausedUntil ? `第 ${d.pausedUntil} 期` : '<span class="quiet">沒有暫停</span>'],
+    ["稽核錨定", d.anchorEvents ? `${d.anchorEvents} 個事件，<code>${esc(d.anchorHead)}</code>` : '<span class="quiet">還沒有</span>'],
+    ["交易紀錄", `<a href="/address/${esc(d.address)}">一般的地址頁</a>`],
+  ]);
+}
+
+document.getElementById("f").addEventListener("submit", e => {
+  e.preventDefault();
+  const a = document.getElementById("q").value.trim();
+  if (a) { history.pushState(null, "", "/borg/drone/" + a); loadDrone(a); }
+});
+function route() {
+  const m = location.pathname.match(/^\/borg\/drone\/(.+)$/);
+  if (m) { document.getElementById("q").value = decodeURIComponent(m[1]); loadDrone(decodeURIComponent(m[1])); }
+  else document.getElementById("drone").innerHTML = "";
+}
+window.addEventListener("popstate", route);
+fetch("/api/borg/status").then(r => r.json()).then(s => { window.__fee = s.regenFee; }).catch(() => {}).finally(() => { loadStatus(); route(); });
+</script>
+</body>
+</html>

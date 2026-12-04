@@ -1,5 +1,6 @@
 //! Borg chain node library: development genesis and keys (`docs/design/CHAIN-C0.md`).
 
+pub mod explorer;
 pub mod objects;
 pub mod receipts;
 pub mod sidecar;

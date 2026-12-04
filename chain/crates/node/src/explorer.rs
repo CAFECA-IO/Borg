@@ -38,6 +38,17 @@ fn index_html() -> &'static str {
     })
 }
 
+/// Borg patch: pages and API routes added by the node that embeds the explorer. Called first with
+/// the chain, the path and the query; `None` falls through to the built-in routes.
+pub type Extension = Box<dyn Fn(&Arc<Chain>, &str, &str) -> Option<Response> + Send + Sync>;
+
+static EXTENSION: std::sync::OnceLock<Extension> = std::sync::OnceLock::new();
+
+/// Borg patch: installs the extension (once, before the explorer starts).
+pub fn set_extension(f: Extension) {
+    let _ = EXTENSION.set(f);
+}
+
 /// Largest page size.
 const MAX_LIMIT: usize = 50;
 
@@ -187,6 +198,12 @@ impl Explorer {
         let method = req.split_whitespace().next().unwrap_or("GET");
         let target = req.split_whitespace().nth(1).unwrap_or("/");
         let (path, query) = target.split_once('?').unwrap_or((target, ""));
+        // Borg patch: the embedding node's own pages and API.
+        if method == "GET"
+            && let Some(r) = EXTENSION.get().and_then(|f| f(&self.chain, path, query))
+        {
+            return Some(r);
+        }
         if path == "/" || path == "/index.html" || path == "/explorer" || is_page(path) {
             return Some((200, "text/html; charset=utf-8", index_html().as_bytes().to_vec()));
         }

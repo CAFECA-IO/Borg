@@ -98,6 +98,22 @@ fn contribute(root: &Path, url: &str, key_hex: &str, epoch: u64, n: usize) -> un
     out.remove(0)
 }
 
+/// 對本機的瀏覽器送一個 GET，回傳內容。
+fn http_get(port: u16, path: &str) -> String {
+    use std::io::{Read, Write};
+    let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    write!(
+        s,
+        "GET {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
+    )
+    .unwrap();
+    let mut out = String::new();
+    s.read_to_string(&mut out).unwrap();
+    out.split_once("\r\n\r\n")
+        .map(|x| x.1.to_owned())
+        .unwrap_or_default()
+}
+
 #[test]
 fn life_on_an_accelerated_devnet() {
     let Ok(bin) = std::env::var("BORG_CHAIN_BIN") else {
@@ -157,11 +173,18 @@ fn life_on_an_accelerated_devnet() {
         .local_addr()
         .unwrap()
         .port();
+    let explorer_port = TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
     let url = format!("http://127.0.0.1:{port}");
     let _node = Kill(
         Command::new(&bin)
             .args(["devnet", "--no-p2p", "--block-time", "1", "--rpc"])
             .arg(format!("127.0.0.1:{port}"))
+            .arg("--explorer")
+            .arg(format!("127.0.0.1:{explorer_port}"))
             .arg("--genesis")
             .arg(&genesis)
             .arg("--datadir")
@@ -404,8 +427,27 @@ fn life_on_an_accelerated_devnet() {
         got > 200_000 && got <= 290_000,
         "the operator received {got}"
     );
-    // 主人撥款的：活著
+    // 主人撥款的：活著；鏈把撥款與 drone 自己賺的分開記（`fundingOf`）
     let f = funded.life_of(&funded.address()).unwrap();
+    assert!(
+        f.funded >= (144 + 48 * 6) * NANITE && f.withdrawn == 0,
+        "{f:?}"
+    );
+    // 內建瀏覽器的 drone 頁（CHAIN.md §3A.1）讀到同樣的數字
+    let page = http_get(
+        explorer_port,
+        &format!("/api/borg/drone/{}", funded.address_hex()),
+    );
+    let v: serde_json::Value = serde_json::from_str(&page).unwrap();
+    assert_eq!(v["status"], 2, "{page}");
+    assert_eq!(
+        v["funded"].as_str().unwrap().parse::<u128>().unwrap(),
+        f.funded as u128 * WEI_PER_MICRO,
+        "{page}"
+    );
+    assert!(http_get(explorer_port, "/borg").contains("Borg 瀏覽器"));
+    // 貢獻者只有一開始平台撥的 144，之後的收入都是自己的
+    assert_eq!(w.funded, 144 * NANITE, "{w:?}");
     assert_eq!((f.status, f.debt), (2, 0), "{f:?}");
     assert!(f.balance >= 144 * NANITE, "{f:?}");
 }

@@ -356,6 +356,7 @@ fn main() -> Result<()> {
         }
         Command::Devnet(mut args) => {
             borg_protocol::install();
+            borg_node::explorer::install();
             // Vinculum objects (C1.5): `bolt_hostBlocks` / `bolt_getBlocks` on this node.
             let objects = borg_node::objects::ObjectStore::open(&args.datadir.join("objects"))?;
             args.host = Some(std::sync::Arc::new(objects));
@@ -367,6 +368,7 @@ fn main() -> Result<()> {
         }
         Command::Validator(mut a) => {
             borg_protocol::install();
+            borg_node::explorer::install();
             let objects = borg_node::objects::ObjectStore::open(&a.v.datadir.join("objects"))?;
             a.v.host = Some(std::sync::Arc::new(objects));
             let genesis =

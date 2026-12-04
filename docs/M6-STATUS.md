@@ -20,6 +20,7 @@
 | 身份獎勵（鏈上結算已在 C2）、基本貢獻類型 | ⏳ | |
 | 財務反思（PLAN §7.4、§7.5）：睡眠時 Kernel 對帳（不呼叫模型）：餘額變化扣掉主人撥款、加回提領才是自己的盈虧；推論花費依任務來源歸戶（主人、雇主、其他 Borg、各驅力、學習），對上別人實際付的與貢獻的單元（估計值）；規則化的建議；寫進成長報告、`memory/notes/finance.md` 與 `Finance` 事件；自己的盈虧為負而且有主動花費時，下一天的主動額度減半 | ✅ | `borg-mind::finance` 單元測試、`financial_reflection_separates_owner_funding_and_tightens_the_agenda` |
 | 生存監視器的收入缺口扣掉主人撥款、加回提領（`Survival` 事件記下累計值） | ✅ | 同上 |
-| 鏈提供主人累計的撥款與提領（`Life.funded`、`withdrawn`） | ⏳ | 協定還沒有這個檢視函式，`RpcChain` 目前回 0：在真的鏈上，主人撥款仍會被算進自己的盈虧。要加協定的檢視（對外介面，待主人決定） |
+| 鏈提供主人累計的撥款與提領：協定的 `fundingOf`（主人或平台轉入、轉給主人或控制者轉出），`RpcChain::life_of` 讀進 `Life.funded`、`withdrawn` | ✅ | 鏈：`drone_lifecycle`（`chain/crates/borg-node/tests/c1.rs`）；drone 端：`life_on_an_accelerated_devnet`（撥款的 drone 讀到累計撥款，貢獻者只有一開始的撥款）。CHAIN 0.40，主人決定 2026-12-04 |
+| 內建瀏覽器的 drone 頁（CHAIN §3A.1）：`/borg/drone/<地址>` 顯示生命狀態、自己的累計盈虧、撥款與提領 | ✅ | `life_on_an_accelerated_devnet` 檢查 `/api/borg/drone/…` 與頁面；實際畫面看過 |
 | 開發鏈加速驗收（一期 8 秒、成熟期 4 期、暫留 1 期、門檻 1 分、付費推論）：① 新生的 drone 以成熟期預支開通道、簽憑證，下限期間的憑證不能兌付；入門練習以一般認領計分 ② 存款只夠 3 天、不貢獻的：生存監視器（接真的鏈）先黃後紅，欠超過 144 後死亡 ③ 每期貢獻的：領到身份獎勵，12 期餘額 144 → 145.75（每期多出思考津貼 0.25），沒有負債 ④ 主人每期撥款的：活著 ⑤ 下限歸 0 後從餘額開通道，Locutus 兌付憑證（含 Collective 分項） | ✅ | `life_on_an_accelerated_devnet`（`crates/borg-bin/tests/life.rs`，約 2 分鐘，需 `BORG_CHAIN_BIN`）。發現並修正：低於下限的 drone 付不出 `openChannel` 的手續費（`docs/decisions/2026-12-03-open-channel-free.md`，CHAIN 0.39） |
 | 尚未涵蓋 | ⏳ | 「21 天」以 12 期加速代表；貢獻用的是測試直接放進 outbox 的單元（答案的檢查在 Kernel 的測試），沒有由模型實際解題；紅色後「以單元恢復」沒有單獨的情境（貢獻者從頭到尾沒有掉進黃色以下）；測試網抽驗待升級後做 |

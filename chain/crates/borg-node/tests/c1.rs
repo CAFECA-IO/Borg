@@ -84,6 +84,15 @@ fn drone_lifecycle() {
     let take = |amount| I::transferFromCall { drone: drone.address(), to: owner.address(), amount };
     assert!(n.proto(&owner, take(nanite(3)), false).unwrap());
     assert!(!n.proto(&owner, take(nanite(10)), false).unwrap(), "controller is bound by the floor");
+    // Owner funding and withdrawals are kept apart from what the drone earns: the platform sent
+    // 700; 20 went to the owner directly and 3 through the controller. A stranger's payment is
+    // not funding.
+    let stranger = fresh();
+    n.exec(&p, stranger.address(), nanite(5), vec![], false).unwrap();
+    assert!(n.exec(&stranger, drone.address(), nanite(2), vec![], false).unwrap());
+    assert!(n.exec(&owner, drone.address(), nanite(1) / U256::from(2), vec![], false).unwrap());
+    let f = n.call(I::fundingOfCall { drone: drone.address() });
+    assert_eq!((f.funded, f.withdrawn), (nanite(700) + nanite(1) / U256::from(2), nanite(23)));
 
     // Reassignment: the old owner's control ends immediately.
     let owner2 = fresh();

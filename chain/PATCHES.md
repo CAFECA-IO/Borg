@@ -20,4 +20,5 @@
 | `crates/node/src/devnet.rs` | `DevnetArgs.host`（`#[arg(skip)]`），交給 RPC 的 `bolt_hostBlocks`／`bolt_getBlocks` | Vinculum 物件（C1.5）：`borg-chain devnet` 以 `<datadir>/objects/` 保存 git 物件區塊 |
 | `crates/node/src/validator.rs` | `Extension` 介面（`on_tx`、`on_message`、`on_tick`）、`Validator::run_with`（`run` 不變）、`ValidatorArgs.ext`／`.host`（`#[arg(skip)]`）；交易池收單（本機與 gossip）時交給擴充、共識主題上解不出共識訊息的交給擴充並可回送、約每秒一次加入擴充的交易 | 多驗證者節點的 Borg 擴充（C1.5）：收錄回執的交換與檢舉、信標分片自動送出；`borg-chain validator` 的 Vinculum 物件保存 |
 | `crates/node/src/follow.rs` | `ValidatorArgs` 加上兩個新欄位 | 同上 |
+| `crates/node/src/explorer.rs` | `Extension` 型別、`set_extension()`；`respond()` 對 GET 先問擴充，沒有安裝或回 `None` 時照原本的路由 | 內建瀏覽器的 Borg 頁面（CHAIN.md §3A.1）：`borg-node` 提供 `/borg`、`/api/borg/…`，不改上游的頁面 |
 | `Cargo.lock` | 加入 `borg-protocol`、`borg-node` | 新 crate |

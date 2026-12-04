@@ -130,7 +130,7 @@ python3 -m sim.regress --json out.json # 另存結果
 
 drone 改由 Locutus 推論、按量付 nanite（`LOCUTUS.md`）。兩支模擬加上推論花費（`LOCUTUS = True`）：
 
-- **基本推論花費** `THINK_BASE` = 24／天（假設值，M0 實測），每天都要付；**思考津貼** `THINK_ALLOW` = 24 ÷ 0.9，只在達到貢獻門檻的日子領。
+- **基本推論花費** `THINK_BASE` = 24／天（模擬用的假設值；鏈上的 `reward.think` 已訂為 0.25，見 `docs/eval/2026-12-04-reward-think.md`，模擬尚未改用新的尺度），每天都要付；**思考津貼** `THINK_ALLOW` = 24 ÷ 0.9，只在達到貢獻門檻的日子領。
 - **委託**：執行一件委託的推論花費為報酬的 2%（不論成敗），承接前的 EV 也扣掉這筆；惡意者交付垃圾只花四分之一。
 - **刻意學習**：一天 1 nanite（練習題用離線後備模型，只有評估用 Locutus）；順便練習不花 nanite。
 - **轉出下限**仍是 `regen.maturation` × `regen.fee`：思考津貼在成熟期內就花在推論上，付給 Locutus 的款項要等下限歸 0 才兌付，所以不計入成熟期 drone 能帶走的獎勵。P-01 的成熟期獎勵改為「再生費部分 ＋ 津貼扣掉實際推論花費」。

@@ -122,7 +122,8 @@ fn seed_tree(dir: &Path) -> Result<String, String> {
 
 /// The SHA-256 id of the seed's tree: what the platform registers with `addSeed`.
 pub fn seed_tree_sha256(scratch: &Path) -> Result<[u8; 32], String> {
-    let d = scratch.join("seed-tree");
+    // 絕對路徑：git 在倉庫目錄裡執行，相對的 `GIT_INDEX_FILE` 會指到別處（`droned init --root 相對路徑`）
+    let d = std::path::absolute(scratch.join("seed-tree")).map_err(|e| e.to_string())?;
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
     git(&d, &[], &["init", "-q", "--object-format=sha256"], None)?;

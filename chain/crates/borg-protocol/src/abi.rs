@@ -162,6 +162,10 @@ alloy_sol_types::sol! {
         // Views.
         function accountOf(address account) external view returns (uint8 kind, uint8 status, uint64 ownerId, address owner, address controller, uint64 activatedEpoch, uint256 debt, uint256 floor, bytes32 anchorHead, uint64 anchorEvents);
         function limitsOf(address drone) external view returns (uint256 perTx, uint256 daily, uint256 spentThisEpoch);
+        // Cumulative nanite the drone's owner, controller or the platform sent to it (`funded`) and
+        // that left for its owner or controller, directly or by `transferFrom` (`withdrawn`). The
+        // drone's financial reflection keeps these apart from what it earned (PLAN §7.5).
+        function fundingOf(address drone) external view returns (uint256 funded, uint256 withdrawn);
         function param(string name) external view returns (uint256);
         function directive(uint8 kind, address drone) external view returns (uint64 version, uint64 blockNumber, string text);
         function epoch() external view returns (uint64 current, uint64 slots);

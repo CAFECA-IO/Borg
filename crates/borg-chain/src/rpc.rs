@@ -558,6 +558,15 @@ impl RpcChain {
             .bool(0)
             .map_err(err)?;
         let micro = |w: u128| (w / WEI_PER_MICRO).min(MicroNanite::MAX as u128) as MicroNanite;
+        // 主人（與平台）累計的撥款與提領（CHAIN.md §4.8，v0.40）；還沒升級的節點沒有這個檢視，當作 0
+        let funding = self
+            .view(eth::call("fundingOf(address)", &[Abi::addr(a)]))
+            .ok()
+            .and_then(|out| {
+                let r = Ret(&out);
+                Some((r.u128(0).ok()?, r.u128(1).ok()?))
+            })
+            .unwrap_or((0, 0));
         Ok(crate::Life {
             balance: micro(self.balance_wei(a)?),
             debt: micro(p.debt_wei),
@@ -575,9 +584,8 @@ impl RpcChain {
             missed,
             credit_available: micro(credit),
             good_standing: good,
-            // 鏈還沒有提供主人撥款與提領的累計（需要協定的檢視函式）
-            funded: 0,
-            withdrawn: 0,
+            funded: micro(funding.0),
+            withdrawn: micro(funding.1),
         })
     }
 }

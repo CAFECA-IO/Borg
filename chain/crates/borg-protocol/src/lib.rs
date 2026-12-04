@@ -460,6 +460,21 @@ pub(crate) fn controller(st: &mut Store<'_>, drone: Address) -> Result<Address, 
     Ok(if !c.is_zero() && c == owner { c } else { Address::ZERO })
 }
 
+const FUND_IN: &str = "fund.in";
+const FUND_OUT: &str = "fund.out";
+
+/// Adds to a drone's cumulative owner funding or withdrawals (`fundingOf`).
+fn add_funding(
+    st: &mut Store<'_>,
+    which: &str,
+    drone: Address,
+    amount: U256,
+) -> Result<(), String> {
+    let k = slot(which, &[drone.as_slice()]);
+    let cur = st.get(k)?;
+    st.set(k, cur + amount)
+}
+
 /// Transfer floor of `a` at the current epoch (CHAIN.md §4.8).
 pub fn floor(st: &mut Store<'_>, a: Address) -> Result<U256, String> {
     if st.acct_u64(a, Field::Kind)? != KIND_DRONE as u64
@@ -654,6 +669,10 @@ impl BorgProtocol {
                     spentThisEpoch: spent,
                 })
             }
+            Call::fundingOf(c) => I::fundingOfCall::abi_encode_returns(&I::fundingOfReturn {
+                funded: st.get(slot(FUND_IN, &[c.drone.as_slice()]))?,
+                withdrawn: st.get(slot(FUND_OUT, &[c.drone.as_slice()]))?,
+            }),
             Call::param(c) => I::paramCall::abi_encode_returns(&param(st, &c.name)?),
             Call::directive(c) => {
                 let (v, b, t, _) = dir_slots(c.kind, c.drone);
@@ -891,7 +910,8 @@ impl BorgProtocol {
                     ));
                 }
                 st.state().transfer(d, Some(r.to), r.amount)?;
-                Ok(G_WRITE)
+                add_funding(st, FUND_OUT, d, r.amount)?;
+                Ok(G_WRITE * 2)
             }
             Call::setIssuer(r) => {
                 if me != platform(st)? {
@@ -1182,6 +1202,24 @@ impl ProtocolHooks for BorgProtocol {
         }
         if class.free {
             per_epoch(&mut st, Field::FreeEpoch, Field::FreeCount, U256::from(1))?;
+        }
+        // Owner funding and withdrawals by plain transfers (CHAIN.md §4.8, `fundingOf`).
+        if let (true, false, Some(to)) = (success, tx.value.is_zero(), tx.to) {
+            let is_drone = |st: &mut Store<'_>, a: Address| -> Result<bool, String> {
+                Ok(st.acct_u64(a, Field::Kind)? == KIND_DRONE as u64)
+            };
+            if is_drone(&mut st, to)? {
+                let (owner, plat) = (owner_of(&mut st, to)?, platform(&mut st)?);
+                if sender == plat || (!owner.is_zero() && sender == owner) {
+                    add_funding(&mut st, FUND_IN, to, tx.value)?;
+                }
+            }
+            if is_drone(&mut st, sender)? {
+                let owner = owner_of(&mut st, sender)?;
+                if !owner.is_zero() && to == owner {
+                    add_funding(&mut st, FUND_OUT, sender, tx.value)?;
+                }
+            }
         }
         Ok(())
     }
