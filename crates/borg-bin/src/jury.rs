@@ -14,12 +14,11 @@
 
 use crate::genome::git;
 use crate::units::{publish, DATASET_REPO};
-use borg_chain::rpc::{key_from_hex, CaseInfo, RpcChain, CASE_AUDIT, WEI_PER_MICRO};
+use borg_chain::rpc::{
+    key_from_hex, CaseInfo, RpcChain, CASE_AUDIT, CASE_COMMISSION, WEI_PER_MICRO,
+};
 use borg_chain::Chain;
 use borg_mind::jury::{Case, Closed};
-use borg_vinculum::chain::Vinculum;
-use borg_vinculum::local::Local;
-use borg_vinculum::remote::Remote;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -35,6 +34,9 @@ struct State {
     next: u64,
     /// 還沒結案、可能和自己有關的案件。
     watch: Vec<u64>,
+    /// 已確認鏈上有自己的節點 id（委託爭議的交付以它加密給陪審）。
+    #[serde(default)]
+    node_id: bool,
 }
 
 fn jury(root: &Path) -> PathBuf {
@@ -88,28 +90,7 @@ fn fetch_unit(
         .ok_or("沒有找到這個單元的認領紀錄")?;
     let who_hex = borg_chain::eth::addr_hex(&who);
     let commit_hex = hex::encode(commit);
-    let dir = jury(root)
-        .join("repos")
-        .join(who_hex.trim_start_matches("0x"));
-    if !dir.join(".git").exists() {
-        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        git(
-            &dir,
-            &[],
-            &["init", "-q", "--object-format=sha256", "-b", "main"],
-            None,
-        )?;
-    }
-    let remote = Remote::new(
-        Vinculum::new(
-            RpcChain::connect(chain_url, key_from_hex(key_hex)?).map_err(|e| e.to_string())?,
-        ),
-        who,
-        DATASET_REPO,
-        None,
-    );
-    let mut local = Local::open(&dir.join(".git"))?;
-    remote.fetch(&mut local)?;
+    let (dir, _) = crate::units::fetch_public(root, chain_url, key_hex, &who, DATASET_REPO)?;
     let id = hex::encode(unit);
     let md = git(
         &dir,
@@ -152,6 +133,13 @@ pub fn sync(root: &Path, chain_url: &str, key_hex: &str) -> Result<Vec<String>, 
     let chain = RpcChain::connect(chain_url, key_from_hex(key_hex)?).map_err(|e| e.to_string())?;
     let me = chain.address();
     let mut st = load(root);
+    if !st.node_id {
+        let pk = borg_vinculum::escrow::public_key(&key_from_hex(key_hex)?);
+        if chain.node_id_of(&me).map_err(|e| e.to_string())? != pk {
+            chain.set_node_id(&pk).map_err(|e| e.to_string())?;
+        }
+        st.node_id = true;
+    }
     let mut log = Vec::new();
     // 1. 發現新案件
     let mut id = st.next.max(1);
@@ -164,6 +152,7 @@ pub fn sync(root: &Path, chain_url: &str, key_hex: &str) -> Result<Vec<String>, 
     st.next = id;
     save(root, &st)?;
     let height = chain.height();
+    let period = chain.param("jury.deadline").map_err(|e| e.to_string())? as u64;
     let bond_base = chain.param("jury.bond").map_err(|e| e.to_string())?;
     // 3. 迴避
     let recuse = jury(root).join("recuse");
@@ -187,14 +176,9 @@ pub fn sync(root: &Path, chain_url: &str, key_hex: &str) -> Result<Vec<String>, 
         let md = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
         let option = md
             .lines()
-            .find_map(|l| l.strip_prefix("verdict = "))
-            .map(|v| v.trim_matches('"'))
-            .and_then(|v| match v {
-                "accept" => Some(1u8),
-                "reject" => Some(2),
-                "flag" => Some(3),
-                _ => None,
-            });
+            .find_map(|l| l.strip_prefix("option = "))
+            .and_then(|v| v.trim().parse::<u8>().ok())
+            .filter(|o| (1..=5).contains(o));
         let Some(option) = option else {
             move_to(&path, "failed")?;
             continue;
@@ -241,8 +225,11 @@ pub fn sync(root: &Path, chain_url: &str, key_hex: &str) -> Result<Vec<String>, 
             Some((_, false)) if c.status == STATUS_OPEN && height <= c.deadline => {
                 if !exists_any(root, case) {
                     let bond = bond_base << (c.level.saturating_sub(1) as u32);
-                    write_inbox(root, &chain, (chain_url, key_hex), &c, height, bond)?;
-                    log.push(format!("case {case} for the kernel"));
+                    // 委託爭議要等承接方公開給陪審的金鑰；剩不到三分之一的期限就不等了
+                    let wait = (c.deadline.saturating_sub(height)) * 3 > period;
+                    if write_inbox(root, &chain, (chain_url, key_hex), &c, height, bond, wait)? {
+                        log.push(format!("case {case} for the kernel"));
+                    }
                 }
             }
             Some((_, true)) => {
@@ -274,7 +261,8 @@ fn write_inbox(
     c: &CaseInfo,
     height: u64,
     bond_wei: u128,
-) -> Result<(), String> {
+    wait_for_key: bool,
+) -> Result<bool, String> {
     let mut case = Case {
         case: c.id,
         kind: c.kind,
@@ -296,11 +284,99 @@ fn write_inbox(
             Err(e) => case.fetch_error = e,
         }
     }
+    if c.kind == CASE_COMMISSION {
+        if let Some(id) = commission_subject(&c.subject) {
+            case.commission = id;
+            match fetch_delivery(root, chain, (chain_url, key_hex), id, c.id) {
+                Ok((spec, parties, files)) => {
+                    case.spec = spec;
+                    case.parties = parties;
+                    case.delivered = files;
+                }
+                Err(Fetch::Wait(_)) if wait_for_key => return Ok(false),
+                Err(Fetch::Wait(e) | Fetch::Fail(e)) => case.fetch_error = e,
+            }
+        }
+    }
     let dir = jury(root).join("inbox");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let tmp = dir.join(format!("{}.tmp", c.id));
     std::fs::write(&tmp, case.to_toml()).map_err(|e| e.to_string())?;
-    std::fs::rename(tmp, dir.join(format!("{}.toml", c.id))).map_err(|e| e.to_string())
+    std::fs::rename(tmp, dir.join(format!("{}.toml", c.id))).map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+/// 委託爭議的對象：協定以委託編號（左補零）當案件的對象；按天雇用的爭議以 `H` 開頭，不是。
+fn commission_subject(s: &[u8; 32]) -> Option<u64> {
+    s[..24]
+        .iter()
+        .all(|b| *b == 0)
+        .then(|| u64::from_be_bytes(s[24..].try_into().expect("8 bytes")))
+}
+
+enum Fetch {
+    /// 承接方還沒公開給陪審的金鑰。
+    Wait(String),
+    Fail(String),
+}
+
+/// 委託爭議的證據：(說明, 當事人, 交付的檔案名稱)；檔案寫進 `state/jury/files/<案件>/`。
+fn fetch_delivery(
+    root: &Path,
+    chain: &RpcChain,
+    (chain_url, key_hex): (&str, &str),
+    id: u64,
+    case: u64,
+) -> Result<(String, Vec<String>, Vec<String>), Fetch> {
+    let f = |e: String| Fetch::Fail(e);
+    let c = chain
+        .commission_of(id)
+        .map_err(|e| f(e.to_string()))?
+        .ok_or_else(|| f(format!("沒有委託 #{id}")))?;
+    let vin = borg_vinculum::chain::Vinculum::new(
+        RpcChain::connect(chain_url, key_from_hex(key_hex).map_err(f)?)
+            .map_err(|e| f(e.to_string()))?,
+    );
+    let spec = String::from_utf8(vin.get_one(&c.spec).map_err(f)?)
+        .map_err(|_| f("說明不是 UTF-8".into()))?;
+    let parties = vec![
+        borg_chain::eth::addr_hex(&c.client),
+        borg_chain::eth::addr_hex(&c.provider),
+    ];
+    let env = vin.envelope(&c.result).map_err(f)?;
+    let (dir, head) = crate::units::fetch_public(
+        root,
+        chain_url,
+        key_hex,
+        &c.provider,
+        crate::commission::COMMISSION_REPO,
+    )
+    .map_err(Fetch::Wait)?;
+    let head = head.ok_or_else(|| Fetch::Wait("承接方還沒公開陪審的金鑰".into()))?;
+    let keys = git(
+        &dir,
+        &[],
+        &["show", &format!("{head}:disputes/{id}.json")],
+        None,
+    )
+    .map_err(|_| Fetch::Wait("承接方還沒公開陪審的金鑰".into()))?;
+    let keys: std::collections::BTreeMap<String, String> =
+        serde_json::from_str(&keys).map_err(|e| f(e.to_string()))?;
+    let sk = key_from_hex(key_hex).map_err(f)?;
+    let me = borg_chain::eth::addr_hex(&chain.address());
+    let k = borg_vinculum::delivery::open_key(&keys, &me, &sk)
+        .map_err(|_| Fetch::Wait("承接方還沒把金鑰交給這位陪審".into()))?;
+    let files = vin.delivery_files(&env, &k).map_err(f)?;
+    let out = jury(root).join("files").join(case.to_string());
+    let _ = std::fs::remove_dir_all(&out);
+    let mut names = Vec::new();
+    for (p, data) in files {
+        let t = out.join(&p);
+        std::fs::create_dir_all(t.parent().unwrap_or(&out)).map_err(|e| f(e.to_string()))?;
+        std::fs::write(&t, data).map_err(|e| f(e.to_string()))?;
+        names.push(p);
+    }
+    Ok((spec, parties, names))
 }
 
 fn write_closed(root: &Path, c: &CaseInfo, seat: usize) -> Result<(), String> {

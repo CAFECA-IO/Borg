@@ -277,6 +277,9 @@ fn commissions_pay_record_reopen_and_respect_assignment() {
     assert!(!s.ok(other, I::acceptCommissionCall { id }), "declined");
     assert!(s.ok(client, I::reassignCommissionCall { id, assignee: Address::ZERO }));
     assert!(s.ok(provider, I::acceptCommissionCall { id }));
+    let t = n.call(I::commissionTimesOfCall { id });
+    assert_eq!(t.deliverBlocks, 5);
+    assert!(t.accepted >= t.posted && t.posted > 0);
     assert!(s.ok(provider, I::deliverCommissionCall { id, result: B256::ZERO }));
     assert!(!s.ok(other, I::completeCommissionCall { id }), "review period");
     s.blocks(11);
@@ -378,6 +381,18 @@ fn disputes_go_to_a_jury_and_appeals_escalate() {
         let expect = (v == 2 && accurate.contains(&j.address())) as u64;
         assert_eq!(score, expect, "juror {}", j.address());
     }
+}
+
+/// A drone publishes its node id (the key deliveries are encrypted to) free of charge.
+#[test]
+fn node_ids_are_free_to_publish_and_readable() {
+    let s = Society::new();
+    let d = &s.drones[0];
+    let key = vec![2u8; 33];
+    let bal = s.n.balance(d.address());
+    assert!(s.n.proto(d, I::setNodeIdCall { nodeId: key.clone().into() }, true).unwrap());
+    assert_eq!(s.n.balance(d.address()), bal);
+    assert_eq!(s.n.call(I::nodeIdOfCall { account: d.address() }).to_vec(), key);
 }
 
 /// A drawn juror recuses before voting: no bond, no missed count, and the protocol seats a

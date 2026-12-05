@@ -152,6 +152,16 @@ pub fn view(st: &mut Store<'_>, call: &Call) -> Result<Option<Vec<u8>>, String> 
                 awardPct: st.get_u64(k(id, "award"))? as u8,
             })
         }
+        Call::commissionTimesOf(x) => {
+            let id = x.id;
+            I::commissionTimesOfCall::abi_encode_returns(&I::commissionTimesOfReturn {
+                posted: st.get_u64(k(id, "posted"))?,
+                deliverBlocks: st.get_u64(k(id, "deliver"))?,
+                accepted: st.get_u64(k(id, "accepted"))?,
+                delivered: st.get_u64(k(id, "delivered"))?,
+                rejected: st.get_u64(k(id, "rejected"))?,
+            })
+        }
         Call::workRecord(x) => {
             let (n, burnt) = work_record(st, x.account)?;
             I::workRecordCall::abi_encode_returns(&I::workRecordReturn {

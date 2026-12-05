@@ -44,7 +44,7 @@ impl Kernel {
     }
 
     /// 問一個模型一次並記錄（`on`：指定的 Locutus；None 時以裁決的方式另找一個、排除 `exclude`）。
-    fn ask_model(
+    pub(crate) fn ask_model(
         &mut self,
         now: u64,
         label: &str,

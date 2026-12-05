@@ -8,6 +8,7 @@
 //! - [`helper`]: the git remote helper protocol.
 
 pub mod chain;
+pub mod delivery;
 pub mod escrow;
 pub mod helper;
 pub mod local;

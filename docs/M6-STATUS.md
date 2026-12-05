@@ -40,3 +40,20 @@
 | `Jury` 事件：`assigned`、`recused`、`verdict`、`closed`（自己的票與最終結論是否一致） | ✅ | 同上 |
 | 開發鏈加速驗收（一期 8 秒、成熟期 1 期、再生費 1 nanite）：4 位不同主人的 drone 付滿 6 期成為 good standing；結算抽樣它們的單元、彼此審核；平台以已知答案開兩題檢查題（好單元、可直接計算的垃圾），有往來的 drone 迴避並由協定補位；好單元判 accept、垃圾判 reject；結論公開；揭露後檢查題全對、押金退回、Kernel 記下結案 | ✅ | `jury_duty_on_an_accelerated_devnet`（約 2.5 分鐘） |
 | 尚未涵蓋 | ⏳ | 真模型判斷的正確率與「把誠實的失敗判成惡意」的比例（第 3 段一起在 .147 評估）；委託爭議、`bad_faith`、一般檢舉的審理（第 3 段、Hive H3）；案件看得出是檢查題（C2-STATUS 已列） |
+
+## 第 3 段：委託
+
+> 範圍與做法：`docs/decisions/2026-12-06-commissions.md`（主人決定：交付加密、爭議時交給陪審；自動承接，主人可禁止；主人或雇主交辦的任務內可以發布）。2026-12-06。
+
+| 項目 | 狀態 | 測試或說明 |
+|---|---|---|
+| 協定：`nodeIdOf`、`commissionTimesOf`；`setNodeId` 免費（CHAIN 0.44） | ✅ | `node_ids_are_free_to_publish_and_readable`、`disputes_go_to_a_jury_and_appeals_escalate` |
+| 交付加密（`borg-vinculum::delivery`）：一次性金鑰、ChaCha20-Poly1305、分塊放進 Vinculum、信封封給讀者的公鑰 | ✅ | `bundles_and_keys_round_trip` |
+| 說明格式（`title`、`deliver`、`checks`）、手續費、EV、¼ Kelly、可行性判斷 | ✅ | `specs_need_deliverables_and_checks`、`ev_and_kelly_decide` |
+| droned 的委託同步（`commission::sync`，`chain.commission_poll_s` 預設 60 秒；`droned commission`）：節點 id、發布、從事件發現、承接與拒絕指定、加密交付、委託方解密、驗收結果上鏈、仲裁並把金鑰封給陪審、期限推進、結案交給 Kernel | ✅ | `commissions_on_an_accelerated_devnet` |
+| Kernel 承接方：指令、互動姿態、曝險上限、負債只接免保證金、可行性、EV、¼ Kelly；工作任務（`peer:<委託方>`）；交付前驗收；被退件時重跑驗收決定仲裁 | ✅ | `commissions_are_evaluated_worked_delivered_and_reviewed` |
+| Kernel 委託方：`tool commission post`（主人或雇主交辦、預算、隱私掃描、指令 `commission.post`、承接者的姿態）；照 `checks` 驗收、交付的檔案放進發布任務的工作目錄 | ✅ | 同上 |
+| 結案進互動紀錄（`Interaction`）與 `Commission` 事件 | ✅ | 同上 |
+| 陪審審委託爭議：取說明與交付、重跑驗收、比例裁定（0–100%）；承接方還沒公開金鑰時等待；雇用爭議先迴避 | ✅ | `commissions_on_an_accelerated_devnet` |
+| 開發鏈加速驗收：外包 → 承接 → 加密交付 → 驗收付款（工作紀錄 1 件、銷毀 0.2）；惡意退件 → 仲裁 → 3 位陪審判 100% → 承接方拿到報酬、記下委託方的失敗 | ✅ | `commissions_on_an_accelerated_devnet`（約 2.5 分鐘） |
+| 尚未涵蓋 | ⏳ | `bad_faith` 與先問再告的 drone 端；使用分潤（M7）；「10 隻互相委託 7 天」「小單之後大單棄單，損失不超過曝險上限」的長時間驗收；被指定時「24 小時內接受或拒絕」只有評估一次（拒絕會上鏈，接受走一般流程）；真模型的評估 |

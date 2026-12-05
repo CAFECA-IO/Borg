@@ -7,6 +7,7 @@
 
 pub mod acceptance;
 pub mod agenda;
+pub mod commission;
 pub mod contribute;
 pub mod daemon;
 pub mod decisions;
@@ -59,6 +60,14 @@ pub struct KernelConfig {
     pub model: String,
     pub default_max_steps: u32,
     pub default_budget: MicroNanite,
+    /// 委託（PLAN §7.6）：自動評估並承接公開的委託（主人指令可以 forbid `commission.accept`）。
+    pub commissions: bool,
+    /// 承接時估計行動代謝用的每步成本（micro-nanite）。
+    pub commission_step_cost: MicroNanite,
+    /// ¼ Kelly 的投入比例（`drone.toml` 的 `risk_appetite`）。
+    pub risk_appetite: f64,
+    /// 沒有預算上限的任務一次最多發布多少報酬的委託（micro-nanite）。
+    pub commission_post_max: MicroNanite,
     pub max_tokens: u32,
     pub step_timeout: Duration,
     /// 每幾次心跳錨定一次（PLAN §10.4：12 次，約 6 小時）。
@@ -134,6 +143,10 @@ impl KernelConfig {
             model: "drone-lm".into(),
             default_max_steps: 30,
             default_budget: 0,
+            commissions: true,
+            commission_step_cost: 20_000,
+            risk_appetite: 0.25,
+            commission_post_max: 48 * borg_types::NANITE,
             // 長任務常一次寫出整個腳本：1024 時 Qwen3.8 的答案被截斷，Strata 以 HTTP 502 回應（2026-11-05 長任務題組）
             max_tokens: 4096,
             step_timeout: Duration::from_secs(600),
@@ -296,6 +309,9 @@ fn tool_admin<'a>(argv: &'a [String], shell: Option<&'a str>) -> Option<(&'stati
         ["tool", "rollback", x] => Some(("rollback", (*x).to_owned())),
         ["tool", "contribute", x] => Some(("contribute", (*x).to_owned())),
         ["tool", "verdict", x] => Some(("verdict", (*x).to_owned())),
+        ["tool", "commission", "post", rest @ ..] if !rest.is_empty() => {
+            Some(("commission", rest.join(" ")))
+        }
         _ => None,
     }
 }
@@ -757,6 +773,7 @@ impl Kernel {
         self.heartbeats += 1;
         self.check_survival(now)?;
         self.take_jury_cases(now)?;
+        self.commission_heartbeat(now)?;
         // 錨定排隊（PLAN §10.5「斷網時」）：送不出去就留到下一次心跳重送，不讓心跳失敗
         if self.anchor_pending || self.heartbeats % self.cfg.anchor_every.max(1) == 0 {
             let head = self.log.head();
@@ -2679,6 +2696,14 @@ impl Kernel {
             }
             ModelAction::Run { argv, shell } => {
                 // 貢獻訓練資料（PLAN §9.6.2）由 Kernel 執行
+                // 發布委託（PLAN §7.6）由 Kernel 檢查，droned 送上鏈
+                if let Some(("commission", args)) = tool_admin(&argv, shell.as_deref()) {
+                    let obs = match self.commission_post(now, id, state, &workdir, &args)? {
+                        Ok(o) => o,
+                        Err(e) => format!("{ERROR_PREFIX}tool commission post：{e}"),
+                    };
+                    return Ok((obs, None, None));
+                }
                 // 陪審的結論（PLAN §9.6.4）由 Kernel 收下，droned 送出 attest
                 if let Some(("verdict", file)) = tool_admin(&argv, shell.as_deref()) {
                     let obs = match self.jury_verdict(now, id, state, &workdir, &file)? {

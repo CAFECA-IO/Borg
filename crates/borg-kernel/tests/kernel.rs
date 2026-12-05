@@ -4419,6 +4419,186 @@ fn contribute_checks_training_value_and_runs_the_frontier_check() {
         .any(|e| matches!(&e.body, EventBody::Contribution { kind, .. } if kind == "correction")));
 }
 
+/// 委託（PLAN §7.6；M6 第 3 段）：承接方評估公開委託（可行性、EV、¼ Kelly、互動姿態），開工作任務，驗收通過
+/// 才交付；被退件時自己重跑驗收決定要不要申請仲裁。委託方在主人交辦的任務裡發布（報酬算進預算），收到交付
+/// 依 checks 驗收。結案記成互動紀錄。
+#[test]
+fn commissions_are_evaluated_worked_delivered_and_reviewed() {
+    let spec = "---\ntitle = \"寫問候\"\ndeliver = [\"hello.txt\"]\nchecks = [\"grep -q 你好 hello.txt\"]\n---\n\n寫一個 hello.txt，內容要有「你好」。\n";
+    let mut k = kernel(
+        "commission",
+        chain_with_directive(),
+        vec![Script::new(
+            "loc",
+            &[
+                // 委託 7 的可行性：做得到
+                r#"{"p":0.9,"steps":4,"why":"簡單"}"#,
+                // 委託 8：要押 40 nanite、成功機率低
+                r#"{"p":0.3,"steps":4,"why":"不確定"}"#,
+                // 委託 7 的工作任務
+                r#"{"action":"write","path":"hello.txt","content":"你好，世界"}"#,
+                r#"{"action":"run","argv":["cat","hello.txt"]}"#,
+                r#"{"action":"done","summary":"寫好了"}"#,
+                // 主人交辦的任務：發布委託
+                r#"{"action":"write","path":"job.md","content":"---\ntitle = \"翻譯\"\ndeliver = [\"out.txt\"]\nchecks = [\"test -s out.txt\"]\n---\n\n把 in.txt 翻成英文。\n"}"#,
+                r#"{"action":"run","argv":["tool","commission","post","job.md","60"]}"#,
+                r#"{"action":"run","argv":["tool","commission","post","job.md","5","2"]}"#,
+                r#"{"action":"done","summary":"已發布"}"#,
+            ],
+        )],
+        Box::new(LocalExecutor),
+    );
+    let dir = k.cfg.state_dir.join("commission");
+    let offer = |id: u64, reward: u64, deposit: u64| borg_mind::commission::Offer {
+        id,
+        client: "0xC11E47".into(),
+        reward: reward * NANITE,
+        deposit: deposit * NANITE,
+        deliver_blocks: 600,
+        spec: spec.into(),
+        free: 100 * NANITE,
+        ..Default::default()
+    };
+    std::fs::create_dir_all(dir.join("offers")).unwrap();
+    std::fs::write(dir.join("offers/7.toml"), offer(7, 10, 0).to_toml()).unwrap();
+    std::fs::write(dir.join("offers/8.toml"), offer(8, 200, 40).to_toml()).unwrap();
+    // 委託方有公開紅旗的不評估就拒絕（不問模型）
+    let mut red = offer(9, 10, 0);
+    red.public_red = true;
+    std::fs::write(dir.join("offers/9.toml"), red.to_toml()).unwrap();
+    k.heartbeat(2).unwrap();
+    assert!(dir.join("accept/7").exists());
+    assert!(!dir.join("accept/8").exists() && !dir.join("accept/9").exists());
+    let ev = |k: &Kernel| -> Vec<(u64, String, String)> {
+        k.log()
+            .events()
+            .iter()
+            .filter_map(|e| match &e.body {
+                EventBody::Commission { id, action, detail } => {
+                    Some((*id, action.clone(), detail.clone()))
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    let e = ev(&k);
+    assert!(
+        e.iter()
+            .any(|(i, a, d)| *i == 8 && a == "declined" && d.contains("Kelly")),
+        "{e:?}"
+    );
+    assert!(
+        e.iter()
+            .any(|(i, a, d)| *i == 9 && a == "declined" && d.contains("紅")),
+        "{e:?}"
+    );
+
+    // 上鏈承接後：工作任務 → 驗收 → 交付
+    let mut acc = offer(7, 10, 0);
+    acc.deadline = 900;
+    std::fs::create_dir_all(dir.join("accepted")).unwrap();
+    std::fs::write(dir.join("accepted/7.toml"), acc.to_toml()).unwrap();
+    k.heartbeat(3).unwrap();
+    let work = k.active_tasks()[0].clone();
+    assert_eq!(k.task(&work).unwrap().from, "peer:0xc11e47");
+    let _ = k.run_task(|| 4, &work);
+    k.heartbeat(5).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(dir.join("deliver/7/hello.txt")).unwrap(),
+        "你好，世界"
+    );
+    assert!(dir.join("deliver/7.toml").exists());
+    assert!(ev(&k).iter().any(|(i, a, _)| *i == 7 && a == "delivering"));
+
+    // 被退件：自己交付的檔案通過驗收 → 申請仲裁
+    std::fs::create_dir_all(dir.join("deliver/sent")).unwrap();
+    std::fs::rename(dir.join("deliver/7"), dir.join("deliver/sent/7")).unwrap();
+    let note = |id: u64| borg_mind::commission::Note {
+        id,
+        peer: "0xC11E47".into(),
+        spec: spec.into(),
+        ..Default::default()
+    };
+    std::fs::create_dir_all(dir.join("rejected")).unwrap();
+    std::fs::write(dir.join("rejected/7.toml"), note(7).to_toml()).unwrap();
+    k.heartbeat(6).unwrap();
+    assert!(dir.join("dispute/7").exists());
+
+    // 委託方：主人交辦的任務裡發布（超過預算的被擋）
+    let owner = k
+        .create_task(7, "請別的 Borg 翻譯 in.txt", "owner", None, None)
+        .unwrap();
+    let _ = k.run_task(|| 8, &owner);
+    let obs = observations(&k, &owner);
+    assert!(obs[1].contains("超過這個任務剩下的預算"), "{}", obs[1]);
+    assert!(obs[2].contains("已交給 droned 發布"), "{}", obs[2]);
+    let req = borg_mind::commission::PostRequest::parse(
+        &std::fs::read_to_string(dir.join(format!("post/{owner}-1.toml"))).unwrap(),
+    )
+    .unwrap();
+    assert_eq!((req.reward, req.deliver_blocks), (5 * NANITE, 1200));
+
+    // 收到交付：驗收通過就付款，檔案放進發布任務的工作目錄；沒通過就退件
+    let jspec = "---\ntitle = \"翻譯\"\ndeliver = [\"out.txt\"]\nchecks = [\"test -s out.txt\"]\n---\n\n把 in.txt 翻成英文。\n";
+    for (id, content) in [(11u64, "hello"), (12, "")] {
+        let files = dir.join(format!("received/{id}"));
+        std::fs::create_dir_all(&files).unwrap();
+        std::fs::write(files.join("out.txt"), content).unwrap();
+        let n = borg_mind::commission::Note {
+            id,
+            peer: "0xBEEF".into(),
+            task: owner.clone(),
+            spec: jspec.into(),
+            ..Default::default()
+        };
+        std::fs::write(dir.join(format!("received/{id}.toml")), n.to_toml()).unwrap();
+    }
+    k.heartbeat(9).unwrap();
+    assert!(dir.join("approve/11").exists() && dir.join("reject/12").exists());
+    assert_eq!(
+        std::fs::read_to_string(k.workdir(&owner).join("commissions/11/out.txt")).unwrap(),
+        "hello"
+    );
+
+    // 結案：對方的表現進互動紀錄
+    std::fs::create_dir_all(dir.join("closed")).unwrap();
+    let closed = |id: u64, role: &str, outcome: &str, peer: &str| borg_mind::commission::Note {
+        id,
+        peer: peer.into(),
+        role: role.into(),
+        outcome: outcome.into(),
+        reward: 10 * NANITE,
+        ..Default::default()
+    };
+    std::fs::write(
+        dir.join("closed/11.toml"),
+        closed(11, "client", "completed", "0xBEEF").to_toml(),
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("closed/13.toml"),
+        closed(13, "client", "reopened", "0xDEAD").to_toml(),
+    )
+    .unwrap();
+    k.heartbeat(10).unwrap();
+    let inter: Vec<(String, String)> = k
+        .log()
+        .events()
+        .iter()
+        .filter_map(|e| match &e.body {
+            EventBody::Interaction { peer, outcome, .. } => Some((peer.clone(), outcome.clone())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        inter,
+        [
+            ("0xbeef".to_owned(), "success".to_owned()),
+            ("0xdead".to_owned(), "failure".to_owned())
+        ]
+    );
+}
+
 /// 陪審（PLAN §9.6.4；M6 第 2 段）：droned 放進 inbox 的抽樣審核，Kernel 先做標準檢查再開陪審任務（值勤，
 /// 排在其他任務前面）；模型以 `tool verdict` 交出結論，寫進 `state/jury/verdicts/`。不是抽樣審核的案件迴避；
 /// 結案結果記成 `Jury` 事件。

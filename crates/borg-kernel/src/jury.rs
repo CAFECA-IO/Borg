@@ -92,6 +92,10 @@ impl Kernel {
                 self.jury_log(now, None, case.case, "recused", why, None)?;
                 continue;
             }
+            if case.kind == jm::KIND_COMMISSION {
+                self.open_commission_case(now, &case, &from)?;
+                continue;
+            }
             let report = jm::report(&self.jury_checks(now, &case)?);
             let request = jm::request(&case, &report);
             let id = self.create_task(now, &request, &from, Some(24), None)?;
@@ -131,28 +135,106 @@ impl Kernel {
         Ok(())
     }
 
+    /// 委託爭議：交付的檔案放進工作目錄 `delivered/`、重跑說明的驗收指令，再開陪審任務。
+    fn open_commission_case(
+        &mut self,
+        now: u64,
+        case: &Case,
+        from: &str,
+    ) -> Result<(), KernelError> {
+        let files = self.jury_dir("files").join(case.case.to_string());
+        let mut report = Vec::new();
+        let spec = borg_mind::commission::Spec::parse(&case.spec);
+        let scratch = self.jury_dir("review").join(case.case.to_string());
+        let _ = std::fs::remove_dir_all(&scratch);
+        match (&spec, files.is_dir()) {
+            (Ok(s), true) => {
+                copy_tree(&files, &scratch)?;
+                let genome = self.cfg.genome_dir.clone();
+                for (i, c) in s.header.checks.iter().enumerate() {
+                    let r = self.rerun_output(
+                        now,
+                        &format!("jury-{}.check{i}", case.case),
+                        c,
+                        &scratch,
+                        &genome,
+                    )?;
+                    report.push(Check {
+                        tool: "data-verify",
+                        result: match &r {
+                            Some((true, _)) => PASS,
+                            Some((false, _)) => FAIL,
+                            None => UNABLE,
+                        },
+                        detail: format!(
+                            "`{c}`{}",
+                            match r {
+                                Some((false, out)) => format!(
+                                    "：{}",
+                                    out.trim().chars().take(200).collect::<String>()
+                                ),
+                                _ => String::new(),
+                            }
+                        ),
+                    });
+                }
+                for f in &s.header.deliver {
+                    if !scratch.join(f).is_file() {
+                        report.push(Check {
+                            tool: "data-rules",
+                            result: FAIL,
+                            detail: format!("說明要求的檔案 {f} 沒有交付"),
+                        });
+                    }
+                }
+            }
+            (Err(e), _) => report.push(Check {
+                tool: "data-rules",
+                result: UNABLE,
+                detail: format!("說明看不懂：{e}"),
+            }),
+            _ => report.push(Check {
+                tool: "data-rules",
+                result: UNABLE,
+                detail: format!("取不到交付的檔案：{}", case.fetch_error),
+            }),
+        }
+        let _ = std::fs::remove_dir_all(&scratch);
+        let request = jm::commission_request(case, &jm::report(&report));
+        let id = self.create_task(now, &request, from, Some(24), None)?;
+        let wd = self.workdir(&id);
+        std::fs::write(wd.join("spec.md"), &case.spec)?;
+        if files.is_dir() {
+            copy_tree(&files, &wd.join("delivered"))?;
+        }
+        self.jury_log(now, Some(&id), case.case, "assigned", id.clone(), None)
+    }
+
     /// 要迴避的原因；不必迴避時 None。
     fn jury_recusal(&self, case: &Case) -> Option<String> {
-        if case.kind != jm::KIND_AUDIT {
+        let commission = case.kind == jm::KIND_COMMISSION && case.commission != 0;
+        if case.kind != jm::KIND_AUDIT && !commission {
             return Some(format!(
-                "案件種類 {}：目前只審抽樣審核（委託爭議在 M6 第 3 段、檢舉在 Hive H3）",
+                "案件種類 {}：目前審抽樣審核與委託爭議（雇用爭議在 M6 第 4 段、檢舉在 Hive H3）",
                 case.kind
             ));
         }
         if !self.contribute_allowed() {
             return Some("主人禁止 data.contribute：陪審也不參與".into());
         }
-        let peer = format!(
-            "{}{}",
-            crate::peers::PEER_FROM,
-            case.contributor.to_lowercase()
-        );
-        let busy = !case.contributor.is_empty()
-            && self
-                .active_tasks()
-                .iter()
-                .any(|t| self.task(t).is_ok_and(|s| s.from.to_lowercase() == peer));
-        busy.then(|| "與貢獻者有進行中的往來（私人迴避）".into())
+        let mut parties: Vec<String> = case.parties.clone();
+        if !case.contributor.is_empty() {
+            parties.push(case.contributor.clone());
+        }
+        let peers: Vec<String> = parties
+            .iter()
+            .map(|p| format!("{}{}", crate::peers::PEER_FROM, p.to_lowercase()))
+            .collect();
+        let busy = self.active_tasks().iter().any(|t| {
+            self.task(t)
+                .is_ok_and(|s| peers.contains(&s.from.to_lowercase()))
+        });
+        busy.then(|| "與當事人有進行中的往來（私人迴避）".into())
     }
 
     /// 標準檢查（PLAN §9.6.4 的標準工具；確定性，不呼叫模型）。
@@ -365,7 +447,11 @@ impl Kernel {
             Ok(t) => t,
             Err(e) => return Ok(Err(format!("{file}：{e}"))),
         };
-        let v = match jm::parse_verdict(&text) {
+        let kind = std::fs::read_to_string(self.jury_dir("cases").join(format!("{case_no}.toml")))
+            .ok()
+            .and_then(|t| Case::parse(&t).ok())
+            .map_or(jm::KIND_AUDIT, |c| c.kind);
+        let v = match jm::parse_verdict_for(kind, &text) {
             Ok(v) => v,
             Err(e) => return Ok(Err(e)),
         };
@@ -391,14 +477,29 @@ impl Kernel {
             Some(id),
             case_no,
             "verdict",
-            jm::option_name(v.option).into(),
+            jm::option_name_of(kind, v.option).into(),
             Some(h),
         )?;
         Ok(Ok(format!(
             "已收下案件 #{case_no} 的結論 {}（{} 項發現）；droned 會在期限內送出 attest、押 {} nanite，並公開結論。",
-            jm::option_name(v.option),
+            jm::option_name_of(kind, v.option),
             v.findings.len(),
             case.bond as f64 / 1_000_000.0
         )))
     }
+}
+
+/// 複製目錄（只有一般檔案與子目錄）。
+fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for e in std::fs::read_dir(from)?.flatten() {
+        let p = e.path();
+        let t = to.join(e.file_name());
+        if p.is_dir() {
+            copy_tree(&p, &t)?;
+        } else if p.is_file() {
+            std::fs::copy(&p, &t)?;
+        }
+    }
+    Ok(())
 }

@@ -143,6 +143,34 @@ pub struct ChannelInfo {
     pub status: u8,
 }
 
+/// 委託的狀態（協定 `commission.rs`）。
+pub const CM_OPEN: u8 = 1;
+pub const CM_ASSIGNED: u8 = 2;
+pub const CM_DELIVERED: u8 = 3;
+pub const CM_COMPLETED: u8 = 4;
+pub const CM_REJECTED: u8 = 5;
+pub const CM_DISPUTED: u8 = 6;
+pub const CM_CANCELLED: u8 = 7;
+pub const CM_RESOLVED: u8 = 8;
+
+/// 委託（`commissionOf`；CHAIN.md §4.1）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CommissionInfo {
+    pub id: u64,
+    pub client: Addr,
+    pub provider: Addr,
+    pub assignee: Addr,
+    pub reward_wei: u128,
+    pub deposit_wei: u128,
+    pub status: u8,
+    /// 說明的內容雜湊（Vinculum 物件）。
+    pub spec: [u8; 32],
+    /// 交付的信封（Vinculum 物件）。
+    pub result: [u8; 32],
+    pub case_id: u64,
+    pub award_pct: u8,
+}
+
 /// 單元的認領紀錄：(貢獻者, 資料集倉庫, commit)。
 pub type UnitClaim = (Addr, [u8; 32], [u8; 32]);
 
@@ -785,6 +813,203 @@ impl RpcChain {
             ),
             &[b"jury.attest", &case.to_be_bytes()],
         )
+    }
+
+    /// 委託；不存在時 None。
+    pub fn commission_of(&self, id: u64) -> Result<Option<CommissionInfo>, ChainError> {
+        let out = self.view(eth::call("commissionOf(uint64)", &[Abi::uint(id as u128)]))?;
+        let r = Ret(&out);
+        let status = r.u64(5).map_err(err)? as u8;
+        if status == 0 {
+            return Ok(None);
+        }
+        Ok(Some(CommissionInfo {
+            id,
+            client: r.addr(0).map_err(err)?,
+            provider: r.addr(1).map_err(err)?,
+            assignee: r.addr(2).map_err(err)?,
+            reward_wei: r.u128(3).map_err(err)?,
+            deposit_wei: r.u128(4).map_err(err)?,
+            status,
+            spec: r.word(6).map_err(err)?,
+            result: r.word(7).map_err(err)?,
+            case_id: r.u64(8).map_err(err)?,
+            award_pct: r.u64(9).map_err(err)? as u8,
+        }))
+    }
+
+    /// 發布委託（報酬鎖進協定）；`deposit_wei` 為 None 時用預設（`commission.deposit`）；`idem` 區分同一份說明的
+    /// 不同發布。回傳編號。
+    pub fn post_commission(
+        &self,
+        spec: &[u8; 32],
+        reward_wei: u128,
+        deposit_wei: Option<u128>,
+        assignee: Option<&Addr>,
+        deliver_blocks: u64,
+        idem: &[u8],
+    ) -> Result<u64, ChainError> {
+        let deposit = match deposit_wei {
+            Some(d) => Abi::uint(d),
+            None => Abi::Word([0xff; 32]),
+        };
+        self.proto_tx(
+            eth::call(
+                "postCommission(bytes32,uint256,uint256,address,uint64,bool)",
+                &[
+                    Abi::Word(*spec),
+                    Abi::uint(reward_wei),
+                    deposit,
+                    Abi::addr(assignee.unwrap_or(&[0u8; 20])),
+                    Abi::uint(deliver_blocks as u128),
+                    Abi::uint(0),
+                ],
+            ),
+            &[b"cm.post", spec, idem],
+        )?;
+        let mine = self.commissions_posted(0, Some(&self.address()))?;
+        let id = mine
+            .iter()
+            .rev()
+            .map(|(id, _)| *id)
+            .find(|id| {
+                self.commission_of(*id)
+                    .ok()
+                    .flatten()
+                    .is_some_and(|c| c.spec == *spec)
+            })
+            .ok_or_else(|| err("the posted commission was not found"))?;
+        Ok(id)
+    }
+
+    /// `CommissionPosted` 事件：(編號, 區塊)，從 `from_block` 起；`client` 只看這位委託方的。
+    pub fn commissions_posted(
+        &self,
+        from_block: u64,
+        client: Option<&Addr>,
+    ) -> Result<Vec<(u64, u64)>, ChainError> {
+        let topic = eth::keccak(b"CommissionPosted(uint64,address,uint256,address)");
+        let mut topics = vec![
+            serde_json::json!(format!("0x{}", hex::encode(topic))),
+            serde_json::Value::Null,
+        ];
+        if let Some(c) = client {
+            topics.push(serde_json::json!(format!(
+                "0x{}",
+                hex::encode(eth::word_addr(c))
+            )));
+        }
+        let logs = self.rpc(
+            "eth_getLogs",
+            serde_json::json!([{
+                "fromBlock": format!("0x{from_block:x}"),
+                "toBlock": "latest",
+                "address": eth::addr_hex(&PROTOCOL),
+                "topics": topics,
+            }]),
+        )?;
+        let mut out = Vec::new();
+        for l in logs.as_array().into_iter().flatten() {
+            let id = l["topics"][1]
+                .as_str()
+                .and_then(h32)
+                .map(|w| u64::from_be_bytes(w[24..].try_into().expect("8 bytes")));
+            let block = hex_u128(&l["blockNumber"]).unwrap_or(0) as u64;
+            if let Some(id) = id {
+                out.push((id, block));
+            }
+        }
+        Ok(out)
+    }
+
+    fn cm(&self, sig: &str, id: u64, extra: Option<&[u8; 32]>) -> Result<(), ChainError> {
+        let mut args = vec![Abi::uint(id as u128)];
+        if let Some(w) = extra {
+            args.push(Abi::Word(*w));
+        }
+        self.proto_tx(eth::call(sig, &args), &[sig.as_bytes(), &id.to_be_bytes()])
+    }
+
+    /// 承接（押保證金）。
+    pub fn accept_commission(&self, id: u64) -> Result<(), ChainError> {
+        self.cm("acceptCommission(uint64)", id, None)
+    }
+    pub fn decline_commission(&self, id: u64) -> Result<(), ChainError> {
+        self.cm("declineCommission(uint64)", id, None)
+    }
+    /// 交付：`result` 是信封的內容雜湊。
+    pub fn deliver_commission(&self, id: u64, result: &[u8; 32]) -> Result<(), ChainError> {
+        self.cm("deliverCommission(uint64,bytes32)", id, Some(result))
+    }
+    pub fn approve_commission(&self, id: u64) -> Result<(), ChainError> {
+        self.cm("approveCommission(uint64)", id, None)
+    }
+    pub fn reject_commission(&self, id: u64) -> Result<(), ChainError> {
+        self.cm("rejectCommission(uint64)", id, None)
+    }
+    pub fn dispute_commission(&self, id: u64) -> Result<(), ChainError> {
+        self.cm("disputeCommission(uint64)", id, None)
+    }
+    pub fn cancel_commission(&self, id: u64) -> Result<(), ChainError> {
+        self.cm("cancelCommission(uint64)", id, None)
+    }
+
+    /// 期限推進（驗收期過後完成、逾期重開、不爭議的退件結算）：可以時才送出。
+    pub fn advance_commission(&self, id: u64, status: u8) -> Result<bool, ChainError> {
+        let sig = match status {
+            CM_DELIVERED => "completeCommission(uint64)",
+            CM_ASSIGNED => "reopenCommission(uint64)",
+            CM_REJECTED => "settleRejected(uint64)",
+            _ => return Ok(false),
+        };
+        self.try_proto(
+            eth::call(sig, &[Abi::uint(id as u128)]),
+            &[
+                sig.as_bytes(),
+                &id.to_be_bytes(),
+                &self.height().to_be_bytes(),
+            ],
+        )
+    }
+
+    /// 委託的時間（區塊）：(發布, 交付期限的區塊數, 承接, 交付, 退件)。
+    pub fn commission_times(&self, id: u64) -> Result<(u64, u64, u64, u64, u64), ChainError> {
+        let out = self.view(eth::call(
+            "commissionTimesOf(uint64)",
+            &[Abi::uint(id as u128)],
+        ))?;
+        let r = Ret(&out);
+        let g = |i| r.u64(i).map_err(err);
+        Ok((g(0)?, g(1)?, g(2)?, g(3)?, g(4)?))
+    }
+
+    /// 帳戶有沒有成立的事件（`flag`、`bad_faith`、詐欺；`incidentsOf` 不是空的）。
+    pub fn has_incidents(&self, a: &Addr) -> Result<bool, ChainError> {
+        let out = self.view(eth::call("incidentsOf(address)", &[Abi::addr(a)]))?;
+        Ok(!Ret(&out).bytes(0).map_err(err)?.is_empty())
+    }
+
+    /// 帳戶的節點 id（drone 是目前簽署金鑰的壓縮公鑰，交付以它加密）。
+    pub fn node_id_of(&self, a: &Addr) -> Result<Vec<u8>, ChainError> {
+        Ret(&self.view(eth::call("nodeIdOf(address)", &[Abi::addr(a)]))?)
+            .bytes(0)
+            .map_err(err)
+    }
+
+    /// 發布自己的節點 id（免費配額內）。
+    pub fn set_node_id(&self, id: &[u8]) -> Result<(), ChainError> {
+        self.proto_tx_with(
+            eth::call("setNodeId(bytes)", &[Abi::Bytes(id.to_vec())]),
+            &[b"node-id", id],
+            true,
+        )
+    }
+
+    /// 工作紀錄：近 30 期完成的付費委託數與銷毀的手續費（wei）。
+    pub fn work_record(&self, a: &Addr) -> Result<(u64, u128), ChainError> {
+        let out = self.view(eth::call("workRecord(address)", &[Abi::addr(a)]))?;
+        let r = Ret(&out);
+        Ok((r.u64(0).map_err(err)?, r.u128(1).map_err(err)?))
     }
 
     /// 投票期限已到或全部投完時決定案件；可以決定時才送出（先以 `eth_call` 試算）。

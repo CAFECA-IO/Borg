@@ -97,7 +97,28 @@ pub fn publish(
     content: &str,
     message: &str,
 ) -> Result<String, String> {
-    let dir = root.join("state").join("dataset");
+    publish_to(
+        root,
+        chain_url,
+        key_hex,
+        (DATASET_REPO, REPO_DATASET, "per-unit"),
+        rel,
+        content,
+        message,
+    )
+}
+
+/// 寫進自己的公開倉庫 `borg://<自己>/<名稱>`（本機在 `state/<名稱>`）並推送；回傳 HEAD。
+pub fn publish_to(
+    root: &Path,
+    chain_url: &str,
+    key_hex: &str,
+    (repo, kind, license): (&str, u8, &str),
+    rel: &str,
+    content: &str,
+    message: &str,
+) -> Result<String, String> {
+    let dir = root.join("state").join(repo);
     if !dir.join(".git").exists() {
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         git(
@@ -117,7 +138,7 @@ pub fn publish(
     let head = git(&dir, &[], &["rev-parse", "HEAD"], None)?;
     let chain = RpcChain::connect(chain_url, key_from_hex(key_hex)?).map_err(|e| e.to_string())?;
     let me = chain.address();
-    let remote = Remote::new(Vinculum::new(chain), me, DATASET_REPO, None);
+    let remote = Remote::new(Vinculum::new(chain), me, repo, None);
     let mut local = Local::open(&dir.join(".git"))?;
     remote.push(
         &mut local,
@@ -127,12 +148,47 @@ pub fn publish(
             force: false,
         }],
         Some(&CreateAs {
-            kind: REPO_DATASET,
+            kind,
             private: false,
-            license: "per-unit".into(),
+            license: license.into(),
         }),
     )?;
     Ok(head.trim().to_owned())
+}
+
+/// 取回別人的公開倉庫 `borg://<owner>/<名稱>`（本機在 `state/peer-repos/<owner>/<名稱>`）；回傳本機目錄與遠端
+/// main 的 commit（倉庫是空的時 None）。
+pub fn fetch_public(
+    root: &Path,
+    chain_url: &str,
+    key_hex: &str,
+    owner: &[u8; 20],
+    repo: &str,
+) -> Result<(PathBuf, Option<String>), String> {
+    let dir = root
+        .join("state")
+        .join("peer-repos")
+        .join(hex::encode(owner))
+        .join(repo);
+    if !dir.join(".git").exists() {
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        git(
+            &dir,
+            &[],
+            &["init", "-q", "--object-format=sha256", "-b", "main"],
+            None,
+        )?;
+    }
+    let chain = RpcChain::connect(chain_url, key_from_hex(key_hex)?).map_err(|e| e.to_string())?;
+    let remote = Remote::new(Vinculum::new(chain), *owner, repo, None);
+    let mut local = Local::open(&dir.join(".git"))?;
+    remote.fetch(&mut local)?;
+    let head = remote
+        .list(local.format)?
+        .into_iter()
+        .find(|(n, _)| n == "refs/heads/main")
+        .map(|(_, h)| hex::encode(h));
+    Ok((dir, head))
 }
 
 /// 送出 outbox 裡的所有單元。

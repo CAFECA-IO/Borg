@@ -69,6 +69,7 @@ alloy_sol_types::sol! {
         function setGuardians(bytes guardians) external;
         function rotateKey(address drone, address newKey) external;
         function setNodeId(bytes nodeId) external;
+        function nodeIdOf(address account) external view returns (bytes nodeId);
         function approveRecovery(address drone, address newKey) external;
         function cancelRecovery(address drone) external;
         function completeRecovery(address drone) external;
@@ -109,6 +110,7 @@ alloy_sol_types::sol! {
         function reopenCommission(uint64 id) external;
         function cancelCommission(uint64 id) external;
         function commissionOf(uint64 id) external view returns (address client, address provider, address assignee, uint256 reward, uint256 deposit, uint8 status, bytes32 spec, bytes32 result, uint64 caseId, uint8 awardPct);
+        function commissionTimesOf(uint64 id) external view returns (uint64 posted, uint64 deliverBlocks, uint64 accepted, uint64 delivered, uint64 rejected);
         function workRecord(address account) external view returns (uint64 completed, uint256 feesBurnt);
 
         // Locutus stake, InferChannel and fraud (CHAIN.md §4.11; C2).

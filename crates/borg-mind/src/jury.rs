@@ -14,6 +14,8 @@ pub const JURY_FROM: &str = "duty:jury:";
 
 /// 案件種類（協定的 `KIND_*`）。
 pub const KIND_AUDIT: u8 = 1;
+/// 委託爭議（選項 1–5 是給承接方報酬的 0、25、50、75、100%）。
+pub const KIND_COMMISSION: u8 = 2;
 
 /// 抽樣審核的選項（協定的 `ACCEPT`、`REJECT`、`FLAG`）。
 pub const ACCEPT: u8 = 1;
@@ -50,6 +52,16 @@ pub struct Case {
     /// 貢獻者資料集裡其他單元的（編號, 問題），近似重複用。
     #[serde(default)]
     pub others: Vec<(String, String)>,
+    /// 委託爭議：委託編號、說明原文與交付的檔案（droned 解密放在 `state/jury/files/<案件>/`）。
+    #[serde(default)]
+    pub commission: u64,
+    #[serde(default)]
+    pub spec: String,
+    #[serde(default)]
+    pub delivered: Vec<String>,
+    /// 當事人（委託方、承接方），私人迴避用。
+    #[serde(default)]
+    pub parties: Vec<String>,
 }
 
 impl Case {
@@ -87,7 +99,22 @@ pub fn case_of(from: &str) -> Option<u64> {
     from.strip_prefix(JURY_FROM)?.parse().ok()
 }
 
-/// 選項的名稱。
+/// 案件種類的選項名稱。
+pub fn option_name_of(kind: u8, o: u8) -> &'static str {
+    if kind == KIND_COMMISSION {
+        return match o {
+            1 => "0%",
+            2 => "25%",
+            3 => "50%",
+            4 => "75%",
+            5 => "100%",
+            _ => "?",
+        };
+    }
+    option_name(o)
+}
+
+/// 抽樣審核的選項名稱。
 pub fn option_name(o: u8) -> &'static str {
     match o {
         ACCEPT => "accept",
@@ -104,8 +131,13 @@ pub struct Verdict {
     pub findings: Vec<String>,
 }
 
-/// 解析結論檔。
+/// 解析結論檔（抽樣審核）。
 pub fn parse_verdict(text: &str) -> Result<Verdict, String> {
+    parse_verdict_for(KIND_AUDIT, text)
+}
+
+/// 解析結論檔：抽樣審核寫 accept／reject／flag，委託爭議寫給承接方的比例（0%、25%、50%、75%、100%）。
+pub fn parse_verdict_for(kind: u8, text: &str) -> Result<Verdict, String> {
     let mut lines = text.lines().map(str::trim).filter(|l| !l.is_empty());
     let first = lines.next().ok_or("結論檔是空的")?;
     let word = first
@@ -113,12 +145,24 @@ pub fn parse_verdict(text: &str) -> Result<Verdict, String> {
         .split_once(['：', ':'])
         .filter(|(k, _)| k.trim() == "結論" || k.trim().eq_ignore_ascii_case("verdict"))
         .map(|(_, v)| v.trim().to_lowercase())
-        .ok_or("第一行要寫「結論：accept」「結論：reject」或「結論：flag」")?;
-    let option = match word.split_whitespace().next().unwrap_or("") {
-        "accept" | "接受" => ACCEPT,
-        "reject" | "退回" => REJECT,
-        "flag" | "投毒" => FLAG,
-        w => return Err(format!("結論「{w}」：只能是 accept、reject 或 flag")),
+        .ok_or(if kind == KIND_COMMISSION {
+            "第一行要寫「結論：100%」這樣的比例（給承接方報酬的 0%、25%、50%、75% 或 100%）"
+        } else {
+            "第一行要寫「結論：accept」「結論：reject」或「結論：flag」"
+        })?;
+    let w = word.split_whitespace().next().unwrap_or("");
+    let option = if kind == KIND_COMMISSION {
+        match w.trim_end_matches(['%', '％']).parse::<u8>() {
+            Ok(p) if p <= 100 && p % 25 == 0 => p / 25 + 1,
+            _ => return Err(format!("結論「{w}」：只能是 0%、25%、50%、75% 或 100%")),
+        }
+    } else {
+        match w {
+            "accept" | "接受" => ACCEPT,
+            "reject" | "退回" => REJECT,
+            "flag" | "投毒" => FLAG,
+            w => return Err(format!("結論「{w}」：只能是 accept、reject 或 flag")),
+        }
     };
     let findings: Vec<String> = lines
         .filter_map(|l| l.strip_prefix("- ").or_else(|| l.strip_prefix("* ")))
@@ -137,10 +181,11 @@ pub fn parse_verdict(text: &str) -> Result<Verdict, String> {
 /// 公開的結論紀錄（資料集倉庫的 `attests/<案件>.md`）。
 pub fn verdict_markdown(case: &Case, v: &Verdict) -> String {
     let mut s = format!(
-        "---\ncase = {}\nsubject = \"{}\"\nverdict = \"{}\"\n---\n\n",
+        "---\ncase = {}\nsubject = \"{}\"\nverdict = \"{}\"\noption = {}\n---\n\n",
         case.case,
         case.subject,
-        option_name(v.option)
+        option_name_of(case.kind, v.option),
+        v.option
     );
     for f in &v.findings {
         s.push_str(&format!("- {f}\n"));
@@ -197,6 +242,26 @@ pub fn report(checks: &[Check]) -> String {
         .map(|c| format!("- `{}`：{}。{}", c.tool, c.result, c.detail))
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+/// 委託爭議的陪審任務。
+pub fn commission_request(case: &Case, report: &str) -> String {
+    let files = if case.delivered.is_empty() {
+        format!("（取不到交付的檔案：{}。）", case.fetch_error)
+    } else {
+        format!(
+            "交付的檔案已放在工作目錄的 `delivered/`：{}。委託說明在 `spec.md`。",
+            case.delivered.join("、")
+        )
+    };
+    format!(
+        "陪審：委託爭議（案件 #{no}，委託 #{cm}）\n\n委託方驗收後退件，承接方申請仲裁。只依說明與交付判斷：說明的要求與驗收指令是否達成，不要考慮雙方是誰。\n\n{files}\n\n結論是給承接方報酬的比例：100%（完全達成）、75%、50%、25%、0%（沒有達成或空殼）。\n\n投票要押 {bond} nanite：與最終結論一致時退回並分得仲裁費；被上一級推翻的多數會被沒收。期限：區塊 {deadline}（現在約 {height}）。\n\nKernel 在交付的檔案上重跑了說明的驗收指令：\n{report}\n\n可以自己檢查檔案、重跑指令。判斷完成後把結論寫進檔案：第一行「結論：100%」這樣的比例，之後每項發現一行，以「- 」開頭並附證據（不要整段貼出交付的內容）。然後執行 `tool verdict <檔案>`，收到確認後宣告完成。",
+        no = case.case,
+        cm = case.commission,
+        bond = case.bond as f64 / 1_000_000.0,
+        deadline = case.deadline,
+        height = case.height,
+    )
 }
 
 /// 陪審任務的請求。
@@ -265,6 +330,11 @@ mod tests {
         );
         assert!(parse_verdict("accept\n- x").is_err());
         assert!(parse_verdict("").is_err());
+        let c = parse_verdict_for(KIND_COMMISSION, "結論：75%\n- 缺一個檔案").unwrap();
+        assert_eq!(c.option, 4);
+        assert_eq!(option_name_of(KIND_COMMISSION, 5), "100%");
+        assert!(parse_verdict_for(KIND_COMMISSION, "結論：60%\n- x").is_err());
+        assert!(parse_verdict_for(KIND_COMMISSION, "結論：accept\n- x").is_err());
     }
 
     #[test]

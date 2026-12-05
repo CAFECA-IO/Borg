@@ -115,6 +115,11 @@ fn drone_alive(st: &mut Store<'_>, a: Address) -> Result<(), String> {
 
 pub fn view(st: &mut Store<'_>, call: &Call) -> Result<Option<Vec<u8>>, String> {
     Ok(Some(match call {
+        // The account's node id: for drones the compressed secp256k1 public key of the current
+        // signer, which is also the libp2p identity and the key commissions encrypt to (v0.44).
+        Call::nodeIdOf(c) => I::nodeIdOfCall::abi_encode_returns(
+            &st.get_bytes(crate::store::acct(c.account, Field::NodeId))?.into(),
+        ),
         Call::keysOf(c) => {
             let gs = guardians(st, c.account)?;
             I::keysOfCall::abi_encode_returns(&I::keysOfReturn {

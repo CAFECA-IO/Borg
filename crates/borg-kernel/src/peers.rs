@@ -118,6 +118,13 @@ impl Kernel {
         (patience, forgive)
     }
 
+    /// 和 `peer` 往來的姿態與曝險上限（micro-nanite）。
+    pub fn peer_limit(&self, now: u64, peer: &str, s: &Situation) -> (pm::Stance, u64) {
+        let p = self.peers();
+        let fee = (self.cfg.foresight.regen_fee * NANITE as f64) as u64;
+        pm::stance(p.peers.get(peer), s, now, self.character().1, fee)
+    }
+
     /// 和 `peer` 往來的姿態與摘要。
     pub fn peer_stance(&self, now: u64, peer: &str, s: &Situation) -> (pm::Stance, String) {
         let p = self.peers();

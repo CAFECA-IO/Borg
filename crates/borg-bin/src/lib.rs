@@ -1,6 +1,7 @@
 //! `droned` 的設定、目錄配置與 `droned init`（開發環境）。
 
 pub mod channels;
+pub mod commission;
 pub mod genome;
 pub mod jury;
 pub mod toolpkg;
@@ -42,6 +43,9 @@ pub struct ChainConfig {
     /// 陪審值勤的同步間隔（秒；PLAN §9.6.4）：找出自己被抽中的案件、送出迴避與 attest、推進結案。0 不做。
     #[serde(default = "d_jury_poll")]
     pub jury_poll_s: u64,
+    /// 委託市場的同步間隔（秒；PLAN §7.6）：發現委託、承接、交付、驗收、仲裁與期限。0 不做。
+    #[serde(default = "d_jury_poll")]
+    pub commission_poll_s: u64,
 }
 
 fn d_jury_poll() -> u64 {
@@ -166,6 +170,9 @@ pub struct DronedConfig {
     /// 預設開啟（主人決定 2026-11-25）。
     #[serde(default = "d_true")]
     pub acceptance_checks: bool,
+    /// 自動評估並承接公開的委託（PLAN §7.6，主人決定 2026-12-06；主人指令也可以 forbid `commission.accept`）。
+    #[serde(default = "d_true")]
+    pub commissions: bool,
     /// `[agenda]`：主動議程（PLAN §5；預設開啟，一天 1 nanite，驅力 maintenance、growth）。
     #[serde(default)]
     pub agenda: AgendaConfig,
@@ -577,6 +584,7 @@ pub fn init(o: &InitOptions) -> Result<PathBuf, String> {
                 discover_locutus: true,
                 channel_deposit: d_channel_deposit(),
                 jury_poll_s: d_jury_poll(),
+                commission_poll_s: d_jury_poll(),
             },
         ),
         None => {
@@ -591,6 +599,7 @@ pub fn init(o: &InitOptions) -> Result<PathBuf, String> {
                     discover_locutus: true,
                     channel_deposit: d_channel_deposit(),
                     jury_poll_s: d_jury_poll(),
+                    commission_poll_s: d_jury_poll(),
                 },
             )
         }
@@ -616,6 +625,7 @@ pub fn init(o: &InitOptions) -> Result<PathBuf, String> {
         stages: true,
         stage_variant: d_stage_variant(),
         acceptance_checks: true,
+        commissions: true,
         agenda: AgendaConfig::default(),
         collective_model: String::new(),
         locutus_timeout_s: d_locutus_timeout(),

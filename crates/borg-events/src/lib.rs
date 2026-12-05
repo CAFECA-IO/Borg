@@ -286,6 +286,14 @@ pub enum EventBody {
         kind: String,
         template: String,
     },
+    /// 委託（PLAN §7.6；CHAIN.md §4.1）：承接方 `declined`、`accepting`、`working`（工作任務）、`delivering`、
+    /// `failed`、`disputing`、`conceded`；委託方 `posting`、`posted`、`received`、`approving`、`rejecting`；
+    /// 雙方 `closed`（`detail` 是結果）。`id` 在發布前是 0。
+    Commission {
+        id: u64,
+        action: String,
+        detail: String,
+    },
     /// 陪審（PLAN §9.6.4；CHAIN.md §4.10）：`assigned`（開了陪審任務）、`recused`（迴避，`detail` 是原因）、
     /// `verdict`（結論，`detail` 是選項、`findings` 是結論檔）、`closed`（結案，`detail` 是自己的票與最終結論）。
     Jury {

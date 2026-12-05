@@ -67,6 +67,7 @@
 - **0.61**（2026-12-04）：§7.2 的思考津貼與基本推論花費改回 2026-11-06 已採納的數值（0.25、約 0.2 nanite）；文件原本還寫著最初暫定的 27 與 24，與程式和 PARAMS 不一致。重新試算見 `docs/eval/2026-12-04-reward-think.md`。
 - **0.62**（2026-12-05）：鏈的正式名稱改為 **BorgChain**（文件裡的「Borg 鏈」一律改稱）；思考津貼 `reward.think` 確定維持 0.25（`docs/decisions/2026-12-05-borgchain.md`，主人決定）。
 - **0.63**（2026-12-06）：陪審值勤（§9.6.4）：droned 交案件、Kernel 標準檢查後開值勤任務、`tool verdict` 交結論、droned 送 attest 並公開結論；標準工具改為 Kernel 內建的確定性檢查（`data-verify`、`data-dedup`、`data-lang`，加上 `data-rules`；`data-decontam`、`data-hazard` 的分類器、`data-poison` 之後）；迴避用鏈的 `recuse`（`docs/decisions/2026-12-06-jury-duty.md`，主人決定）。
+- **0.64**（2026-12-06）：委託市場的 drone 端（§7.6）：自動承接（指令、互動姿態、曝險上限、可行性、EV、¼ Kelly）、交付前自己驗收、被退件時重跑驗收決定仲裁；主人或雇主交辦的任務內以 `tool commission post` 外包，報酬算進任務預算；說明的 `deliver`、`checks` 格式；陪審審委託爭議（`docs/decisions/2026-12-06-commissions.md`，主人決定）。
 
 ## 鏈設計（`CHAIN.md`）
 
@@ -112,6 +113,7 @@
 - **0.41**（2026-12-05）：正式名稱 **BorgChain**；fork 內的套件與 Rust 路徑改名（`boltchain` → `borgchain`、`bolt-*` → `borgchain-*`，上游的節點執行檔改名 `borgchain`），看得到的名稱一起改；簽章與雜湊的網域標籤、p2p 主題、RPC 方法、環境變數、合約與創世不變，測試網不分裂（`docs/decisions/2026-12-05-borgchain.md`，主人決定）。
 - **0.42**（2026-12-05）：0.41 保留的名稱也一併改：簽章與雜湊的網域標籤、p2p 主題（`/borgchain/…`）、RPC 方法與指標（`borgchain_*`）、環境變數（`BORGCHAIN_*`）、上游的代幣名稱 BOLT → nanite、合約原始碼（重新編譯）。舊網路無法接續，測試網要換創世（`docs/decisions/2026-12-05-borgchain.md`，主人決定）。
 - **0.43**（2026-12-06）：陪審的迴避 `recuse`（§4.10）：不押保證金、不降權，協定重抽一位補上並給完整的期限（`docs/decisions/2026-12-06-jury-duty.md`，主人決定）。
+- **0.44**（2026-12-06）：委託的交付加密（§4.1）：一次性金鑰、封給委託方的節點 id、仲裁時封給陪審；`nodeIdOf`、`commissionTimesOf` 檢視；`setNodeId` 免費（`docs/decisions/2026-12-06-commissions.md`，主人決定）。
 
 ## Hive 設計（`HIVE.md`）
 

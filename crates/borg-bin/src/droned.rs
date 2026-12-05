@@ -39,6 +39,7 @@ usage:
   droned tool install 0xOWNER NAME [--config FILE]         (self-test in the sandbox, refuses withdrawn versions)
   droned tool retract NAME COMMIT REASON [--config FILE]   (errata: installers disable it within a day)
   droned tool errata [--config FILE]                       (check now; droned run checks every hour)
+  droned commission [--config FILE]                        (commission market once: offers, accept, deliver, review, disputes, deadlines)
   droned jury [--config FILE]                              (jury duty once: cases to the kernel, recuse, attest, advance)
   droned unit submit [--config FILE]                       (state/outbox: promise, designated frontier Locutus, push, claimFrontier)
   droned --version";
@@ -70,6 +71,7 @@ fn main() -> ExitCode {
         Some("tool") => cmd_tool(&args[1..]),
         Some("unit") => cmd_unit(&args[1..]),
         Some("jury") => cmd_jury(&args[1..]),
+        Some("commission") => cmd_commission(&args[1..]),
         _ => Err(USAGE.to_owned()),
     };
     match r {
@@ -275,6 +277,15 @@ fn cmd_unit(args: &[String]) -> Result<(), String> {
     }
     if failed > 0 {
         return Err(format!("{failed} unit(s) not sent"));
+    }
+    Ok(())
+}
+
+fn cmd_commission(args: &[String]) -> Result<(), String> {
+    let cfg = DronedConfig::load(&config_path(args))?;
+    let key = drone_key(&cfg.root)?.to_hex();
+    for l in borg_bin::commission::sync(&cfg.root, &chain_url(&cfg)?, &key)? {
+        println!("{l}");
     }
     Ok(())
 }
@@ -791,6 +802,7 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
     kc.stages = cfg.stages;
     kc.stage_variant = cfg.stage_variant.clone();
     kc.acceptance_checks = cfg.acceptance_checks;
+    kc.commissions = cfg.commissions;
     // 截圖工具（`tool shot`）找得到瀏覽器時，驗收清單才能用 look
     kc.screenshot = borg_tools::shot::browser().is_some();
     kc.agenda = cfg.agenda.enabled;
@@ -818,6 +830,22 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
                 Err(e) => eprintln!("droned: errata check: {e}"),
             }
             std::thread::sleep(Duration::from_secs(3600));
+        });
+    }
+    // 委託市場（PLAN §7.6）：發現、承接、交付、驗收、仲裁與期限
+    if let (Some(url), true) = (cfg.chain.url.clone(), cfg.chain.commission_poll_s > 0) {
+        let (root, key) = (cfg.root.clone(), drone_key(&cfg.root)?.to_hex());
+        let every = Duration::from_secs(cfg.chain.commission_poll_s);
+        std::thread::spawn(move || loop {
+            match borg_bin::commission::sync(&root, &url, &key) {
+                Ok(v) => {
+                    for l in v {
+                        eprintln!("droned: commission: {l}");
+                    }
+                }
+                Err(e) => eprintln!("droned: commission: {e}"),
+            }
+            std::thread::sleep(every);
         });
     }
     // 陪審值勤（PLAN §9.6.4）：案件交給 Kernel、送出迴避與 attest、推進結案

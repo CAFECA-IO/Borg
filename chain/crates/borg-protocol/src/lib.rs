@@ -1156,7 +1156,9 @@ impl ProtocolHooks for BorgProtocol {
             // Opening an inference channel: a drone below its transfer floor (every maturing
             // drone) cannot pay gas, yet must be able to lock maturation credit on its first day.
             Some(s) if s == I::openChannelCall::SELECTOR => kind == KIND_DRONE as u64,
-            // Recusing from a jury case costs nothing (CHAIN.md §4.10).
+            // Recusing from a jury case costs nothing (CHAIN.md §4.10); nor does publishing the
+            // node id that deliveries are encrypted to (§4.1).
+            Some(s) if s == I::setNodeIdCall::SELECTOR => kind == KIND_DRONE as u64,
             Some(s) if s == I::recuseCall::SELECTOR => kind == KIND_DRONE as u64,
             _ => false,
         };
