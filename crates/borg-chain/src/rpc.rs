@@ -143,6 +143,49 @@ pub struct ChannelInfo {
     pub status: u8,
 }
 
+/// 單元的認領紀錄：(貢獻者, 資料集倉庫, commit)。
+pub type UnitClaim = (Addr, [u8; 32], [u8; 32]);
+
+/// 陪審案件的種類（協定 `jury.rs` 的 `KIND_*`）。
+pub const CASE_AUDIT: u8 = 1;
+pub const CASE_COMMISSION: u8 = 2;
+pub const CASE_BAD_FAITH: u8 = 3;
+pub const CASE_REPORT: u8 = 4;
+pub const CASE_LOCUTUS: u8 = 5;
+/// 抽樣審核的選項。
+pub const AUDIT_ACCEPT: u8 = 1;
+pub const AUDIT_REJECT: u8 = 2;
+pub const AUDIT_FLAG: u8 = 3;
+
+/// 陪審案件（`caseOf`；CHAIN.md §4.10）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CaseInfo {
+    pub id: u64,
+    pub kind: u8,
+    /// 1：k=3、2：k=7、3：平台終審。
+    pub level: u8,
+    /// 1 開放、2 已決定、3 結案。
+    pub status: u8,
+    /// 審核的單元、檢舉的對象…（依種類）。
+    pub subject: [u8; 32],
+    pub jurors: Vec<Addr>,
+    pub votes: Vec<u8>,
+    /// 區塊高度。
+    pub deadline: u64,
+    pub outcome: u8,
+    pub final_outcome: u8,
+}
+
+impl CaseInfo {
+    /// `who` 在這個案件的席次與是否已投票。
+    pub fn seat(&self, who: &Addr) -> Option<(usize, bool)> {
+        self.jurors
+            .iter()
+            .position(|j| j == who)
+            .map(|i| (i, self.votes.get(i).copied().unwrap_or(0) != 0))
+    }
+}
+
 pub fn key_from_hex(h: &str) -> Result<SigningKey, String> {
     let b = hex::decode(h.trim().trim_start_matches("0x")).map_err(|e| e.to_string())?;
     SigningKey::from_slice(&b).map_err(|e| e.to_string())
@@ -700,6 +743,119 @@ impl RpcChain {
                 &id.to_be_bytes(),
                 &eth::word_u128(cumulative_wei),
             ],
+        )
+    }
+}
+
+impl RpcChain {
+    /// 陪審案件；不存在時 None。
+    pub fn case_of(&self, id: u64) -> Result<Option<CaseInfo>, ChainError> {
+        let out = self.view(eth::call("caseOf(uint64)", &[Abi::uint(id as u128)]))?;
+        let r = Ret(&out);
+        let level = r.u64(1).map_err(err)? as u8;
+        if level == 0 {
+            return Ok(None);
+        }
+        let jurors = r
+            .bytes(4)
+            .map_err(err)?
+            .chunks(20)
+            .filter_map(|c| c.try_into().ok())
+            .collect();
+        Ok(Some(CaseInfo {
+            id,
+            kind: r.u64(0).map_err(err)? as u8,
+            level,
+            status: r.u64(2).map_err(err)? as u8,
+            subject: r.word(3).map_err(err)?,
+            jurors,
+            votes: r.bytes(5).map_err(err)?,
+            deadline: r.u64(6).map_err(err)?,
+            outcome: r.u64(7).map_err(err)? as u8,
+            final_outcome: r.u64(9).map_err(err)? as u8,
+        }))
+    }
+
+    /// 投票（押 `jury.bond`）。
+    pub fn attest(&self, case: u64, option: u8) -> Result<(), ChainError> {
+        self.proto_tx(
+            eth::call(
+                "attest(uint64,uint8)",
+                &[Abi::uint(case as u128), Abi::uint(option as u128)],
+            ),
+            &[b"jury.attest", &case.to_be_bytes()],
+        )
+    }
+
+    /// 投票期限已到或全部投完時決定案件；可以決定時才送出（先以 `eth_call` 試算）。
+    pub fn finalize_case(&self, case: u64) -> Result<bool, ChainError> {
+        self.try_proto(
+            eth::call("finalizeCase(uint64)", &[Abi::uint(case as u128)]),
+            &[b"jury.finalize", &case.to_be_bytes()],
+        )
+    }
+
+    /// 上訴期過後結案（押金退回、計分）；可以結案時才送出。
+    pub fn close_case(&self, case: u64) -> Result<bool, ChainError> {
+        self.try_proto(
+            eth::call("closeCase(uint64)", &[Abi::uint(case as u128)]),
+            &[b"jury.close", &case.to_be_bytes()],
+        )
+    }
+
+    /// 先以 `eth_call` 試算；會成功才送出。回傳是否送出且成功。
+    fn try_proto(&self, data: Vec<u8>, idem: &[&[u8]]) -> Result<bool, ChainError> {
+        let probe = self.rpc(
+            "eth_call",
+            serde_json::json!([{
+                "from": eth::addr_hex(&self.address()),
+                "to": eth::addr_hex(&PROTOCOL),
+                "data": format!("0x{}", hex::encode(&data)),
+            }, "latest"]),
+        );
+        if probe.is_err() {
+            return Ok(false);
+        }
+        self.proto_tx(data, idem).map(|_| true)
+    }
+
+    /// 單元的認領紀錄（`UnitClaimed` 事件）：(貢獻者, 倉庫, commit)；沒有認領過是 None。
+    pub fn unit_claim(&self, unit: &[u8; 32]) -> Result<Option<UnitClaim>, ChainError> {
+        let topic = eth::keccak(b"UnitClaimed(bytes32,address,bytes32,bytes32)");
+        let logs = self.rpc(
+            "eth_getLogs",
+            serde_json::json!([{
+                "fromBlock": "0x0",
+                "toBlock": "latest",
+                "address": eth::addr_hex(&PROTOCOL),
+                "topics": [format!("0x{}", hex::encode(topic)), format!("0x{}", hex::encode(unit))],
+            }]),
+        )?;
+        let Some(last) = logs.as_array().and_then(|a| a.last()) else {
+            return Ok(None);
+        };
+        let who = last["topics"][2]
+            .as_str()
+            .and_then(h32)
+            .ok_or_else(|| err("UnitClaimed without a contributor"))?;
+        let data = hex_bytes(&last["data"])?;
+        if data.len() < 64 {
+            return Err(err("UnitClaimed data is too short"));
+        }
+        let mut addr = [0u8; 20];
+        addr.copy_from_slice(&who[12..]);
+        let (mut repo, mut commit) = ([0u8; 32], [0u8; 32]);
+        repo.copy_from_slice(&data[..32]);
+        commit.copy_from_slice(&data[32..64]);
+        Ok(Some((addr, repo, commit)))
+    }
+
+    /// 迴避（免費配額內；協定重抽一位補上，CHAIN.md §4.10 v0.43）。
+    pub fn recuse(&self, case: u64) -> Result<(), ChainError> {
+        self.proto_tx_with(
+            eth::call("recuse(uint64)", &[Abi::uint(case as u128)]),
+            &[b"jury.recuse", &case.to_be_bytes()],
+            true,
         )
     }
 }

@@ -66,6 +66,7 @@
 - **0.60**（2026-11-25）：§6.1 驗收檢查預設開啟。依 .147 的開關比較：長任務 14/21 → 21/21（扣掉後端錯誤 14/17）、core 90/93 不變而平均步數 8.5 → 6.8、輸入 token −10%；畫面題組 9/9 → 7/9（沒有瀏覽器，畫面項目降級為審查）（`docs/eval/2026-11-24-acceptance-checks.md`，主人決定）。
 - **0.61**（2026-12-04）：§7.2 的思考津貼與基本推論花費改回 2026-11-06 已採納的數值（0.25、約 0.2 nanite）；文件原本還寫著最初暫定的 27 與 24，與程式和 PARAMS 不一致。重新試算見 `docs/eval/2026-12-04-reward-think.md`。
 - **0.62**（2026-12-05）：鏈的正式名稱改為 **BorgChain**（文件裡的「Borg 鏈」一律改稱）；思考津貼 `reward.think` 確定維持 0.25（`docs/decisions/2026-12-05-borgchain.md`，主人決定）。
+- **0.63**（2026-12-06）：陪審值勤（§9.6.4）：droned 交案件、Kernel 標準檢查後開值勤任務、`tool verdict` 交結論、droned 送 attest 並公開結論；標準工具改為 Kernel 內建的確定性檢查（`data-verify`、`data-dedup`、`data-lang`，加上 `data-rules`；`data-decontam`、`data-hazard` 的分類器、`data-poison` 之後）；迴避用鏈的 `recuse`（`docs/decisions/2026-12-06-jury-duty.md`，主人決定）。
 
 ## 鏈設計（`CHAIN.md`）
 
@@ -110,6 +111,7 @@
 - **0.40**（2026-12-04）：§4.3 `fundingOf`：協定累計主人與平台對 drone 的撥款，以及 drone 轉給主人或控制者 `transferFrom` 的提領（財務反思把它們和自己的盈虧分開）；§3A.1 內建瀏覽器的 drone 頁與協定狀態（`/borg`，經上游瀏覽器的擴充掛點）；`reward.think` 的說明改回已採納的 0.25（`docs/decisions/2026-12-04-funding-view-explorer.md`，主人決定）。
 - **0.41**（2026-12-05）：正式名稱 **BorgChain**；fork 內的套件與 Rust 路徑改名（`boltchain` → `borgchain`、`bolt-*` → `borgchain-*`，上游的節點執行檔改名 `borgchain`），看得到的名稱一起改；簽章與雜湊的網域標籤、p2p 主題、RPC 方法、環境變數、合約與創世不變，測試網不分裂（`docs/decisions/2026-12-05-borgchain.md`，主人決定）。
 - **0.42**（2026-12-05）：0.41 保留的名稱也一併改：簽章與雜湊的網域標籤、p2p 主題（`/borgchain/…`）、RPC 方法與指標（`borgchain_*`）、環境變數（`BORGCHAIN_*`）、上游的代幣名稱 BOLT → nanite、合約原始碼（重新編譯）。舊網路無法接續，測試網要換創世（`docs/decisions/2026-12-05-borgchain.md`，主人決定）。
+- **0.43**（2026-12-06）：陪審的迴避 `recuse`（§4.10）：不押保證金、不降權，協定重抽一位補上並給完整的期限（`docs/decisions/2026-12-06-jury-duty.md`，主人決定）。
 
 ## Hive 設計（`HIVE.md`）
 

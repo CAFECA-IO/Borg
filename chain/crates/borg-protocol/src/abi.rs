@@ -79,6 +79,7 @@ alloy_sol_types::sol! {
 
         // Jury primitive, good standing, incidents, ask and bad_faith (CHAIN.md §4.10; C2).
         function attest(uint64 caseId, uint8 option) external;
+        function recuse(uint64 caseId) external;
         function finalizeCase(uint64 caseId) external;
         function appeal(uint64 caseId) external;
         function closeCase(uint64 caseId) external;
@@ -213,6 +214,7 @@ alloy_sol_types::sol! {
         event RecoveryEstablished(address indexed account, address newKey, uint64 readyAt);
         event RecoveryCancelled(address indexed account);
         event CaseOpened(uint64 indexed caseId, uint8 kind, bytes32 subject, uint8 level, bytes jurors);
+        event JurorReplaced(uint64 indexed caseId, address recused, address juror);
         event CaseDecided(uint64 indexed caseId, uint8 outcome);
         event CaseClosed(uint64 indexed caseId, uint8 outcome);
         event Incident(address indexed account, uint8 kind, uint64 caseId, bool review);

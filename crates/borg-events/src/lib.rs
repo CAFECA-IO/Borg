@@ -286,6 +286,15 @@ pub enum EventBody {
         kind: String,
         template: String,
     },
+    /// 陪審（PLAN §9.6.4；CHAIN.md §4.10）：`assigned`（開了陪審任務）、`recused`（迴避，`detail` 是原因）、
+    /// `verdict`（結論，`detail` 是選項、`findings` 是結論檔）、`closed`（結案，`detail` 是自己的票與最終結論）。
+    Jury {
+        case: u64,
+        action: String,
+        detail: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        findings: Option<Hash32>,
+    },
     /// 經過修正閘門的基因組修改（PLAN §9.7.8）：修改前（沒有是 None）、後的內容與判斷指標的範圍。
     GenomeChange {
         id: String,

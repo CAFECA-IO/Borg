@@ -75,6 +75,8 @@ pub fn origin_of(from: &str) -> String {
         "peer".into()
     } else if from.starts_with("drive:learning") {
         "learning".into()
+    } else if from.starts_with(crate::jury::JURY_FROM) {
+        "jury".into()
     } else if from.is_empty() {
         "owner".into()
     } else {
@@ -88,6 +90,7 @@ pub fn label(origin: &str) -> String {
         "employer" => "雇主交辦".into(),
         "peer" => "其他 Borg 交辦".into(),
         "learning" => "學習".into(),
+        "jury" => "陪審".into(),
         "sleep" => "睡眠反思".into(),
         "drive:survival" => "生存驅力".into(),
         "drive:growth" => "成長驅力".into(),

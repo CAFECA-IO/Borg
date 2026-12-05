@@ -4419,6 +4419,117 @@ fn contribute_checks_training_value_and_runs_the_frontier_check() {
         .any(|e| matches!(&e.body, EventBody::Contribution { kind, .. } if kind == "correction")));
 }
 
+/// 陪審（PLAN §9.6.4；M6 第 2 段）：droned 放進 inbox 的抽樣審核，Kernel 先做標準檢查再開陪審任務（值勤，
+/// 排在其他任務前面）；模型以 `tool verdict` 交出結論，寫進 `state/jury/verdicts/`。不是抽樣審核的案件迴避；
+/// 結案結果記成 `Jury` 事件。
+#[test]
+fn jury_cases_get_standard_checks_and_a_verdict() {
+    let mut k = kernel(
+        "jury",
+        chain_with_directive(),
+        vec![Script::new(
+            "loc",
+            &[
+                r#"{"action":"write","path":"v.md","content":"結論：reject\n- 與貢獻者的另一個單元近似重複（data-dedup）"}"#,
+                r#"{"action":"run","argv":["tool","verdict","v.md"]}"#,
+                r#"{"action":"run","argv":["tool","verdict","v.md"]}"#,
+                r#"{"action":"done","summary":"交出結論"}"#,
+            ],
+        )],
+        Box::new(LocalExecutor),
+    );
+    let mut u = borg_mind::unit::Unit::parse(
+        "---\ntype = \"sft\"\nlang = \"zh-TW\"\ndomain = \"taiwan-labor\"\nlicense = \"own\"\nkind = \"correction\"\n[verification]\njudge = \"source\"\nresult = \"ok\"\n[[frontier]]\nlocutus = \"loc-a\"\nphrasing = \"original\"\nanswer = \"加給二分之一\"\nconfidence = 0.9\nverdict = \"wrong\"\n---\n\n## 問題\n\n平日加班前兩小時的工資怎麼加給？\n\n## 答案\n\n加給三分之一以上。\n\n## 檢查\n\n```sh\ngrep -q 三分之一 {answer_file}\n```\n",
+    )
+    .unwrap();
+    let md = u.to_markdown();
+    let case = borg_mind::jury::Case {
+        case: 5,
+        kind: 1,
+        level: 1,
+        subject: u.header.unit.clone(),
+        contributor: "0xabc".into(),
+        deadline: 500,
+        height: 100,
+        bond: 48 * NANITE,
+        unit: md.clone(),
+        others: vec![("e1".into(), "平日加班前兩小時的工資要怎麼加給？".into())],
+        ..Default::default()
+    };
+    let other = borg_mind::jury::Case {
+        case: 6,
+        kind: 2,
+        ..case.clone()
+    };
+    let inbox = k.cfg.state_dir.join("jury/inbox");
+    std::fs::create_dir_all(&inbox).unwrap();
+    std::fs::write(inbox.join("5.toml"), case.to_toml()).unwrap();
+    std::fs::write(inbox.join("6.toml"), other.to_toml()).unwrap();
+    let owner = k.create_task(1, "整理筆記", "owner", None, None).unwrap();
+    k.heartbeat(2).unwrap();
+    // 迴避：委託爭議在第 3 段
+    assert!(k.cfg.state_dir.join("jury/recuse/6").exists());
+    let active = k.active_tasks();
+    assert_eq!(active.len(), 2);
+    let id = active[0].clone();
+    assert_ne!(id, owner, "the jury duty runs first");
+    let st = k.task(&id).unwrap();
+    assert_eq!(st.from, "duty:jury:5");
+    assert!(st.request.contains("`data-verify`：通過"), "{}", st.request);
+    assert!(
+        st.request.contains("`data-dedup`：不通過"),
+        "{}",
+        st.request
+    );
+    assert!(st.request.contains("`data-rules`：通過"), "{}", st.request);
+    assert!(st.request.contains("`data-lang`：通過"), "{}", st.request);
+    assert_eq!(
+        std::fs::read_to_string(k.workdir(&id).join("unit.md")).unwrap(),
+        md
+    );
+    // 同一個案件不會再開一次
+    std::fs::write(inbox.join("5.toml"), case.to_toml()).unwrap();
+    k.heartbeat(3).unwrap();
+    assert_eq!(k.active_tasks().len(), 2);
+
+    let _ = k.run_task(|| 4, &id);
+    let obs = observations(&k, &id);
+    assert!(obs[1].contains("已收下案件 #5 的結論 reject"), "{}", obs[1]);
+    assert!(obs[2].contains("已經交出"), "{}", obs[2]);
+    let v = std::fs::read_to_string(k.cfg.state_dir.join("jury/verdicts/5.md")).unwrap();
+    assert!(
+        v.contains("verdict = \"reject\"") && v.contains("近似重複"),
+        "{v}"
+    );
+    // 結案
+    let results = k.cfg.state_dir.join("jury/results");
+    std::fs::create_dir_all(&results).unwrap();
+    std::fs::write(
+        results.join("5.toml"),
+        borg_mind::jury::Closed {
+            case: 5,
+            vote: 2,
+            outcome: 2,
+        }
+        .to_toml(),
+    )
+    .unwrap();
+    k.heartbeat(5).unwrap();
+    let jury: Vec<(String, String)> = k
+        .log()
+        .events()
+        .iter()
+        .filter_map(|e| match &e.body {
+            EventBody::Jury { action, detail, .. } => Some((action.clone(), detail.clone())),
+            _ => None,
+        })
+        .collect();
+    let actions: Vec<&str> = jury.iter().map(|(a, _)| a.as_str()).collect();
+    assert_eq!(actions, ["assigned", "recused", "verdict", "closed"]);
+    assert!(jury[3].1.contains("與最終結論一致"), "{}", jury[3].1);
+    assert!(!results.join("5.toml").exists());
+}
+
 /// 鏈上指定的 Locutus 和本機前沿檢查問的不同（`droned unit submit` 放進 `outbox/recheck/`）：睡眠時依指定
 /// 重做前沿檢查，合格就放回 outbox；單元編號不變，承諾不用重送。
 #[test]

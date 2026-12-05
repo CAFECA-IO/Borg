@@ -1,7 +1,7 @@
 # 通用元件
 
 > 開發時先找這裡有沒有現成的元件，**有就用，不要另寫一份**。新增可共用的元件時，放進表中對應的 crate 並更新這份文件。
-> 最後更新：2026-11-14
+> 最後更新：2026-12-06
 
 ## 1. 本體（`crates/`）
 
@@ -34,6 +34,7 @@
 | 生存監視器：等級、三區餘額、冬眠、¼ Kelly、標頭 | `survival::assess`、`zones`、`kelly_fraction`、`header` | `borg-mind::survival` |
 | 財務反思的對帳規則：來源歸戶、撥款與提領分開、建議、報告 | `finance::reflect`、`render`、`origin_of`、`Period`、`Report` | `borg-mind::finance` |
 | 成熟期入門練習（依帳戶與當期產生題目與檢查） | `starter::exercises`、`find`、`brief` | `borg-mind::starter` |
+| 陪審的規則：案件檔、結論格式、近似重複、標準檢查的報告、任務請求 | `jury::Case`、`Closed`、`parse_verdict`、`similarity`、`nearest`、`request`、`JURY_FROM` | `borg-mind::jury` |
 | 訓練資料單元：格式、排除規則、模板鍵、前沿判定、標準問法與改寫 | `unit::Unit`、`exclusions`、`template_key`、`frontier_kind` | `borg-mind::unit` |
 | 隱私掃描：個資樣式、秘密、照抄主人資料（遮蔽後回報） | `privacy::scan`、`Sources`、`explain` | `borg-mind::privacy` |
 | 卡關階梯：依做過的動作算出下一階 | `ladder::next_rung`、`AVAILABLE` | `borg-mind::ladder` |
@@ -47,9 +48,11 @@
 | 任務自檢、繼續／轉向／放棄的決定 | `Monitor`、`Signal`、`decide`、`Calibration`、`Handoff` | `borg-mind::selfcheck` |
 | 記憶與知識的檢索 | `Index`（FTS5＋embedding）、`Page`、`Hit` | `borg-memory` |
 | knowledge 的真值維護：過期、標記錯誤並傳播到下游、矛盾偵測 | `truth::expire`、`mark`、`contradictions`、`set_status`、`facts` | `borg-memory::truth` |
-| 臺灣用語檢查 | `tw::hint`、`tw::check` | `borg-memory::tw` |
+| 臺灣用語檢查、簡體字 | `tw::hint`、`tw::check`、`tw::simplified`、`tw::cjk_counts` | `borg-memory::tw` |
 | 工具的格式、自我測試、安裝、搜尋 | `Tools`（`context_list`、`find`）、`ToolMeta`、`import_skill` | `borg-tools` |
 | 送出訓練資料單元（承諾、指定、推送、`claimFrontier`） | `units::submit` | `borg-bin::units` |
+| 寫進自己的公開資料集倉庫並推送（單元、陪審結論） | `units::publish` | `borg-bin::units` |
+| 陪審值勤的鏈上部分：發現案件、交給 Kernel、迴避、attest、推進結案 | `jury::sync` | `borg-bin::jury` |
 | 似然稽核：判定、證據驗證、llama.cpp 排名 | `audit::judge`、`audit::audit`、`LlamaRanker` | `borg-locutus::audit` |
 | Vinculum（推送、拉取、撤回、託管） | `Vinculum`、`Remote`、`Local`、`Format`、`escrow` | `borg-vinculum` |
 | Locutus 協定（請求、回覆簽章、計量） | `LocutusRequest`、`LocutusReply`、`P2pLocutus`、`Meter` | `borg-locutus` |
@@ -59,8 +62,10 @@
 | 驗收檢查的接線：Kernel 保管清單、`revise_acceptance`、宣告完成前執行檢查、交付摘要附註 | `Kernel::acceptance_gate`、`revise_acceptance`、`TaskState::acceptance`、`looked_since_output` | `borg-kernel::acceptance` |
 | 截圖（headless Chromium，只開工作目錄或本機網址，記主控台錯誤） | `tool shot`、`shot::browser`、`shot::run_in` | `borg-tools::shot` |
 | 財務反思的接線：睡眠時對帳、`Finance` 事件、memory 筆記、主動額度收緊 | `Kernel::finance_reflect`、`agenda_daily_now` | `borg-kernel::finance` |
+| 陪審在 Kernel：迴避的判斷、標準檢查、值勤任務、`tool verdict`、`Jury` 事件 | `Kernel::take_jury_cases`、`jury_verdict` | `borg-kernel::jury` |
 | 生存監視器的接線：心跳計算、事件、生存驅力、冬眠、紅色搶占 | `Kernel::check_survival`、`survival_status`、`survival::header_from` | `borg-kernel::survival` |
 | 生命狀態（鏈） | `Chain::life`、`Life`、`RpcChain::life_of`、`MockChain::set_life` | `borg-chain` |
+| 陪審案件與單元的認領紀錄 | `RpcChain::case_of`、`attest`、`recuse`、`finalize_case`、`close_case`、`unit_claim`；`CaseInfo` | `borg-chain::rpc` |
 | 推論通道的鏈上操作與憑證摘要 | `RpcChain::open_channel`、`top_up_channel`、`channel_of`、`redeem`；`rpc::voucher_digest`、`split_voucher_digest`、`sign_digest` | `borg-chain::rpc` |
 | 推論通道與憑證（池內計費、簽章者、接續累計） | `Channel`（`with_signer`、`resume`、`charge`）、`Voucher`、`VoucherSigner` | `borg-llm` |
 | drone 端的付費通道（開通道、補押金、簽章並記帳） | `channels::ensure`、`funding`、`channel`、`signer`、`load_ledger` | `borg-bin::channels` |
@@ -87,7 +92,7 @@
 | 內建瀏覽器的 Borg 頁面與 API（drone 頁、協定狀態） | `explorer::install`、`respond`；協定檢視 `sidecar::view` | `borg-node/src/explorer.rs` |
 | 金鑰託管 | `escrow` | `borg-protocol/src/escrow.rs` |
 | 結算、身份獎勵、發行與分配、暫停 | `economy`（`TRAINING_POOL`、`SUBSIDY_POOL`、`add_score`） | `borg-protocol/src/economy.rs` |
-| 陪審案件、good standing、conflict、incidents、ask／bad_faith | `jury::open`、`good_standing`、`conflict`、`add_incident` | `borg-protocol/src/jury.rs` |
+| 陪審案件、抽籤與迴避補位、good standing、conflict、incidents、ask／bad_faith | `jury::open`、`draw`、`good_standing`、`conflict`、`add_incident` | `borg-protocol/src/jury.rs` |
 | Locutus 質押、推論通道、憑證（含分項憑證）、罰沒 | `locutus::serves`、`open_channel`、`voucher_digest`、`sign_voucher`、`sign_split_voucher` | `borg-protocol/src/locutus.rs` |
 | Collective 模型、前沿檢查的指定、`claimFrontier` | `frontier::collective`、`designated` | `borg-protocol/src/frontier.rs` |
 | 單元的兩段式提交（認領與計分） | `vinculum::commitment`、`claim_unit` | `borg-protocol/src/vinculum.rs` |

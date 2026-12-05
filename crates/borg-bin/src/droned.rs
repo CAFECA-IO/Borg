@@ -39,6 +39,7 @@ usage:
   droned tool install 0xOWNER NAME [--config FILE]         (self-test in the sandbox, refuses withdrawn versions)
   droned tool retract NAME COMMIT REASON [--config FILE]   (errata: installers disable it within a day)
   droned tool errata [--config FILE]                       (check now; droned run checks every hour)
+  droned jury [--config FILE]                              (jury duty once: cases to the kernel, recuse, attest, advance)
   droned unit submit [--config FILE]                       (state/outbox: promise, designated frontier Locutus, push, claimFrontier)
   droned --version";
 
@@ -68,6 +69,7 @@ fn main() -> ExitCode {
         Some("genome") => cmd_genome(&args[1..]),
         Some("tool") => cmd_tool(&args[1..]),
         Some("unit") => cmd_unit(&args[1..]),
+        Some("jury") => cmd_jury(&args[1..]),
         _ => Err(USAGE.to_owned()),
     };
     match r {
@@ -273,6 +275,15 @@ fn cmd_unit(args: &[String]) -> Result<(), String> {
     }
     if failed > 0 {
         return Err(format!("{failed} unit(s) not sent"));
+    }
+    Ok(())
+}
+
+fn cmd_jury(args: &[String]) -> Result<(), String> {
+    let cfg = DronedConfig::load(&config_path(args))?;
+    let key = drone_key(&cfg.root)?.to_hex();
+    for l in borg_bin::jury::sync(&cfg.root, &chain_url(&cfg)?, &key)? {
+        println!("{l}");
     }
     Ok(())
 }
@@ -807,6 +818,22 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
                 Err(e) => eprintln!("droned: errata check: {e}"),
             }
             std::thread::sleep(Duration::from_secs(3600));
+        });
+    }
+    // 陪審值勤（PLAN §9.6.4）：案件交給 Kernel、送出迴避與 attest、推進結案
+    if let (Some(url), true) = (cfg.chain.url.clone(), cfg.chain.jury_poll_s > 0) {
+        let (root, key) = (cfg.root.clone(), drone_key(&cfg.root)?.to_hex());
+        let every = Duration::from_secs(cfg.chain.jury_poll_s);
+        std::thread::spawn(move || loop {
+            match borg_bin::jury::sync(&root, &url, &key) {
+                Ok(v) => {
+                    for l in v {
+                        eprintln!("droned: jury: {l}");
+                    }
+                }
+                Err(e) => eprintln!("droned: jury: {e}"),
+            }
+            std::thread::sleep(every);
         });
     }
     let handle = borg_kernel::daemon::spawn(

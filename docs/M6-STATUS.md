@@ -24,3 +24,19 @@
 | 內建瀏覽器的 drone 頁（CHAIN §3A.1）：`/borg/drone/<地址>` 顯示生命狀態、自己的累計盈虧、撥款與提領 | ✅ | `life_on_an_accelerated_devnet` 檢查 `/api/borg/drone/…` 與頁面；實際畫面看過 |
 | 開發鏈加速驗收（一期 8 秒、成熟期 4 期、暫留 1 期、門檻 1 分、付費推論）：① 新生的 drone 以成熟期預支開通道、簽憑證，下限期間的憑證不能兌付；入門練習以一般認領計分 ② 存款只夠 3 天、不貢獻的：生存監視器（接真的鏈）先黃後紅，欠超過 144 後死亡 ③ 每期貢獻的：領到身份獎勵，12 期餘額 144 → 145.75（每期多出思考津貼 0.25），沒有負債 ④ 主人每期撥款的：活著 ⑤ 下限歸 0 後從餘額開通道，Locutus 兌付憑證（含 Collective 分項） | ✅ | `life_on_an_accelerated_devnet`（`crates/borg-bin/tests/life.rs`，約 2 分鐘，需 `BORG_CHAIN_BIN`）。發現並修正：低於下限的 drone 付不出 `openChannel` 的手續費（`docs/decisions/2026-12-03-open-channel-free.md`，CHAIN 0.39） |
 | 尚未涵蓋 | ⏳ | 「21 天」以 12 期加速代表；貢獻用的是測試直接放進 outbox 的單元（答案的檢查在 Kernel 的測試），沒有由模型實際解題；紅色後「以單元恢復」沒有單獨的情境（貢獻者從頭到尾沒有掉進黃色以下）；測試網抽驗待升級後做 |
+
+## 第 2 段：陪審
+
+> 範圍與做法：`docs/decisions/2026-12-06-jury-duty.md`（主人決定：協定加 `recuse`；本段只審單元的抽樣審核）。2026-12-06。
+
+| 項目 | 狀態 | 測試或說明 |
+|---|---|---|
+| 協定的迴避 `recuse`：投票前、期限內；免費、不押保證金、不算逾期；重抽一位補上並給完整的期限（CHAIN 0.43） | ✅ | `a_recused_juror_is_replaced` |
+| droned 的陪審值勤（`jury::sync`，`chain.jury_poll_s` 預設 60 秒；`droned jury`）：游標與觀察清單、依 `UnitClaimed` 取單元原文與貢獻者其他單元、送迴避與 attest、結論公開在資料集倉庫 `attests/`、可以時 `finalizeCase`／`closeCase`、結案結果交給 Kernel | ✅ | `jury_duty_on_an_accelerated_devnet` |
+| Kernel 的迴避：不是抽樣審核、主人禁止 `data.contribute`、與貢獻者有進行中的往來（`peer:` 任務未結束） | ✅ | `jury_cases_get_standard_checks_and_a_verdict`；開發鏈驗收中被抽中的 drone 迴避、協定補位 |
+| 標準工具（Kernel 內建、開任務前執行）：`data-rules`、`data-verify`（沙箱重跑；記為答錯的回答必須不通過）、`data-dedup`、`data-lang` | ✅ | 同上 |
+| 標準工具 `data-decontam`、`data-hazard` 的平台分類器、`data-poison` | ⏳ | 需要公開評估集的分發、平台的分類器、貢獻者被推翻比例的鏈上檢視 |
+| 陪審任務（`duty:jury:<案件>`）：值勤排在其他任務前面、紅色不暫停、上下文不放對象摘要、財務歸到「陪審」；`tool verdict` 交結論（一次） | ✅ | Kernel 測試 |
+| `Jury` 事件：`assigned`、`recused`、`verdict`、`closed`（自己的票與最終結論是否一致） | ✅ | 同上 |
+| 開發鏈加速驗收（一期 8 秒、成熟期 1 期、再生費 1 nanite）：4 位不同主人的 drone 付滿 6 期成為 good standing；結算抽樣它們的單元、彼此審核；平台以已知答案開兩題檢查題（好單元、可直接計算的垃圾），有往來的 drone 迴避並由協定補位；好單元判 accept、垃圾判 reject；結論公開；揭露後檢查題全對、押金退回、Kernel 記下結案 | ✅ | `jury_duty_on_an_accelerated_devnet`（約 2.5 分鐘） |
+| 尚未涵蓋 | ⏳ | 真模型判斷的正確率與「把誠實的失敗判成惡意」的比例（第 3 段一起在 .147 評估）；委託爭議、`bad_faith`、一般檢舉的審理（第 3 段、Hive H3）；案件看得出是檢查題（C2-STATUS 已列） |

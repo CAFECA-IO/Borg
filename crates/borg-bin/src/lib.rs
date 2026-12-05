@@ -2,6 +2,7 @@
 
 pub mod channels;
 pub mod genome;
+pub mod jury;
 pub mod toolpkg;
 pub mod units;
 
@@ -38,6 +39,13 @@ pub struct ChainConfig {
     /// 付費模式（`locutus.free` 為 0）下，對每個 Locutus 開的推論通道押金（micro-nanite；預設 1 nanite）。
     #[serde(default = "d_channel_deposit")]
     pub channel_deposit: u64,
+    /// 陪審值勤的同步間隔（秒；PLAN §9.6.4）：找出自己被抽中的案件、送出迴避與 attest、推進結案。0 不做。
+    #[serde(default = "d_jury_poll")]
+    pub jury_poll_s: u64,
+}
+
+fn d_jury_poll() -> u64 {
+    60
 }
 
 fn d_channel_deposit() -> u64 {
@@ -568,6 +576,7 @@ pub fn init(o: &InitOptions) -> Result<PathBuf, String> {
                 url: Some(d.url.clone()),
                 discover_locutus: true,
                 channel_deposit: d_channel_deposit(),
+                jury_poll_s: d_jury_poll(),
             },
         ),
         None => {
@@ -581,6 +590,7 @@ pub fn init(o: &InitOptions) -> Result<PathBuf, String> {
                     url: None,
                     discover_locutus: true,
                     channel_deposit: d_channel_deposit(),
+                    jury_poll_s: d_jury_poll(),
                 },
             )
         }

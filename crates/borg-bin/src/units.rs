@@ -87,6 +87,54 @@ fn move_to(path: &Path, sub: &str) -> Result<(), String> {
     std::fs::rename(path, dir.join(path.file_name().unwrap_or_default())).map_err(|e| e.to_string())
 }
 
+/// 把一個檔案寫進自己的公開資料集倉庫 `borg://<自己>/dataset`（沒有就建立）並推送；回傳 HEAD。
+/// 單元放 `units/`，陪審的結論放 `attests/`。
+pub fn publish(
+    root: &Path,
+    chain_url: &str,
+    key_hex: &str,
+    rel: &str,
+    content: &str,
+    message: &str,
+) -> Result<String, String> {
+    let dir = root.join("state").join("dataset");
+    if !dir.join(".git").exists() {
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        git(
+            &dir,
+            &[],
+            &["init", "-q", "--object-format=sha256", "-b", "main"],
+            None,
+        )?;
+    }
+    let path = dir.join(rel);
+    std::fs::create_dir_all(path.parent().unwrap_or(&dir)).map_err(|e| e.to_string())?;
+    std::fs::write(&path, content).map_err(|e| e.to_string())?;
+    git(&dir, &[], &["add", rel], None)?;
+    if !git(&dir, &[], &["status", "--porcelain"], None)?.is_empty() {
+        git(&dir, &[], &["commit", "-q", "-m", message], None)?;
+    }
+    let head = git(&dir, &[], &["rev-parse", "HEAD"], None)?;
+    let chain = RpcChain::connect(chain_url, key_from_hex(key_hex)?).map_err(|e| e.to_string())?;
+    let me = chain.address();
+    let remote = Remote::new(Vinculum::new(chain), me, DATASET_REPO, None);
+    let mut local = Local::open(&dir.join(".git"))?;
+    remote.push(
+        &mut local,
+        &[Update {
+            src: Some("refs/heads/main".into()),
+            dst: "refs/heads/main".into(),
+            force: false,
+        }],
+        Some(&CreateAs {
+            kind: REPO_DATASET,
+            private: false,
+            license: "per-unit".into(),
+        }),
+    )?;
+    Ok(head.trim().to_owned())
+}
+
 /// 送出 outbox 裡的所有單元。
 pub fn submit(root: &Path, chain_url: &str, key_hex: &str) -> Result<Vec<Outcome>, String> {
     let outbox = root.join("state").join("outbox");
@@ -169,55 +217,13 @@ fn submit_one(root: &Path, chain_url: &str, key_hex: &str, f: &Path) -> Result<O
         });
     }
     // 3. 推送到資料集倉庫
-    let dir = root.join("state").join("dataset");
-    if !dir.join(".git").exists() {
-        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        git(
-            &dir,
-            &[],
-            &["init", "-q", "--object-format=sha256", "-b", "main"],
-            None,
-        )?;
-    }
-    let rel = format!("units/{}.md", u.header.unit);
-    std::fs::create_dir_all(dir.join("units")).map_err(|e| e.to_string())?;
-    std::fs::write(dir.join(&rel), &md).map_err(|e| e.to_string())?;
-    git(&dir, &[], &["add", &rel], None)?;
-    if !git(&dir, &[], &["status", "--porcelain"], None)?.is_empty() {
-        git(
-            &dir,
-            &[],
-            &[
-                "commit",
-                "-q",
-                "-m",
-                &format!("unit {}", &u.header.unit[..16]),
-            ],
-            None,
-        )?;
-    }
-    let head = git(&dir, &[], &["rev-parse", "HEAD"], None)?;
-    let remote = Remote::new(
-        Vinculum::new(
-            RpcChain::connect(chain_url, key_from_hex(key_hex)?).map_err(|e| e.to_string())?,
-        ),
-        me,
-        DATASET_REPO,
-        None,
-    );
-    let mut local = Local::open(&dir.join(".git"))?;
-    remote.push(
-        &mut local,
-        &[Update {
-            src: Some("refs/heads/main".into()),
-            dst: "refs/heads/main".into(),
-            force: false,
-        }],
-        Some(&CreateAs {
-            kind: REPO_DATASET,
-            private: false,
-            license: "per-unit".into(),
-        }),
+    let head = publish(
+        root,
+        chain_url,
+        key_hex,
+        &format!("units/{}.md", u.header.unit),
+        &md,
+        &format!("unit {}", &u.header.unit[..16]),
     )?;
     // 4. 認領（入門練習用一般認領；成熟期過後鏈會要求前沿檢查而拒收）
     if starter {

@@ -365,6 +365,7 @@ dependencies = [
  "borg-kernel",
  "borg-llm",
  "borg-locutus",
+ "borg-memory",
  "borg-mind",
  "borg-organs",
  "borg-rpc",

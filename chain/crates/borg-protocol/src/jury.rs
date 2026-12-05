@@ -254,63 +254,9 @@ pub(crate) fn open(
         log(st, &I::CaseOpened { caseId: id, kind, subject, level, jurors: Vec::new().into() });
         return Ok(id);
     }
-    let beacon = seed(st)?;
     // An appeal is heard by new jurors: the lower levels' jurors are excluded.
-    let mut exclude = Vec::new();
-    let mut p = parent;
-    while p != 0 {
-        for i in 0..st.get_u64(c(p, "k"))? {
-            exclude.push(st.get_addr(ci(p, "juror", i))?);
-        }
-        p = st.get_u64(c(p, "parent"))?;
-    }
-    let raw = if kind == KIND_LOCUTUS && level == 1 {
-        // A fraud report is checked by other staked public Locutus.
-        crate::locutus::auditors(st, parties[1])?.into_iter().map(|a| (a, U256::from(1))).collect()
-    } else {
-        pool(st, kind, k)?
-    };
-    let candidates: Vec<(Address, U256)> =
-        raw.into_iter().filter(|(a, _)| !exclude.contains(a)).collect();
-    let total: U256 = candidates.iter().map(|(_, w)| *w).fold(U256::ZERO, |s, w| s + w);
-    let mut chosen: Vec<Address> = Vec::new();
-    let mut ownerless = false;
-    let mut attempt = 0u64;
-    while (chosen.len() as u64) < k && !total.is_zero() && attempt < 64 * k {
-        let mut buf = Vec::with_capacity(56);
-        buf.extend_from_slice(subject.as_slice());
-        buf.extend_from_slice(&id.to_be_bytes());
-        buf.extend_from_slice(&attempt.to_be_bytes());
-        attempt += 1;
-        let r = U256::from_be_bytes(
-            keccak256([beacon.as_slice(), keccak256(&buf).as_slice()].concat()).0,
-        ) % total;
-        let mut acc = U256::ZERO;
-        let mut pick = Address::ZERO;
-        for (a, w) in &candidates {
-            acc += *w;
-            if r < acc {
-                pick = *a;
-                break;
-            }
-        }
-        if chosen.contains(&pick) {
-            continue;
-        }
-        let mut bad = false;
-        for p in parties.iter().filter(|p| !p.is_zero()) {
-            if conflict(st, pick, *p)? {
-                bad = true;
-            }
-        }
-        let no_owner = st.acct_u64(pick, Field::Kind)? == KIND_DRONE as u64
-            && st.acct_u64(pick, Field::OwnerId)? == 0;
-        if bad || (no_owner && ownerless) {
-            continue;
-        }
-        ownerless |= no_owner;
-        chosen.push(pick);
-    }
+    let exclude = lower_jurors(st, parent)?;
+    let chosen = draw(st, kind, subject, id, &parties, level, k as usize, &exclude, &[], 0)?;
     if (chosen.len() as u64) < k {
         return Err(format!("not enough eligible jurors ({} of {k})", chosen.len()));
     }
@@ -333,6 +279,96 @@ pub(crate) fn open(
         },
     );
     Ok(id)
+}
+
+/// Jurors of the lower levels of an escalation chain (`parent` and below).
+fn lower_jurors(st: &mut Store<'_>, parent: u64) -> Result<Vec<Address>, String> {
+    let mut exclude = Vec::new();
+    let mut p = parent;
+    while p != 0 {
+        for i in 0..st.get_u64(c(p, "k"))? {
+            exclude.push(st.get_addr(ci(p, "juror", i))?);
+        }
+        p = st.get_u64(c(p, "parent"))?;
+    }
+    Ok(exclude)
+}
+
+/// Draws up to `k` jurors with the beacon, skipping `exclude`, the `seated` jurors, conflicts with
+/// the parties and a second ownerless drone (the seated jurors count toward that rule). `salt`
+/// separates the redraws that replace a recused juror.
+#[allow(clippy::too_many_arguments)]
+fn draw(
+    st: &mut Store<'_>,
+    kind: u8,
+    subject: B256,
+    id: u64,
+    parties: &[Address; 2],
+    level: u8,
+    k: usize,
+    exclude: &[Address],
+    seated: &[Address],
+    salt: u64,
+) -> Result<Vec<Address>, String> {
+    let beacon = seed(st)?;
+    let raw = if kind == KIND_LOCUTUS && level == 1 {
+        // A fraud report is checked by other staked public Locutus.
+        crate::locutus::auditors(st, parties[1])?.into_iter().map(|a| (a, U256::from(1))).collect()
+    } else {
+        pool(st, kind, k as u64)?
+    };
+    let candidates: Vec<(Address, U256)> =
+        raw.into_iter().filter(|(a, _)| !exclude.contains(a) && !seated.contains(a)).collect();
+    let total: U256 = candidates.iter().map(|(_, w)| *w).fold(U256::ZERO, |s, w| s + w);
+    let is_ownerless = |st: &mut Store<'_>, a: Address| -> Result<bool, String> {
+        Ok(st.acct_u64(a, Field::Kind)? == KIND_DRONE as u64
+            && st.acct_u64(a, Field::OwnerId)? == 0)
+    };
+    // The case's remaining jurors count toward the one-ownerless-drone rule.
+    let mut ownerless = false;
+    for a in seated {
+        ownerless |= is_ownerless(st, *a)?;
+    }
+    let mut chosen: Vec<Address> = Vec::new();
+    let mut attempt = 0u64;
+    while chosen.len() < k && !total.is_zero() && attempt < 64 * k as u64 {
+        let mut buf = Vec::with_capacity(64);
+        buf.extend_from_slice(subject.as_slice());
+        buf.extend_from_slice(&id.to_be_bytes());
+        buf.extend_from_slice(&attempt.to_be_bytes());
+        if salt != 0 {
+            buf.extend_from_slice(&salt.to_be_bytes());
+        }
+        attempt += 1;
+        let r = U256::from_be_bytes(
+            keccak256([beacon.as_slice(), keccak256(&buf).as_slice()].concat()).0,
+        ) % total;
+        let mut acc = U256::ZERO;
+        let mut pick = Address::ZERO;
+        for (a, w) in &candidates {
+            acc += *w;
+            if r < acc {
+                pick = *a;
+                break;
+            }
+        }
+        if chosen.contains(&pick) {
+            continue;
+        }
+        let mut bad = false;
+        for p in parties.iter().filter(|p| !p.is_zero()) {
+            if conflict(st, pick, *p)? {
+                bad = true;
+            }
+        }
+        let no_owner = is_ownerless(st, pick)?;
+        if bad || (no_owner && ownerless) {
+            continue;
+        }
+        ownerless |= no_owner;
+        chosen.push(pick);
+    }
+    Ok(chosen)
 }
 
 fn bond(st: &mut Store<'_>, level: u64) -> Result<U256, String> {
@@ -656,6 +692,50 @@ pub fn write(st: &mut Store<'_>, me: Address, call: &Call) -> Result<Option<u64>
             crate::spend(st, me, b)?;
             st.set_u64(ci(id, "vote", i), x.option as u64)?;
             G_WRITE * 2
+        }
+        Call::recuse(x) => {
+            // A drawn juror that must stay out (its owner forbids contributing, or it has a
+            // private stake with a party) steps aside before voting: no bond, no penalty, and a
+            // replacement is drawn with a full period (CHAIN.md §4.10, v0.43).
+            let id = x.caseId;
+            if st.get_u64(c(id, "status"))? != STATUS_OPEN {
+                return Err("the case is not open".into());
+            }
+            let deadline = st.get_u64(c(id, "deadline"))?;
+            if now > deadline {
+                return Err("the deadline has passed".into());
+            }
+            let i = juror_index(st, id, me)?.ok_or("you are not a juror of this case")?;
+            if st.get_u64(ci(id, "vote", i))? != 0 {
+                return Err("already attested".into());
+            }
+            let k = st.get_u64(c(id, "k"))?;
+            let mut seated = Vec::new();
+            for j in (0..k).filter(|j| *j != i) {
+                seated.push(st.get_addr(ci(id, "juror", j))?);
+            }
+            let n = st.get_u64(c(id, "recused.n"))?;
+            let parent = st.get_u64(c(id, "parent"))?;
+            let mut exclude = lower_jurors(st, parent)?;
+            for j in 0..n {
+                exclude.push(st.get_addr(ci(id, "recused", j))?);
+            }
+            exclude.push(me);
+            let parties = [st.get_addr(c(id, "a"))?, st.get_addr(c(id, "b"))?];
+            let kind = st.get_u64(c(id, "kind"))? as u8;
+            let level = st.get_u64(c(id, "level"))? as u8;
+            let subject = st.get_b256(c(id, "subject"))?;
+            let pick = draw(st, kind, subject, id, &parties, level, 1, &exclude, &seated, n + 1)?;
+            let Some(&juror) = pick.first() else {
+                return Err("no other eligible juror: attest or let the deadline pass".into());
+            };
+            st.set_addr(ci(id, "juror", i), juror)?;
+            st.set_addr(ci(id, "recused", n), me)?;
+            st.set_u64(c(id, "recused.n"), n + 1)?;
+            let full = now + param_u64(st, "jury.deadline")?;
+            st.set_u64(c(id, "deadline"), deadline.max(full))?;
+            log(st, &I::JurorReplaced { caseId: id, recused: me, juror });
+            G_WRITE * 6
         }
         Call::finalizeCase(x) => {
             let id = x.caseId;

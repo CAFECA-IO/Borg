@@ -14,6 +14,7 @@ pub mod experience;
 pub mod failure;
 pub mod finance;
 pub mod gate;
+pub mod jury;
 pub mod learning;
 pub mod lessons;
 pub mod peers;
@@ -294,6 +295,7 @@ fn tool_admin<'a>(argv: &'a [String], shell: Option<&'a str>) -> Option<(&'stati
         ["tool", "save", x] => Some(("save", (*x).to_owned())),
         ["tool", "rollback", x] => Some(("rollback", (*x).to_owned())),
         ["tool", "contribute", x] => Some(("contribute", (*x).to_owned())),
+        ["tool", "verdict", x] => Some(("verdict", (*x).to_owned())),
         _ => None,
     }
 }
@@ -754,6 +756,7 @@ impl Kernel {
         self.log.append(now, None, EventBody::Heartbeat)?;
         self.heartbeats += 1;
         self.check_survival(now)?;
+        self.take_jury_cases(now)?;
         // 錨定排隊（PLAN §10.5「斷網時」）：送不出去就留到下一次心跳重送，不讓心跳失敗
         if self.anchor_pending || self.heartbeats % self.cfg.anchor_every.max(1) == 0 {
             let head = self.log.head();
@@ -921,21 +924,24 @@ impl Kernel {
         })
     }
 
-    /// 尚未結束的任務。
+    /// 尚未結束的任務；值勤（含陪審，有期限）排在前面，其餘依開始的順序。
     pub fn active_tasks(&self) -> Vec<String> {
-        let mut started: Vec<String> = Vec::new();
+        let mut started: Vec<(String, bool)> = Vec::new();
         let mut ended = std::collections::HashSet::new();
         for e in self.log.events() {
             match (&e.body, &e.task) {
-                (EventBody::TaskStart { .. }, Some(t)) => started.push(t.clone()),
+                (EventBody::TaskStart { from, .. }, Some(t)) => {
+                    started.push((t.clone(), from.starts_with("duty:")))
+                }
                 (EventBody::TaskEnd { .. }, Some(t)) => {
                     ended.insert(t.clone());
                 }
                 _ => {}
             }
         }
-        started.retain(|t| !ended.contains(t));
-        started
+        started.retain(|(t, _)| !ended.contains(t));
+        started.sort_by_key(|(_, duty)| !duty);
+        started.into_iter().map(|(t, _)| t).collect()
     }
 
     pub fn steer(&mut self, now: u64, id: &str, text: &str) -> Result<(), KernelError> {
@@ -2673,6 +2679,14 @@ impl Kernel {
             }
             ModelAction::Run { argv, shell } => {
                 // 貢獻訓練資料（PLAN §9.6.2）由 Kernel 執行
+                // 陪審的結論（PLAN §9.6.4）由 Kernel 收下，droned 送出 attest
+                if let Some(("verdict", file)) = tool_admin(&argv, shell.as_deref()) {
+                    let obs = match self.jury_verdict(now, id, state, &workdir, &file)? {
+                        Ok(o) => o,
+                        Err(e) => format!("{ERROR_PREFIX}tool verdict：{e}"),
+                    };
+                    return Ok((obs, None, None));
+                }
                 if let Some(("contribute", file)) = tool_admin(&argv, shell.as_deref()) {
                     let obs = match self.contribute(now, id, state, &workdir, &file)? {
                         Ok(o) => o,

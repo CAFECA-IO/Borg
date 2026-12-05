@@ -380,6 +380,48 @@ fn disputes_go_to_a_jury_and_appeals_escalate() {
     }
 }
 
+/// A drawn juror recuses before voting: no bond, no missed count, and the protocol seats a
+/// replacement (never the recused juror, a party or a seated juror) with a full period.
+#[test]
+fn a_recused_juror_is_replaced() {
+    let s = Society::new();
+    let n = &s.n;
+    let reporter = &s.drones[0];
+    let accused = s.drones[1].address();
+    assert!(s.ok(reporter, I::reportCall { subject: keccak256(b"post"), accused }));
+    let case = s.last_case();
+    let before = n.call(I::caseOfCall { caseId: case });
+    let jurors = s.jurors(case);
+    let out = &jurors[0];
+    let bal = n.balance(out.address());
+    s.blocks(5);
+    // A free system transaction: the balance does not move.
+    assert!(n.proto(out, I::recuseCall { caseId: case }, true).unwrap());
+    assert_eq!(n.balance(out.address()), bal);
+    let after = n.call(I::caseOfCall { caseId: case });
+    let seated = s.jurors(case);
+    assert_eq!(seated.len(), 3);
+    let new = &seated[0];
+    assert!(new.address() != out.address());
+    for x in [reporter.address(), accused, jurors[1].address(), jurors[2].address()] {
+        assert!(new.address() != x);
+    }
+    assert!(after.deadline > before.deadline, "the replacement gets a full period");
+    assert!(!s.ok(out, I::attestCall { caseId: case, option: 1 }), "no longer a juror");
+    assert!(!s.ok(out, I::recuseCall { caseId: case }));
+    assert!(!s.ok(&jurors[1], I::recuseCall { caseId: case + 1 }), "not a juror there");
+    // The case runs on with the replacement.
+    s.vote(case, &[1, 1, 2]);
+    assert!(s.ok(reporter, I::finalizeCaseCall { caseId: case }));
+    assert_eq!(n.call(I::caseOfCall { caseId: case }).outcome, 1);
+    // A juror that already voted cannot recuse.
+    assert!(s.ok(reporter, I::reportCall { subject: keccak256(b"post 2"), accused }));
+    let c2 = s.last_case();
+    let j = &s.jurors(c2)[0];
+    assert!(s.ok(j, I::attestCall { caseId: c2, option: 1 }));
+    assert!(!s.ok(j, I::recuseCall { caseId: c2 }));
+}
+
 /// `bad_faith` needs a prior `ask` and its answer period; a finding escalates to 7 jurors by
 /// itself and, once closed, is an incident that ends the respondent's good standing.
 #[test]

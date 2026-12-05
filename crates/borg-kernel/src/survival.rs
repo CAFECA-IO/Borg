@@ -46,7 +46,7 @@ impl Kernel {
         self.survival.as_ref()
     }
 
-    fn contribute_allowed(&self) -> bool {
+    pub(crate) fn contribute_allowed(&self) -> bool {
         let a = Action::new(ActionClass::PublicCommit, "data.contribute")
             .with_attr("type", "sft")
             .with_attr("domain", "general")

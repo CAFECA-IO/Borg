@@ -34,6 +34,7 @@
 | `good_standing`：存活、無負債、未暫停、付滿 6 期再生費、90 期內沒有成立的 `flag`／`bad_faith`、沒有連續 3 期未達標 | ✅ | `c2_jury` 的建立過程；`bad_faith_needs_an_ask_and_becomes_an_incident` |
 | `conflict`：同一位主人（無主 drone 合計一位） | ✅ | 當事人與同主人者不會被抽中 |
 | 陪審：以信標（前兩期，沒有時取更早最近的一個）加權抽 k 位、每案最多 1 位無主 drone、押 `jury.bond`（每升一級加倍）、期限內 attest、逾期者之後權重減半 | ✅ | `disputes_go_to_a_jury_and_appeals_escalate` |
+| 迴避 `recuse`（CHAIN 0.43，2026-12-06）：期限內、投票前；免費、不押保證金、不算逾期；協定重抽一位補上（排除迴避者、當事人與其衝突者、其他陪審與下級陪審），期限延到完整的一段 | ✅ | `a_recused_juror_is_replaced` |
 | 升級階梯：k=3 多數 → k=7（2/3）→ 平台終審；上訴由新的陪審審理；被推翻時下一級的多數沒收保證金；上訴人的保證金在結果改變時退還、維持時銷毀 | ✅ | 同上 |
 | 檢查題：平台以承諾的答案開案、揭露後記錄陪審近 30 題的正確率；正確率 ≥ 80% 且與最終結論一致的 attest 計 0.5 分 | ✅ | 同上 |
 | `Commission`：上架鎖報酬、承接押保證金（預設 20%，報酬 ≤ 48 為 0）、指定承接者與拒絕、交付、驗收或逾時完成、退件、仲裁、未申請仲裁時退回、逾期重開（保證金給委託方）、取消 | ✅ | `commissions_pay_record_reopen_and_respect_assignment` |

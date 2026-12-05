@@ -137,7 +137,7 @@ impl Kernel {
     }
 
     /// 在 `dir` 寫入回答、執行單元的檢查指令（`{answer_file}` 換成 `answer.txt`）。
-    fn run_unit_check(
+    pub(crate) fn run_unit_check(
         &mut self,
         now: u64,
         label: &str,
