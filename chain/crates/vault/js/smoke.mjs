@@ -1,5 +1,5 @@
 // Smoke test of the WASM build (Node.js 18+):
-//   cargo build -p bolt-vault --release --target wasm32-unknown-unknown --features wasm
+//   cargo build -p borgchain-vault --release --target wasm32-unknown-unknown --features wasm
 //   wasm-bindgen --target nodejs --out-dir <pkg> target/wasm32-unknown-unknown/release/bolt_vault.wasm
 //   node crates/vault/js/smoke.mjs <pkg>
 import { createRequire } from "node:module";

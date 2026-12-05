@@ -12,21 +12,21 @@ authors = ["CAFECA"]
 
 [workspace.dependencies]
 # internal
-bolt-primitives = { path = "crates/primitives" }
-bolt-ipld = { path = "crates/ipld" }
-bolt-store = { path = "crates/store" }
-bolt-exec = { path = "crates/exec" }
-bolt-consensus = { path = "crates/consensus" }
-bolt-net = { path = "crates/net" }
-bolt-sync = { path = "crates/sync" }
-bolt-txpool = { path = "crates/txpool" }
-bolt-rpc = { path = "crates/rpc" }
-bolt-sim = { path = "crates/sim" }
-bolt-chain = { path = "crates/chain" }
-bolt-system = { path = "crates/system" }
-bolt-pow = { path = "crates/pow" }
-bolt-vault = { path = "crates/vault" }
-bolt-attest = { path = "crates/attest" }
+borgchain-primitives = { path = "crates/primitives" }
+borgchain-ipld = { path = "crates/ipld" }
+borgchain-store = { path = "crates/store" }
+borgchain-exec = { path = "crates/exec" }
+borgchain-consensus = { path = "crates/consensus" }
+borgchain-net = { path = "crates/net" }
+borgchain-sync = { path = "crates/sync" }
+borgchain-txpool = { path = "crates/txpool" }
+borgchain-rpc = { path = "crates/rpc" }
+borgchain-sim = { path = "crates/sim" }
+borgchain-chain = { path = "crates/chain" }
+borgchain-system = { path = "crates/system" }
+borgchain-pow = { path = "crates/pow" }
+borgchain-vault = { path = "crates/vault" }
+borgchain-attest = { path = "crates/attest" }
 
 # ethereum
 revm = { version = "43", default-features = false, features = ["std", "secp256k1", "c-kzg", "blst"] }

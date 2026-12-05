@@ -1,4 +1,4 @@
-# Boltchain 公開測試網
+# BorgChain 公開測試網
 
 測試網從 2026-09-25 開始運作。它和主網走同一條路：先用 RandomBOLT 挖礦，質押夠多後由委員會確認檢查點（階段 B），再切換到 PoS。
 測試幣只能靠挖礦取得，沒有水龍頭，也沒有創世分配。
@@ -30,16 +30,16 @@
 | 存證 | `https://boltchain.cafeca.io/verify`：建立證書（CAFECA 付款）、以代碼查詢證書、上傳檔案比對；證明檔驗證在頁尾的「進階」 |
 | IPFS 閘道 | `http://211.22.118.149:8080/ipfs/<cid>?format=car`、`http://211.22.118.149:8080/history/epoch/<n>.car` |
 
-MetaMask：新增網路。網路名稱填 `Boltchain Testnet`，RPC 填 `http://211.22.118.149:8545`，Chain ID 填 `8018`，貨幣符號填 `BOLT`。
+MetaMask：新增網路。網路名稱填 `BorgChain Testnet`，RPC 填 `http://211.22.118.149:8545`，Chain ID 填 `8018`，貨幣符號填 `BOLT`。
 
 ## 取得執行檔
 
 從原始碼編譯需要 Rust 1.95、cmake、clang（libclang）與 C++ 編譯器：
 
 ```sh
-git clone https://github.com/CAFECA-IO/Boltchain && cd Boltchain
-cargo build --release -p boltchain
-./target/release/boltchain genesis inspect genesis/testnet.json   # 區塊雜湊應與上表一致
+git clone https://github.com/CAFECA-IO/Boltchain && cd BorgChain
+cargo build --release -p borgchain
+./target/release/borgchain genesis inspect genesis/testnet.json   # 區塊雜湊應與上表一致
 ```
 
 發布 tag 之後，GitHub Releases 會有 Linux x86_64、Linux ARM64（樹莓派）與 macOS ARM64 的執行檔。
@@ -47,7 +47,7 @@ cargo build --release -p boltchain
 ## 挖礦
 
 ```sh
-B=./target/release/boltchain
+B=./target/release/borgchain
 BOOT=/ip4/211.22.118.149/udp/8017/quic-v1/p2p/12D3KooWCFZiVi5pkzNA83AZqaUevCbi5fYULiEGtmz8FSvMuhDo
 $B wallet new --out ~/.boltchain-testnet/wallet.json            # 記下地址；檔案權限 0600，請備份
 $B mine --genesis genesis/testnet.json --datadir ~/.boltchain-testnet/data \
@@ -91,22 +91,22 @@ $B validator --genesis genesis/testnet.json --datadir ~/.boltchain-testnet/data2
 
 - 每塊 32 BOLT（共識 31 + 存儲 1），每 4 年減半，第 5 期起固定為共識 1 + 存儲 1；沒有總量上限。
 - 沒有算力份額；`ComputeMarket` 從 genesis 起就在（`0xB017000000000000000000000000000000000006`）。
-- 存儲抽查開放給未質押節點：`boltchain wallet storage-register --wallet <帳戶> --node-key <datadir>/node.key`（沒有 BOLT 時加 `--signed`，把印出的交易交給任何人代送），然後節點加上 `--storage-account <地址>`。
+- 存儲抽查開放給未質押節點：`borgchain wallet storage-register --wallet <帳戶> --node-key <datadir>/node.key`（沒有 BOLT 時加 `--signed`，把印出的交易交給任何人代送），然後節點加上 `--storage-account <地址>`。
 
 ## 第二台主機（211.22.118.148）
 
 2026-09-26 加入第二台主機，跑 2 個節點（`cafeca-e-n1`、`cafeca-e-n2`）、8 把驗證者金鑰，一起挖礦，並負責讓測試網達到 PoS 門檻（16 位驗證者、100,000 BOLT）：
 
 - 部署：`deploy/testnet/usermode/setup-second-host.sh 2 4 2 211.22.118.148 cafeca-e`（這台的 8545 已被占用，RPC 用 18545、18546）
-- 這台是 Ubuntu 22.04（glibc 2.35），執行檔要另外建置：`cargo zigbuild --release -p boltchain --target x86_64-unknown-linux-gnu.2.35`，C 編譯參數加 `-DMDBX_HAVE_BUILTIN_CPU_SUPPORTS=0 -mevex512 -Wno-date-time`，並提供一個空的 `asm/cachectl.h`
+- 這台是 Ubuntu 22.04（glibc 2.35），執行檔要另外建置：`cargo zigbuild --release -p borgchain --target x86_64-unknown-linux-gnu.2.35`，C 編譯參數加 `-DMDBX_HAVE_BUILTIN_CPU_SUPPORTS=0 -mevex512 -Wno-date-time`，並提供一個空的 `asm/cachectl.h`
 - 自動質押：第 3300 塊起，第一台主機的 `fund-host2.sh` 把各節點錢包的 BOLT（保留 30）轉到第二台的質押錢包；第二台的 `stake-t2.sh` 等餘額足夠補齊 100,000 BOLT 後，平均質押 8 把金鑰並公布歷史節點。必須在第 3601 塊（第 6 週期開始）之前完成，PoS 才會在第 6001 塊（第 10 週期）開始
 
 ## 硬分叉 `swarm`（第 2401 塊，ADR 0014）
 
 測試網的 genesis 是 `HistoryRegistry`；第 2401 塊（epoch 4 的第一塊）把 `0xB017…0005` 的程式碼換成 `SwarmStorage`（固定的 bytecode，`contracts/forks/8018-swarm`），原有狀態全部保留。從那個 epoch 起：
 
-- 提供者可以開放報價：`boltchain storage offer --wallet <帳戶> --id <提供者 id> --capacity <MiB> --price <BOLT/GiB/epoch>`
-- 使用者可以付費保存檔案：節點加 `--rpc-storage`（RPC 綁 localhost），然後 `boltchain storage put`
+- 提供者可以開放報價：`borgchain storage offer --wallet <帳戶> --id <提供者 id> --capacity <MiB> --price <BOLT/GiB/epoch>`
+- 使用者可以付費保存檔案：節點加 `--rpc-storage`（RPC 綁 localhost），然後 `borgchain storage put`
 - 每個 epoch 多 16 個委託抽查任務
 
 節點必須在第 2401 塊之前換上新版，否則會停在分叉前（fork id 不同）。
@@ -127,10 +127,10 @@ $B validator --genesis genesis/testnet.json --datadir ~/.boltchain-testnet/data2
 
 從那一塊起：
 
-- 新的工作要先有模型：`boltchain model register`，再 `boltchain job post --model <id>`；不指定執行者（`--provider` 省略）就是開放承接。
+- 新的工作要先有模型：`borgchain model register`，再 `borgchain job post --model <id>`；不指定執行者（`--provider` 省略）就是開放承接。
 - 節點可以加 `--relay-wallet <帳戶檔> --relay-min-fee 0.001`，替沒有 BOLT 的執行者與 enclave 代送交易並收中繼費。
 - 驗證小組開始審核 T2 機器（TPM）的證明。測試網上的驗證者要用 `--tpm-roots <目錄>` 提供 TPM 廠商根憑證，沒有提供就棄權。
-- `TeeCollateral` 是空的，需要任何人提交 Intel 的附帶資料：`boltchain collateral update --wallet <帳戶檔>`（從 Intel PCS 抓取）。TCB Info 一筆約 1,500 萬 gas。
+- `TeeCollateral` 是空的，需要任何人提交 Intel 的附帶資料：`borgchain collateral update --wallet <帳戶檔>`（從 Intel PCS 抓取）。TCB Info 一筆約 1,500 萬 gas。
 - 模擬機器（`enclave runtime --simulate`）只在開發鏈上有效，測試網上的 TDX 證明必須來自真實硬體。
 
 節點必須在第 233401 塊之前換上 r39 以後的版本，否則會停在分叉前（fork id 不同）。
@@ -152,7 +152,7 @@ $B validator --genesis genesis/testnet.json --datadir ~/.boltchain-testnet/data2
 | tUSD（測試代幣，任何人都能 mint） | `0xd348f3bfb9Ba449De548945E54f2eD25A3263305` |
 
 - 已建立原生 BOLT / tUSD 池（手續費 0.30%，tick spacing 60，沒有 hook），pool id `0xe49b160f7a87b3db34381eccae1824a8a9828f87c4b004de412a0e1b1b258398`，初始價格 1 BOLT = 10 tUSD，並有 100 單位的全區間流動性。
-- Permit2 不在其他鏈上的標準位址：標準位址要靠不帶 chain id 的交易部署，Boltchain 不接受這種交易。程式碼與標準版本逐位元組相同。
+- Permit2 不在其他鏈上的標準位址：標準位址要靠不帶 chain id 的交易部署，BorgChain 不接受這種交易。程式碼與標準版本逐位元組相同。
 - Uniswap 官方網頁不支援 chain 8018，請用腳本、ethers 或 Foundry（`cast`）直接呼叫合約。範例見 `scripts/uniswap-v4/deploy.mjs` 的冒煙測試。
 - 瀏覽器會顯示這些合約的名稱，以及 `execute`、`modifyLiquidities` 等方法名稱。
 - Uniswap v4 core 採用 BUSL-1.1，測試網屬於非正式環境的使用；主網部署前要先取得授權（見腳本目錄的 README）。

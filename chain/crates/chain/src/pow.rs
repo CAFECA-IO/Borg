@@ -10,8 +10,8 @@
 use crate::{BuiltBlock, Chain, ChainError, Result};
 use alloy_consensus::{Header, TxEnvelope};
 use alloy_primitives::{B64, B256, U256};
-use bolt_ipld::Cid;
-use bolt_primitives::params::MAX_REORG_DEPTH;
+use borgchain_ipld::Cid;
+use borgchain_primitives::params::MAX_REORG_DEPTH;
 
 /// How far ahead of the local clock a mined block's timestamp may be.
 pub const MAX_FUTURE_SECONDS: u64 = 15;
@@ -112,7 +112,8 @@ impl Chain {
         if header.extra_data.len() > 32 {
             return Err(invalid("extra data over 32 bytes".into()));
         }
-        let seed = self.ancestor_hash(&header.parent_hash, bolt_pow::seed_height(header.number))?;
+        let seed =
+            self.ancestor_hash(&header.parent_hash, borgchain_pow::seed_height(header.number))?;
         self.check_seal(header, &seed)
     }
 
@@ -185,7 +186,7 @@ impl Chain {
         }
         match self.reorg_to(&hash) {
             Ok(depth) => {
-                bolt_primitives::metrics::REORGS.inc();
+                borgchain_primitives::metrics::REORGS.inc();
                 Ok(MinedOutcome::Reorged { depth })
             }
             Err(e) => Err(e),
@@ -284,7 +285,7 @@ impl Chain {
             let cert = match root {
                 Some(r) => w
                     .ipld(&r)?
-                    .and_then(|b| bolt_ipld::Envelope::decode(&b).ok())
+                    .and_then(|b| borgchain_ipld::Envelope::decode(&b).ok())
                     .map(|e| crate::Certs::of(&e))
                     .unwrap_or_default(),
                 None => crate::Certs::default(),
@@ -364,7 +365,7 @@ impl Chain {
 
     /// The RandomBOLT key for a mined block after `parent`.
     pub fn seal_key(&self, parent: &B256, number: u64) -> Result<B256> {
-        Ok(bolt_pow::key_for(&self.ancestor_hash(parent, bolt_pow::seed_height(number))?))
+        Ok(borgchain_pow::key_for(&self.ancestor_hash(parent, borgchain_pow::seed_height(number))?))
     }
 
     /// Seals a template with `nonce` and imports it. Returns the sealed header.

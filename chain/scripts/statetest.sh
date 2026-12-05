@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the Ethereum execution-spec-tests state tests against revm (the EVM Boltchain embeds).
+# Run the Ethereum execution-spec-tests state tests against revm (the EVM BorgChain embeds).
 # M0 acceptance: every Osaka state test passes.
 #
 # Usage: scripts/statetest.sh [fixtures-dir]

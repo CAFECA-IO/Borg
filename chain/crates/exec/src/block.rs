@@ -12,7 +12,7 @@ use alloy_eips::{
     eip4788::BEACON_ROOTS_ADDRESS, eip7685::EMPTY_REQUESTS_HASH,
 };
 use alloy_primitives::{Address, B64, B256, Bloom, Bytes, Log, TxKind, U256};
-use bolt_primitives::params::MAX_RLP_BLOCK_SIZE;
+use borgchain_primitives::params::MAX_RLP_BLOCK_SIZE;
 use revm::{
     Context, DatabaseRef, ExecuteCommitEvm, MainBuilder, MainContext, SystemCallCommitEvm,
     context::{
@@ -604,5 +604,5 @@ pub fn is_create(tx: &TxEnvelope) -> bool {
     matches!(tx.kind(), TxKind::Create)
 }
 
-/// Compile-time guard: Boltchain always runs Osaka.
+/// Compile-time guard: BorgChain always runs Osaka.
 const _: () = assert!(matches!(crate::SPEC, SpecId::OSAKA));

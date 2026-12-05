@@ -146,7 +146,7 @@ fn snapshot_chunks_are_deterministic_and_split_big_storage() {
     let mut entries = Vec::new();
     for (cid, bytes) in &blocks {
         verify(cid, bytes).unwrap();
-        assert!(bytes.len() <= bolt_primitives::params::MAX_IPLD_BLOCK_BYTES);
+        assert!(bytes.len() <= borgchain_primitives::params::MAX_IPLD_BLOCK_BYTES);
         if a1.contains(cid) {
             entries.extend(decode_accounts(bytes).unwrap());
         }

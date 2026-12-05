@@ -12,19 +12,19 @@ use alloy_network::TxSignerSync;
 use alloy_primitives::{Address, Bytes, TxKind, U256};
 use alloy_signer_local::PrivateKeySigner;
 use alloy_sol_types::SolCall;
-use bolt_chain::Chain;
-use bolt_net::{NetConfig, NetEvent, NetHandle};
-use bolt_primitives::{
-    Genesis,
-    bls::{BlsSecretKey, dev_key, pubkey_point, signature_point},
-};
-use bolt_rpc::HeadState;
-use bolt_system::{abi::*, addresses::*};
-use bolt_txpool::TxPool;
-use boltchain::{
+use borgchain::{
     miner::MinerConfig,
     validator::{Validator, ValidatorConfig},
 };
+use borgchain_chain::Chain;
+use borgchain_net::{NetConfig, NetEvent, NetHandle};
+use borgchain_primitives::{
+    Genesis,
+    bls::{BlsSecretKey, dev_key, pubkey_point, signature_point},
+};
+use borgchain_rpc::HeadState;
+use borgchain_system::{abi::*, addresses::*};
+use borgchain_txpool::TxPool;
 use libp2p::{Multiaddr, identity};
 use std::{sync::Arc, time::Duration};
 
@@ -83,7 +83,7 @@ async fn start_net(
     chain: Arc<Chain>,
     boot: Vec<Multiaddr>,
 ) -> (NetHandle, tokio::sync::mpsc::Receiver<NetEvent>) {
-    bolt_net::start(
+    borgchain_net::start(
         NetConfig {
             chain_id: chain.config().chain_id,
             keypair: identity::Keypair::generate_ed25519(),
@@ -95,7 +95,7 @@ async fn start_net(
             relay_server: false,
             agent: String::new(),
         },
-        Arc::new(bolt_sync::ChainBlocks(chain)),
+        Arc::new(borgchain_sync::ChainBlocks(chain)),
     )
     .await
     .unwrap()
@@ -131,7 +131,7 @@ async fn node(
     if boot.len() < 3 {
         boot.push(addr_of(&net).await);
     }
-    let pool = Arc::new(TxPool::new(bolt_txpool::PoolConfig::new(
+    let pool = Arc::new(TxPool::new(borgchain_txpool::PoolConfig::new(
         cfg.chain_id,
         cfg.gas_limit,
         cfg.min_base_fee_wei,
@@ -149,7 +149,7 @@ async fn node(
         miner: miner.map(|beneficiary| MinerConfig {
             beneficiary,
             threads: 1,
-            mode: bolt_pow::Mode::Light,
+            mode: borgchain_pow::Mode::Light,
             extra_data: Bytes::from_static(b"m4.5 test"),
         }),
     };
@@ -214,8 +214,8 @@ async fn mined_start_switches_to_pos() {
     }
     let c0 = miners[0].chain.clone();
     wait_until("registrations", 120, || {
-        bolt_system::queries::call(
-            &bolt_store::StateView::latest(&c0.store().reader().unwrap()),
+        borgchain_system::queries::call(
+            &borgchain_store::StateView::latest(&c0.store().reader().unwrap()),
             1338,
             STAKING,
             IStakingManager::countCall {},

@@ -7,13 +7,13 @@ use alloy_eips::eip2718::Encodable2718;
 use alloy_network::TxSignerSync;
 use alloy_primitives::{Address, TxKind, U256};
 use alloy_signer_local::PrivateKeySigner;
-use bolt_chain::Chain;
-use bolt_net::{NetConfig, NetHandle};
-use bolt_primitives::{Genesis, bls::dev_key};
-use bolt_rpc::HeadState;
-use bolt_sync::ChainBlocks;
-use bolt_txpool::TxPool;
-use boltchain::validator::{Validator, ValidatorConfig};
+use borgchain::validator::{Validator, ValidatorConfig};
+use borgchain_chain::Chain;
+use borgchain_net::{NetConfig, NetHandle};
+use borgchain_primitives::{Genesis, bls::dev_key};
+use borgchain_rpc::HeadState;
+use borgchain_sync::ChainBlocks;
+use borgchain_txpool::TxPool;
 use libp2p::{Multiaddr, identity};
 use std::{sync::Arc, time::Duration};
 
@@ -54,7 +54,7 @@ async fn transactions_are_gossiped_to_every_pool() {
     for keys in [vec![0, 1, 2, 3], vec![4, 5, 6]] {
         let dir = tempfile::tempdir().unwrap();
         let chain = Arc::new(Chain::open(dir.path(), &g).unwrap());
-        let (net, events) = bolt_net::start(
+        let (net, events) = borgchain_net::start(
             NetConfig {
                 chain_id: 1337,
                 keypair: identity::Keypair::generate_ed25519(),
@@ -72,7 +72,7 @@ async fn transactions_are_gossiped_to_every_pool() {
         .unwrap();
         boot.push(addr_of(&net).await);
         let pool =
-            Arc::new(TxPool::new(bolt_txpool::PoolConfig::new(1337, 30_000_000, 10_000_000)));
+            Arc::new(TxPool::new(borgchain_txpool::PoolConfig::new(1337, 30_000_000, 10_000_000)));
         let v = Validator {
             chain: chain.clone(),
             pool: pool.clone(),
@@ -117,7 +117,7 @@ async fn transactions_are_gossiped_to_every_pool() {
     let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
     loop {
         let r = nodes[0].0.store().reader().unwrap();
-        let nonce = bolt_txpool::AccountState::nonce_balance(
+        let nonce = borgchain_txpool::AccountState::nonce_balance(
             &HeadState(&r),
             &"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266".parse().unwrap(),
         )

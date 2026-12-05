@@ -1,9 +1,9 @@
-//! `boltchain provider` and `boltchain job`: the AI compute market from the command line
+//! `borgchain provider` and `borgchain job`: the AI compute market from the command line
 //! (ADR 0011).
 //!
 //! Files are bolt-vault envelopes on IPFS, handed to and fetched from the user's own node through
 //! `bolt_hostBlocks` / `bolt_getBlocks` (the node runs with `--rpc-storage`). Every account's
-//! vault key is derived from its account key (the same key `boltchain storage` uses), and a
+//! vault key is derived from its account key (the same key `borgchain storage` uses), and a
 //! provider registers its public half in `ComputeMarket` so requesters can encrypt for it.
 //!
 //! - Input (requester → provider): JSON `{"messages": [...], "max_tokens": n}`, the body of an
@@ -15,7 +15,7 @@
 //! `--model <id>=<backend model name>` for each `ModelRegistry` id it runs. Token counts come
 //! from the backend's `usage` and are capped at the job's maxima. It asks the backend for the
 //! top-k log-probabilities of every output token and delivers them with the answer, so a
-//! verifier panel can compare its own re-run token by token (`boltchain judge`).
+//! verifier panel can compare its own re-run token by token (`borgchain judge`).
 //!
 //! Jobs are either addressed to one provider (the input is encrypted for it at once) or open to
 //! any provider (`job post` without `--provider`): a provider running with `--open` takes it,
@@ -33,8 +33,8 @@ use alloy_primitives::{Address, B256, Bytes, U256, hex, keccak256};
 use alloy_signer_local::PrivateKeySigner;
 use alloy_sol_types::{SolCall, SolValue};
 use anyhow::{Context, Result, bail};
-use bolt_ipld::Cid;
-use bolt_system::{
+use borgchain_ipld::Cid;
+use borgchain_system::{
     abi::{IComputeMarket, IModelRegistry},
     addresses::{COMPUTE, MODELS},
 };
@@ -183,7 +183,7 @@ pub enum JobCmd {
         /// Provider address (must be registered). Without it the job is open to any provider.
         #[arg(long)]
         provider: Option<Address>,
-        /// Model id in `ModelRegistry` (`boltchain model list`).
+        /// Model id in `ModelRegistry` (`borgchain model list`).
         #[arg(long)]
         model: u64,
         /// Prompt text (a single user message).
@@ -335,7 +335,7 @@ fn chain_time(url: &str) -> Result<u64> {
     Ok(u64::from_str_radix(t.trim_start_matches("0x"), 16)?)
 }
 
-fn to_ipld(c: &bolt_vault::Cid) -> Cid {
+fn to_ipld(c: &borgchain_vault::Cid) -> Cid {
     Cid::try_from(c.to_bytes().as_slice()).expect("vault CIDs are raw sha2-256 CIDv1")
 }
 
@@ -344,9 +344,10 @@ pub fn seal_and_host(
     url: &str,
     data: &[u8],
     name: &str,
-    recipients: &[bolt_vault::PublicKey],
+    recipients: &[borgchain_vault::PublicKey],
 ) -> Result<Cid> {
-    let sealed = bolt_vault::seal(data, name, "application/json", recipients, &Default::default())?;
+    let sealed =
+        borgchain_vault::seal(data, name, "application/json", recipients, &Default::default())?;
     let root = to_ipld(&sealed.envelope.cid);
     let blocks: Vec<Value> = sealed
         .blocks()
@@ -359,7 +360,11 @@ pub fn seal_and_host(
 }
 
 /// Fetches (through the node) and decrypts the bolt-vault file named by envelope CID bytes.
-pub fn fetch_and_open(url: &str, envelope: &[u8], sk: &bolt_vault::SecretKey) -> Result<Vec<u8>> {
+pub fn fetch_and_open(
+    url: &str,
+    envelope: &[u8],
+    sk: &borgchain_vault::SecretKey,
+) -> Result<Vec<u8>> {
     let root = Cid::try_from(envelope).context("envelope CID")?;
     let get = |cids: &[Cid]| -> Result<Vec<Vec<u8>>> {
         let mut out = Vec::new();
@@ -372,22 +377,22 @@ pub fn fetch_and_open(url: &str, envelope: &[u8], sk: &bolt_vault::SecretKey) ->
         Ok(out)
     };
     let env_block = get(&[root])?.remove(0);
-    let env = bolt_vault::parse_envelope(&env_block)?;
-    let key = bolt_vault::open_key(&env, sk)?;
+    let env = borgchain_vault::parse_envelope(&env_block)?;
+    let key = borgchain_vault::open_key(&env, sk)?;
     let mblock = get(&[to_ipld(&env.manifest)])?.remove(0);
-    let manifest = bolt_vault::open_manifest(&env, &mblock, &key)?;
+    let manifest = borgchain_vault::open_manifest(&env, &mblock, &key)?;
     let cids: Vec<Cid> = manifest.shards.iter().map(to_ipld).collect();
     let shards: Vec<Option<Vec<u8>>> = get(&cids)?.into_iter().map(Some).collect();
-    Ok(bolt_vault::recover(&manifest, &key, &shards)?)
+    Ok(borgchain_vault::recover(&manifest, &key, &shards)?)
 }
 
 /// The account's registered encryption key.
-fn encryption_key(url: &str, account: Address) -> Result<bolt_vault::PublicKey> {
+fn encryption_key(url: &str, account: Address) -> Result<borgchain_vault::PublicKey> {
     let k = call(url, IComputeMarket::encryptionKeyCall { account })?;
     if k == B256::ZERO {
         bail!("{account} has no encryption key in ComputeMarket (not a registered provider?)");
     }
-    Ok(bolt_vault::PublicKey::from_bytes(k.as_slice())?)
+    Ok(borgchain_vault::PublicKey::from_bytes(k.as_slice())?)
 }
 
 /// POSTs JSON to an `http://` URL; returns the JSON response.
@@ -485,8 +490,8 @@ pub struct OpenPolicy {
 /// A provider's serving loop state.
 pub struct Provider {
     signer: PrivateKeySigner,
-    sk: bolt_vault::SecretKey,
-    pk: bolt_vault::PublicKey,
+    sk: borgchain_vault::SecretKey,
+    pk: borgchain_vault::PublicKey,
     rpc: String,
     backend: String,
     models: HashMap<u64, String>,
@@ -778,18 +783,18 @@ pub fn register_provider(
 pub fn reshare(
     url: &str,
     env: &[u8],
-    sk: &bolt_vault::SecretKey,
-    to: &[bolt_vault::PublicKey],
+    sk: &borgchain_vault::SecretKey,
+    to: &[borgchain_vault::PublicKey],
 ) -> Result<Cid> {
     let root = Cid::try_from(env).context("envelope CID")?;
     let v = rpc(url, "bolt_getBlocks", json!([[root.to_string()], null, root.to_string()]))?;
     let got: Vec<Bytes> = serde_json::from_value(v)?;
-    let mut e = bolt_vault::parse_envelope(got.first().context("envelope missing")?)?;
-    let key = bolt_vault::open_key(&e, sk)?;
+    let mut e = borgchain_vault::parse_envelope(got.first().context("envelope missing")?)?;
+    let key = borgchain_vault::open_key(&e, sk)?;
     let mut block = None;
     for pk in to {
-        let b = bolt_vault::add_recipient(&e, &key, pk);
-        e = bolt_vault::parse_envelope(&b.data)?;
+        let b = borgchain_vault::add_recipient(&e, &key, pk);
+        e = borgchain_vault::parse_envelope(&b.data)?;
         block = Some(b);
     }
     let b = block.context("no recipients to add")?;
@@ -828,10 +833,10 @@ pub fn share_dispute(url: &str, s: &PrivateKeySigner, id: u64) -> Result<usize> 
             panel.len()
         );
     }
-    let keys: Vec<bolt_vault::PublicKey> = known
+    let keys: Vec<borgchain_vault::PublicKey> = known
         .into_iter()
         .flatten()
-        .map(|k| Ok(bolt_vault::PublicKey::from_bytes(&hex::decode(k)?)?))
+        .map(|k| Ok(borgchain_vault::PublicKey::from_bytes(&hex::decode(k)?)?))
         .collect::<Result<_>>()?;
     let (sk, _) = vault_key(s);
     let input = reshare(url, &j.input, &sk, &keys)?;
@@ -863,7 +868,7 @@ pub fn share_dispute(url: &str, s: &PrivateKeySigner, id: u64) -> Result<usize> 
     Ok(keys.len())
 }
 
-/// `boltchain judge`: a `--verifier-cmd` program that re-runs a disputed job.
+/// `borgchain judge`: a `--verifier-cmd` program that re-runs a disputed job.
 #[derive(Debug, clap::Args)]
 pub struct JudgeArgs {
     /// OpenAI-compatible backend (http only) to re-run the job on.
@@ -1052,7 +1057,7 @@ pub fn judge(args: &JudgeArgs, env: &HashMap<String, String>) -> Result<Verdict>
     let Some(model) = models.get(&model_id) else {
         return abstain(format!("model {model_id} is not served by this verifier"));
     };
-    let sk = bolt_vault::SecretKey::from_bytes(&hex::decode(get("BOLT_VERIFIER_KEY")?)?)?;
+    let sk = borgchain_vault::SecretKey::from_bytes(&hex::decode(get("BOLT_VERIFIER_KEY")?)?)?;
     let cid = |k: &str| -> Result<Vec<u8>> { Ok(get(k)?.parse::<Cid>()?.to_bytes()) };
     let input = match fetch_and_open(&url, &cid("BOLT_INPUT")?, &sk) {
         Ok(i) => i,
@@ -1169,7 +1174,7 @@ pub fn run_provider(cmd: ProviderCmd) -> Result<()> {
     match cmd {
         ProviderCmd::Register { wallet, node_key, rpc: url, relay } => {
             let s = load_wallet(&wallet)?;
-            let peer = bolt_net::load_or_create_key(&node_key)?.public().to_peer_id();
+            let peer = borgchain_net::load_or_create_key(&node_key)?.public().to_peer_id();
             register_provider(&url, &s, &peer.to_bytes(), relay.resolve()?.as_ref())?;
             println!("{} registered as a compute provider (peer {peer})", s.address());
         }
@@ -1189,11 +1194,11 @@ pub fn run_provider(cmd: ProviderCmd) -> Result<()> {
             let models = parse_models(&models)?;
             let reg = call(&url, IComputeMarket::providerCall { p: s.address() })?;
             if !reg.registered {
-                bail!("{} is not registered: run `boltchain provider register` first", s.address());
+                bail!("{} is not registered: run `borgchain provider register` first", s.address());
             }
             for id in models.keys() {
                 if !call(&url, IModelRegistry::existsCall { id: *id })? {
-                    bail!("model {id} is not in ModelRegistry (`boltchain model list`)");
+                    bail!("model {id} is not in ModelRegistry (`borgchain model list`)");
                 }
             }
             println!("serving jobs for {} with {backend} (models {models:?})", s.address());
@@ -1375,7 +1380,7 @@ pub fn watch_job(url: &str, s: &PrivateKeySigner, id: u64, poll: Duration) -> Re
             state::ACCEPTED if !shared => {
                 // Posted open, the input has one recipient (the requester); addressed jobs and
                 // shared ones have two.
-                let readable = bolt_vault::parse_envelope(&fetch_envelope(url, &j.input)?)
+                let readable = borgchain_vault::parse_envelope(&fetch_envelope(url, &j.input)?)
                     .map(|e| e.keys.len() >= 2)
                     .unwrap_or(false);
                 if !readable {
@@ -1431,7 +1436,7 @@ pub enum ModelCmd {
         /// Display name, e.g. "Qwen2.5-7B-Instruct Q4_K_M".
         #[arg(long)]
         name: String,
-        /// CID of the weights file (e.g. the GGUF), as stored with `boltchain storage put`.
+        /// CID of the weights file (e.g. the GGUF), as stored with `borgchain storage put`.
         #[arg(long)]
         weights: String,
         /// CID of the tokenizer, when it is not inside the weights file.
@@ -1567,7 +1572,7 @@ pub fn run_job(cmd: JobCmd) -> Result<()> {
         } => {
             let s = load_wallet(&wallet)?;
             if !call(&url, IModelRegistry::existsCall { id: model })? {
-                bail!("model {model} is not in ModelRegistry (`boltchain model list`)");
+                bail!("model {model} is not in ModelRegistry (`borgchain model list`)");
             }
             let mut request: Value = match (prompt, input) {
                 (Some(p), _) => json!({"messages": [{"role": "user", "content": p}]}),
@@ -1601,9 +1606,9 @@ pub fn run_job(cmd: JobCmd) -> Result<()> {
             if wait {
                 print_result(&watch_job(&url, &s, id, Duration::from_secs(3))?);
             } else if provider.is_none() {
-                println!("run `boltchain job watch {id}` to share the input with whoever takes it");
+                println!("run `borgchain job watch {id}` to share the input with whoever takes it");
             } else {
-                println!("follow it with `boltchain job status {id}`");
+                println!("follow it with `borgchain job status {id}`");
             }
         }
         JobCmd::Watch { wallet, id, rpc: url } => {
@@ -1672,7 +1677,7 @@ pub fn run_job(cmd: JobCmd) -> Result<()> {
             send_tx(&url, &s, COMPUTE, U256::from(10u128.pow(18)), data.into())?;
             println!("job {id} disputed; a verifier panel is assigned at the next epoch, then run");
             println!(
-                "`boltchain job share --wallet <wallet> {id}` so the panel can read the files"
+                "`borgchain job share --wallet <wallet> {id}` so the panel can read the files"
             );
         }
         JobCmd::Share { wallet, id, rpc: url } => {

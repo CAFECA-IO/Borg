@@ -3,11 +3,11 @@
 //! does not have. Before the orphan cache it rejected them all — and could not propose in its own
 //! rounds — until the next epoch, costing a round timeout each time it led.
 
-use bolt_chain::Chain;
-use bolt_net::{NetConfig, NetEvent, NetHandle};
-use bolt_primitives::{Genesis, bls::dev_key};
-use bolt_sync::ChainBlocks;
-use boltchain::validator::{Validator, ValidatorConfig};
+use borgchain::validator::{Validator, ValidatorConfig};
+use borgchain_chain::Chain;
+use borgchain_net::{NetConfig, NetEvent, NetHandle};
+use borgchain_primitives::{Genesis, bls::dev_key};
+use borgchain_sync::ChainBlocks;
 use libp2p::{Multiaddr, identity};
 use std::{path::Path, sync::Arc, time::Duration};
 
@@ -19,7 +19,7 @@ async fn start_net(
     chain: Arc<Chain>,
     boot: Vec<Multiaddr>,
 ) -> (NetHandle, tokio::sync::mpsc::Receiver<NetEvent>) {
-    bolt_net::start(
+    borgchain_net::start(
         NetConfig {
             chain_id: chain.config().chain_id,
             keypair: identity::Keypair::generate_ed25519(),
@@ -56,7 +56,7 @@ async fn start(dir: &Path, i: u32, boot: Vec<Multiaddr>) -> Node {
     let chain = Arc::new(Chain::open(dir, &genesis()).unwrap());
     let cfg = chain.config().clone();
     let (net, events) = start_net(chain.clone(), boot).await;
-    let pool = Arc::new(bolt_txpool::TxPool::new(bolt_txpool::PoolConfig::new(
+    let pool = Arc::new(borgchain_txpool::TxPool::new(borgchain_txpool::PoolConfig::new(
         cfg.chain_id,
         cfg.gas_limit,
         cfg.min_base_fee_wei,

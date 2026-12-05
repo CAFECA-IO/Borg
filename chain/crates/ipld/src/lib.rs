@@ -1,4 +1,4 @@
-//! IPLD encoding of Boltchain blocks.
+//! IPLD encoding of BorgChain blocks.
 //!
 //! A block is published as three kinds of IPFS blocks:
 //!
@@ -20,7 +20,7 @@ use alloy_consensus::{Header, TxEnvelope};
 use alloy_eips::eip2718::{Decodable2718, Encodable2718};
 use alloy_primitives::{B256, Bytes, keccak256};
 use alloy_rlp::{Decodable, Encodable};
-use bolt_primitives::params::MAX_IPLD_BLOCK_BYTES;
+use borgchain_primitives::params::MAX_IPLD_BLOCK_BYTES;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -46,7 +46,7 @@ pub enum IpldError {
     /// Content does not hash to its CID.
     #[error("content does not match CID {0}")]
     HashMismatch(Cid),
-    /// Codec or hash function not used by Boltchain.
+    /// Codec or hash function not used by BorgChain.
     #[error("unsupported CID {0}")]
     Unsupported(Cid),
     /// Malformed content.
@@ -77,7 +77,7 @@ pub fn sha256_cid(codec: u64, data: &[u8]) -> Cid {
     Cid::new_v1(codec, mh(SHA2_256, &Sha256::digest(data)))
 }
 
-/// Checks that `data` hashes to `cid`. Only the codecs and hashes Boltchain uses are accepted.
+/// Checks that `data` hashes to `cid`. Only the codecs and hashes BorgChain uses are accepted.
 pub fn verify(cid: &Cid, data: &[u8]) -> Result<(), IpldError> {
     if data.len() > MAX_IPLD_BLOCK_BYTES {
         return Err(IpldError::Malformed("oversized block"));

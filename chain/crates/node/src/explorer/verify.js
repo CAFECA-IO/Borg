@@ -1,4 +1,4 @@
-// Boltchain evidence verification (issue #1): hashing, RLP, Merkle-Patricia tries, ABI, Merkle
+// BorgChain evidence verification (issue #1): hashing, RLP, Merkle-Patricia tries, ABI, Merkle
 // proof schemes and the verification steps behind the explorer's /verify page.
 //
 // Runs in three places, with no dependencies and no build step:

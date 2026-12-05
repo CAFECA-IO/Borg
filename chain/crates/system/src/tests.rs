@@ -3,7 +3,7 @@
 use crate::{abi::*, addresses::*, artifacts, genesis_alloc};
 use alloy_primitives::{Address, B256, Bytes, TxKind, U256};
 use alloy_sol_types::SolCall;
-use bolt_primitives::{
+use borgchain_primitives::{
     Genesis,
     bls::{self, BlsSecretKey, dev_key, pubkey_point, signature_point},
 };
@@ -78,7 +78,7 @@ impl Evm {
     ) -> (bool, Bytes, u64) {
         let nonce = self.db.load_account(from).map(|a| a.info.nonce).unwrap_or(0);
         let block = self.block();
-        let mut cfg = bolt_exec::cfg_env(self.chain_id);
+        let mut cfg = borgchain_exec::cfg_env(self.chain_id);
         cfg.tx_gas_limit_cap = Some(1 << 30);
         let mut evm = Context::mainnet()
             .with_db(&mut self.db)
@@ -123,7 +123,7 @@ impl Evm {
         let block = self.block();
         let mut evm = Context::mainnet()
             .with_db(&mut self.db)
-            .with_cfg(bolt_exec::cfg_env(self.chain_id))
+            .with_cfg(borgchain_exec::cfg_env(self.chain_id))
             .with_block(block)
             .build_mainnet();
         match evm.system_call_commit(to, c.abi_encode().into()).unwrap() {

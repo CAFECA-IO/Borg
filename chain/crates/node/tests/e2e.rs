@@ -6,11 +6,11 @@ use alloy_primitives::{Address, Bytes, U256, address};
 use alloy_provider::{Provider, ProviderBuilder};
 use alloy_rpc_types_eth::{Filter, TransactionRequest};
 use alloy_signer_local::PrivateKeySigner;
-use bolt_chain::Chain;
-use bolt_primitives::Genesis;
-use bolt_rpc::RpcContext;
-use bolt_txpool::{PoolConfig, TxPool};
-use boltchain::devnet::produce;
+use borgchain::devnet::produce;
+use borgchain_chain::Chain;
+use borgchain_primitives::Genesis;
+use borgchain_rpc::RpcContext;
+use borgchain_txpool::{PoolConfig, TxPool};
 use std::sync::Arc;
 
 const DEV_KEY: &str = "ac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
@@ -56,7 +56,7 @@ async fn wallet_flow_over_json_rpc() {
         relay: None,
         forwarder: None,
     };
-    let (addr, _handle) = bolt_rpc::start("127.0.0.1:0".parse().unwrap(), ctx).await.unwrap();
+    let (addr, _handle) = borgchain_rpc::start("127.0.0.1:0".parse().unwrap(), ctx).await.unwrap();
     let url = format!("http://{addr}").parse().unwrap();
 
     let signer: PrivateKeySigner = DEV_KEY.parse().unwrap();

@@ -11,11 +11,11 @@ use crate::gateway::{Response, text};
 use alloy_consensus::{Header, ReceiptEnvelope, Transaction as _, TxEnvelope};
 use alloy_primitives::{Address, B256, Bytes, U256, hex};
 use alloy_sol_types::SolCall;
-use bolt_chain::Chain;
-use bolt_ipld::{Cid, Envelope};
-use bolt_store::{RO, StateView, Tx, addr_index::role};
-use bolt_system::{abi::*, addresses::*, queries};
-use bolt_txpool::TxPool;
+use borgchain_chain::Chain;
+use borgchain_ipld::{Cid, Envelope};
+use borgchain_store::{RO, StateView, Tx, addr_index::role};
+use borgchain_system::{abi::*, addresses::*, queries};
+use borgchain_txpool::TxPool;
 use serde_json::{Value, json};
 use std::{collections::HashMap, sync::Arc};
 
@@ -62,9 +62,9 @@ pub struct Explorer {
     /// Evidence certificates (ADR 0016), when a `Certificates` contract is configured.
     pub certs: Option<Arc<crate::certificates::Certs>>,
     /// Block hosting (the node's storage service), for compute jobs posted from the browser.
-    pub host: Option<Arc<dyn bolt_rpc::BlockHost>>,
+    pub host: Option<Arc<dyn borgchain_rpc::BlockHost>>,
     /// The node's network, for the node census (`/api/nodes`).
-    pub net: Option<bolt_net::NetHandle>,
+    pub net: Option<borgchain_net::NetHandle>,
 }
 
 pub(crate) type ApiResult = Result<Value, (u16, String)>;
@@ -356,7 +356,7 @@ impl Explorer {
             "validators": validators,
             "stakers": wei(stats.stakers),
             "totalStake": wei(stats.total),
-            "peers": bolt_primitives::metrics::PEERS.get(),
+            "peers": borgchain_primitives::metrics::PEERS.get(),
             "pending": self.pool.as_ref().map(|p| p.len()).unwrap_or(0),
             "phase": {
                 "checkpointEpoch": phase.checkpoint_epoch,
@@ -456,7 +456,7 @@ impl Explorer {
             return Err((400, "at most 16 slots".into()));
         }
         let (_, block) = self.head_raw(r)?;
-        let proof = bolt_rpc::get_proof(r, addr, keys).map_err(internal)?;
+        let proof = borgchain_rpc::get_proof(r, addr, keys).map_err(internal)?;
         Ok(json!({ "block": block, "proof": proof }))
     }
 
@@ -472,7 +472,7 @@ impl Explorer {
             .map_err(|_| (400, "data: expected hex".to_string()))?;
         let (h, block) = self.head_raw(r)?;
         let cfg = self.chain.config();
-        let input = bolt_exec::BlockInput {
+        let input = borgchain_exec::BlockInput {
             chain_id: cfg.chain_id,
             number: h.number + 1,
             timestamp: h.timestamp + cfg.slot_seconds,
@@ -482,9 +482,9 @@ impl Explorer {
             prevrandao: h.mix_hash,
         };
         let db = revm::database::WrapDatabaseRef(StateView::latest(r));
-        match bolt_exec::view_call(db, &input, to, data) {
+        match borgchain_exec::view_call(db, &input, to, data) {
             Ok(out) => Ok(json!({ "block": block, "output": out })),
-            Err(bolt_exec::ViewError::Reverted) => Err((400, "execution reverted".into())),
+            Err(borgchain_exec::ViewError::Reverted) => Err((400, "execution reverted".into())),
             Err(e) => Err(internal(format!("{e:?}"))),
         }
     }
@@ -828,7 +828,7 @@ impl Explorer {
             return Err(not_found("no block or transaction with this hash"));
         }
         if let Ok(c) = Cid::try_from(q) {
-            if let Some(h) = bolt_ipld::block_hash_of(&c) {
+            if let Some(h) = borgchain_ipld::block_hash_of(&c) {
                 return go("block", format!("{h}"));
             }
             return Ok(json!({ "kind": "cid", "id": c.to_string() }));
@@ -926,7 +926,7 @@ fn tx_detail(tx: &TxEnvelope, sender: Address, receipt: Option<&ReceiptEnvelope>
 /// A token `Transfer` log, decoded.
 fn transfer_of(l: &alloy_primitives::Log) -> Option<Value> {
     let t = l.topics();
-    if t.len() == 3 && t[0] == bolt_store::addr_index::TRANSFER_TOPIC {
+    if t.len() == 3 && t[0] == borgchain_store::addr_index::TRANSFER_TOPIC {
         let amount = U256::from_be_slice(&l.data.data[..l.data.data.len().min(32)]);
         return Some(json!({
             "token": l.address,
@@ -938,7 +938,7 @@ fn transfer_of(l: &alloy_primitives::Log) -> Option<Value> {
             "amount": amount.to_string(),
         }));
     }
-    if t.len() == 4 && t[0] == bolt_store::addr_index::TRANSFER_TOPIC {
+    if t.len() == 4 && t[0] == borgchain_store::addr_index::TRANSFER_TOPIC {
         return Some(json!({
             "token": l.address,
             "tokenLabel": label(&l.address),
@@ -1144,7 +1144,7 @@ impl Explorer {
             "countries": sorted(countries, "country"),
             "nodes": list,
             "geoip": geo.map(|g| g.source.clone()),
-            "heartbeatSecs": bolt_net::nodes::HEARTBEAT.as_secs(),
+            "heartbeatSecs": borgchain_net::nodes::HEARTBEAT.as_secs(),
         })
     }
 }
@@ -1161,8 +1161,8 @@ mod tests {
 
     #[test]
     fn api_serves_chain_data() {
-        let g =
-            bolt_primitives::Genesis::from_json(include_str!("../../../genesis/dev.json")).unwrap();
+        let g = borgchain_primitives::Genesis::from_json(include_str!("../../../genesis/dev.json"))
+            .unwrap();
         let d = tempfile::tempdir().unwrap();
         let chain = Arc::new(Chain::open(d.path(), &g).unwrap());
         {
@@ -1177,7 +1177,7 @@ mod tests {
         assert_eq!(v["stage"], "pos");
         assert_eq!(v["validators"], 7);
         let version = v["version"].as_str().unwrap();
-        let commit = version.strip_prefix(concat!("boltchain/v", env!("CARGO_PKG_VERSION"), "-"));
+        let commit = version.strip_prefix(concat!("borgchain/v", env!("CARGO_PKG_VERSION"), "-"));
         assert!(
             commit.is_some_and(|c| c == "unknown"
                 || c.trim_end_matches("-dirty").len() == 7
@@ -1238,7 +1238,7 @@ mod tests {
         assert_eq!(get(&ex, "/api/nope").0, 404);
         let (s, ct, body) = ex.respond("GET / HTTP/1.1\r\n\r\n", &[]).unwrap();
         assert_eq!((s, ct), (200, "text/html; charset=utf-8"));
-        assert!(String::from_utf8(body).unwrap().contains("Boltchain"));
+        assert!(String::from_utf8(body).unwrap().contains("BorgChain"));
         assert!(ex.respond("GET /ipfs/x HTTP/1.1\r\n\r\n", &[]).is_none(), "left to the gateway");
         let (s, ct, body) = ex.respond("GET /verify.js HTTP/1.1\r\n\r\n", &[]).unwrap();
         assert_eq!((s, ct), (200, "text/javascript; charset=utf-8"));

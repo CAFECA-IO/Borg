@@ -1,5 +1,5 @@
 [package]
-name = "bolt-system"
+name = "borgchain-system"
 description = "Boltchain system contracts: artifacts, genesis deployment, ABI bindings, epoch hooks"
 version.workspace = true
 edition.workspace = true
@@ -7,9 +7,9 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-bolt-primitives.workspace = true
-bolt-exec.workspace = true
-bolt-pow.workspace = true
+borgchain-primitives.workspace = true
+borgchain-exec.workspace = true
+borgchain-pow.workspace = true
 revm.workspace = true
 alloy-primitives.workspace = true
 alloy-sol-types.workspace = true
@@ -24,7 +24,7 @@ thiserror.workspace = true
 workspace = true
 
 [dev-dependencies]
-bolt-attest.workspace = true
+borgchain-attest.workspace = true
 alloy-signer = "2.5"
 alloy-signer-local = "2.5"
 hex.workspace = true

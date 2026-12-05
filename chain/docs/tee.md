@@ -6,42 +6,42 @@
 
 | 角色 | 做什麼 | 指令 |
 | --- | --- | --- |
-| 執行者 | 登記機器（附證明）、報價、押金、啟用租約、退出 | `boltchain enclave` |
-| Agent 執行環境 | 在 TEE 內產生金鑰、取得證明、接收秘密、每小時送檢查點 | `boltchain enclave runtime`（目前只有 `--simulate`） |
-| 租用者 | 選報價、託管、本機驗證、交付秘密、搬家、結束 | `boltchain lease` |
-| 映像登記者 | 登記映像的原始碼、建置方式與量測值；別人重建後可以宣告「我重現了」 | `boltchain image` |
-| 任何人 | 提交 Intel 的附帶資料（Intel 簽章，不必信任提交者） | `boltchain collateral update` |
-| 驗證者 | 驗證小組：審核 T2（TPM）機器與它們的啟用 | `boltchain validator --tpm-roots <目錄>` |
+| 執行者 | 登記機器（附證明）、報價、押金、啟用租約、退出 | `borgchain enclave` |
+| Agent 執行環境 | 在 TEE 內產生金鑰、取得證明、接收秘密、每小時送檢查點 | `borgchain enclave runtime`（目前只有 `--simulate`） |
+| 租用者 | 選報價、託管、本機驗證、交付秘密、搬家、結束 | `borgchain lease` |
+| 映像登記者 | 登記映像的原始碼、建置方式與量測值；別人重建後可以宣告「我重現了」 | `borgchain image` |
+| 任何人 | 提交 Intel 的附帶資料（Intel 簽章，不必信任提交者） | `borgchain collateral update` |
+| 驗證者 | 驗證小組：審核 T2（TPM）機器與它們的啟用 | `borgchain validator --tpm-roots <目錄>` |
 
 ## 在開發鏈上走一遍
 
-開發鏈（`genesis/dev.json`、`boltchain genesis make-dev` 產生的 genesis）信任模擬的 Intel PKI 與模擬的 TPM 廠商，所以 `--simulate` 的機器能通過驗證。公開測試網與主網只信任真實硬體。
+開發鏈（`genesis/dev.json`、`borgchain genesis make-dev` 產生的 genesis）信任模擬的 Intel PKI 與模擬的 TPM 廠商，所以 `--simulate` 的機器能通過驗證。公開測試網與主網只信任真實硬體。
 
 ```sh
 R=http://127.0.0.1:8545
 # 0. 附帶資料與映像
-boltchain collateral update --simulated --wallet me.json --rpc $R
-boltchain image register --wallet me.json --name bolt-art --source <原始碼 CID> --build "nix build .#bolt-art"
-boltchain image measure --wallet me.json --image 1 --kind tdx --simulate
+borgchain collateral update --simulated --wallet me.json --rpc $R
+borgchain image register --wallet me.json --name bolt-art --source <原始碼 CID> --build "nix build .#bolt-art"
+borgchain image measure --wallet me.json --image 1 --kind tdx --simulate
 
 # 1. 執行者：啟動（模擬的）執行環境，登記機器並報價
-boltchain enclave runtime --simulate --kind tdx --state rt-data --listen 127.0.0.1:9100 --relay $R &
-boltchain enclave register --wallet op.json --runtime http://127.0.0.1:9100 --cpus 16 --mem 64 --price 0.8
-boltchain enclave bond --wallet op.json deposit 64
+borgchain enclave runtime --simulate --kind tdx --state rt-data --listen 127.0.0.1:9100 --relay $R &
+borgchain enclave register --wallet op.json --runtime http://127.0.0.1:9100 --cpus 16 --mem 64 --price 0.8
+borgchain enclave bond --wallet op.json deposit 64
 
 # 2. 租用者：託管 24 小時，指定映像與 Agent 包
-boltchain lease offers
-boltchain lease create --wallet me.json --machine 1 --image 1 --agent agent.tar --hours 24 --min-bond 32
+borgchain lease offers
+borgchain lease create --wallet me.json --machine 1 --image 1 --agent agent.tar --hours 24 --min-bond 32
 
 # 3. 執行者啟用（經中繼代送，執行者不需要 BOLT）
-boltchain enclave activate --lease 1 --runtime http://127.0.0.1:9100 --relay $R
+borgchain enclave activate --lease 1 --runtime http://127.0.0.1:9100 --relay $R
 
 # 4. 租用者在本機驗證後交付秘密
-boltchain lease verify 1 --simulated
-boltchain lease deliver 1 --file api-key.txt
+borgchain lease verify 1 --simulated
+borgchain lease deliver 1 --file api-key.txt
 
 # 5. 給 Agent 一個限權錢包：每日 1 BOLT、單筆 0.1 BOLT、只能付給指定合約
-boltchain lease wallet --wallet me.json --lease 1 --daily 1 --per-tx 0.1 --target 0x…
+borgchain lease wallet --wallet me.json --lease 1 --daily 1 --per-tx 0.1 --target 0x…
 ```
 
 T2（TPM）機器把 `--kind tdx` 換成 `--kind tpm`：登記與啟用都會進入驗證小組的待審清單，小組成員向機器的端點取證明、重播事件記錄、做 TPM 挑戰，三分之二同意後才生效。

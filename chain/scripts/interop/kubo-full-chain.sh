@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Downloads a Boltchain chain with Kubo (the reference IPFS implementation) only: starting from
+# Downloads a BorgChain chain with Kubo (the reference IPFS implementation) only: starting from
 # the head block's IPFS root (`ipfsRoot` in eth_getBlockByNumber), `ipfs dag get` decodes each
 # dag-cbor envelope, and `ipfs block get` fetches its header and body chunks over Bitswap.
 # The header's CID digest is checked against the block hash from RPC, and body bytes are counted.
 #
 #   IPFS_PATH=... kubo-full-chain.sh <rpc-url> [max-blocks]
-# The Kubo daemon must already be connected to a Boltchain node (`ipfs swarm connect ...`).
+# The Kubo daemon must already be connected to a BorgChain node (`ipfs swarm connect ...`).
 set -euo pipefail
 RPC=$1; MAX=${2:-100000}
 IPFS=${IPFS:-ipfs}

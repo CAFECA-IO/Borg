@@ -1,10 +1,10 @@
 //! TEE agent leasing from the command line (ADR 0013).
 //!
-//! - `boltchain image`: register agent runtime images and their measurements.
-//! - `boltchain collateral`: submit Intel's attestation collateral (anyone may; Intel signs it).
-//! - `boltchain enclave`: the operator's side — register a machine, offer it, bond, activate
+//! - `borgchain image`: register agent runtime images and their measurements.
+//! - `borgchain collateral`: submit Intel's attestation collateral (anyone may; Intel signs it).
+//! - `borgchain enclave`: the operator's side — register a machine, offer it, bond, activate
 //!   leases, and (`enclave runtime --simulate`) a simulated agent runtime for development.
-//! - `boltchain lease`: the renter's side — find offers, lease, verify the enclave locally,
+//! - `borgchain lease`: the renter's side — find offers, lease, verify the enclave locally,
 //!   deliver secrets, migrate, end; give the enclave a limited wallet.
 
 use crate::{
@@ -16,14 +16,14 @@ use alloy_signer::SignerSync;
 use alloy_signer_local::PrivateKeySigner;
 use alloy_sol_types::SolCall;
 use anyhow::{Context, Result, bail};
-use bolt_attest::{
+use borgchain_attest::{
     Collateral,
     sim::{SimIntel, SimPlatform},
     tdx::{self, TdReport},
     tpm::{self, Evidence},
     tpm_sim::{SimTpmCa, SoftTpm},
 };
-use bolt_system::{abi::*, addresses::*};
+use borgchain_system::{abi::*, addresses::*};
 use parking_lot::Mutex;
 use serde_json::{Value, json};
 use std::{
@@ -136,12 +136,12 @@ fn hash_arg(s: &str) -> Result<B256> {
 }
 
 fn tcb_name(s: u8) -> &'static str {
-    bolt_attest::intel::status::name(s)
+    borgchain_attest::intel::status::name(s)
 }
 
 // ===================================================================== image
 
-/// `boltchain image`.
+/// `borgchain image`.
 #[derive(Debug, clap::Subcommand)]
 pub enum ImageCmd {
     /// Register a runtime image: its source (CID) and how to build it reproducibly.
@@ -212,7 +212,7 @@ pub enum ImageCmd {
     },
 }
 
-/// Runs `boltchain image`.
+/// Runs `borgchain image`.
 pub fn run_image(cmd: ImageCmd) -> Result<()> {
     match cmd {
         ImageCmd::Register { wallet, name, source, build, rpc: url } => {
@@ -329,12 +329,12 @@ impl CollateralSet {
             let n = p.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
             let b = std::fs::read(&p)?;
             if n.ends_with(".der") {
-                if bolt_attest::der::Cert::parse(&b).is_ok() {
+                if borgchain_attest::der::Cert::parse(&b).is_ok() {
                     // The root itself is compiled into the contract.
                     if !n.starts_with("root-ca.") {
                         out.cas.push(b);
                     }
-                } else if bolt_attest::der::Crl::parse(&b).is_ok() {
+                } else if borgchain_attest::der::Crl::parse(&b).is_ok() {
                     out.crls.push(b);
                 }
             } else if n.starts_with("tcb-info") && n.ends_with(".json") {
@@ -363,7 +363,7 @@ impl CollateralSet {
         let mut out = Self::default();
         let chain_of = |h: Option<String>| -> Result<Vec<Vec<u8>>> {
             let pem = percent_decode(&h.context("no issuer chain header")?);
-            Ok(bolt_attest::der::pem_certs(pem.as_bytes())?)
+            Ok(borgchain_attest::der::pem_certs(pem.as_bytes())?)
         };
         let (root_crl, _) =
             get("https://certificates.trustedservices.intel.com/IntelSGXRootCA.der", None)?;
@@ -396,13 +396,13 @@ impl CollateralSet {
         out.qe_identity = Some(String::from_utf8(qe)?);
         // The root's own certificate is in the chains; the contract has its key.
         out.cas.retain(|c| {
-            bolt_attest::der::Cert::parse(c).map(|x| x.subject != x.issuer).unwrap_or(false)
+            borgchain_attest::der::Cert::parse(c).map(|x| x.subject != x.issuer).unwrap_or(false)
         });
         Ok(out)
     }
 
     /// A local [`Collateral`] under `root` with everything that verifies at `now`.
-    pub fn local(&self, root: bolt_attest::Point, now: u64) -> Collateral {
+    pub fn local(&self, root: borgchain_attest::Point, now: u64) -> Collateral {
         let mut c = Collateral::with_root(root);
         for ca in &self.cas {
             let _ = c.add_ca(ca, now);
@@ -472,7 +472,7 @@ pub fn submit_collateral(url: &str, s: &PrivateKeySigner, set: &CollateralSet) -
         )?;
     }
     for ca in &set.cas {
-        let c = bolt_attest::der::Cert::parse(ca)?;
+        let c = borgchain_attest::der::Cert::parse(ca)?;
         let have = call(url, COLLATERAL, ITeeCollateral::casCall { subject: c.subject })?;
         if have.x == B256::ZERO {
             try_send(
@@ -523,7 +523,7 @@ fn unix_now() -> u64 {
         .unwrap_or(0)
 }
 
-/// `boltchain collateral`.
+/// `borgchain collateral`.
 #[derive(Debug, clap::Subcommand)]
 pub enum CollateralCmd {
     /// Submit Intel's current collateral (anyone may: Intel signed it). Fetches from Intel's PCS
@@ -556,7 +556,7 @@ pub enum CollateralCmd {
     },
 }
 
-/// Runs `boltchain collateral`.
+/// Runs `borgchain collateral`.
 pub fn run_collateral(cmd: CollateralCmd) -> Result<()> {
     match cmd {
         CollateralCmd::Update { wallet, fmspc, dir, simulated, rpc: url } => {
@@ -573,7 +573,7 @@ pub fn run_collateral(cmd: CollateralCmd) -> Result<()> {
         }
         CollateralCmd::Show { fmspc, rpc: url } => {
             let r = call(&url, COLLATERAL, ITeeCollateral::rootCall {})?;
-            let intel = r.x.0 == bolt_attest::intel::INTEL_ROOT.0;
+            let intel = r.x.0 == borgchain_attest::intel::INTEL_ROOT.0;
             println!(
                 "root: {}",
                 if intel { "Intel SGX Root CA" } else { "simulated (development chain)" }
@@ -621,7 +621,7 @@ impl Submit {
     }
 }
 
-/// `boltchain enclave`.
+/// `borgchain enclave`.
 #[derive(Debug, clap::Subcommand)]
 pub enum EnclaveCmd {
     /// Register this machine with an attestation from its runtime (one operator per machine).
@@ -728,7 +728,7 @@ pub enum EnclaveCmd {
     },
 }
 
-/// Runs `boltchain enclave`.
+/// Runs `borgchain enclave`.
 pub fn run_enclave(cmd: EnclaveCmd) -> Result<()> {
     match cmd {
         EnclaveCmd::Register { wallet, runtime, endpoint, cpus, mem, gpu, price, rpc: url } => {
@@ -902,7 +902,7 @@ fn runtime_post(base: &str, path: &str, body: &Value) -> Result<Value> {
 
 // ===================================================================== simulated runtime
 
-/// `boltchain enclave runtime`.
+/// `borgchain enclave runtime`.
 #[derive(Debug, Clone, clap::Args)]
 pub struct RuntimeArgs {
     /// Simulate the hardware (development chains only: their genesis trusts the simulated
@@ -1020,7 +1020,7 @@ impl Runtime {
                 }
                 // Fresh keys inside the enclave: the signing key S and the encryption key E.
                 let key = PrivateKeySigner::random();
-                let (esk, epk) = bolt_vault::SecretKey::generate();
+                let (esk, epk) = borgchain_vault::SecretKey::generate();
                 let enc = B256::from(epk.to_bytes());
                 let b = call(
                     url,
@@ -1073,12 +1073,12 @@ impl Runtime {
                 let sk = {
                     let st = self.st.lock();
                     let l = st.leases.get(&id).context("unknown lease")?;
-                    bolt_vault::SecretKey::from_bytes(&hex::decode(&l.enc)?)?
+                    borgchain_vault::SecretKey::from_bytes(&hex::decode(&l.enc)?)?
                 };
-                let get = |c: &bolt_vault::Cid| {
+                let get = |c: &borgchain_vault::Cid| {
                     blocks.get(&hex::encode(c.0)).and_then(|h| hex::decode(h).ok())
                 };
-                let (_, data) = bolt_vault::open(&env, &sk, get)?;
+                let (_, data) = borgchain_vault::open(&env, &sk, get)?;
                 let h = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&data));
                 if let Some(l) = self.st.lock().leases.get_mut(&id) {
                     l.secret_sha256 = Some(h.clone());
@@ -1264,7 +1264,7 @@ fn serve(rt: &Runtime, mut s: TcpStream) -> Result<()> {
 
 // ===================================================================== lease (renter)
 
-/// `boltchain lease`.
+/// `borgchain lease`.
 #[derive(Debug, clap::Subcommand)]
 pub enum LeaseCmd {
     /// Machines on offer.
@@ -1417,7 +1417,7 @@ pub enum LeaseCmd {
     },
 }
 
-/// Runs `boltchain lease`.
+/// Runs `borgchain lease`.
 pub fn run_lease(cmd: LeaseCmd) -> Result<()> {
     match cmd {
         LeaseCmd::Offers { rpc: url } => print_machines(&url, true)?,
@@ -1453,7 +1453,7 @@ pub fn run_lease(cmd: LeaseCmd) -> Result<()> {
                 "lease {id} created on machine {machine}: {} BOLT escrowed",
                 format_bolt(value)
             );
-            println!("the operator starts it with `boltchain enclave activate --lease {id}`");
+            println!("the operator starts it with `borgchain enclave activate --lease {id}`");
         }
         LeaseCmd::Show { lease, rpc: url } => {
             let l = call(&url, LEASES, IEnclaveLease::leaseCall { id: U256::from(lease) })?;
@@ -1497,13 +1497,13 @@ pub fn run_lease(cmd: LeaseCmd) -> Result<()> {
                 None => call(&url, LEASES, IEnclaveLease::machineCall { m: l.machine })?.endpoint,
             };
             let data = std::fs::read(&file)?;
-            let pk = bolt_vault::PublicKey::from_bytes(l.encKey.as_slice())?;
-            let sealed = bolt_vault::seal(
+            let pk = borgchain_vault::PublicKey::from_bytes(l.encKey.as_slice())?;
+            let sealed = borgchain_vault::seal(
                 &data,
                 "secret",
                 "application/octet-stream",
                 &[pk],
-                &bolt_vault::Options { k: 1, m: 0 },
+                &borgchain_vault::Options { k: 1, m: 0 },
             )?;
             let mut blocks = serde_json::Map::new();
             for b in std::iter::once(&sealed.manifest).chain(sealed.shards.iter()) {
@@ -1526,7 +1526,7 @@ pub fn run_lease(cmd: LeaseCmd) -> Result<()> {
             send_tx(&url, &s, LEASES, U256::ZERO, data.into())?;
             let b = call(&url, LEASES, IEnclaveLease::balanceOfCall { account: s.address() })?;
             println!(
-                "lease {lease} ended; {} BOLT to withdraw (`boltchain enclave withdraw`)",
+                "lease {lease} ended; {} BOLT to withdraw (`borgchain enclave withdraw`)",
                 format_bolt(b)
             );
         }
@@ -1612,13 +1612,13 @@ fn verify_lease(
         let (set, root) = if simulated {
             (CollateralSet::simulated(), SimIntel::dev().root_point())
         } else if let Some(d) = collateral {
-            (CollateralSet::from_dir(&d)?, bolt_attest::intel::INTEL_ROOT)
+            (CollateralSet::from_dir(&d)?, borgchain_attest::intel::INTEL_ROOT)
         } else {
             // Which FMSPC: read it from the quote's PCK certificate.
             let fmspc = pck_fmspc(&quote)?;
             (
                 CollateralSet::fetch_intel(&[hex::encode_upper(fmspc)])?,
-                bolt_attest::intel::INTEL_ROOT,
+                borgchain_attest::intel::INTEL_ROOT,
             )
         };
         let col = set.local(root, now);
@@ -1672,7 +1672,7 @@ fn pck_fmspc(quote: &[u8]) -> Result<[u8; 6]> {
         .windows(27)
         .position(|w| w == b"-----BEGIN CERTIFICATE-----")
         .context("no PCK certificate in the quote")?;
-    let certs = bolt_attest::der::pem_certs(&quote[pem_start..])?;
-    let pck = bolt_attest::der::Cert::parse(certs.first().context("PCK")?)?;
-    Ok(bolt_attest::intel::PckExtension::of(&pck)?.fmspc)
+    let certs = borgchain_attest::der::pem_certs(&quote[pem_start..])?;
+    let pck = borgchain_attest::der::Cert::parse(certs.first().context("PCK")?)?;
+    Ok(borgchain_attest::intel::PckExtension::of(&pck)?.fmspc)
 }

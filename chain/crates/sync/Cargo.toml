@@ -1,5 +1,5 @@
 [package]
-name = "bolt-sync"
+name = "borgchain-sync"
 description = "Block propagation over IPFS: announcing produced blocks, following announcements, backfilling along parent links"
 version.workspace = true
 edition.workspace = true
@@ -7,10 +7,10 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-bolt-chain.workspace = true
-bolt-ipld.workspace = true
-bolt-net.workspace = true
-bolt-primitives.workspace = true
+borgchain-chain.workspace = true
+borgchain-ipld.workspace = true
+borgchain-net.workspace = true
+borgchain-primitives.workspace = true
 alloy-consensus.workspace = true
 alloy-primitives.workspace = true
 alloy-rlp.workspace = true

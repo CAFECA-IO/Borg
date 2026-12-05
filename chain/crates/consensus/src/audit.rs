@@ -5,7 +5,7 @@
 //! the envelope's `audits` list) and the chain verifies before recording it.
 
 use crate::bitmap;
-use bolt_primitives::bls::{self, BlsPublicKey, BlsSecretKey, BlsSignature};
+use borgchain_primitives::bls::{self, BlsPublicKey, BlsSecretKey, BlsSignature};
 use serde::{Deserialize, Serialize};
 
 /// The message an auditor signs.

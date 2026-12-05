@@ -1,4 +1,4 @@
-//! `boltchain storage`: SwarmStorage deals from the command line (ADR 0014). Files are encrypted
+//! `borgchain storage`: SwarmStorage deals from the command line (ADR 0014). Files are encrypted
 //! with bolt-vault for the wallet's own vault key (derived from the account key), listed in a
 //! deal index, handed to a node started with `--rpc-storage`, and paid for with `createDeal`.
 
@@ -7,8 +7,8 @@ use alloy_primitives::{Address, B256, Bytes, U256, hex, keccak256};
 use alloy_signer_local::PrivateKeySigner;
 use alloy_sol_types::SolCall;
 use anyhow::{Context, Result, bail};
-use bolt_ipld::{Cid, deal::DealIndex};
-use bolt_system::{abi::ISwarmStorage, addresses::SWARM};
+use borgchain_ipld::{Cid, deal::DealIndex};
+use borgchain_system::{abi::ISwarmStorage, addresses::SWARM};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 
@@ -134,9 +134,9 @@ pub enum StorageCmd {
 }
 
 /// The account's vault key pair (X25519), derived from its private key.
-pub fn vault_key(s: &PrivateKeySigner) -> (bolt_vault::SecretKey, bolt_vault::PublicKey) {
+pub fn vault_key(s: &PrivateKeySigner) -> (borgchain_vault::SecretKey, borgchain_vault::PublicKey) {
     let ikm = keccak256([b"boltchain/vault-key/v1".as_slice(), s.to_bytes().as_slice()].concat());
-    bolt_vault::SecretKey::derive(ikm.as_slice())
+    borgchain_vault::SecretKey::derive(ikm.as_slice())
 }
 
 fn call<C: SolCall>(url: &str, c: C) -> Result<C::Return> {
@@ -149,7 +149,7 @@ fn call<C: SolCall>(url: &str, c: C) -> Result<C::Return> {
     Ok(C::abi_decode_returns(&bytes)?)
 }
 
-fn to_ipld(c: &bolt_vault::Cid) -> Cid {
+fn to_ipld(c: &borgchain_vault::Cid) -> Cid {
     Cid::try_from(c.to_bytes().as_slice()).expect("vault CIDs are raw sha2-256 CIDv1")
 }
 
@@ -169,12 +169,12 @@ pub fn run(cmd: StorageCmd) -> Result<()> {
             let name =
                 file.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
             let (_, pk) = vault_key(&s);
-            let sealed = bolt_vault::seal(
+            let sealed = borgchain_vault::seal(
                 &data,
                 &name,
                 "application/octet-stream",
                 &[pk],
-                &bolt_vault::Options::default(),
+                &borgchain_vault::Options::default(),
             )?;
             let mut listed: Vec<(Cid, Vec<u8>)> = sealed
                 .shards
@@ -184,7 +184,7 @@ pub fn run(cmd: StorageCmd) -> Result<()> {
                 .collect();
             let sizes: Vec<(Cid, u64)> = listed.iter().map(|(c, b)| (*c, b.len() as u64)).collect();
             let (root, idx, index_blocks) =
-                bolt_ipld::deal::deal_index(&sizes, Some(to_ipld(&sealed.envelope.cid)));
+                borgchain_ipld::deal::deal_index(&sizes, Some(to_ipld(&sealed.envelope.cid)));
             let size = idx.size + index_blocks.iter().map(|(_, b)| b.len() as u64).sum::<u64>();
             listed.extend(index_blocks);
             // Hand the blocks to the node in batches.
@@ -238,13 +238,13 @@ pub fn run(cmd: StorageCmd) -> Result<()> {
             let idx = DealIndex::decode(&get(&[root])?[0])?;
             let entry = idx.root.context("the deal index names no file")?;
             let envelope = get(&[entry])?.remove(0);
-            let env = bolt_vault::parse_envelope(&envelope)?;
-            let key = bolt_vault::open_key(&env, &sk)?;
+            let env = borgchain_vault::parse_envelope(&envelope)?;
+            let key = borgchain_vault::open_key(&env, &sk)?;
             let mblock = get(&[to_ipld(&env.manifest)])?.remove(0);
-            let manifest = bolt_vault::open_manifest(&env, &mblock, &key)?;
+            let manifest = borgchain_vault::open_manifest(&env, &mblock, &key)?;
             let cids: Vec<Cid> = manifest.shards.iter().map(to_ipld).collect();
             let shards: Vec<Option<Vec<u8>>> = get(&cids)?.into_iter().map(Some).collect();
-            let data = bolt_vault::recover(&manifest, &key, &shards)?;
+            let data = borgchain_vault::recover(&manifest, &key, &shards)?;
             std::fs::write(&out, &data)?;
             println!("{} ({} bytes) written to {}", manifest.name, data.len(), out.display());
         }

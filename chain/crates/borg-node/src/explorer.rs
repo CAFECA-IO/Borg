@@ -12,8 +12,8 @@
 use crate::sidecar::view;
 use alloy_primitives::{Address, U256};
 use alloy_sol_types::SolCall;
-use bolt_chain::Chain;
 use borg_protocol::abi::IBorgProtocol as I;
+use borgchain_chain::Chain;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -23,7 +23,7 @@ type Response = (u16, &'static str, Vec<u8>);
 
 /// Installs the Borg routes into the explorer.
 pub fn install() {
-    boltchain::explorer::set_extension(Box::new(respond));
+    borgchain::explorer::set_extension(Box::new(respond));
 }
 
 fn call<C: SolCall>(chain: &Chain, c: C) -> Result<C::Return, String> {

@@ -1,8 +1,8 @@
 //! Browser / Node.js bindings (`wasm-bindgen`). Build:
 //!
 //! ```sh
-//! cargo build -p bolt-vault --release --target wasm32-unknown-unknown --features wasm
-//! wasm-bindgen --target web --out-dir pkg target/wasm32-unknown-unknown/release/bolt_vault.wasm
+//! cargo build -p borgchain-vault --release --target wasm32-unknown-unknown --features wasm
+//! wasm-bindgen --target web --out-dir pkg target/wasm32-unknown-unknown/release/borgchain_vault.wasm
 //! ```
 //!
 //! Blocks are passed as `{ cid: string, bytes: Uint8Array }`; fetching and storing them (IPFS,

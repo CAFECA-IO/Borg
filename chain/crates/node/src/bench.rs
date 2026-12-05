@@ -14,8 +14,8 @@ use alloy_network::TxSignerSync;
 use alloy_primitives::{Address, Bytes, TxKind, U256, hex};
 use alloy_signer_local::PrivateKeySigner;
 use anyhow::{Result, bail};
-use bolt_chain::Chain;
-use bolt_primitives::Genesis;
+use borgchain_chain::Chain;
+use borgchain_primitives::Genesis;
 use std::time::Instant;
 
 /// Which benchmark to run.
@@ -225,10 +225,10 @@ fn run_one(
 /// Runs the requested benchmarks and prints a summary.
 /// Vote-verification costs for a committee of `seats`.
 pub fn votes(seats: usize) {
-    use bolt_primitives::bls;
+    use borgchain_primitives::bls;
     let seats = seats.max(3);
     let quorum = seats * 2 / 3 + 1;
-    let msg = bolt_consensus::vote_msg(8017, 1, 1, &alloy_primitives::B256::repeat_byte(7));
+    let msg = borgchain_consensus::vote_msg(8017, 1, 1, &alloy_primitives::B256::repeat_byte(7));
     let keys: Vec<_> = (0..seats as u32).map(bls::dev_key).collect();
     let pks: Vec<_> = keys.iter().map(|k| k.public_key()).collect();
     let sigs: Vec<_> = keys.iter().map(|k| k.sign(&msg)).collect();
@@ -282,7 +282,7 @@ pub fn run(args: BenchArgs) -> Result<()> {
     );
     if matches!(args.kind, Kind::Transfers | Kind::All) {
         let r = run_one("transfers", args.blocks, |keys, cid, nonces| {
-            let per_block = (bolt_primitives::params::DEFAULT_GAS_LIMIT / 21_000) as usize;
+            let per_block = (borgchain_primitives::params::DEFAULT_GAS_LIMIT / 21_000) as usize;
             (0..per_block)
                 .map(|i| {
                     let k = i % keys.len();

@@ -1,5 +1,5 @@
 [package]
-name = "bolt-ipld"
+name = "borgchain-ipld"
 description = "IPLD encoding for Boltchain blocks: eth-block headers whose CID is the block hash, raw body chunks, dag-cbor envelopes, CAR files"
 version.workspace = true
 edition.workspace = true
@@ -11,7 +11,7 @@ alloy-primitives.workspace = true
 alloy-consensus.workspace = true
 alloy-eips.workspace = true
 alloy-rlp.workspace = true
-bolt-primitives.workspace = true
+borgchain-primitives.workspace = true
 cid.workspace = true
 multihash.workspace = true
 serde.workspace = true

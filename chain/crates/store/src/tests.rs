@@ -345,7 +345,7 @@ fn snapshot_roundtrip_rebuilds_the_same_state() {
     w.put_block(&block, &[]).unwrap();
     w.commit().unwrap();
 
-    let env = bolt_ipld::sha256_cid(bolt_ipld::DAG_CBOR, b"envelope");
+    let env = borgchain_ipld::sha256_cid(borgchain_ipld::DAG_CBOR, b"envelope");
     let mut blocks = HashMap::new();
     let r = store.reader().unwrap();
     let cid = build_snapshot(&r, 8017, &header, env, U256::from(77), |c, b| {
@@ -360,7 +360,7 @@ fn snapshot_roundtrip_rebuilds_the_same_state() {
     assert_eq!(build_snapshot(&r, 8017, &header, env, U256::from(77), |_, _| Ok(())).unwrap(), cid);
     drop(r);
 
-    let snap = bolt_ipld::history::SnapshotRoot::decode(&blocks[&cid]).unwrap();
+    let snap = borgchain_ipld::history::SnapshotRoot::decode(&blocks[&cid]).unwrap();
     assert!(snap.accounts.len() >= 3, "{} chunks", snap.accounts.len());
     assert_eq!(snap.codes.len(), 1);
 
@@ -525,7 +525,7 @@ fn account_and_storage_proofs_verify_against_the_state_root() {
 #[test]
 fn pending_block_records_list_above_a_height_and_prune() {
     let (_d, store) = open();
-    let cid = |n: u8| bolt_ipld::sha256_cid(bolt_ipld::RAW, &[n]);
+    let cid = |n: u8| borgchain_ipld::sha256_cid(borgchain_ipld::RAW, &[n]);
     let w = store.writer().unwrap();
     for n in [5u64, 6, 7] {
         w.put_pending(n, &B256::repeat_byte(n as u8), &cid(n as u8)).unwrap();

@@ -18,7 +18,7 @@ ADR 0015 讓用戶上傳證明檔，在瀏覽器中比對鏈上證據，但證�
 
 ### 1. 證書合約 `Certificates`
 
-一般合約，不是系統合約：不需要硬分叉，也沒有擁有者、管理員或刪除功能。營運者部署一次（`boltchain wallet deploy-certificates`），瀏覽器節點以 `--certificates <地址>` 指定。
+一般合約，不是系統合約：不需要硬分叉，也沒有擁有者、管理員或刪除功能。營運者部署一次（`borgchain wallet deploy-certificates`），瀏覽器節點以 `--certificates <地址>` 指定。
 
 **檔案證據**
 - 每個檔案以 keccak-256、sha-256 與大小表示。
@@ -58,7 +58,7 @@ ADR 0015 讓用戶上傳證明檔，在瀏覽器中比對鏈上證據，但證�
 **上傳**
 - 公開檔案切成 256 KiB 的 raw 區塊，由瀏覽器計算 CID。
 - 經 `POST /api/upload` 交給瀏覽器節點；節點核對 CID 後存入 blockstore。
-- `POST /api/deal-index` 建立委託索引，並向儲存提供者公告（與 `boltchain storage put` 相同）。
+- `POST /api/deal-index` 建立委託索引，並向儲存提供者公告（與 `borgchain storage put` 相同）。
 - 請求本體最大 8 MiB，一張證書最大 256 MiB。
 
 **清理**：上傳發生在付款之前，必須有上限並定期清理。

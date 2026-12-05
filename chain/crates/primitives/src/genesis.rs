@@ -1,12 +1,12 @@
 //! Genesis file format, validation and genesis header construction.
 //!
-//! Boltchain has no genesis token allocation and no privileged accounts: every account in `alloc`
+//! BorgChain has no genesis token allocation and no privileged accounts: every account in `alloc`
 //! must have a zero balance, and nobody is a validator at genesis. The chain starts with mined
 //! blocks (ADR 0007); `alloc` exists only to predeploy contract code.
 //!
 //! Local development chains (`"dev": true`) are the exception: they may fund accounts, list
 //! validators staked at genesis (PoS from block 1), lower the PoS thresholds and use a fast
-//! stand-in for RandomBOLT. To keep their transactions from being replayable on Boltchain they
+//! stand-in for RandomBOLT. To keep their transactions from being replayable on BorgChain they
 //! must use a chain id other than 8017.
 
 use crate::params::*;
@@ -152,7 +152,7 @@ impl ChainConfig {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum PowAlgorithm {
-    /// RandomX with Boltchain parameters (the only one allowed outside dev chains).
+    /// RandomX with BorgChain parameters (the only one allowed outside dev chains).
     #[default]
     RandomBolt,
     /// keccak256: a fast stand-in for tests on dev chains.
@@ -210,7 +210,7 @@ pub struct GenesisAccount {
     /// Account nonce.
     #[serde(default)]
     pub nonce: u64,
-    /// Balance. Must be zero: Boltchain has no genesis allocation.
+    /// Balance. Must be zero: BorgChain has no genesis allocation.
     #[serde(default)]
     pub balance: U256,
     /// Contract code.
@@ -408,7 +408,7 @@ impl Genesis {
     }
 
     /// The genesis block header for a given state root, with every Osaka-era field populated. The
-    /// state root depends on the system contracts, computed by `bolt_system::genesis_header`.
+    /// state root depends on the system contracts, computed by `borgchain_system::genesis_header`.
     pub fn header_with_state_root(&self, state_root: B256) -> Header {
         Header {
             parent_hash: B256::ZERO,
@@ -468,7 +468,7 @@ mod tests {
             dev: false,
             config: ChainConfig::default(),
             timestamp: 1_800_000_000,
-            extra_data: Bytes::from_static(b"Boltchain"),
+            extra_data: Bytes::from_static(b"BorgChain"),
             dev_validators: vec![],
             dev_tee_root: None,
             alloc: BTreeMap::new(),

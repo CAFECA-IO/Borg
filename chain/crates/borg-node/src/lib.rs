@@ -18,7 +18,7 @@ pub const DEV_PLATFORM_KEY: &str =
 /// Development owner-credential issuer.
 pub const DEV_ISSUER_KEY: &str = "59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d";
 
-/// Boltchain's development genesis, the template of Borg's.
+/// BorgChain's development genesis, the template of Borg's.
 const DEV_TEMPLATE: &str = include_str!("../../../genesis/dev.json");
 
 #[derive(Debug, Clone, clap::Args)]
@@ -211,8 +211,8 @@ impl GenesisArgs {
     }
 }
 
-/// Genesis as Boltchain's type.
-pub fn genesis_typed(a: &GenesisArgs) -> Result<bolt_primitives::Genesis> {
+/// Genesis as BorgChain's type.
+pub fn genesis_typed(a: &GenesisArgs) -> Result<borgchain_primitives::Genesis> {
     let json = serde_json::to_string_pretty(&genesis(a)?)?;
-    bolt_primitives::Genesis::from_json(&json).context("generated genesis is invalid")
+    borgchain_primitives::Genesis::from_json(&json).context("generated genesis is invalid")
 }

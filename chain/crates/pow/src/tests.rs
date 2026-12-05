@@ -20,7 +20,7 @@ fn hashes_are_deterministic_and_differ_from_monero_randomx() {
     assert_ne!(a, h.hash(&key_for(&B256::repeat_byte(2)), b"boltchain").unwrap());
     // RandomX reference vector (Monero parameters): key "test key 000", input "This is a test"
     // hashes to 639183aae1bf4c9a35884cb46b09cad9175f04efd7684e7262a0ac1c2f0b4e3f. With the
-    // Boltchain salt the same inputs must hash differently.
+    // BorgChain salt the same inputs must hash differently.
     let monero = "639183aae1bf4c9a35884cb46b09cad9175f04efd7684e7262a0ac1c2f0b4e3f";
     let raw_key = B256::right_padding_from(b"test key 000");
     let ours = h.hash(&raw_key, b"This is a test").unwrap();

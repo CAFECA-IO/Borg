@@ -1,4 +1,4 @@
-// Downloads a Boltchain chain with a stock IPFS client (Helia, Bitswap 1.2.0) and nothing else:
+// Downloads a BorgChain chain with a stock IPFS client (Helia, Bitswap 1.2.0) and nothing else:
 // starting from one envelope CID it follows `parent` links back to genesis, fetches every header
 // and body chunk, verifies them against their CIDs, decodes the transactions, and (optionally)
 // compares each block with a node's JSON-RPC.
@@ -48,7 +48,7 @@ const call = async (method, params) => {
   return (await r.json()).result
 }
 
-// `latest` (with an RPC URL): start from the head block's IPFS root (`ipfsRoot`, a Boltchain
+// `latest` (with an RPC URL): start from the head block's IPFS root (`ipfsRoot`, a BorgChain
 // extension of eth_getBlockByNumber).
 let cid = CID.parse(tip === 'latest' ? (await call('eth_getBlockByNumber', ['latest', false])).ipfsRoot : tip)
 let blocks = 0, txs = 0, chunks = 0, ipfsBytes = 0, mismatches = 0

@@ -481,9 +481,9 @@ fn jobs_name_a_registered_model() {
 /// settles after it, and the new functions work on top.
 #[test]
 fn the_testnet_tee_fork_keeps_compute_state() {
-    use bolt_primitives::forks::testnet_tee;
-    let g =
-        bolt_primitives::Genesis::from_json(include_str!("../../../genesis/testnet.json")).unwrap();
+    use borgchain_primitives::forks::testnet_tee;
+    let g = borgchain_primitives::Genesis::from_json(include_str!("../../../genesis/testnet.json"))
+        .unwrap();
     let mut evm = Evm::from_genesis(&g);
     evm.timestamp = evm.timestamp.max(1_000_000);
     let provider = Address::repeat_byte(0xb1);
@@ -532,7 +532,9 @@ fn the_testnet_tee_fork_keeps_compute_state() {
     );
     let before = evm.view(COMPUTE, IComputeMarket::jobCall { id });
     // The fork installs the new code (and the new registries next to it).
-    for c in bolt_primitives::forks::forks(8018).iter().find(|f| f.name == "tee").unwrap().changes {
+    for c in
+        borgchain_primitives::forks::forks(8018).iter().find(|f| f.name == "tee").unwrap().changes
+    {
         evm.deploy_at(c.address, &Bytes::from_static(c.code.unwrap()));
     }
     assert_eq!(
@@ -605,7 +607,7 @@ fn the_testnet_tee_fork_keeps_compute_state() {
     ));
     // TEE contracts are live too (Intel's root: no simulated quotes here).
     let r = evm.view(COLLATERAL, ITeeCollateral::rootCall {});
-    assert_eq!(r.x.0, bolt_attest::intel::INTEL_ROOT.0);
+    assert_eq!(r.x.0, borgchain_attest::intel::INTEL_ROOT.0);
     assert_eq!(evm.view(LEASES, IEnclaveLease::leaseCountCall {}), U256::ZERO);
 }
 
@@ -614,7 +616,7 @@ fn the_testnet_tee_fork_keeps_compute_state() {
 #[test]
 fn pinned_testnet_tee_code_is_current() {
     use crate::artifacts as a;
-    use bolt_primitives::forks::testnet_tee as t;
+    use borgchain_primitives::forks::testnet_tee as t;
     for (pinned, built) in [
         (t::COMPUTE_MARKET, a::compute_market()),
         (t::MODEL_REGISTRY, a::model_registry()),

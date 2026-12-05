@@ -58,7 +58,7 @@ fn produce_then_import_is_deterministic() {
     let (d1, d2) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let producer = Chain::open(d1.path(), &g).unwrap();
     let follower = Chain::open(d2.path(), &g).unwrap();
-    assert_eq!(producer.head().unwrap().hash_slow(), bolt_system::genesis_hash(&g).unwrap());
+    assert_eq!(producer.head().unwrap().hash_slow(), borgchain_system::genesis_hash(&g).unwrap());
 
     let key = dev_key();
     let cid = g.config.chain_id;
@@ -85,7 +85,7 @@ fn produce_then_import_is_deterministic() {
         let hash = follower.import_block(&built.header, txs).unwrap();
         assert_eq!(hash, built.hash);
         let r = producer.store().reader().unwrap();
-        assert_eq!(built.header.state_root, bolt_store::full_state_root(&r).unwrap());
+        assert_eq!(built.header.state_root, borgchain_store::full_state_root(&r).unwrap());
     }
     let r = follower.store().reader().unwrap();
     assert_eq!(r.head().unwrap(), Some(4));
@@ -100,7 +100,7 @@ fn produce_then_import_is_deterministic() {
     assert_eq!(r.tx_location(&blocks_hash_of(&r, 2, 1)).unwrap(), Some((2, 1)));
 }
 
-fn blocks_hash_of(r: &bolt_store::Tx<'_, bolt_store::RO>, n: u64, i: usize) -> B256 {
+fn blocks_hash_of(r: &borgchain_store::Tx<'_, borgchain_store::RO>, n: u64, i: usize) -> B256 {
     *r.block(n).unwrap().unwrap().transactions[i].tx_hash()
 }
 
@@ -163,15 +163,16 @@ fn blocks_are_published_to_the_blockstore_and_linked() {
     assert_eq!(built.bundle.envelope.parent, Some(genesis_root));
     assert_eq!(r.envelope_root(1).unwrap(), Some(built.bundle.root));
     // The block can be rebuilt purely from the blockstore.
-    let env = bolt_ipld::Envelope::decode(&r.ipld(&built.bundle.root).unwrap().unwrap()).unwrap();
-    let decoded = bolt_ipld::decode_block(env, |c| r.ipld(c).unwrap()).unwrap();
+    let env =
+        borgchain_ipld::Envelope::decode(&r.ipld(&built.bundle.root).unwrap().unwrap()).unwrap();
+    let decoded = borgchain_ipld::decode_block(env, |c| r.ipld(c).unwrap()).unwrap();
     assert_eq!(decoded.header, built.header);
     assert_eq!(decoded.transactions, vec![t.clone()]);
     // Both nodes derive the same genesis envelope.
     assert_eq!(follower.store().reader().unwrap().envelope_root(0).unwrap(), Some(genesis_root));
 
     // A wrong announced root is rejected and nothing is written.
-    let wrong = bolt_ipld::sha256_cid(bolt_ipld::DAG_CBOR, b"nope");
+    let wrong = borgchain_ipld::sha256_cid(borgchain_ipld::DAG_CBOR, b"nope");
     assert!(follower.import_block_with_root(&built.header, vec![t.clone()], Some(wrong)).is_err());
     assert_eq!(follower.head().unwrap().number, 0);
     follower.import_block_with_root(&built.header, vec![t], Some(built.bundle.root)).unwrap();
@@ -241,7 +242,7 @@ fn pending_blocks_execute_on_pending_parents() {
         let r = c.store().reader().unwrap();
         assert_eq!(r.head().unwrap(), Some(2));
         assert_eq!(r.account(&bob).unwrap().unwrap().balance, U256::from(2_000u64));
-        assert_eq!(bolt_store::full_state_root(&r).unwrap(), b2.header.state_root);
+        assert_eq!(borgchain_store::full_state_root(&r).unwrap(), b2.header.state_root);
         assert_eq!(r.envelope_root(2).unwrap(), Some(b2.bundle.root));
     }
 }

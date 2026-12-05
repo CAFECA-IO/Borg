@@ -1,5 +1,5 @@
 [package]
-name = "bolt-net"
+name = "borgchain-net"
 description = "libp2p networking: QUIC/TCP, Kademlia, gossipsub announcements, Bitswap 1.2.0 block exchange, transaction forwarding"
 version.workspace = true
 edition.workspace = true
@@ -7,8 +7,8 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-bolt-primitives.workspace = true
-bolt-ipld.workspace = true
+borgchain-primitives.workspace = true
+borgchain-ipld.workspace = true
 alloy-primitives.workspace = true
 alloy-consensus.workspace = true
 alloy-eips.workspace = true

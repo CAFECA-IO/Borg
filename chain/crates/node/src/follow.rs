@@ -5,11 +5,11 @@
 use crate::{devnet::load_genesis, p2p::P2pArgs};
 use alloy_primitives::B256;
 use anyhow::Result;
-use bolt_chain::Chain;
-use bolt_net::NetHandle;
-use bolt_rpc::{RpcContext, TxForwarder};
-use bolt_sync::Follower;
-use bolt_txpool::{PoolConfig, TxPool};
+use borgchain_chain::Chain;
+use borgchain_net::NetHandle;
+use borgchain_rpc::{RpcContext, TxForwarder};
+use borgchain_sync::Follower;
+use borgchain_txpool::{PoolConfig, TxPool};
 use libp2p::PeerId;
 use std::{net::SocketAddr, path::PathBuf, sync::Arc};
 
@@ -100,10 +100,10 @@ pub async fn run(args: FollowArgs) -> Result<()> {
             rt: tokio::runtime::Handle::current(),
         })),
     };
-    let (addr, handle) = bolt_rpc::start(args.rpc, ctx).await?;
+    let (addr, handle) = borgchain_rpc::start(args.rpc, ctx).await?;
     tracing::info!(%addr, head = chain.head()?.number, "follower JSON-RPC listening");
 
-    let follower = tokio::spawn(bolt_sync::run_follower(Follower::new(chain, net), events));
+    let follower = tokio::spawn(borgchain_sync::run_follower(Follower::new(chain, net), events));
     tokio::signal::ctrl_c().await?;
     follower.abort();
     handle.stop()?;

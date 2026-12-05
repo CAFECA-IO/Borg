@@ -6,7 +6,7 @@ use super::*;
 use crate::epoch_tests::{bolt, call_tx, genesis, produce, signer, view};
 use alloy_signer_local::PrivateKeySigner;
 use alloy_sol_types::SolCall;
-use bolt_system::{abi::*, addresses::*};
+use borgchain_system::{abi::*, addresses::*};
 
 #[test]
 fn disputes_reach_a_panel_at_the_next_epoch() {

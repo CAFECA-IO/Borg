@@ -1,4 +1,4 @@
-//! Boltchain execution layer.
+//! BorgChain execution layer.
 //!
 //! Every block runs under `SpecId::OSAKA` from genesis; there is no hard-fork switching logic.
 //! Blob transactions (EIP-4844, type 3) are rejected before they reach the EVM, and the blob
@@ -21,7 +21,7 @@ use revm::{
     primitives::{Address, B256, U256, hardfork::SpecId},
 };
 
-/// The only EVM spec Boltchain runs.
+/// The only EVM spec BorgChain runs.
 pub const SPEC: SpecId = SpecId::OSAKA;
 
 /// EIP-2718 type byte of blob transactions.
@@ -29,7 +29,7 @@ pub const BLOB_TX_TYPE: u8 = 3;
 
 /// EVM configuration: Osaka with the mainnet gas schedule.
 ///
-/// `chain_id` is [`bolt_primitives::params::CHAIN_ID`] (8017) on Boltchain itself; local dev chains use their own id.
+/// `chain_id` is [`borgchain_primitives::params::CHAIN_ID`] (8017) on BorgChain itself; local dev chains use their own id.
 pub fn cfg_env(chain_id: u64) -> CfgEnv {
     let mut cfg = CfgEnv::new_with_spec(SPEC);
     cfg.chain_id = chain_id;
@@ -77,8 +77,8 @@ impl BlockInput {
 /// Why a transaction was not executed.
 #[derive(Debug, thiserror::Error)]
 pub enum ExecError<DbErr> {
-    /// Boltchain does not accept blob transactions.
-    #[error("blob transactions (type 3) are not supported on Boltchain")]
+    /// BorgChain does not accept blob transactions.
+    #[error("blob transactions (type 3) are not supported on BorgChain")]
     BlobTxRejected,
     /// The EVM rejected the transaction or the database failed.
     #[error("evm: {0}")]

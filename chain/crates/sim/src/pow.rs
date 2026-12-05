@@ -1,12 +1,12 @@
 //! Mining-phase simulator (ADR 0007 §1–§2): miners with hashrate shares, propagation delays,
-//! partitions and attackers, under Boltchain's fork choice (most total difficulty, ties to the
+//! partitions and attackers, under BorgChain's fork choice (most total difficulty, ties to the
 //! lower hash, no automatic reorganisation deeper than 128 blocks) and ASERT difficulty.
 //!
 //! Blocks are abstract (no execution): the point is the fork-choice dynamics. Every scenario is
 //! reproducible from its seed.
 
 use alloy_primitives::U256;
-use bolt_pow::{AsertParams, next_difficulty};
+use borgchain_pow::{AsertParams, next_difficulty};
 use rand::{Rng, SeedableRng, rngs::StdRng};
 use std::{
     cmp::Reverse,

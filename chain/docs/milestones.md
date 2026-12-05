@@ -43,7 +43,7 @@
 - [x] `chain`：出塊與匯入。匯入端會重新執行並逐欄比對 header；不符就中止寫入交易，什麼都不落地
 - [x] `txpool`：admission 規則（EIP-155、chain id、拒收 type 3、gas 範圍、手續費下限、nonce、餘額、每帳戶 16 筆、10% 替換加價）
 - [x] `rpc`：25 個 `eth_*` / `net_*` / `web3_*` 方法，含 CORS
-- [x] `node`：`boltchain devnet`、`boltchain bench`
+- [x] `node`：`borgchain devnet`、`borgchain bench`
 - [x] 端到端測試：alloy 客戶端經 HTTP JSON-RPC 轉帳、部署合約、呼叫合約、查 log、查歷史餘額（`crates/node/tests/e2e.rs`）
 
 ### 基準測試（雲端 x86_64，2 vCPU；ARM 數據由 CI 產生）
@@ -60,7 +60,7 @@
 - 匯入時的簽章還原改為多核平行，並改用 libsecp256k1：轉帳區塊的匯入時間從 309 ms 降到 50 ms。
 
 樹莓派的數字還沒有實測。若照「樹莓派比這台慢 3–5 倍」粗估，最壞情況約 1.0–1.7 秒，在 2 秒目標內，但餘裕不大。
-GitHub 的 ARM64 runner 比樹莓派快，只能當下限參考；最終要在實機上跑 `boltchain bench`。
+GitHub 的 ARM64 runner 比樹莓派快，只能當下限參考；最終要在實機上跑 `borgchain bench`。
 
 ### 尚未完成
 
@@ -78,7 +78,7 @@ GitHub 的 ARM64 runner 比樹莓派快，只能當下限參考；最終要在�
 - [x] `net`：QUIC/TCP + DNS（支援 `/dnsaddr`）、Kademlia（`/bolt/<chain id>/kad/1.0.0`）、gossipsub 公告（只接受指定出塊者簽署的訊息）、交易轉發
 - [x] Bitswap 1.2.0：自行實作，與 Kubo/Helia 線上格式相容（見 ADR 0004）；以 Helia 7.1.15 實測可取回並驗證區塊
 - [x] `sync`：收到公告 → 驗證 envelope 與 header → 用 Bitswap 抓 chunk（先向轉發者要，對方回 DONT_HAVE 或 150 ms 內沒回應就改問其他節點）→ 重新執行並核對 header 與 envelope；落後時沿 `parent` 回填
-- [x] `boltchain follow`、`boltchain node-id`；出塊者每塊發公告並接收轉發的交易
+- [x] `borgchain follow`、`borgchain node-id`；出塊者每塊發公告並接收轉發的交易
 - [x] 主網 genesis 範本：7 個驗證者收款地址、9 位多簽簽署者（EIP-55 校驗碼全數正確）、bootstrap `node001`–`node009.cafeca.io`（驗證者與多簽已由 ADR 0007 取消，現行範本只保留參數與 bootstrap）
 
 ### 驗收測試（`crates/node/tests/m2_sync.rs`）
@@ -95,7 +95,7 @@ GitHub 的 ARM64 runner 比樹莓派快，只能當下限參考；最終要在�
 
 ### 尚未完成
 
-- [ ] 驗證者 BLS 公鑰（M3 的 `boltchain keys`）
+- [ ] 驗證者 BLS 公鑰（M3 的 `borgchain keys`）
 - [ ] 公開 IPFS 網路的橋接與 epoch 索引（M5）
 - [x] NAT 穿透（AutoNAT、Circuit Relay v2、DCUtR）（M6）
 
@@ -103,12 +103,12 @@ GitHub 的 ARM64 runner 比樹莓派快，只能當下限參考；最終要在�
 
 完成項目：
 
-- [x] `boltchain keys`：用 BLS12-381（blst，min_pk，以太坊 DST）產生金鑰和持有證明（PoP）。`feeRecipient` 地址以 EIP-191 personal_sign 簽署綁定聲明。`genesis-entry` 會先驗證 PoP 和綁定，再印出 genesis 條目
+- [x] `borgchain keys`：用 BLS12-381（blst，min_pk，以太坊 DST）產生金鑰和持有證明（PoP）。`feeRecipient` 地址以 EIP-191 personal_sign 簽署綁定聲明。`genesis-entry` 會先驗證 PoP 和綁定，再印出 genesis 條目
 - [x] `consensus`：兩鏈 HotStuff 加上 Jolteon 的投票與逾時規則（見 ADR 0005）。狀態機是純函式，含 QC/TC、BLS 聚合簽章、最終性證明 `CommitProof`、安全狀態的持久化與恢復
 - [x] `sim`：決定性模擬器，涵蓋延遲、丟包、GST、崩潰重啟和 5 種拜占庭行為（包括串通的連續惡意 leader）。CI 每次跑 10,000 個情境
 - [x] `chain`：尚未最終的區塊透過 overlay 疊在已提交狀態上推測執行。同一個 parent 可以有多個候選，提交後其餘的自動丟棄
 - [x] DA 投票規則：投票前必須以 Bitswap 取得區塊的全部 chunk、寫入 blockstore、在 parent 上重新執行，且 header 相符
-- [x] `boltchain validator`：共識、出塊、提交，並在提交後發出帶最終性證明的公告。跟隨節點只匯入帶有效證明的區塊
+- [x] `borgchain validator`：共識、出塊、提交，並在提交後發出帶最終性證明的公告。跟隨節點只匯入帶有效證明的區塊
 - [x] `net`：新增共識 gossipsub topic `/bolt/<chain id>/consensus`
 
 ### 驗收
@@ -195,7 +195,7 @@ M4 的 PoS 機制完整保留，用在階段 B 與階段 C；啟動期驗證者�
 - [x] header 封印：`difficulty` 放難度，`nonce` 放 PoW nonce，輸入是「nonce 清零的 header hash ‖ nonce」；ASERT（aserti3-2d 三次多項式），目標 12 秒、半衰期 1 小時，主網起始難度 2¹⁸
 - [x] 分叉選擇：累積難度最大者勝，同分取 hash 較小者（每個節點選得一樣）。儲存層新增累積難度表與「倒回 head」，用狀態歷史反向套用並核對 state root。自動重組上限 128 塊，也不會越過 PoS 區塊
 - [x] PoW 同步：公告不帶證明；跟隨節點沿 envelope 的 parent 往回找到已知區塊（可以在別的分支上），檢查每個封印後交給分叉選擇。PoS 區塊的祖先如果是挖出來的，也走封印驗證
-- [x] `boltchain mine`、`validator --mine`；每塊獎勵 = 未發行量 × 6.59×10⁻⁸ × 80%，直接記給礦工並計入流通量
+- [x] `borgchain mine`、`validator --mine`；每塊獎勵 = 未發行量 × 6.59×10⁻⁸ × 80%，直接記給礦工並計入流通量
 - [x] 移除啟動期驗證者、鎖倉獎勵、鎖倉權重上限。genesis 不列任何驗證者；dev 鏈可以用 `devValidators` 在 genesis 質押，從第 1 塊就跑 PoS（M3/M4 的測試改用這個）
 - [x] 移除治理（ADR 0008）：Safe、兩個 timelock、UUPS proxy、ParamRegistry、暫停權限都刪除；系統合約直接部署在固定地址，管理函式只接受 system 地址。`0xB017…0004` 留空
 - [x] gasLimit 由出塊者投票（每塊變動小於 parent 的 1/1024，範圍 15M–60M，`--gas-target`）；委員會大小、最低 base fee 是 genesis 常數
@@ -256,8 +256,8 @@ M4 的 PoS 機制完整保留，用在階段 B 與階段 C；啟動期驗證者�
 - [x] 檢查點同步：`--checkpoint <number>:<hash>`（可選 `--snapshot <cid>`）。取回快照、區塊與前 256 塊（或本 epoch 起點）的 header 和 envelope，在同一個寫入交易中重建狀態與 MPT，狀態根必須吻合信任的 header；該塊成為 head、最終檢查點與本地歷史起點
 - [x] 修剪與分片：舊於保留窗口（主網 7 個 epoch）的 body 會刪除，除非本機驗證者是該 epoch 的 16 位被指派者之一（rendezvous hashing）；被指派的 epoch 缺什麼就從網路補齊；header 與 envelope 永遠保留；`--archive` 關閉修剪
 - [x] 抽查：每個 epoch 抽出 16 人小組與 16 個任務；審計者只向提供者登記的 peer（`setPeer`）要抽中的分塊，簽 `AuditVote`；超過 2/3 聚合成 `AuditCert` 放進 envelope，鏈上驗證後記錄。通過平分該 epoch 排放的 20%，失敗罰 1% 質押（不強制退出）
-- [x] 公開閘道：`--gateway`，提供 trustless gateway 子集（`/ipfs/<cid>?format=raw|car`、`/history/epoch/<n>.car`）；`boltchain history export --epoch <n>` 離線匯出 CAR
-- [x] 工具：`boltchain keys set-peer-tx`；Bitswap 新增只問指定 peer、不看本機的 `probe`
+- [x] 公開閘道：`--gateway`，提供 trustless gateway 子集（`/ipfs/<cid>?format=raw|car`、`/history/epoch/<n>.car`）；`borgchain history export --epoch <n>` 離線匯出 CAR
+- [x] 工具：`borgchain keys set-peer-tx`；Bitswap 新增只問指定 peer、不看本機的 `probe`
 
 | 驗收項目 | 結果 |
 | --- | --- |
@@ -287,7 +287,7 @@ M4 的 PoS 機制完整保留，用在階段 B 與階段 C；啟動期驗證者�
 - [x] 修正：`eth_estimateGas`、`eth_getBalance` 等方法省略區塊參數時回傳 Invalid params（ethers 與 MetaMask 會省略這個參數）
 - [x] 修正：同一個區塊的重播公告被 gossipsub 當成重複訊息丟掉，晚加入的節點收不到。公告加上發送時間 `at`
 - [x] 維運：`--metrics`（Prometheus `/metrics`、JSON `/health`）、每分鐘一行 status 日誌（含雜湊率）、`net_peerCount`
-- [x] 錢包：`boltchain wallet new|balance|send|stake|set-peer`，伺服器上不需要 MetaMask
+- [x] 錢包：`borgchain wallet new|balance|send|stake|set-peer`，伺服器上不需要 MetaMask
 - [x] 測試網 genesis（chain 8018，從挖礦開始，門檻縮小）、部署腳本（systemd 與免 root 兩種）、release workflow、加入說明（`docs/testnet.md`）
 - [x] 公開測試網上線（2026-09-25）：211.22.118.149 上跑 4 個節點、16 把驗證者金鑰，公開 bootnode、RPC 與 IPFS 閘道
 - [x] 測試網觀察 1：交易只會被收到它的那個節點放進區塊（其他節點看不到），公開 RPC 送出的交易平均要等好幾個區塊。加上交易 gossip（`/bolt/<chain>/tx`），本機收進交易池的交易會轉發給所有節點（`crates/node/tests/m6_tx_gossip.rs`）
@@ -305,7 +305,7 @@ M4 的 PoS 機制完整保留，用在階段 B 與階段 C；啟動期驗證者�
   - 每個節點的日誌約 3,000 行 WARN，九成以上是 gossipsub 拒絕重送同一則共識訊息。重送本來就不會送出去（gossipsub 在 60 秒內會把它當重複訊息），現在在節點內先過濾，60 秒後才會真的重送
   - 「sealed block not imported: unknown parent」是算出 nonce 時父區塊已經被重組掉，改成 debug 等級
   - 修剪數為 0 是預期的：歷史副本數 16 大於測試網的 8 位驗證者，所以每個節點都被指派保存全部歷史
-- [x] 投票驗證成本（`boltchain bench votes`，雲端 x86 2 vCPU）：512 席、法定 342 票，逐票驗證 366 ms（每票約 1.07 ms），彙整 34 ms，驗證彙整簽章 25 ms → 1.3 ms（公鑰只在 epoch 開始時解碼一次，委員會的簽章驗證全部改用解碼過的公鑰）。樹莓派約慢 3–5 倍，逐票驗證約 1.1–1.8 秒，占 6 秒出塊的 20–30%。改成延後驗證：下一輪的 leader 收到的票湊滿法定數量後先彙整、只驗一次彙整簽章（約 35 ms），失敗才逐票找出偽造的票並丟掉；同一位簽署者出現兩個不同簽章時立即個別驗證，偽造票無法擋掉真票（`votes_are_checked_as_one_aggregate_and_forgeries_are_dropped`）。新增指標 `consensus_messages_total`、`consensus_bytes_total`、`bls_verifications_total`、`bls_verify_microseconds_total`
+- [x] 投票驗證成本（`borgchain bench votes`，雲端 x86 2 vCPU）：512 席、法定 342 票，逐票驗證 366 ms（每票約 1.07 ms），彙整 34 ms，驗證彙整簽章 25 ms → 1.3 ms（公鑰只在 epoch 開始時解碼一次，委員會的簽章驗證全部改用解碼過的公鑰）。樹莓派約慢 3–5 倍，逐票驗證約 1.1–1.8 秒，占 6 秒出塊的 20–30%。改成延後驗證：下一輪的 leader 收到的票湊滿法定數量後先彙整、只驗一次彙整簽章（約 35 ms），失敗才逐票找出偽造的票並丟掉；同一位簽署者出現兩個不同簽章時立即個別驗證，偽造票無法擋掉真票（`votes_are_checked_as_one_aggregate_and_forgeries_are_dropped`）。新增指標 `consensus_messages_total`、`consensus_bytes_total`、`bls_verifications_total`、`bls_verify_microseconds_total`
 - [x] 測試網觀察 4（2026-09-26）：部署 r14 時 4 個節點依序重啟，之後最終區塊停在 4285，不再前進（檢查點仍持續被認證，但一直沒有提交）。原因是階段 B 的檢查點 round 不在挖出來的區塊 header 裡，只記在記憶體：重啟後，從新憑證往回走到上一個已提交區塊時，重啟前認證過的區塊查不到 round，提交一直等在 FetchBlock。修正：
   - 共識狀態檔多存已知但尚未提交的區塊（`Persisted.blocks`），重啟後直接接上（`resumed_engine_commits_without_refetching_uncommitted_blocks`）
   - 舊版狀態檔或真的查不到時：round 改用手上的憑證，再不行用 0（只會被沿路走過，兩鏈規則不可能把它當成 P 與 B 配對）
@@ -362,7 +362,7 @@ M4 的 PoS 機制完整保留，用在階段 B 與階段 C；啟動期驗證者�
 - [x] `SwarmStorage`：保留 `HistoryRegistry` 的儲存佈局；提供者報價（容量、最低單價）、委託（託管、隨機指派、每個 epoch 領款、未質押者 20% 進押金、接單上限 5 + 10 × 押金）、延長、取消、結束結算、修復、`withdraw` / `payout`
 - [x] 抽查：每個 epoch 在 16 個歷史任務後加 16 個委託任務；新副本寬限一個 epoch；失敗時罰則同歷史、副本解除且未付款項不付、自動抽替補；只有歷史任務分發行量
 - [x] `DealIndex`（`bolt-ipld`）、節點保存者巡檢、委託資料公告（`DealAnnounce`）、審計者探測委託區塊
-- [x] JSON-RPC `bolt_hostBlocks` / `bolt_getBlocks`（`--rpc-storage`）、`boltchain storage put/get/offer/deal/settle/extend/cancel/withdraw`、瀏覽器顯示任務種類
+- [x] JSON-RPC `bolt_hostBlocks` / `bolt_getBlocks`（`--rpc-storage`）、`borgchain storage put/get/offer/deal/settle/extend/cancel/withdraw`、瀏覽器顯示任務種類
 - [x] 測試：合約（指派、領款、押金上限、失敗與替補、修復、取消與延長、驗證者報價、測試網升級保留狀態）、整合測試 `m7_swarm`（3 份副本、抽查通過、領款、讀回檔案）
 - [x] 開發鏈 genesis hash `0x4cb847e8…3e09418e`；測試網 genesis 不變，以分叉 `swarm` 在第 2401 塊換上固定的 bytecode
 - [ ] 保存者刪除已結束委託的區塊
@@ -374,7 +374,7 @@ M4 的 PoS 機制完整保留，用在階段 B 與階段 C；啟動期驗證者�
 
 - [x] `verify.js`：keccak-256 / sha-256（32 位元版本、Worker 分段，40 MiB 約 2.6 秒）、RLP、MPT 重建與 proof 驗證、ABI 編解碼（帶名稱的簽章與 tuple）、四種 Merkle 規則（對齊 CO2Exchange 的 `LedgerMerkle`、`MerkleSumTree`，以及 OpenZeppelin）
 - [x] 不相信節點：區塊標頭 → 區塊雜湊，交易與 receipt trie → 標頭 root，託管餘額以 storage proof 對 `stateRoot` 證明
-- [x] API：`/api/raw/block/<n>`、`/api/proof/<address>`、`/api/call`；RPC `eth_getProof`（只支援最新狀態）；`boltchain devnet --explorer`
+- [x] API：`/api/raw/block/<n>`、`/api/proof/<address>`、`/api/call`；RPC `eth_getProof`（只支援最新狀態）；`borgchain devnet --explorer`
 - [x] 報告：JSON（附原始資料，可對任一節點重做）與可列印版（另存 PDF）；繁中／英文；手機寬度
 - [x] 證明檔格式：`docs/evidence-proof-format.md`
 - [x] 測試：參考向量 357 項（viem、@ethereumjs/trie、OpenZeppelin、CO2Exchange 的樹）、state proof 對 alloy-trie、端到端（本機鏈部署 CO2Exchange `Ledger`，Chromium 操作頁面）
@@ -386,7 +386,7 @@ M4 的 PoS 機制完整保留，用在階段 B 與階段 C；啟動期驗證者�
 
 決定（2026-09-28）：在瀏覽器上傳檔案建立證書，以 CAFECA 支付 BOLT，手續費全部付給 SwarmStorage 儲存提供者；證書有 16 碼代碼，可選擇公開原始檔案供下載；證書頁有認證標章，可以上傳檔案比對。鏈上只記錄雜湊與大小，不記錄檔名。
 
-- [x] `Certificates` 合約（一般合約，沒有管理員）：合約自行計算 root、代碼、建立委託（合約擁有、無法取消）、任何人可延長；`boltchain wallet deploy-certificates`
+- [x] `Certificates` 合約（一般合約，沒有管理員）：合約自行計算 root、代碼、建立委託（合約擁有、無法取消）、任何人可延長；`borgchain wallet deploy-certificates`
 - [x] 瀏覽器節點：`POST /api/upload`、`POST /api/deal-index`（向提供者公告）、`/api/storage/quote`、`/api/cert/<代碼>`；未付款的上傳有上限、6 小時後清理；閘道支援 POST（本體最大 8 MiB）；`--certificates`、`--cafeca-wallet`
 - [x] 介面：`/verify` 只剩查詢與建立；`/cert/<代碼>` 證書頁（認證標章、檔案比對、公開檔案下載、列印）；證明檔驗證移到「進階」
 - [x] 測試：合約、瀏覽器節點（上傳、清理）、跨語言向量、Chromium 端到端（CAFECA 以測試替身代替）
@@ -416,11 +416,11 @@ M4 的 PoS 機制完整保留，用在階段 B 與階段 C；啟動期驗證者�
 - [x] `ComputeMarket` 系統合約（`0xB017…0006`）：執行者以簽名註冊（中繼代送，費用從第一筆收入償還）、託管、以簽名接單與交付收據、委託者核可或爭議窗口過後任何人結算（結算者得中繼費）、押金從收入扣 20% 累積到 64 BOLT、接單上限 5 BOLT + 10 × 押金、逾期退款、爭議押金 1 BOLT、驗證小組裁決（錯則罰押金 10%）、7 天無裁決視為執行者勝、任何人可代為把餘額推給帳戶
 - [x] 每個 epoch 起點把待處理的爭議交給驗證小組（從委員會抽；挖礦階段沒有委員會時從質押者抽）
 - [x] 節點端：驗證小組的裁決憑證（`VerdictVote` / `VerdictCert`，BLS 聚合，放在 envelope 的 `audits` 清單）；鏈驗證（爭議仍待裁決、分派給該 epoch 的小組、超過 2/3）後呼叫 `recordVerdict`；公開測試網隨分叉 `swarm` 生效；判定介面 `Judge`、`--verifier-cmd`（外部程式從 `BOLT_*` 環境變數讀取工作、輸出 `fault` / `ok`）；整合測試 `m7_verdict`
-- [x] 驗證者加密金鑰（由 BLS 金鑰衍生、gossip 公布、`bolt_verifierKeys`）、`job share`（加入小組為收件人、委託者簽署的 `DisputeShare`）、`boltchain judge`（重跑比對 token 數與相似度）
-- [x] `boltchain provider register|run|status|collect`（OpenAI 相容後端：llama.cpp、Ollama、vLLM）、`boltchain job post|status|result|approve|dispute|share|refund|withdraw`；整合測試 `m7_compute`
+- [x] 驗證者加密金鑰（由 BLS 金鑰衍生、gossip 公布、`bolt_verifierKeys`）、`job share`（加入小組為收件人、委託者簽署的 `DisputeShare`）、`borgchain judge`（重跑比對 token 數與相似度）
+- [x] `borgchain provider register|run|status|collect`（OpenAI 相容後端：llama.cpp、Ollama、vLLM）、`borgchain job post|status|result|approve|dispute|share|refund|withdraw`；整合測試 `m7_compute`
 - [x] 零 BOLT 執行者的中繼（`--relay-wallet`、`bolt_relay`；`acceptFor` / `deliverFor` 的中繼費從工作款項付）、開放任何執行者承接（`provider run --open`、`job post --wait` / `job watch` 分享輸入）、瀏覽器「AI 推論」頁（CAFECA 發出工作、瀏覽器內加解密）
 - [x] 判定改用 log-probability 比對（top-k 重疊、平均差距、分歧處的平手判斷；`job post --logprobs`）
-- [x] `ModelRegistry`（`0xB017…0007`）與 `boltchain model register|list|support`；`post` 要求模型已登記
+- [x] `ModelRegistry`（`0xB017…0007`）與 `borgchain model register|list|support`；`post` 要求模型已登記
 - [x] 主網 genesis 包含新版 `ComputeMarket` 與 `ModelRegistry`；測試網以硬分叉 `tee`（第 233401 塊）換上，儲存佈局相容
 - [ ] 在公開測試網以真實的 llama.cpp 跑一次完整流程；以真實 CAFECA 帳戶從瀏覽器發出工作
 

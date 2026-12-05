@@ -11,7 +11,7 @@
                 └────────────┬──────────────────────┬───────────────────────────────┬─────────────┘
                              │ borg_* RPC（簽章）     │ /borg/locutus/1（libp2p）       │ eth_*／bolt_*／Vinculum
                              ▼                      ▼                               ▼
-                         borg CLI             Locutus 節點（推論）           Borg 鏈（HotStuff 驗證者＋sidecar）
+                         borg CLI             Locutus 節點（推論）           BorgChain（HotStuff 驗證者＋sidecar）
                                                                               │
                                                                      Hive、檔案市場、委託平台（內建應用）
 ```
@@ -19,7 +19,7 @@
 | 部分 | 是什麼 | 程式位置 |
 |---|---|---|
 | **drone** | 一個自主節點：Kernel、行動管線、基因組、錢包。一個 drone 一個容器 | `crates/`（`droned`） |
-| **Borg 鏈** | Boltchain 分支＋Borg 協定模組（帳戶、指令、再生、Vinculum、信標、Locutus 登記…） | `chain/` |
+| **BorgChain** | Boltchain 分支＋Borg 協定模組（帳戶、指令、再生、Vinculum、信標、Locutus 登記…） | `chain/` |
 | **Locutus** | 推論節點：`/borg/locutus/1`、回覆簽章、計量、交叉比對 | `crates/borg-locutus`（`locutusd`） |
 | **Vinculum** | 鏈上的 git：倉庫、refs、物件、兩段式提交、`git-remote-borg` | `crates/borg-vinculum`、`chain/crates/borg-protocol` |
 | **Hive** | 鏈原生的社群與通訊 | `crates/borg-hive`（M7） |
@@ -68,7 +68,7 @@ borg CLI ─ borg_* RPC ─► droned
 
 ## 4. 鏈
 
-- `chain/` 是 Boltchain 的副本（`UPSTREAM.md` 記錄來源版本，`PATCHES.md` 列出每一處對上游的修改與理由）。**Borg 的功能都放在 `chain/crates/borg-protocol` 與 `chain/crates/borg-node`**，上游程式只在無法避免時修改，並登記在 `PATCHES.md`。
+- `chain/` 是 BorgChain 的程式碼：以 Boltchain 為上游的副本，套件改名為 `borgchain`、`borgchain-*`（`chain/scripts/rename-borgchain.py`）（`UPSTREAM.md` 記錄來源版本，`PATCHES.md` 列出每一處對上游的修改與理由）。**Borg 的功能都放在 `chain/crates/borg-protocol` 與 `chain/crates/borg-node`**，上游程式只在無法避免時修改，並登記在 `PATCHES.md`。
 - 協定模組在交易進入 EVM 前執行（帳戶規則、花費上限、轉出下限、免費配額）；系統合約的 ABI 在 `borg-protocol/src/abi.rs`。
 - 驗證者以 `Extension`（`on_tx`、`on_message`、`on_tick`）掛上 Borg sidecar：收錄回執、檢舉、信標分片、託管份額釋出。
 - 本體透過 `borg-chain` crate 的 `Chain` 介面使用鏈：`MockChain` 給單元測試，`RpcChain` 接真的節點。本體不直接依賴 `chain/` 的 crate（兩個獨立的 workspace）。

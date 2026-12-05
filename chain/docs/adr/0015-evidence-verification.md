@@ -38,7 +38,7 @@
 
   全部同源，Explorer 放到 HTTPS 反向代理後面也不會遇到混合內容。
 - RPC 新增 `eth_getProof`（只支援最新狀態）。
-- `boltchain devnet --explorer <addr>`：開發鏈也能開瀏覽器。
+- `borgchain devnet --explorer <addr>`：開發鏈也能開瀏覽器。
 
 ## 驗證
 

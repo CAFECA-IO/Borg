@@ -5,8 +5,8 @@
 //! finality proofs (the child's header is the next mined block).
 
 use anyhow::{Context, Result, bail, ensure};
-use bolt_chain::Chain;
-use bolt_consensus::{BlockInfo, BlsScheme, Proposal, Qc};
+use borgchain_chain::Chain;
+use borgchain_consensus::{BlockInfo, BlsScheme, Proposal, Qc};
 use std::{sync::Arc, time::Duration};
 
 /// Blocks that must bury mined block `height` before it can be proposed: the checkpoint depth,

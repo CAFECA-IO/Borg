@@ -1,4 +1,4 @@
-// Deploys Uniswap v4 to a Boltchain network, then runs a smoke test: a native BOLT / tUSD pool
+// Deploys Uniswap v4 to a BorgChain network, then runs a smoke test: a native BOLT / tUSD pool
 // is created, liquidity is added through PositionManager and swaps go through UniversalRouter.
 //
 //   npm install
@@ -6,7 +6,7 @@
 //
 // Environment:
 //   RPC          JSON-RPC endpoint (default http://127.0.0.1:8545)
-//   WALLET       `boltchain wallet new` key file (encrypted: BOLT_PASSWORD_FILE or BOLT_PASSWORD), or PRIVATE_KEY=0x...
+//   WALLET       `borgchain wallet new` key file (encrypted: BOLT_PASSWORD_FILE or BOLT_PASSWORD), or PRIVATE_KEY=0x...
 //   LIQUIDITY    liquidity of the smoke-test position, in units of 1e18 (default 100)
 //   SKIP_SMOKE   set to skip the pool / liquidity / swap test
 //
@@ -166,7 +166,7 @@ async function signer(provider) {
     const text = fs.readFileSync(f, "utf8");
     const json = JSON.parse(text);
     if (json.crypto || json.Crypto) {
-      // Encrypted v3 keystore (`boltchain wallet new`): same password sources as boltchain.
+      // Encrypted v3 keystore (`borgchain wallet new`): same password sources as boltchain.
       const pw = process.env.BOLT_PASSWORD_FILE
         ? fs.readFileSync(process.env.BOLT_PASSWORD_FILE, "utf8").replace(/[\r\n]+$/, "")
         : process.env.BOLT_PASSWORD;
@@ -175,7 +175,7 @@ async function signer(provider) {
     }
     key = json.privateKey;
   }
-  if (!key) throw new Error("set WALLET=<boltchain wallet file> or PRIVATE_KEY=0x...");
+  if (!key) throw new Error("set WALLET=<borgchain wallet file> or PRIVATE_KEY=0x...");
   return new ethers.Wallet(key, provider);
 }
 
@@ -274,7 +274,7 @@ const router = await deploy("UniversalRouter", ART.UniversalRouter, [
   {
     permit2: await permit2.getAddress(),
     weth9: await wbolt.getAddress(),
-    v2Factory: ZERO, // no Uniswap v2 / v3 on Boltchain
+    v2Factory: ZERO, // no Uniswap v2 / v3 on BorgChain
     v3Factory: ZERO,
     pairInitCodeHash: ethers.ZeroHash,
     poolInitCodeHash: ethers.ZeroHash,

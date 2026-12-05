@@ -1414,350 +1414,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "bolt-attest"
-version = "0.1.0"
-dependencies = [
- "aes",
- "alloy-primitives",
- "alloy-sol-types",
- "hex",
- "hmac 0.12.1",
- "p256",
- "rand_core 0.6.4",
- "rcgen",
- "rsa",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "thiserror 2.0.21",
- "time",
- "x509-parser",
-]
-
-[[package]]
-name = "bolt-chain"
-version = "0.1.0"
-dependencies = [
- "alloy-consensus",
- "alloy-eips",
- "alloy-network",
- "alloy-primitives",
- "alloy-rlp",
- "alloy-signer-local",
- "alloy-sol-types",
- "alloy-trie",
- "bolt-consensus",
- "bolt-exec",
- "bolt-ipld",
- "bolt-pow",
- "bolt-primitives",
- "bolt-store",
- "bolt-system",
- "parking_lot 0.12.5",
- "rayon",
- "revm",
- "tempfile",
- "thiserror 2.0.21",
- "tracing",
-]
-
-[[package]]
-name = "bolt-consensus"
-version = "0.1.0"
-dependencies = [
- "alloy-consensus",
- "alloy-primitives",
- "alloy-rlp",
- "bolt-primitives",
- "serde",
- "serde_bytes",
- "serde_ipld_dagcbor",
- "serde_json",
-]
-
-[[package]]
-name = "bolt-exec"
-version = "0.1.0"
-dependencies = [
- "alloy-consensus",
- "alloy-eips",
- "alloy-network",
- "alloy-primitives",
- "alloy-rlp",
- "alloy-signer",
- "alloy-signer-local",
- "alloy-trie",
- "bolt-primitives",
- "revm",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "bolt-ipld"
-version = "0.1.0"
-dependencies = [
- "alloy-consensus",
- "alloy-eips",
- "alloy-network",
- "alloy-primitives",
- "alloy-rlp",
- "alloy-signer-local",
- "bolt-primitives",
- "cid",
- "ipld-core",
- "multihash",
- "proptest",
- "serde",
- "serde_bytes",
- "serde_ipld_dagcbor",
- "sha2 0.10.9",
- "thiserror 2.0.21",
- "unsigned-varint",
-]
-
-[[package]]
-name = "bolt-net"
-version = "0.1.0"
-dependencies = [
- "alloy-consensus",
- "alloy-eips",
- "alloy-primitives",
- "bolt-ipld",
- "bolt-primitives",
- "cid",
- "futures",
- "libp2p",
- "libp2p-stream",
- "multihash",
- "parking_lot 0.12.5",
- "prost",
- "serde",
- "serde_bytes",
- "serde_ipld_dagcbor",
- "sha2 0.10.9",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "tracing-subscriber",
- "unsigned-varint",
-]
-
-[[package]]
-name = "bolt-pow"
-version = "0.1.0"
-dependencies = [
- "alloy-consensus",
- "alloy-primitives",
- "alloy-rlp",
- "parking_lot 0.12.5",
- "randomx-rs",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "bolt-primitives"
-version = "0.1.0"
-dependencies = [
- "alloy-consensus",
- "alloy-eips",
- "alloy-primitives",
- "alloy-rlp",
- "alloy-trie",
- "blst",
- "k256",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "bolt-rpc"
-version = "0.1.0"
-dependencies = [
- "alloy-consensus",
- "alloy-eips",
- "alloy-primitives",
- "alloy-rlp",
- "alloy-rpc-types-eth",
- "alloy-serde",
- "alloy-trie",
- "bolt-chain",
- "bolt-exec",
- "bolt-primitives",
- "bolt-store",
- "bolt-txpool",
- "jsonrpsee",
- "parking_lot 0.12.5",
- "revm",
- "serde",
- "serde_json",
- "tokio",
- "tower 0.4.13",
- "tower-http 0.5.2",
- "tracing",
-]
-
-[[package]]
-name = "bolt-sim"
-version = "0.1.0"
-dependencies = [
- "alloy-primitives",
- "bolt-consensus",
- "bolt-pow",
- "rand 0.9.5",
- "rayon",
-]
-
-[[package]]
-name = "bolt-store"
-version = "0.1.0"
-dependencies = [
- "alloy-consensus",
- "alloy-eips",
- "alloy-primitives",
- "alloy-rlp",
- "alloy-trie",
- "bolt-ipld",
- "libmdbx",
- "proptest",
- "revm",
- "tempfile",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "bolt-sync"
-version = "0.1.0"
-dependencies = [
- "alloy-consensus",
- "alloy-primitives",
- "alloy-rlp",
- "bolt-chain",
- "bolt-ipld",
- "bolt-net",
- "bolt-primitives",
- "libp2p",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "bolt-system"
-version = "0.1.0"
-dependencies = [
- "alloy-consensus",
- "alloy-eips",
- "alloy-primitives",
- "alloy-signer",
- "alloy-signer-local",
- "alloy-sol-types",
- "alloy-trie",
- "bolt-attest",
- "bolt-exec",
- "bolt-pow",
- "bolt-primitives",
- "hex",
- "revm",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "bolt-txpool"
-version = "0.1.0"
-dependencies = [
- "alloy-consensus",
- "alloy-eips",
- "alloy-network",
- "alloy-primitives",
- "alloy-signer-local",
- "bolt-primitives",
- "parking_lot 0.12.5",
- "revm",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "bolt-vault"
-version = "0.1.0"
-dependencies = [
- "chacha20poly1305",
- "getrandom 0.2.17",
- "getrandom 0.3.4",
- "hpke",
- "instant",
- "js-sys",
- "rand_core 0.9.5",
- "reed-solomon-erasure",
- "serde",
- "serde-wasm-bindgen",
- "serde_json",
- "sha2 0.10.9",
- "thiserror 2.0.21",
- "wasm-bindgen",
-]
-
-[[package]]
-name = "boltchain"
-version = "0.1.0"
-dependencies = [
- "aes",
- "alloy-consensus",
- "alloy-eips",
- "alloy-network",
- "alloy-primitives",
- "alloy-provider",
- "alloy-rlp",
- "alloy-rpc-types-eth",
- "alloy-signer",
- "alloy-signer-local",
- "alloy-sol-types",
- "alloy-trie",
- "anyhow",
- "bolt-attest",
- "bolt-chain",
- "bolt-consensus",
- "bolt-exec",
- "bolt-ipld",
- "bolt-net",
- "bolt-pow",
- "bolt-primitives",
- "bolt-rpc",
- "bolt-store",
- "bolt-sync",
- "bolt-system",
- "bolt-txpool",
- "bolt-vault",
- "clap",
- "ctr",
- "flate2",
- "getrandom 0.3.4",
- "k256",
- "libc",
- "libp2p",
- "parking_lot 0.12.5",
- "pbkdf2",
- "rand_core 0.6.4",
- "revm",
- "rpassword",
- "scrypt",
- "serde",
- "serde_bytes",
- "serde_ipld_dagcbor",
- "serde_json",
- "sha2 0.10.9",
- "tempfile",
- "tokio",
- "tracing",
- "tracing-subscriber",
- "unicode-normalization",
- "ureq",
-]
-
-[[package]]
 name = "borg-keystore"
 version = "0.1.0"
 dependencies = [
@@ -1786,17 +1442,17 @@ dependencies = [
  "alloy-signer-local",
  "alloy-sol-types",
  "anyhow",
- "bolt-chain",
- "bolt-exec",
- "bolt-ipld",
- "bolt-net",
- "bolt-primitives",
- "bolt-rpc",
- "bolt-sync",
- "bolt-txpool",
- "boltchain",
  "borg-keystore",
  "borg-protocol",
+ "borgchain",
+ "borgchain-chain",
+ "borgchain-exec",
+ "borgchain-ipld",
+ "borgchain-net",
+ "borgchain-primitives",
+ "borgchain-rpc",
+ "borgchain-sync",
+ "borgchain-txpool",
  "chacha20poly1305",
  "clap",
  "hex",
@@ -1821,9 +1477,353 @@ dependencies = [
  "alloy-primitives",
  "alloy-sol-types",
  "blst",
- "bolt-exec",
+ "borgchain-exec",
  "k256",
  "revm",
+]
+
+[[package]]
+name = "borgchain"
+version = "0.1.0"
+dependencies = [
+ "aes",
+ "alloy-consensus",
+ "alloy-eips",
+ "alloy-network",
+ "alloy-primitives",
+ "alloy-provider",
+ "alloy-rlp",
+ "alloy-rpc-types-eth",
+ "alloy-signer",
+ "alloy-signer-local",
+ "alloy-sol-types",
+ "alloy-trie",
+ "anyhow",
+ "borgchain-attest",
+ "borgchain-chain",
+ "borgchain-consensus",
+ "borgchain-exec",
+ "borgchain-ipld",
+ "borgchain-net",
+ "borgchain-pow",
+ "borgchain-primitives",
+ "borgchain-rpc",
+ "borgchain-store",
+ "borgchain-sync",
+ "borgchain-system",
+ "borgchain-txpool",
+ "borgchain-vault",
+ "clap",
+ "ctr",
+ "flate2",
+ "getrandom 0.3.4",
+ "k256",
+ "libc",
+ "libp2p",
+ "parking_lot 0.12.5",
+ "pbkdf2",
+ "rand_core 0.6.4",
+ "revm",
+ "rpassword",
+ "scrypt",
+ "serde",
+ "serde_bytes",
+ "serde_ipld_dagcbor",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "unicode-normalization",
+ "ureq",
+]
+
+[[package]]
+name = "borgchain-attest"
+version = "0.1.0"
+dependencies = [
+ "aes",
+ "alloy-primitives",
+ "alloy-sol-types",
+ "hex",
+ "hmac 0.12.1",
+ "p256",
+ "rand_core 0.6.4",
+ "rcgen",
+ "rsa",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+ "time",
+ "x509-parser",
+]
+
+[[package]]
+name = "borgchain-chain"
+version = "0.1.0"
+dependencies = [
+ "alloy-consensus",
+ "alloy-eips",
+ "alloy-network",
+ "alloy-primitives",
+ "alloy-rlp",
+ "alloy-signer-local",
+ "alloy-sol-types",
+ "alloy-trie",
+ "borgchain-consensus",
+ "borgchain-exec",
+ "borgchain-ipld",
+ "borgchain-pow",
+ "borgchain-primitives",
+ "borgchain-store",
+ "borgchain-system",
+ "parking_lot 0.12.5",
+ "rayon",
+ "revm",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
+name = "borgchain-consensus"
+version = "0.1.0"
+dependencies = [
+ "alloy-consensus",
+ "alloy-primitives",
+ "alloy-rlp",
+ "borgchain-primitives",
+ "serde",
+ "serde_bytes",
+ "serde_ipld_dagcbor",
+ "serde_json",
+]
+
+[[package]]
+name = "borgchain-exec"
+version = "0.1.0"
+dependencies = [
+ "alloy-consensus",
+ "alloy-eips",
+ "alloy-network",
+ "alloy-primitives",
+ "alloy-rlp",
+ "alloy-signer",
+ "alloy-signer-local",
+ "alloy-trie",
+ "borgchain-primitives",
+ "revm",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "borgchain-ipld"
+version = "0.1.0"
+dependencies = [
+ "alloy-consensus",
+ "alloy-eips",
+ "alloy-network",
+ "alloy-primitives",
+ "alloy-rlp",
+ "alloy-signer-local",
+ "borgchain-primitives",
+ "cid",
+ "ipld-core",
+ "multihash",
+ "proptest",
+ "serde",
+ "serde_bytes",
+ "serde_ipld_dagcbor",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+ "unsigned-varint",
+]
+
+[[package]]
+name = "borgchain-net"
+version = "0.1.0"
+dependencies = [
+ "alloy-consensus",
+ "alloy-eips",
+ "alloy-primitives",
+ "borgchain-ipld",
+ "borgchain-primitives",
+ "cid",
+ "futures",
+ "libp2p",
+ "libp2p-stream",
+ "multihash",
+ "parking_lot 0.12.5",
+ "prost",
+ "serde",
+ "serde_bytes",
+ "serde_ipld_dagcbor",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "unsigned-varint",
+]
+
+[[package]]
+name = "borgchain-pow"
+version = "0.1.0"
+dependencies = [
+ "alloy-consensus",
+ "alloy-primitives",
+ "alloy-rlp",
+ "parking_lot 0.12.5",
+ "randomx-rs",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "borgchain-primitives"
+version = "0.1.0"
+dependencies = [
+ "alloy-consensus",
+ "alloy-eips",
+ "alloy-primitives",
+ "alloy-rlp",
+ "alloy-trie",
+ "blst",
+ "k256",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "borgchain-rpc"
+version = "0.1.0"
+dependencies = [
+ "alloy-consensus",
+ "alloy-eips",
+ "alloy-primitives",
+ "alloy-rlp",
+ "alloy-rpc-types-eth",
+ "alloy-serde",
+ "alloy-trie",
+ "borgchain-chain",
+ "borgchain-exec",
+ "borgchain-primitives",
+ "borgchain-store",
+ "borgchain-txpool",
+ "jsonrpsee",
+ "parking_lot 0.12.5",
+ "revm",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tower 0.4.13",
+ "tower-http 0.5.2",
+ "tracing",
+]
+
+[[package]]
+name = "borgchain-sim"
+version = "0.1.0"
+dependencies = [
+ "alloy-primitives",
+ "borgchain-consensus",
+ "borgchain-pow",
+ "rand 0.9.5",
+ "rayon",
+]
+
+[[package]]
+name = "borgchain-store"
+version = "0.1.0"
+dependencies = [
+ "alloy-consensus",
+ "alloy-eips",
+ "alloy-primitives",
+ "alloy-rlp",
+ "alloy-trie",
+ "borgchain-ipld",
+ "libmdbx",
+ "proptest",
+ "revm",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "borgchain-sync"
+version = "0.1.0"
+dependencies = [
+ "alloy-consensus",
+ "alloy-primitives",
+ "alloy-rlp",
+ "borgchain-chain",
+ "borgchain-ipld",
+ "borgchain-net",
+ "borgchain-primitives",
+ "libp2p",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "borgchain-system"
+version = "0.1.0"
+dependencies = [
+ "alloy-consensus",
+ "alloy-eips",
+ "alloy-primitives",
+ "alloy-signer",
+ "alloy-signer-local",
+ "alloy-sol-types",
+ "alloy-trie",
+ "borgchain-attest",
+ "borgchain-exec",
+ "borgchain-pow",
+ "borgchain-primitives",
+ "hex",
+ "revm",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "borgchain-txpool"
+version = "0.1.0"
+dependencies = [
+ "alloy-consensus",
+ "alloy-eips",
+ "alloy-network",
+ "alloy-primitives",
+ "alloy-signer-local",
+ "borgchain-primitives",
+ "parking_lot 0.12.5",
+ "revm",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "borgchain-vault"
+version = "0.1.0"
+dependencies = [
+ "chacha20poly1305",
+ "getrandom 0.2.17",
+ "getrandom 0.3.4",
+ "hpke",
+ "instant",
+ "js-sys",
+ "rand_core 0.9.5",
+ "reed-solomon-erasure",
+ "serde",
+ "serde-wasm-bindgen",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+ "wasm-bindgen",
 ]
 
 [[package]]

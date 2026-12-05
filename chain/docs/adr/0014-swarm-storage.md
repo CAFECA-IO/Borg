@@ -97,7 +97,7 @@ dag-cbor，格式與 epoch 索引相同的分組方式：
   - 公告只是提示，資料一律以 CID 驗證。
 - **保存者**：每 2 秒巡檢自己（驗證者金鑰與 `--storage-account`）承接的副本，缺的區塊就先連上公告的來源，再向來源與其他副本要。
 - **審計者**：依任務種類探測（`taskKinds`）。
-- **CLI**（`boltchain storage`）：
+- **CLI**（`borgchain storage`）：
   - `put --wallet <帳戶> <檔案> --replicas N --epochs E --price <BOLT/GiB/epoch>`：以 `bolt-vault` 加密（收件人是由帳戶私鑰衍生的加密金鑰）、建立索引、交給本機節點並送出委託。節點要保持上線，直到保存者取完資料（約一個 epoch）。
   - `get --wallet <帳戶> <dealId> --out <檔案>`：取回並解密。
   - `offer --wallet <帳戶> --id <提供者 id> --capacity <MiB> --price <BOLT/GiB/epoch>`（`--close` 關閉）、`deal <dealId>`、`settle`（領款或結束後結算）、`extend`、`cancel`、`withdraw`。

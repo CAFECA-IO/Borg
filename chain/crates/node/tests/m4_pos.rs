@@ -11,19 +11,19 @@ use alloy_network::TxSignerSync;
 use alloy_primitives::{Address, B256, Bytes, TxKind, U256};
 use alloy_signer_local::PrivateKeySigner;
 use alloy_sol_types::SolCall;
-use bolt_chain::Chain;
-use bolt_consensus::{BlsScheme, Message, Vote, vote_msg};
-use bolt_net::{NetConfig, NetEvent, NetHandle};
-use bolt_primitives::{
+use borgchain::validator::{Finality, Validator, ValidatorConfig};
+use borgchain_chain::Chain;
+use borgchain_consensus::{BlsScheme, Message, Vote, vote_msg};
+use borgchain_net::{NetConfig, NetEvent, NetHandle};
+use borgchain_primitives::{
     Genesis,
     bls::{BlsSecretKey, dev_key, pubkey_point, signature_point},
 };
-use bolt_rpc::HeadState;
-use bolt_store::StateView;
-use bolt_sync::{ChainBlocks, Follower};
-use bolt_system::{abi::*, addresses::*, queries};
-use bolt_txpool::TxPool;
-use boltchain::validator::{Finality, Validator, ValidatorConfig};
+use borgchain_rpc::HeadState;
+use borgchain_store::StateView;
+use borgchain_sync::{ChainBlocks, Follower};
+use borgchain_system::{abi::*, addresses::*, queries};
+use borgchain_txpool::TxPool;
 use libp2p::{Multiaddr, identity};
 use std::{collections::BTreeSet, sync::Arc, time::Duration};
 
@@ -97,7 +97,7 @@ async fn start_net(
     chain: Arc<Chain>,
     boot: Vec<Multiaddr>,
 ) -> (NetHandle, tokio::sync::mpsc::Receiver<NetEvent>) {
-    bolt_net::start(
+    borgchain_net::start(
         NetConfig {
             chain_id: chain.config().chain_id,
             keypair: identity::Keypair::generate_ed25519(),
@@ -177,7 +177,7 @@ async fn hundred_validators_rotate_committees_and_equivocation_is_slashed() {
             boot.push(addr_of(&net).await);
         }
         let mut pcfg =
-            bolt_txpool::PoolConfig::new(cfg.chain_id, cfg.gas_limit, cfg.min_base_fee_wei);
+            borgchain_txpool::PoolConfig::new(cfg.chain_id, cfg.gas_limit, cfg.min_base_fee_wei);
         pcfg.max_per_sender = 128; // one account registers all 100 validators
         let pool = Arc::new(TxPool::new(pcfg));
         let v = Validator {
@@ -278,7 +278,7 @@ async fn hundred_validators_rotate_committees_and_equivocation_is_slashed() {
             signer: index,
             sig: sk.sign(&vote_msg(1337, epoch, round, &block)),
         });
-        let _ = nodes[publisher].net.publish_consensus(bolt_consensus::encode(&v)).await;
+        let _ = nodes[publisher].net.publish_consensus(borgchain_consensus::encode(&v)).await;
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     // Other nodes detect it and write the evidence transaction's calldata.
@@ -290,7 +290,7 @@ async fn hundred_validators_rotate_committees_and_equivocation_is_slashed() {
         .join(format!("{epoch}-{round}-{id}.json"));
     wait_until("evidence file", 30, || evidence_file.exists()).await;
     // The holder sees its key used elsewhere: doppelganger protection stops it signing.
-    wait_until("doppelganger", 30, || bolt_primitives::metrics::DOPPELGANGER.get() == 1).await;
+    wait_until("doppelganger", 30, || borgchain_primitives::metrics::DOPPELGANGER.get() == 1).await;
     eprintln!("node {holder} stopped signing: its key was used elsewhere");
     let ev: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&evidence_file).unwrap()).unwrap();

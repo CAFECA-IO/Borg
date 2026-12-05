@@ -1,8 +1,8 @@
 //! P2P options shared by the devnet producer and followers.
 
 use anyhow::{Context, Result};
-use bolt_net::{NetConfig, NetEvent, NetHandle};
-use bolt_sync::ChainBlocks;
+use borgchain_net::{NetConfig, NetEvent, NetHandle};
+use borgchain_sync::ChainBlocks;
 use libp2p::{Multiaddr, PeerId};
 use std::{
     path::{Path, PathBuf},
@@ -14,7 +14,7 @@ use tokio::sync::mpsc;
 #[derive(Debug, Clone, clap::Args)]
 pub struct P2pArgs {
     /// P2P port (QUIC/UDP and TCP).
-    #[arg(long, default_value_t = bolt_net::DEFAULT_PORT)]
+    #[arg(long, default_value_t = borgchain_net::DEFAULT_PORT)]
     pub p2p_port: u16,
     /// Listen address for P2P (defaults to all interfaces).
     #[arg(long, default_value = "0.0.0.0")]
@@ -39,11 +39,11 @@ impl P2pArgs {
     pub async fn start(
         &self,
         datadir: &Path,
-        chain: Arc<bolt_chain::Chain>,
+        chain: Arc<borgchain_chain::Chain>,
         producer: Option<PeerId>,
     ) -> Result<(NetHandle, mpsc::Receiver<NetEvent>)> {
         let key_path = self.node_key.clone().unwrap_or_else(|| datadir.join("node.key"));
-        let keypair = bolt_net::load_or_create_key(&key_path)
+        let keypair = borgchain_net::load_or_create_key(&key_path)
             .with_context(|| format!("node key {}", key_path.display()))?;
         let listen = vec![
             format!("/ip4/{}/udp/{}/quic-v1", self.p2p_host, self.p2p_port).parse()?,
@@ -51,20 +51,20 @@ impl P2pArgs {
         ];
         let mut bootnodes = self.bootnode.clone();
         if self.mainnet_bootnodes {
-            bootnodes.extend(bolt_net::mainnet_bootnodes());
+            bootnodes.extend(borgchain_net::mainnet_bootnodes());
         }
         let fork_id = chain.fork_id()?;
         let checker = chain.clone();
-        let fork_check = bolt_net::ForkCheck(Arc::new(move |remote: &str| {
-            use bolt_primitives::forks::{Compatibility, ForkId, check, forks};
+        let fork_check = borgchain_net::ForkCheck(Arc::new(move |remote: &str| {
+            use borgchain_primitives::forks::{Compatibility, ForkId, check, forks};
             let Ok(remote) = remote.parse::<ForkId>() else {
-                return bolt_net::PeerRules::Incompatible;
+                return borgchain_net::PeerRules::Incompatible;
             };
             let head = checker.head().map(|h| h.number).unwrap_or(0);
             match check(&checker.genesis_hash(), forks(checker.config().chain_id), head, &remote) {
-                Compatibility::Compatible => bolt_net::PeerRules::Compatible,
-                Compatibility::PeerKnowsNewerFork => bolt_net::PeerRules::Newer,
-                Compatibility::Incompatible => bolt_net::PeerRules::Incompatible,
+                Compatibility::Compatible => borgchain_net::PeerRules::Compatible,
+                Compatibility::PeerKnowsNewerFork => borgchain_net::PeerRules::Newer,
+                Compatibility::Incompatible => borgchain_net::PeerRules::Incompatible,
             }
         }));
         let cfg = NetConfig {
@@ -78,7 +78,7 @@ impl P2pArgs {
             relay_server: self.relay_server,
             agent: crate::CLIENT_VERSION.to_string(),
         };
-        let (net, events) = bolt_net::start(cfg, Arc::new(ChainBlocks(chain))).await?;
+        let (net, events) = borgchain_net::start(cfg, Arc::new(ChainBlocks(chain))).await?;
         tracing::info!(peer_id = %net.peer_id(), "p2p identity");
         Ok((net, events))
     }

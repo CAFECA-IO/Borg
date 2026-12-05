@@ -11,10 +11,10 @@
 //! gateway. Blocks the node pruned are answered with 404.
 
 use anyhow::Result;
-use bolt_chain::Chain;
-use bolt_ipld::{Cid, car};
-use bolt_store::StateView;
-use bolt_system::{abi::ISwarmStorage, addresses::SWARM, queries};
+use borgchain_chain::Chain;
+use borgchain_ipld::{Cid, car};
+use borgchain_store::StateView;
+use borgchain_system::{abi::ISwarmStorage, addresses::SWARM, queries};
 use std::{net::SocketAddr, sync::Arc};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 

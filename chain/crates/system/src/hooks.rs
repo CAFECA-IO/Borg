@@ -4,8 +4,8 @@ use crate::{abi::*, addresses::*, committee::Committee};
 use alloy_consensus::Header;
 use alloy_primitives::{Address, B256, Bytes, U256};
 use alloy_sol_types::SolCall;
-use bolt_exec::{BlockExecutor, block::BlockError};
-use bolt_primitives::params::{
+use borgchain_exec::{BlockExecutor, block::BlockError};
+use borgchain_primitives::params::{
     CHECKPOINT_MINER_BPS, DEAL_AUDIT_TASKS, WEI_PER_BOLT, consensus_reward, emission_era, share,
     storage_reward,
 };
@@ -38,7 +38,10 @@ pub struct EpochRules {
 
 impl EpochRules {
     /// Rules of a chain configuration (dev chains may lower the PoS thresholds).
-    pub fn from_config(c: &bolt_primitives::genesis::ChainConfig, genesis_timestamp: u64) -> Self {
+    pub fn from_config(
+        c: &borgchain_primitives::genesis::ChainConfig,
+        genesis_timestamp: u64,
+    ) -> Self {
         let (stakers, stake, streak) = c.pos_thresholds();
         let (cp_stakers, cp_stake) = c.checkpoint_thresholds();
         Self {
@@ -190,7 +193,7 @@ pub enum Producer {
     Committee,
 }
 
-/// Runs the Boltchain pre-block system calls for the block being built on `parent`.
+/// Runs the BorgChain pre-block system calls for the block being built on `parent`.
 pub fn pre_block<D: DatabaseRef>(
     exec: &mut BlockExecutor<D>,
     rules: &EpochRules,
@@ -231,9 +234,9 @@ where
             bitmap: Bytes::copy_from_slice(&votes.bitmap),
         },
     )?;
-    if bolt_primitives::forks::active(
+    if borgchain_primitives::forks::active(
         exec.params().input.chain_id,
-        bolt_primitives::forks::TEE,
+        borgchain_primitives::forks::TEE,
         number,
     ) {
         assign_attestations(exec, parent, rules.epoch_of(number))?;
@@ -389,9 +392,9 @@ where
         }
     }
     let number = exec.params().input.number;
-    let deals = if bolt_primitives::forks::active(
+    let deals = if borgchain_primitives::forks::active(
         exec.params().input.chain_id,
-        bolt_primitives::forks::SWARM,
+        borgchain_primitives::forks::SWARM,
         number,
     ) {
         draw_deal_tasks(exec, &seed, epoch)?

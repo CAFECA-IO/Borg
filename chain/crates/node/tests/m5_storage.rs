@@ -15,23 +15,23 @@ use alloy_network::TxSignerSync;
 use alloy_primitives::{Address, Bytes, TxKind, U256};
 use alloy_signer_local::PrivateKeySigner;
 use alloy_sol_types::SolCall;
-use bolt_chain::Chain;
-use bolt_ipld::{Cid, Envelope, car, history::EpochIndex};
-use bolt_net::{NetConfig, NetEvent, NetHandle};
-use bolt_primitives::{
+use borgchain::{
+    storage::{Storage, StorageConfig},
+    validator::{Finality, Validator, ValidatorConfig},
+};
+use borgchain_chain::Chain;
+use borgchain_ipld::{Cid, Envelope, car, history::EpochIndex};
+use borgchain_net::{NetConfig, NetEvent, NetHandle};
+use borgchain_primitives::{
     Genesis,
     bls::{BlsSecretKey, dev_eth_key, dev_key},
     genesis::GenesisAccount,
 };
-use bolt_rpc::HeadState;
-use bolt_store::StateView;
-use bolt_sync::{ChainBlocks, Follower};
-use bolt_system::{abi::*, addresses::*, queries};
-use bolt_txpool::TxPool;
-use boltchain::{
-    storage::{Storage, StorageConfig},
-    validator::{Finality, Validator, ValidatorConfig},
-};
+use borgchain_rpc::HeadState;
+use borgchain_store::StateView;
+use borgchain_sync::{ChainBlocks, Follower};
+use borgchain_system::{abi::*, addresses::*, queries};
+use borgchain_txpool::TxPool;
 use libp2p::{Multiaddr, identity};
 use std::{sync::Arc, time::Duration};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -87,7 +87,7 @@ async fn start_net(
     chain: Arc<Chain>,
     boot: Vec<Multiaddr>,
 ) -> (NetHandle, tokio::sync::mpsc::Receiver<NetEvent>) {
-    bolt_net::start(
+    borgchain_net::start(
         NetConfig {
             chain_id: chain.config().chain_id,
             keypair: identity::Keypair::generate_ed25519(),
@@ -155,11 +155,11 @@ async fn follower(
     let dir = tempfile::tempdir().unwrap();
     let chain = Arc::new(Chain::open(dir.path(), g).unwrap());
     let (net, events) = start_net(chain.clone(), boot).await;
-    let (mut events, mut srx) = boltchain::storage::split(events);
+    let (mut events, mut srx) = borgchain::storage::split(events);
     if let Some((number, hash)) = checkpoint {
         tokio::time::timeout(
             Duration::from_secs(60),
-            boltchain::storage::checkpoint_sync(&chain, &net, number, hash, None, &mut srx),
+            borgchain::storage::checkpoint_sync(&chain, &net, number, hash, None, &mut srx),
         )
         .await
         .expect("checkpoint sync in time")
@@ -210,10 +210,10 @@ async fn history_is_indexed_audited_pruned_and_snapshots_bootstrap_new_nodes() {
         let cfg = chain.config().clone();
         let (net, events) = start_net(chain.clone(), boot.clone()).await;
         boot.push(addr_of(&net).await);
-        let (events, srx) = boltchain::storage::split(events);
+        let (events, srx) = borgchain::storage::split(events);
         let keys: Vec<BlsSecretKey> = ids.iter().map(|i| dev_key(*i)).collect();
         let mut pcfg =
-            bolt_txpool::PoolConfig::new(cfg.chain_id, cfg.gas_limit, cfg.min_base_fee_wei);
+            borgchain_txpool::PoolConfig::new(cfg.chain_id, cfg.gas_limit, cfg.min_base_fee_wei);
         pcfg.max_per_sender = 256;
         let pool = Arc::new(TxPool::new(pcfg));
         let storage = Storage::new(
@@ -348,7 +348,7 @@ async fn history_is_indexed_audited_pruned_and_snapshots_bootstrap_new_nodes() {
     eprintln!("fresh node started at block {} and caught up to {target}", snap.number);
 
     // Gateway: epoch 0 as a CAR from a validator.
-    let gw = boltchain::gateway::start("127.0.0.1:0".parse().unwrap(), nodes[1].chain.clone())
+    let gw = borgchain::gateway::start("127.0.0.1:0".parse().unwrap(), nodes[1].chain.clone())
         .await
         .unwrap();
     let (status, body) = http_get(gw, "/history/epoch/0.car").await;
@@ -363,7 +363,7 @@ async fn history_is_indexed_audited_pruned_and_snapshots_bootstrap_new_nodes() {
     for h in 1..=EPOCH {
         let root = r.envelope_root(h).unwrap().unwrap();
         let env = Envelope::decode(&get(&root).expect("envelope in the CAR")).unwrap();
-        let block = bolt_ipld::decode_block(env, get).expect("complete block in the CAR");
+        let block = borgchain_ipld::decode_block(env, get).expect("complete block in the CAR");
         assert_eq!(block.header.hash_slow(), r.block_hash(h).unwrap().unwrap());
         chunks += block.envelope.chunks.len();
     }
@@ -372,7 +372,7 @@ async fn history_is_indexed_audited_pruned_and_snapshots_bootstrap_new_nodes() {
     let (status, raw) = http_get(gw, &format!("/ipfs/{idx0}?format=raw")).await;
     assert_eq!((status, raw), (200, get(&idx0).unwrap()));
     // The pruned node's gateway no longer has epoch 0.
-    let gw2 = boltchain::gateway::start("127.0.0.1:0".parse().unwrap(), pruner.chain.clone())
+    let gw2 = borgchain::gateway::start("127.0.0.1:0".parse().unwrap(), pruner.chain.clone())
         .await
         .unwrap();
     assert_eq!(http_get(gw2, "/history/epoch/0.car").await.0, 404);

@@ -1,5 +1,5 @@
 use super::*;
-use bolt_primitives::params::CHAIN_ID;
+use borgchain_primitives::params::CHAIN_ID;
 use revm::{
     bytecode::{Bytecode, opcode},
     context::result::{ExecutionResult, InvalidTransaction, Output},
@@ -19,8 +19,8 @@ fn block() -> BlockInput {
         number: 1,
         timestamp: 1_800_000_006,
         beneficiary: Address::repeat_byte(0xbe),
-        gas_limit: bolt_primitives::params::DEFAULT_GAS_LIMIT,
-        base_fee: bolt_primitives::params::MIN_BASE_FEE_WEI,
+        gas_limit: borgchain_primitives::params::DEFAULT_GAS_LIMIT,
+        base_fee: borgchain_primitives::params::MIN_BASE_FEE_WEI,
         prevrandao: B256::repeat_byte(0x42),
     }
 }
@@ -44,7 +44,7 @@ fn call(gas_limit: u64) -> TxEnv {
         .caller(CALLER)
         .kind(TxKind::Call(CONTRACT))
         .gas_limit(gas_limit)
-        .gas_price(u128::from(bolt_primitives::params::MIN_BASE_FEE_WEI))
+        .gas_price(u128::from(borgchain_primitives::params::MIN_BASE_FEE_WEI))
         .chain_id(Some(CHAIN_ID))
         .build()
         .unwrap()

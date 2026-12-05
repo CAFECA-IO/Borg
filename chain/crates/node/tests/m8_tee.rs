@@ -16,21 +16,21 @@ use alloy_primitives::{Address, B256, U256, keccak256};
 use alloy_signer::SignerSync;
 use alloy_signer_local::PrivateKeySigner;
 use alloy_sol_types::SolCall;
-use bolt_chain::Chain;
-use bolt_net::{NetConfig, NetEvent, NetHandle};
-use bolt_primitives::{
+use borgchain::{
+    storage::{Storage, StorageConfig},
+    validator::{Validator, ValidatorConfig},
+};
+use borgchain_chain::Chain;
+use borgchain_net::{NetConfig, NetEvent, NetHandle};
+use borgchain_primitives::{
     Genesis,
     bls::{BlsSecretKey, dev_eth_key, dev_key},
     genesis::GenesisAccount,
 };
-use bolt_store::StateView;
-use bolt_sync::ChainBlocks;
-use bolt_system::{abi::*, addresses::*, queries};
-use bolt_txpool::TxPool;
-use boltchain::{
-    storage::{Storage, StorageConfig},
-    validator::{Validator, ValidatorConfig},
-};
+use borgchain_store::StateView;
+use borgchain_sync::ChainBlocks;
+use borgchain_system::{abi::*, addresses::*, queries};
+use borgchain_txpool::TxPool;
 use libp2p::{Multiaddr, identity};
 use std::{path::Path, process::Child, sync::Arc, time::Duration};
 
@@ -68,7 +68,7 @@ async fn start_net(
     chain: Arc<Chain>,
     boot: Vec<Multiaddr>,
 ) -> (NetHandle, tokio::sync::mpsc::Receiver<NetEvent>) {
-    bolt_net::start(
+    borgchain_net::start(
         NetConfig {
             chain_id: chain.config().chain_id,
             keypair: identity::Keypair::generate_ed25519(),
@@ -109,7 +109,7 @@ fn wallet_file(dir: &Path, name: &str, s: &PrivateKeySigner) -> String {
 
 fn cli(args: &[&str]) -> String {
     let out =
-        std::process::Command::new(env!("CARGO_BIN_EXE_boltchain")).args(args).output().unwrap();
+        std::process::Command::new(env!("CARGO_BIN_EXE_borgchain")).args(args).output().unwrap();
     let stdout = String::from_utf8_lossy(&out.stdout).to_string();
     eprintln!("$ boltchain {}\n{stdout}{}", args.join(" "), String::from_utf8_lossy(&out.stderr));
     assert!(
@@ -123,7 +123,7 @@ fn cli(args: &[&str]) -> String {
 
 fn cli_fails(args: &[&str]) -> String {
     let out =
-        std::process::Command::new(env!("CARGO_BIN_EXE_boltchain")).args(args).output().unwrap();
+        std::process::Command::new(env!("CARGO_BIN_EXE_borgchain")).args(args).output().unwrap();
     assert!(!out.status.success(), "boltchain {} should have failed", args.join(" "));
     String::from_utf8_lossy(&out.stderr).to_string()
 }
@@ -164,7 +164,7 @@ impl Runtime {
         .iter()
         .map(|s| s.to_string())
         .collect();
-        let child = std::process::Command::new(env!("CARGO_BIN_EXE_boltchain"))
+        let child = std::process::Command::new(env!("CARGO_BIN_EXE_borgchain"))
             .args(&args)
             .stdout(std::process::Stdio::null())
             .spawn()
@@ -182,7 +182,7 @@ impl Runtime {
     fn restart(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
-        self.child = std::process::Command::new(env!("CARGO_BIN_EXE_boltchain"))
+        self.child = std::process::Command::new(env!("CARGO_BIN_EXE_borgchain"))
             .args(&self.args)
             .stdout(std::process::Stdio::null())
             .spawn()
@@ -246,9 +246,9 @@ async fn agents_lease_attested_enclaves() {
         let cfg = chain.config().clone();
         let (net, events) = start_net(chain.clone(), boot.clone()).await;
         boot.push(addr_of(&net).await);
-        let (events, srx) = boltchain::storage::split(events);
+        let (events, srx) = borgchain::storage::split(events);
         let keys: Vec<BlsSecretKey> = ids.iter().map(|i| dev_key(*i)).collect();
-        let pool = Arc::new(TxPool::new(bolt_txpool::PoolConfig::new(
+        let pool = Arc::new(TxPool::new(borgchain_txpool::PoolConfig::new(
             cfg.chain_id,
             cfg.gas_limit,
             cfg.min_base_fee_wei,
@@ -261,19 +261,19 @@ async fn agents_lease_attested_enclaves() {
             StorageConfig {
                 keys: keys.clone(),
                 // Dev chains trust the simulated TPM vendor.
-                tpm_roots: boltchain::attest::tpm_roots(None, true).unwrap(),
+                tpm_roots: borgchain::attest::tpm_roots(None, true).unwrap(),
                 ..Default::default()
             },
         );
         let s = tokio::spawn(storage.clone().run(srx));
         let relay = rpcs.is_empty().then(|| {
-            Arc::new(boltchain::relay::Relay::new(
+            Arc::new(borgchain::relay::Relay::new(
                 rpc_url.clone(),
                 owner(0),
                 U256::from(10u128.pow(15)),
-            )) as Arc<dyn bolt_rpc::CallRelay>
+            )) as Arc<dyn borgchain_rpc::CallRelay>
         });
-        let ctx = bolt_rpc::RpcContext {
+        let ctx = borgchain_rpc::RpcContext {
             chain: chain.clone(),
             pool: pool.clone(),
             client_version: "test".into(),
@@ -282,7 +282,7 @@ async fn agents_lease_attested_enclaves() {
             relay,
         };
         let (_, handle) =
-            bolt_rpc::start(format!("127.0.0.1:{port}").parse().unwrap(), ctx).await.unwrap();
+            borgchain_rpc::start(format!("127.0.0.1:{port}").parse().unwrap(), ctx).await.unwrap();
         rpcs.push(rpc_url);
         let v = Validator {
             chain: chain.clone(),
@@ -364,7 +364,7 @@ async fn agents_lease_attested_enclaves() {
         assert!(cli(&["image", "list", "--rpc", r]).contains("TPM (T2)"));
 
         // A TDX operator: its gas comes from a small transfer; its runtime submits via the relay.
-        boltchain::wallet::send_tx(
+        borgchain::wallet::send_tx(
             r,
             &admin,
             op1.address(),
@@ -525,7 +525,7 @@ async fn agents_lease_attested_enclaves() {
             b: signed(B256::repeat_byte(2)),
         }
         .abi_encode();
-        boltchain::wallet::send_tx(r, &admin, LEASES, U256::ZERO, data.into()).unwrap();
+        borgchain::wallet::send_tx(r, &admin, LEASES, U256::ZERO, data.into()).unwrap();
         let mid = view(&chain, LEASES, IEnclaveLease::machineCall { m: 2 }).machineId;
         assert!(view(&chain, LEASES, IEnclaveLease::blacklistedCall { machineId: mid }));
         assert_eq!(
@@ -650,7 +650,7 @@ async fn agents_lease_attested_enclaves() {
             }
             .abi_encode();
             let ok =
-                boltchain::wallet::send_tx(r, &admin, renter.address(), U256::ZERO, data.into())
+                borgchain::wallet::send_tx(r, &admin, renter.address(), U256::ZERO, data.into())
                     .is_ok();
             // Let this node catch up with the node the transaction went to.
             std::thread::sleep(Duration::from_secs(2));
@@ -661,7 +661,7 @@ async fn agents_lease_attested_enclaves() {
         assert!(!pay(600 * milli), "over the per-transaction limit");
         assert!(pay(400 * milli));
         assert!(!pay(400 * milli), "over the daily limit");
-        let bal = boltchain::wallet::rpc(r, "eth_getBalance", serde_json::json!([shop, "latest"]))
+        let bal = borgchain::wallet::rpc(r, "eth_getBalance", serde_json::json!([shop, "latest"]))
             .unwrap();
         assert_eq!(bal.as_str().unwrap(), format!("0x{:x}", 800 * milli));
         drop(rt_c);

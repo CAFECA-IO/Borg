@@ -6,29 +6,29 @@
 //! encrypted result with per-token log-probabilities, and the requester reads it back and pays.
 //! The relay is paid from the job, the provider from the rest.
 //!
-//! A second job is disputed: the verifier panel's nodes run `boltchain judge` (re-running on a
+//! A second job is disputed: the verifier panel's nodes run `borgchain judge` (re-running on a
 //! backend whose model gives other tokens), the requester shares the files with the panel, and
 //! the certified verdict refunds the requester.
 
 use alloy_primitives::{Address, Bytes, U256};
 use alloy_signer_local::PrivateKeySigner;
 use alloy_sol_types::SolCall;
-use bolt_chain::Chain;
-use bolt_net::{NetConfig, NetEvent, NetHandle};
-use bolt_primitives::{
-    Genesis,
-    bls::{BlsSecretKey, dev_eth_key, dev_key},
-    genesis::GenesisAccount,
-};
-use bolt_store::StateView;
-use bolt_sync::ChainBlocks;
-use bolt_system::{abi::*, addresses::*, queries};
-use bolt_txpool::TxPool;
-use boltchain::{
+use borgchain::{
     compute::{NewJob, OpenPolicy, Provider, post_job, register_provider, watch_job},
     storage::{RpcHost, Storage, StorageConfig},
     validator::{Validator, ValidatorConfig},
 };
+use borgchain_chain::Chain;
+use borgchain_net::{NetConfig, NetEvent, NetHandle};
+use borgchain_primitives::{
+    Genesis,
+    bls::{BlsSecretKey, dev_eth_key, dev_key},
+    genesis::GenesisAccount,
+};
+use borgchain_store::StateView;
+use borgchain_sync::ChainBlocks;
+use borgchain_system::{abi::*, addresses::*, queries};
+use borgchain_txpool::TxPool;
 use libp2p::{Multiaddr, identity};
 use std::{sync::Arc, time::Duration};
 
@@ -61,7 +61,7 @@ async fn start_net(
     chain: Arc<Chain>,
     boot: Vec<Multiaddr>,
 ) -> (NetHandle, tokio::sync::mpsc::Receiver<NetEvent>) {
-    bolt_net::start(
+    borgchain_net::start(
         NetConfig {
             chain_id: chain.config().chain_id,
             keypair: identity::Keypair::generate_ed25519(),
@@ -222,9 +222,9 @@ async fn a_prompt_is_served_by_a_provider_and_paid() {
         let cfg = chain.config().clone();
         let (net, events) = start_net(chain.clone(), boot.clone()).await;
         boot.push(addr_of(&net).await);
-        let (events, srx) = boltchain::storage::split(events);
+        let (events, srx) = borgchain::storage::split(events);
         let keys: Vec<BlsSecretKey> = ids.iter().map(|i| dev_key(*i)).collect();
-        let pool = Arc::new(TxPool::new(bolt_txpool::PoolConfig::new(
+        let pool = Arc::new(TxPool::new(borgchain_txpool::PoolConfig::new(
             cfg.chain_id,
             cfg.gas_limit,
             cfg.min_base_fee_wei,
@@ -236,10 +236,10 @@ async fn a_prompt_is_served_by_a_provider_and_paid() {
             net.clone(),
             StorageConfig {
                 keys: keys.clone(),
-                verifier: Some(Arc::new(boltchain::storage::CommandJudge {
+                verifier: Some(Arc::new(borgchain::storage::CommandJudge {
                     cmd: format!(
                         "{} judge --backend {judge_backend} --model 1=mock-model",
-                        env!("CARGO_BIN_EXE_boltchain")
+                        env!("CARGO_BIN_EXE_borgchain")
                     ),
                     rpc: rpc_url.clone(),
                 })),
@@ -249,13 +249,13 @@ async fn a_prompt_is_served_by_a_provider_and_paid() {
         let s = tokio::spawn(storage.clone().run(srx));
         // The first node relays signed actions, paying gas from validator owner 0's account.
         let relay = rpcs.is_empty().then(|| {
-            Arc::new(boltchain::relay::Relay::new(
+            Arc::new(borgchain::relay::Relay::new(
                 rpc_url.clone(),
                 owner(0),
                 U256::from(10u128.pow(15)),
-            )) as Arc<dyn bolt_rpc::CallRelay>
+            )) as Arc<dyn borgchain_rpc::CallRelay>
         });
-        let ctx = bolt_rpc::RpcContext {
+        let ctx = borgchain_rpc::RpcContext {
             chain: chain.clone(),
             pool: pool.clone(),
             client_version: "test".into(),
@@ -267,7 +267,7 @@ async fn a_prompt_is_served_by_a_provider_and_paid() {
             relay,
         };
         let (_, handle) =
-            bolt_rpc::start(format!("127.0.0.1:{port}").parse().unwrap(), ctx).await.unwrap();
+            borgchain_rpc::start(format!("127.0.0.1:{port}").parse().unwrap(), ctx).await.unwrap();
         rpcs.push(rpc_url);
         handles.push(handle);
         let v = Validator {
@@ -317,7 +317,7 @@ async fn a_prompt_is_served_by_a_provider_and_paid() {
             parameters: 1_000_000,
             vramMiB: 1,
         };
-        boltchain::wallet::send_tx(&req_rpc, &r2, MODELS, U256::ZERO, reg.abi_encode().into())?;
+        borgchain::wallet::send_tx(&req_rpc, &r2, MODELS, U256::ZERO, reg.abi_encode().into())?;
         // The provider registers through the relay (0.001 BOLT, repaid from its first earnings).
         let relay = (relay_rpc.clone(), milli);
         register_provider(&prov_rpc, &p2, b"provider", Some(&relay))?;
@@ -325,7 +325,7 @@ async fn a_prompt_is_served_by_a_provider_and_paid() {
         let job = NewJob {
             provider: Address::ZERO,
             model: 1,
-            request: serde_json::json!({"messages": [{"role": "user", "content": "hello Boltchain"}], "max_tokens": 64}),
+            request: serde_json::json!({"messages": [{"role": "user", "content": "hello BorgChain"}], "max_tokens": 64}),
             price_in: U256::from(10u128.pow(18)),
             price_out: U256::from(2 * 10u128.pow(18)),
             max_in: 1000,
@@ -352,14 +352,14 @@ async fn a_prompt_is_served_by_a_provider_and_paid() {
         }
         let v = watcher.join().unwrap()?;
         let settle = IComputeMarket::settleCall { id: U256::from(id) };
-        boltchain::wallet::send_tx(&req_rpc, &r2, COMPUTE, U256::ZERO, settle.abi_encode().into())?;
+        borgchain::wallet::send_tx(&req_rpc, &r2, COMPUTE, U256::ZERO, settle.abi_encode().into())?;
         Ok((id, v))
     })
     .await
     .unwrap()
     .unwrap();
     let (id, result) = outcome;
-    assert_eq!(result["choices"][0]["message"]["content"], "echo: hello Boltchain");
+    assert_eq!(result["choices"][0]["message"]["content"], "echo: hello BorgChain");
     assert_eq!(result["model"], "mock-model");
     assert_eq!(result["choices"][0]["logprobs"]["content"].as_array().unwrap().len(), 3);
     let c0 = nodes[0].chain.clone();
@@ -415,11 +415,11 @@ async fn a_prompt_is_served_by_a_provider_and_paid() {
             std::thread::sleep(std::time::Duration::from_secs(1));
         }
         // The dispute: 1 BOLT deposit, reason encrypted for the requester only.
-        let (_, mine) = boltchain::swarm::vault_key(&r2);
+        let (_, mine) = borgchain::swarm::vault_key(&r2);
         let reason =
-            boltchain::compute::seal_and_host(&req_rpc, br#"{"reason": "wrong"}"#, "dispute.json", &[mine])?;
+            borgchain::compute::seal_and_host(&req_rpc, br#"{"reason": "wrong"}"#, "dispute.json", &[mine])?;
         let d = IComputeMarket::disputeCall { id: U256::from(id), reason: Bytes::from(reason.to_bytes()) };
-        boltchain::wallet::send_tx(&req_rpc, &r2, COMPUTE, U256::from(10u128.pow(18)), d.abi_encode().into())?;
+        borgchain::wallet::send_tx(&req_rpc, &r2, COMPUTE, U256::from(10u128.pow(18)), d.abi_encode().into())?;
         Ok(id)
     })
     .await
@@ -433,7 +433,7 @@ async fn a_prompt_is_served_by_a_provider_and_paid() {
     let (req_rpc, r2) = (rpcs[0].clone(), requester.clone());
     let shared = tokio::task::spawn_blocking(move || {
         for _ in 0..90 {
-            match boltchain::compute::share_dispute(&req_rpc, &r2, id2) {
+            match borgchain::compute::share_dispute(&req_rpc, &r2, id2) {
                 Ok(n) => return n,
                 Err(e) => eprintln!("share: {e:#}"),
             }

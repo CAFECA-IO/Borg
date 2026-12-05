@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prepares N testnet nodes under ~/boltchain on a second host (211.22.118.148), without root.
+# Prepares N testnet nodes under ~/borgchain on a second host (211.22.118.148), without root.
 # Idempotent: keys and data are created once and kept. RPC (18545, 18546, …) and metrics (19117, …) on localhost only (8545 is taken on this host).
 #
 #   setup.sh <nodes> <keys-per-node> <mining-threads-per-node> <public-host> <tag>

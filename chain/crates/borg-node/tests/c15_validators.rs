@@ -9,14 +9,14 @@ use alloy_network::TxSignerSync;
 use alloy_primitives::{B256, Bytes, TxKind, U256, keccak256};
 use alloy_signer_local::PrivateKeySigner;
 use alloy_sol_types::SolCall;
-use bolt_chain::Chain;
-use bolt_net::{NetConfig, NetEvent, NetHandle};
-use bolt_primitives::bls::dev_key;
-use bolt_rpc::HeadState;
-use boltchain::validator::{Validator, ValidatorConfig};
 use borg_node::sidecar::{Sidecar, view};
 use borg_node::{DEV_PLATFORM_KEY, GenesisArgs};
 use borg_protocol::abi::IBorgProtocol as I;
+use borgchain::validator::{Validator, ValidatorConfig};
+use borgchain_chain::Chain;
+use borgchain_net::{NetConfig, NetEvent, NetHandle};
+use borgchain_primitives::bls::dev_key;
+use borgchain_rpc::HeadState;
 use libp2p::{Multiaddr, identity};
 use std::{sync::Arc, time::Duration};
 
@@ -24,7 +24,7 @@ async fn start_net(
     chain: Arc<Chain>,
     boot: Vec<Multiaddr>,
 ) -> (NetHandle, tokio::sync::mpsc::Receiver<NetEvent>) {
-    bolt_net::start(
+    borgchain_net::start(
         NetConfig {
             chain_id: chain.config().chain_id,
             keypair: identity::Keypair::generate_ed25519(),
@@ -36,7 +36,7 @@ async fn start_net(
             relay_server: false,
             agent: String::new(),
         },
-        Arc::new(bolt_sync::ChainBlocks(chain)),
+        Arc::new(borgchain_sync::ChainBlocks(chain)),
     )
     .await
     .unwrap()
@@ -53,7 +53,7 @@ async fn addr_of(net: &NetHandle) -> Multiaddr {
 
 struct Node {
     chain: Arc<Chain>,
-    pool: Arc<bolt_txpool::TxPool>,
+    pool: Arc<borgchain_txpool::TxPool>,
     side: Arc<Sidecar>,
     _dir: tempfile::TempDir,
 }
@@ -91,10 +91,10 @@ async fn wait<F: Fn() -> bool>(what: &str, secs: u64, f: F) {
 #[derive(Debug)]
 struct Censor {
     inner: Arc<Sidecar>,
-    pool: Arc<bolt_txpool::TxPool>,
+    pool: Arc<borgchain_txpool::TxPool>,
 }
 
-impl boltchain::validator::Extension for Censor {
+impl borgchain::validator::Extension for Censor {
     fn on_tx(&self, chain: &Chain, raw: &[u8]) -> Vec<Vec<u8>> {
         let out = self.inner.on_tx(chain, raw);
         if !out.is_empty() {
@@ -131,7 +131,7 @@ async fn network(censor: bool, params: &[&str]) -> (Vec<Node>, borg_protocol::be
         if boot.len() < 2 {
             boot.push(addr_of(&net).await);
         }
-        let pool = Arc::new(bolt_txpool::TxPool::new(bolt_txpool::PoolConfig::new(
+        let pool = Arc::new(borgchain_txpool::TxPool::new(borgchain_txpool::PoolConfig::new(
             cfg.chain_id,
             cfg.gas_limit,
             cfg.min_base_fee_wei,
@@ -156,7 +156,7 @@ async fn network(censor: bool, params: &[&str]) -> (Vec<Node>, borg_protocol::be
             },
             miner: None,
         };
-        let ext: Arc<dyn boltchain::validator::Extension> = if censor {
+        let ext: Arc<dyn borgchain::validator::Extension> = if censor {
             Arc::new(Censor { inner: side.clone(), pool: pool.clone() })
         } else {
             side.clone()

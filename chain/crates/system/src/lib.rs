@@ -1,4 +1,4 @@
-//! Boltchain system contracts: compiled artifacts, genesis deployment, ABI bindings, the pre-block
+//! BorgChain system contracts: compiled artifacts, genesis deployment, ABI bindings, the pre-block
 //! epoch hooks and committee sampling (ADR 0006).
 
 pub mod abi;

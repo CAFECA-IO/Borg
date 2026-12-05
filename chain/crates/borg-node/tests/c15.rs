@@ -332,7 +332,7 @@ fn front_running_a_revealed_unit_is_refused() {
 fn object_blocks_round_trip() {
     let n = Net::new(GenesisArgs::dev(100));
     let obj = b"blob 6\0hello\n".to_vec();
-    let cid = bolt_ipld::sha256_cid(bolt_ipld::RAW, &obj);
+    let cid = borgchain_ipld::sha256_cid(borgchain_ipld::RAW, &obj);
     assert!(
         n.rpc(
             "bolt_hostBlocks",
@@ -343,7 +343,7 @@ fn object_blocks_round_trip() {
     let got = n.rpc("bolt_getBlocks", json!([[cid.to_string()]])).unwrap();
     let b: Bytes = got[0].as_str().unwrap().parse().unwrap();
     assert_eq!(b.to_vec(), obj);
-    let wrong = bolt_ipld::sha256_cid(bolt_ipld::RAW, b"other");
+    let wrong = borgchain_ipld::sha256_cid(borgchain_ipld::RAW, b"other");
     let e = n
         .rpc("bolt_hostBlocks", json!([wrong.to_string(), [[wrong.to_string(), Bytes::from(obj)]]]))
         .unwrap_err();
@@ -761,9 +761,9 @@ fn validators_exchange_receipts_and_report_an_omission() {
 /// requester's key. Two released shares reach the requester; nobody else can read them.
 #[test]
 fn escrow_holders_release_their_shares_by_themselves() {
-    use boltchain::validator::Extension;
     use borg_node::sidecar::{Sidecar, ecies};
     use borg_protocol::beacon;
+    use borgchain::validator::Extension;
     let mut args = GenesisArgs::dev(3);
     args.params.push("escrow.delay=4".into());
     let n = Net::new(args);
@@ -850,7 +850,7 @@ fn escrow_holders_release_their_shares_by_themselves() {
         for s in &sides {
             for raw in s.on_tick(&n.chain) {
                 let r = n.chain.store().reader().unwrap();
-                n.pool.add_raw(&raw, &bolt_rpc::HeadState(&r)).unwrap();
+                n.pool.add_raw(&raw, &borgchain_rpc::HeadState(&r)).unwrap();
             }
         }
         n.block();

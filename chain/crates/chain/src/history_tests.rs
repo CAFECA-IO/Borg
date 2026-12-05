@@ -3,9 +3,9 @@
 
 use super::epoch_tests::{balance, bolt, cert_for, genesis, produce, view};
 use super::*;
-use bolt_consensus::{AuditCert, AuditVote};
-use bolt_primitives::bls::dev_key;
-use bolt_system::{abi::*, addresses::*};
+use borgchain_consensus::{AuditCert, AuditVote};
+use borgchain_primitives::bls::dev_key;
+use borgchain_system::{abi::*, addresses::*};
 
 const L: u64 = 4;
 
@@ -38,12 +38,12 @@ fn epoch_indexes_audits_and_storage_rewards() {
     }
     assert_eq!(view(&chain, SWARM, ISwarmStorage::indexedEpochsCall {}), 1);
     let cid = view(&chain, SWARM, ISwarmStorage::epochIndexCall { epoch: 0 });
-    let cid = bolt_ipld::Cid::try_from(cid.as_ref()).unwrap();
+    let cid = borgchain_ipld::Cid::try_from(cid.as_ref()).unwrap();
     let r = chain.store().reader().unwrap();
-    let idx = bolt_ipld::history::EpochIndex::decode(&r.ipld(&cid).unwrap().unwrap()).unwrap();
+    let idx = borgchain_ipld::history::EpochIndex::decode(&r.ipld(&cid).unwrap().unwrap()).unwrap();
     assert_eq!((idx.epoch, idx.first, idx.count), (0, 1, L));
     let group =
-        bolt_ipld::history::decode_group(&r.ipld(&idx.groups[0]).unwrap().unwrap()).unwrap();
+        borgchain_ipld::history::decode_group(&r.ipld(&idx.groups[0]).unwrap().unwrap()).unwrap();
     let expected: Vec<_> = (1..=L).map(|n| r.envelope_root(n).unwrap().unwrap()).collect();
     assert_eq!(group, expected, "the index lists the epoch's envelopes in order");
     drop(r);
@@ -78,7 +78,7 @@ fn epoch_indexes_audits_and_storage_rewards() {
     assert!(matches!(v.status, IStakingManager::Status::Active), "no forced exit");
     // The same certificates again are ignored (already decided).
     let r = chain.store().reader().unwrap();
-    let env = bolt_ipld::Envelope::decode(
+    let env = borgchain_ipld::Envelope::decode(
         &r.ipld(&r.envelope_root(h.number).unwrap().unwrap()).unwrap().unwrap(),
     )
     .unwrap();
@@ -86,7 +86,7 @@ fn epoch_indexes_audits_and_storage_rewards() {
     drop(r);
     let h2 = produce(&chain, vec![]);
     let r = chain.store().reader().unwrap();
-    let env2 = bolt_ipld::Envelope::decode(
+    let env2 = borgchain_ipld::Envelope::decode(
         &r.ipld(&r.envelope_root(h2.number).unwrap().unwrap()).unwrap().unwrap(),
     )
     .unwrap();
@@ -101,7 +101,8 @@ fn epoch_indexes_audits_and_storage_rewards() {
     }
     let after = view(&chain, REWARDS, IRewardDistributor::rewardsCall { id: pass_provider });
     let _ = supply;
-    let storage = bolt_primitives::params::storage_reward() * U256::from(chain.rules().epoch_slots);
+    let storage =
+        borgchain_primitives::params::storage_reward() * U256::from(chain.rules().epoch_slots);
     let gained = after - before;
     assert!(
         gained > storage * U256::from(99) / U256::from(100),
@@ -122,7 +123,7 @@ fn received_blocks_must_carry_only_valid_audit_certificates() {
     while a.head().unwrap().number < 2 * L + 1 {
         let h = produce(&a, vec![]);
         let r = a.store().reader().unwrap();
-        let env = bolt_ipld::Envelope::decode(
+        let env = borgchain_ipld::Envelope::decode(
             &r.ipld(&r.envelope_root(h.number).unwrap().unwrap()).unwrap().unwrap(),
         )
         .unwrap();
@@ -134,7 +135,7 @@ fn received_blocks_must_carry_only_valid_audit_certificates() {
     let h = produce(&a, vec![]);
     let r = a.store().reader().unwrap();
     let root = r.envelope_root(h.number).unwrap().unwrap();
-    let env = bolt_ipld::Envelope::decode(&r.ipld(&root).unwrap().unwrap()).unwrap();
+    let env = borgchain_ipld::Envelope::decode(&r.ipld(&root).unwrap().unwrap()).unwrap();
     drop(r);
     // ...but not with a forged one in its place.
     let mut forged = Certs::of(&env);
@@ -150,7 +151,7 @@ fn received_blocks_must_carry_only_valid_audit_certificates() {
 }
 
 /// Copies IPFS blocks from one node's blockstore to another's (what Bitswap does).
-fn copy_blocks(from: &Chain, to: &Chain, cids: &[bolt_ipld::Cid]) {
+fn copy_blocks(from: &Chain, to: &Chain, cids: &[borgchain_ipld::Cid]) {
     let r = from.store().reader().unwrap();
     let w = to.store().writer().unwrap();
     for c in cids {
@@ -159,10 +160,10 @@ fn copy_blocks(from: &Chain, to: &Chain, cids: &[bolt_ipld::Cid]) {
     w.commit().unwrap();
 }
 
-fn block_cids(chain: &Chain, n: u64) -> Vec<bolt_ipld::Cid> {
+fn block_cids(chain: &Chain, n: u64) -> Vec<borgchain_ipld::Cid> {
     let r = chain.store().reader().unwrap();
     let root = r.envelope_root(n).unwrap().unwrap();
-    let env = bolt_ipld::Envelope::decode(&r.ipld(&root).unwrap().unwrap()).unwrap();
+    let env = borgchain_ipld::Envelope::decode(&r.ipld(&root).unwrap().unwrap()).unwrap();
     [root, env.header].into_iter().chain(env.chunks).collect()
 }
 
@@ -184,7 +185,7 @@ fn a_new_node_starts_from_a_snapshot_and_follows() {
     assert_eq!(a.take_snapshot().unwrap().map(|(n, _)| n), Some(2 * L));
     assert!(a.take_snapshot().unwrap().is_none(), "once per block");
     let (number, root) = *a.snapshots().unwrap().last().unwrap();
-    let snap = bolt_ipld::history::SnapshotRoot::decode(
+    let snap = borgchain_ipld::history::SnapshotRoot::decode(
         &a.store().reader().unwrap().ipld(&root).unwrap().unwrap(),
     )
     .unwrap();
@@ -213,7 +214,7 @@ fn a_new_node_starts_from_a_snapshot_and_follows() {
         let h = produce(&a, transfer(n + 1));
         let r = a.store().reader().unwrap();
         let root = r.envelope_root(h.number).unwrap().unwrap();
-        let env = bolt_ipld::Envelope::decode(&r.ipld(&root).unwrap().unwrap()).unwrap();
+        let env = borgchain_ipld::Envelope::decode(&r.ipld(&root).unwrap().unwrap()).unwrap();
         let txs = r.block(h.number).unwrap().unwrap().transactions;
         drop(r);
         b.import_final(&h, txs, None, Certs::of(&env)).unwrap();
@@ -222,7 +223,7 @@ fn a_new_node_starts_from_a_snapshot_and_follows() {
 
     // Pruning epoch 0 on A: bodies and chunks go, headers and envelopes stay.
     assert!(a.missing_epoch_data(0).unwrap().is_empty());
-    let saved: Vec<(bolt_ipld::Cid, Vec<u8>)> = {
+    let saved: Vec<(borgchain_ipld::Cid, Vec<u8>)> = {
         let r = a.store().reader().unwrap();
         (1..=L).flat_map(|n| block_cids(&a, n)).map(|c| (c, r.ipld(&c).unwrap().unwrap())).collect()
     };

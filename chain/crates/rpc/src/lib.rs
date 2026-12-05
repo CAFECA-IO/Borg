@@ -2,7 +2,7 @@
 //!
 //! State queries accept `latest`/`pending`/`safe`/`finalized` (all served from the head until
 //! finality lands in M3) and explicit block numbers or hashes within the last
-//! [`bolt_store::HISTORY_BLOCKS`] blocks.
+//! [`borgchain_store::HISTORY_BLOCKS`] blocks.
 
 mod call;
 mod convert;
@@ -10,9 +10,9 @@ mod convert;
 use alloy_eips::{BlockId, BlockNumberOrTag};
 use alloy_primitives::{Address, B256, Bytes, U64, U256};
 use alloy_rpc_types_eth::{FeeHistory, Filter, TransactionRequest};
-use bolt_chain::Chain;
-use bolt_store::{RO, StateView, Tx};
-use bolt_txpool::{AccountState, TxPool};
+use borgchain_chain::Chain;
+use borgchain_store::{RO, StateView, Tx};
+use borgchain_txpool::{AccountState, TxPool};
 use jsonrpsee::{
     RpcModule,
     server::{Server, ServerHandle},
@@ -100,10 +100,10 @@ impl AccountState for HeadState<'_, '_> {
 
     // Borg patch: the installed protocol's pre-EVM rules against the head state.
     fn resolve_sender(&self, signer: &Address) -> Address {
-        let Some(h) = bolt_exec::hooks::installed() else {
+        let Some(h) = borgchain_exec::hooks::installed() else {
             return *signer;
         };
-        let mut state = bolt_exec::hooks::ReadOnly {
+        let mut state = borgchain_exec::hooks::ReadOnly {
             storage: |a: Address, slot: U256| {
                 self.0.storage(&a, &B256::from(slot)).map_err(|e| e.to_string())
             },
@@ -119,10 +119,10 @@ impl AccountState for HeadState<'_, '_> {
         signer: &Address,
     ) -> Result<bool, String> {
         use alloy_consensus::Transaction;
-        let Some(h) = bolt_exec::hooks::installed() else {
+        let Some(h) = borgchain_exec::hooks::installed() else {
             return Ok(false);
         };
-        let info = bolt_exec::hooks::TxInfo {
+        let info = borgchain_exec::hooks::TxInfo {
             hash: *tx.tx_hash(),
             sender: *sender,
             signer: *signer,
@@ -134,7 +134,7 @@ impl AccountState for HeadState<'_, '_> {
             chain_id: tx.chain_id().unwrap_or_default(),
             nonce: tx.nonce(),
         };
-        let mut state = bolt_exec::hooks::ReadOnly {
+        let mut state = borgchain_exec::hooks::ReadOnly {
             storage: |a: Address, slot: U256| {
                 self.0.storage(&a, &B256::from(slot)).map_err(|e| e.to_string())
             },
@@ -181,7 +181,7 @@ impl RpcContext {
                     -32000,
                     format!(
                         "state for block {n} is pruned (only the last {} blocks are kept)",
-                        bolt_store::HISTORY_BLOCKS
+                        borgchain_store::HISTORY_BLOCKS
                     ),
                 )
             }),
@@ -213,7 +213,7 @@ pub fn module(ctx: RpcContext) -> RpcModule<RpcContext> {
     });
     method!("net_listening", |_, _| -> RpcResult<bool> { Ok(true) });
     method!("net_peerCount", |_, _| -> RpcResult<U64> {
-        Ok(U64::from(bolt_primitives::metrics::PEERS.get()))
+        Ok(U64::from(borgchain_primitives::metrics::PEERS.get()))
     });
     method!("eth_syncing", |_, _| -> RpcResult<bool> { Ok(false) });
     method!("eth_accounts", |_, _| -> RpcResult<Vec<Address>> { Ok(vec![]) });
@@ -232,7 +232,7 @@ pub fn module(ctx: RpcContext) -> RpcModule<RpcContext> {
         Ok(U256::from(DEFAULT_PRIORITY_FEE))
     });
     method!("eth_blobBaseFee", |_, _| -> RpcResult<U256> {
-        Err(err(-32601, "blob transactions are not supported on Boltchain"))
+        Err(err(-32601, "blob transactions are not supported on BorgChain"))
     });
 
     method!("eth_getBalance", |p, c| -> RpcResult<U256> {
@@ -434,8 +434,10 @@ pub fn module(ctx: RpcContext) -> RpcModule<RpcContext> {
             fh.blob_gas_used_ratio.push(0.0);
         }
         let last = r.header(newest).map_err(internal)?.ok_or_else(|| internal("missing header"))?;
-        fh.base_fee_per_gas
-            .push(u128::from(bolt_exec::next_base_fee(&last, c.chain.config().min_base_fee_wei)));
+        fh.base_fee_per_gas.push(u128::from(borgchain_exec::next_base_fee(
+            &last,
+            c.chain.config().min_base_fee_wei,
+        )));
         fh.base_fee_per_blob_gas.push(0);
         if let Some(k) = pct.as_ref().map(Vec::len).filter(|k| *k > 0) {
             fh.reward = Some(vec![vec![DEFAULT_PRIORITY_FEE; k]; count as usize]);
@@ -451,7 +453,7 @@ pub fn get_proof(
     r: &Tx<'_, RO>,
     addr: Address,
     keys: Vec<alloy_serde::storage::JsonStorageKey>,
-) -> bolt_store::Result<alloy_rpc_types_eth::EIP1186AccountProofResponse> {
+) -> borgchain_store::Result<alloy_rpc_types_eth::EIP1186AccountProofResponse> {
     let acc = r.account(&addr)?;
     let account_proof = r.account_proof(&addr)?;
     let mut storage_proof = Vec::with_capacity(keys.len());

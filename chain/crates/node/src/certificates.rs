@@ -9,9 +9,9 @@
 use crate::explorer::Explorer;
 use alloy_primitives::{Address, Bytes, U256, keccak256};
 use alloy_sol_types::SolCall;
-use bolt_ipld::{Cid, RAW, sha256_cid};
-use bolt_store::{RO, StateView, Tx};
-use bolt_system::{abi::*, addresses::*};
+use borgchain_ipld::{Cid, RAW, sha256_cid};
+use borgchain_store::{RO, StateView, Tx};
+use borgchain_system::{abi::*, addresses::*};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -175,7 +175,7 @@ impl Explorer {
     fn view_raw(&self, r: &Tx<'_, RO>, to: Address, data: Vec<u8>) -> Result<Bytes, (u16, String)> {
         let h = self.head_header(r)?;
         let cfg = self.chain.config();
-        let input = bolt_exec::BlockInput {
+        let input = borgchain_exec::BlockInput {
             chain_id: cfg.chain_id,
             number: h.number + 1,
             timestamp: h.timestamp + cfg.slot_seconds,
@@ -184,7 +184,7 @@ impl Explorer {
             base_fee: 0,
             prevrandao: h.mix_hash,
         };
-        bolt_exec::view_call(
+        borgchain_exec::view_call(
             revm::database::WrapDatabaseRef(StateView::latest(r)),
             &input,
             to,
@@ -282,7 +282,7 @@ impl Explorer {
         if total > MAX_CERT_BYTES {
             return Err(bad(format!("at most {} MiB per certificate", MAX_CERT_BYTES >> 20)));
         }
-        let (root, idx, index_blocks) = bolt_ipld::deal::deal_index(&listed, Some(entry));
+        let (root, idx, index_blocks) = borgchain_ipld::deal::deal_index(&listed, Some(entry));
         let size = idx.size + index_blocks.iter().map(|(_, b)| b.len() as u64).sum::<u64>();
         let w = self.chain.store().writer().map_err(internal)?;
         let mut st = certs.state.lock();
@@ -497,7 +497,7 @@ mod tests {
     use super::*;
     use alloy_primitives::B256;
     use alloy_sol_types::SolValue;
-    use bolt_chain::Chain;
+    use borgchain_chain::Chain;
 
     const CERTS: Address = Address::new([0xce; 20]);
 
@@ -525,7 +525,8 @@ mod tests {
     /// (its `codeOfDeal` entry is set).
     fn explorer(dir: &std::path::Path, paid: Option<Cid>) -> Explorer {
         let mut g =
-            bolt_primitives::Genesis::from_json(include_str!("../../../genesis/dev.json")).unwrap();
+            borgchain_primitives::Genesis::from_json(include_str!("../../../genesis/dev.json"))
+                .unwrap();
         let mut storage = std::collections::BTreeMap::new();
         if let Some(root) = paid {
             let slot = keccak256((keccak256(root.to_bytes()), U256::from(1)).abi_encode());
@@ -533,8 +534,8 @@ mod tests {
         }
         g.alloc.insert(
             CERTS,
-            bolt_primitives::genesis::GenesisAccount {
-                code: bolt_system::artifacts::certificates().deployed.clone(),
+            borgchain_primitives::genesis::GenesisAccount {
+                code: borgchain_system::artifacts::certificates().deployed.clone(),
                 storage,
                 ..Default::default()
             },
@@ -562,7 +563,7 @@ mod tests {
         let cids: Vec<Cid> = [&a, &b, &c].iter().map(|x| sha256_cid(RAW, x)).collect();
         // The deal index the handler will build, so the test chain can mark it as paid.
         let listed: Vec<(Cid, u64)> = vec![(cids[2], c.len() as u64), (cids[0], a.len() as u64)];
-        let (paid_root, _, _) = bolt_ipld::deal::deal_index(&listed, Some(cids[2]));
+        let (paid_root, _, _) = borgchain_ipld::deal::deal_index(&listed, Some(cids[2]));
         let ex = explorer(d.path(), Some(paid_root));
 
         // Uploads: CIDs of raw blocks; malformed bodies are refused.

@@ -10,7 +10,7 @@ use alloy_eips::{
 use alloy_network::TxSignerSync;
 use alloy_primitives::{Address, B256, Bytes, TxKind, U256};
 use alloy_signer_local::PrivateKeySigner;
-use bolt_primitives::params::{CHAIN_ID, DEFAULT_GAS_LIMIT, MIN_BASE_FEE_WEI};
+use borgchain_primitives::params::{CHAIN_ID, DEFAULT_GAS_LIMIT, MIN_BASE_FEE_WEI};
 use revm::{DatabaseRef, bytecode::Bytecode, database::InMemoryDB, state::AccountInfo};
 
 const ONE_ETH: u128 = 1_000_000_000_000_000_000;

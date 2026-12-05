@@ -18,7 +18,7 @@
 pub mod pow;
 
 use alloy_primitives::{B256, keccak256};
-use bolt_consensus::{
+use borgchain_consensus::{
     Action, BlockInfo, CommitProof, Config, Engine, Message, MockScheme, Scheme, ValidatorIndex,
     ValidatorSet, proposal_msg,
 };
@@ -273,8 +273,8 @@ enum Event {
     Built {
         node: usize,
         block: BlockInfo,
-        qc: bolt_consensus::Qc<MockScheme>,
-        tc: Option<bolt_consensus::Tc<MockScheme>>,
+        qc: borgchain_consensus::Qc<MockScheme>,
+        tc: Option<borgchain_consensus::Tc<MockScheme>>,
         payload: Vec<u8>,
     },
     Fetched {
@@ -508,7 +508,7 @@ pub fn run(sc: &Scenario) -> Report {
                     && let Some(me) = nodes[to].engine.config().me.first().copied()
                 {
                     // Vote for anything, ignoring the rules.
-                    let v = bolt_consensus::Vote {
+                    let v = borgchain_consensus::Vote {
                         epoch,
                         round: p.block.round,
                         block: p.block.hash,
@@ -516,7 +516,12 @@ pub fn run(sc: &Scenario) -> Report {
                         signer: me,
                         sig: MockScheme.sign(
                             me,
-                            &bolt_consensus::vote_msg(1337, epoch, p.block.round, &p.block.hash),
+                            &borgchain_consensus::vote_msg(
+                                1337,
+                                epoch,
+                                p.block.round,
+                                &p.block.hash,
+                            ),
                         ),
                     };
                     let next = nodes[to].engine.config().validators.leader(p.block.round + 1);
@@ -711,7 +716,7 @@ fn handle_action(
             {
                 // Fork from the epoch's anchor, justified only by the TC.
                 let a = &nodes[from].engine.config().anchor;
-                qc = bolt_consensus::Qc::anchor(epoch, a.hash, a.height);
+                qc = borgchain_consensus::Qc::anchor(epoch, a.hash, a.height);
             }
             let payload = if nodes[from].byz == Some(Byzantine::InvalidBlocks) {
                 b"invalid".to_vec()
@@ -908,7 +913,7 @@ mod tests {
 
 #[cfg(test)]
 mod debug {
-    /// `SIM_SEED=<n> cargo test -p bolt-sim debug_seed -- --ignored --nocapture`
+    /// `SIM_SEED=<n> cargo test -p borgchain-sim debug_seed -- --ignored --nocapture`
     #[test]
     #[ignore]
     fn debug_seed() {

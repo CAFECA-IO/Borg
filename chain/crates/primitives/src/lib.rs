@@ -1,4 +1,4 @@
-//! Boltchain core types, protocol parameters and genesis format.
+//! BorgChain core types, protocol parameters and genesis format.
 
 pub mod bls;
 pub mod forks;

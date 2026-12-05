@@ -4,8 +4,8 @@ use crate::{RpcContext, RpcResult, err, internal};
 use alloy_eips::BlockId;
 use alloy_primitives::{Bytes, TxKind, U256};
 use alloy_rpc_types_eth::TransactionRequest;
-use bolt_exec::{BlockInput, cfg_env};
-use bolt_store::{RO, StateView, Tx};
+use borgchain_exec::{BlockInput, cfg_env};
+use borgchain_store::{RO, StateView, Tx};
 use jsonrpsee::types::ErrorObjectOwned;
 use revm::{
     Context, ExecuteEvm, MainBuilder, MainContext,
@@ -75,7 +75,7 @@ fn run(
         tx.set_signed_authorization(auths.clone());
     }
     if req.blob_versioned_hashes.as_ref().is_some_and(|h| !h.is_empty()) {
-        return Err(err(-32000, "blob transactions are not supported on Boltchain"));
+        return Err(err(-32000, "blob transactions are not supported on BorgChain"));
     }
     let _ = tx.derive_tx_type();
 
@@ -86,7 +86,7 @@ fn run(
         .with_cfg(cfg)
         .with_block(block.block_env())
         .build_mainnet()
-        .with_precompiles(bolt_exec::hooks::BoltPrecompiles::new());
+        .with_precompiles(borgchain_exec::hooks::BoltPrecompiles::new());
     let res = evm.transact(tx).map_err(|e| err(-32000, format!("{e:?}")))?;
     let gas_used = res.result.tx_gas_used();
     Ok(match res.result {

@@ -1,6 +1,6 @@
-//! Boltchain proof of work (ADR 0007 §1).
+//! BorgChain proof of work (ADR 0007 §1).
 //!
-//! * **RandomBOLT**: RandomX with Boltchain's Argon2 salt (`third_party/randomx`), so Monero
+//! * **RandomBOLT**: RandomX with BorgChain's Argon2 salt (`third_party/randomx`), so Monero
 //!   hashrate cannot be reused. Nodes verify in light mode (256 MiB cache, ~30 ms per hash on a
 //!   desktop CPU); miners may use fast mode (2 GiB dataset).
 //! * **Seal**: `pow = RandomBOLT(key, seal_hash ‖ nonce)` where `seal_hash` is the header hash

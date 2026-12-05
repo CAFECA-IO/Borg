@@ -1,4 +1,4 @@
-//! Boltchain consensus: two-chain HotStuff with Jolteon's voting and timeout rules.
+//! BorgChain consensus: two-chain HotStuff with Jolteon's voting and timeout rules.
 //!
 //! See [`engine`] for the rules. The engine is a pure state machine generic over a signature
 //! [`Scheme`]: [`BlsScheme`] (BLS12-381, production) or [`MockScheme`] (simulation).
@@ -15,7 +15,7 @@ pub use engine::{Action, Config, Engine, Persisted};
 pub use types::*;
 
 use alloy_primitives::{B256, keccak256};
-use bolt_primitives::bls::{self, BlsPublicKey, BlsSecretKey, BlsSignature};
+use borgchain_primitives::bls::{self, BlsPublicKey, BlsSecretKey, BlsSignature};
 use std::{collections::HashMap, sync::Arc};
 
 /// BLS12-381 signatures; QCs carry one aggregate signature plus a signer bitmap.

@@ -225,7 +225,7 @@ pub trait Chain: Send {
 | 實作 | 用途 |
 |---|---|
 | `MockChain` | 單元測試與不需要鏈的開發 |
-| `RpcChain` | Borg 鏈節點（JSON-RPC）：讀取是對 precompile 的 `eth_call`，寫入是以 drone 金鑰簽署的 EIP-1559 交易（ABI、RLP、簽章都在 `borg-chain` 內手寫，Kernel 不必引入 alloy）；`register`／`activate`／`anchor` 先送免費交易，配額用完改付費 |
+| `RpcChain` | BorgChain節點（JSON-RPC）：讀取是對 precompile 的 `eth_call`，寫入是以 drone 金鑰簽署的 EIP-1559 交易（ABI、RLP、簽章都在 `borg-chain` 內手寫，Kernel 不必引入 alloy）；`register`／`activate`／`anchor` 先送免費交易，配額用完改付費 |
 
 ### 7.1 地址與 ID
 

@@ -1,6 +1,6 @@
 # bolt-vault
 
-Boltchain Vault (ADR 0011): files split, encrypted and erasure-coded for IPFS, readable only by their recipients.
+BorgChain Vault (ADR 0011): files split, encrypted and erasure-coded for IPFS, readable only by their recipients.
 
 - Padding to size buckets, chunks of 4 KiB to 256 KiB, each encrypted with XChaCha20-Poly1305 (nonce = random prefix ‖ chunk index, chunk count in the AAD).
 - Reed-Solomon over the ciphertext: `k` data + `m` parity shards per stripe (default 4 + 2). Any `m` shards of a stripe may be lost; shards not matching their CID count as lost.
@@ -11,7 +11,7 @@ Boltchain Vault (ADR 0011): files split, encrypted and erasure-coded for IPFS, r
 ## WASM
 
 ```sh
-cargo build -p bolt-vault --release --target wasm32-unknown-unknown --features wasm
+cargo build -p borgchain-vault --release --target wasm32-unknown-unknown --features wasm
 wasm-bindgen --target web --out-dir pkg target/wasm32-unknown-unknown/release/bolt_vault.wasm   # CLI version = wasm-bindgen in Cargo.lock
 node crates/vault/js/smoke.mjs <pkg built with --target nodejs>
 ```

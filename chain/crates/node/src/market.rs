@@ -5,9 +5,9 @@
 use crate::explorer::{ApiResult, Explorer, internal, not_found};
 use alloy_primitives::{Address, U256, hex};
 use alloy_sol_types::SolCall;
-use bolt_ipld::Cid;
-use bolt_store::{RO, StateView, Tx};
-use bolt_system::{abi::*, addresses::*, queries};
+use borgchain_ipld::Cid;
+use borgchain_store::{RO, StateView, Tx};
+use borgchain_system::{abi::*, addresses::*, queries};
 use serde_json::{Value, json};
 
 const MAX: u64 = 50;
@@ -335,7 +335,7 @@ impl Explorer {
         }
         let root = self.v(r, COLLATERAL, ITeeCollateral::rootCall {})?;
         let qe = self.v(r, COLLATERAL, ITeeCollateral::qeIdentityCall {})?;
-        let intel = root.x.0 == bolt_attest::intel::INTEL_ROOT.0;
+        let intel = root.x.0 == borgchain_attest::intel::INTEL_ROOT.0;
         Ok(json!({
             "enabled": true, "contract": LEASES, "machines": machines, "leases": leases,
             "leaseCount": count, "images": images,

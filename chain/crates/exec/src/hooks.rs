@@ -12,7 +12,7 @@
 //! - a **post-transaction** call to record what the transaction did ([`ProtocolHooks::after_tx`]);
 //! - a **start-of-block** call ([`ProtocolHooks::begin_block`]) for epoch settlement.
 //!
-//! With no hooks installed (upstream Boltchain), behaviour is unchanged.
+//! With no hooks installed (upstream BorgChain), behaviour is unchanged.
 
 use alloy_primitives::{Address, B256, Bytes, Log, U256};
 use revm::{

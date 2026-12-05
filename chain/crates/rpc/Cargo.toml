@@ -1,5 +1,5 @@
 [package]
-name = "bolt-rpc"
+name = "borgchain-rpc"
 description = "eth_* JSON-RPC subset for wallets and tooling"
 version.workspace = true
 edition.workspace = true
@@ -7,11 +7,11 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-bolt-primitives.workspace = true
-bolt-chain.workspace = true
-bolt-exec.workspace = true
-bolt-store.workspace = true
-bolt-txpool.workspace = true
+borgchain-primitives.workspace = true
+borgchain-chain.workspace = true
+borgchain-exec.workspace = true
+borgchain-store.workspace = true
+borgchain-txpool.workspace = true
 alloy-primitives.workspace = true
 alloy-consensus.workspace = true
 alloy-eips.workspace = true

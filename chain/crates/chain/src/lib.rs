@@ -14,15 +14,15 @@ pub mod history;
 mod overlay;
 pub mod pow;
 
-use bolt_exec::{
+use borgchain_exec::{
     BlockExecutor, BlockInput, BlockParams, ExecutedBlock, TxRejection, next_base_fee,
 };
-use bolt_ipld::{BlockBundle, Cid};
-use bolt_pow::{AsertParams, Pow};
-use bolt_primitives::params::GAS_LIMIT_RANGE;
-use bolt_primitives::{Genesis, genesis::ChainConfig};
-use bolt_store::{InitAccount, StateView, Store, StoreError, StoredBlock};
-use bolt_system::{CertVotes, EpochRules, Phase};
+use borgchain_ipld::{BlockBundle, Cid};
+use borgchain_pow::{AsertParams, Pow};
+use borgchain_primitives::params::GAS_LIMIT_RANGE;
+use borgchain_primitives::{Genesis, genesis::ChainConfig};
+use borgchain_store::{InitAccount, StateView, Store, StoreError, StoredBlock};
+use borgchain_system::{CertVotes, EpochRules, Phase};
 use parking_lot::Mutex;
 use revm::database::{OriginalValuesKnown, states::StateChangeset};
 use std::{collections::BTreeMap, path::Path};
@@ -51,7 +51,7 @@ pub enum ChainError {
     /// The parent is neither the committed head nor a known pending block.
     #[error("unknown parent {0}")]
     UnknownParent(B256),
-    /// A heavier chain forks off deeper than [`bolt_primitives::params::MAX_REORG_DEPTH`] blocks,
+    /// A heavier chain forks off deeper than [`borgchain_primitives::params::MAX_REORG_DEPTH`] blocks,
     /// or below a block the PoS committee made final. It is not followed automatically.
     #[error("refusing reorganisation: {0}")]
     DeepReorg(String),
@@ -122,33 +122,34 @@ impl Chain {
     /// Opens the datadir, writing genesis on first start.
     pub fn open(datadir: impl AsRef<Path>, genesis: &Genesis) -> Result<Self> {
         let store = Store::open(datadir)?;
-        let genesis_header =
-            bolt_system::genesis_header(genesis).map_err(|e| ChainError::Exec(e.to_string()))?;
+        let genesis_header = borgchain_system::genesis_header(genesis)
+            .map_err(|e| ChainError::Exec(e.to_string()))?;
         let expected = genesis_header.hash_slow();
         let head = store.reader()?.head()?;
         match head {
             None => {
-                let alloc: BTreeMap<Address, InitAccount> = bolt_system::genesis_alloc(genesis)
-                    .map_err(|e| ChainError::Exec(e.to_string()))?
-                    .into_iter()
-                    .map(|(a, acc)| {
-                        let storage = acc
-                            .storage
-                            .into_iter()
-                            .filter(|(_, v)| !v.is_zero())
-                            .map(|(k, v)| (k, U256::from_be_bytes(v.0)))
-                            .collect();
-                        (
-                            a,
-                            InitAccount {
-                                nonce: acc.nonce,
-                                balance: acc.balance,
-                                code: acc.code,
-                                storage,
-                            },
-                        )
-                    })
-                    .collect();
+                let alloc: BTreeMap<Address, InitAccount> =
+                    borgchain_system::genesis_alloc(genesis)
+                        .map_err(|e| ChainError::Exec(e.to_string()))?
+                        .into_iter()
+                        .map(|(a, acc)| {
+                            let storage = acc
+                                .storage
+                                .into_iter()
+                                .filter(|(_, v)| !v.is_zero())
+                                .map(|(k, v)| (k, U256::from_be_bytes(v.0)))
+                                .collect();
+                            (
+                                a,
+                                InitAccount {
+                                    nonce: acc.nonce,
+                                    balance: acc.balance,
+                                    code: acc.code,
+                                    storage,
+                                },
+                            )
+                        })
+                        .collect();
                 let w = store.writer()?;
                 let root = w.init_state(&alloc)?;
                 let header = genesis_header;
@@ -158,7 +159,7 @@ impl Chain {
                         header.state_root
                     )));
                 }
-                let bundle = bolt_ipld::bundle(&header, &[], None, vec![]);
+                let bundle = borgchain_ipld::bundle(&header, &[], None, vec![]);
                 w.put_ipld_bundle(0, &bundle.root, &bundle.blocks)?;
                 w.put_block(&StoredBlock { header, transactions: vec![], senders: vec![] }, &[])?;
                 w.commit()?;
@@ -173,8 +174,10 @@ impl Chain {
         }
         let pc = &genesis.config.pow;
         let algorithm = match pc.algorithm {
-            bolt_primitives::genesis::PowAlgorithm::RandomBolt => bolt_pow::Algorithm::RandomBolt,
-            bolt_primitives::genesis::PowAlgorithm::Keccak => bolt_pow::Algorithm::Keccak,
+            borgchain_primitives::genesis::PowAlgorithm::RandomBolt => {
+                borgchain_pow::Algorithm::RandomBolt
+            }
+            borgchain_primitives::genesis::PowAlgorithm::Keccak => borgchain_pow::Algorithm::Keccak,
         };
         Ok(Self {
             store,
@@ -210,16 +213,16 @@ impl Chain {
     /// Consensus phase in the committed head state.
     pub fn phase(&self) -> Result<Phase> {
         let r = self.store.reader()?;
-        bolt_system::queries::phase(&StateView::latest(&r), self.config.chain_id)
+        borgchain_system::queries::phase(&StateView::latest(&r), self.config.chain_id)
             .map_err(|e| ChainError::Exec(e.to_string()))
     }
 
     /// Fork id at the committed head (EIP-2124 layout, ADR 0008 §2).
-    pub fn fork_id(&self) -> Result<bolt_primitives::forks::ForkId> {
+    pub fn fork_id(&self) -> Result<borgchain_primitives::forks::ForkId> {
         let head = self.head()?.number;
-        Ok(bolt_primitives::forks::fork_id(
+        Ok(borgchain_primitives::forks::fork_id(
             &self.genesis_hash,
-            bolt_primitives::forks::forks(self.config.chain_id),
+            borgchain_primitives::forks::forks(self.config.chain_id),
             head,
         ))
     }
@@ -314,7 +317,7 @@ impl Chain {
     where
         D::Error: std::fmt::Debug,
     {
-        let phase = bolt_system::queries::phase(db, self.config.chain_id)
+        let phase = borgchain_system::queries::phase(db, self.config.chain_id)
             .map_err(|e| ChainError::Exec(e.to_string()))?;
         if phase.is_pos(&self.rules, parent.number + 1) {
             return Ok(BlockKind::Pos);
@@ -354,7 +357,7 @@ impl Chain {
             envelopes.push(cid);
         }
         drop(r);
-        let (root, blocks) = bolt_ipld::history::epoch_index(epoch, first, &envelopes);
+        let (root, blocks) = borgchain_ipld::history::epoch_index(epoch, first, &envelopes);
         let w = self.store.writer()?;
         for (c, b) in &blocks {
             w.put_ipld(c, b)?;
@@ -377,7 +380,7 @@ impl Chain {
         certs: Vec<Vec<u8>>,
         strict: bool,
     ) -> Result<(
-        Vec<bolt_system::AuditResult>,
+        Vec<borgchain_system::AuditResult>,
         Vec<(u64, bool)>,
         Vec<(u64, bool, B256)>,
         Vec<Vec<u8>>,
@@ -385,8 +388,8 @@ impl Chain {
     where
         D::Error: std::fmt::Debug,
     {
-        use bolt_system::{abi::*, addresses::*, queries};
-        let mut results: Vec<bolt_system::AuditResult> = Vec::new();
+        use borgchain_system::{abi::*, addresses::*, queries};
+        let mut results: Vec<borgchain_system::AuditResult> = Vec::new();
         let mut verdicts: Vec<(u64, bool)> = Vec::new();
         let mut attests: Vec<(u64, bool, B256)> = Vec::new();
         let mut kept = Vec::new();
@@ -396,17 +399,21 @@ impl Chain {
         let chain_id = self.config.chain_id;
         let q = |e| ChainError::Exec(format!("{e}"));
         // Compute verdicts first: they never decode as audit certificates.
-        let verdicts_on =
-            bolt_primitives::forks::active(chain_id, bolt_primitives::forks::SWARM, number);
-        let mut panels: HashMap<u64, Vec<bolt_primitives::bls::BlsPublicKey>> = HashMap::new();
+        let verdicts_on = borgchain_primitives::forks::active(
+            chain_id,
+            borgchain_primitives::forks::SWARM,
+            number,
+        );
+        let mut panels: HashMap<u64, Vec<borgchain_primitives::bls::BlsPublicKey>> = HashMap::new();
         let mut rest = Vec::new();
-        let tee_on = bolt_primitives::forks::active(chain_id, bolt_primitives::forks::TEE, number);
-        let mut attest_panels: HashMap<u64, Vec<bolt_primitives::bls::BlsPublicKey>> =
+        let tee_on =
+            borgchain_primitives::forks::active(chain_id, borgchain_primitives::forks::TEE, number);
+        let mut attest_panels: HashMap<u64, Vec<borgchain_primitives::bls::BlsPublicKey>> =
             HashMap::new();
         for bytes in certs {
             // TEE attestation results (ADR 0013): a request still waiting, assigned to the
             // certificate's epoch.
-            if let Some(c) = bolt_consensus::AttestCert::decode(&bytes) {
+            if let Some(c) = borgchain_consensus::AttestCert::decode(&bytes) {
                 let mut ok = tee_on && !attests.iter().any(|(r, _, _)| *r == c.request);
                 if ok {
                     let n = queries::call(db, chain_id, LEASES, IEnclaveLease::requestCountCall {})
@@ -438,7 +445,7 @@ impl Chain {
                             .map_err(q)?
                             .pubkeys
                             .chunks_exact(48)
-                            .map(bolt_primitives::bls::BlsPublicKey::from_slice)
+                            .map(borgchain_primitives::bls::BlsPublicKey::from_slice)
                             .collect()
                     };
                     attest_panels.insert(c.epoch, keys);
@@ -451,7 +458,7 @@ impl Chain {
                 }
                 continue;
             }
-            let Some(c) = bolt_consensus::VerdictCert::decode(&bytes) else {
+            let Some(c) = borgchain_consensus::VerdictCert::decode(&bytes) else {
                 rest.push(bytes);
                 continue;
             };
@@ -479,7 +486,7 @@ impl Chain {
                         .map_err(q)?
                         .pubkeys
                         .chunks_exact(48)
-                        .map(bolt_primitives::bls::BlsPublicKey::from_slice)
+                        .map(borgchain_primitives::bls::BlsPublicKey::from_slice)
                         .collect()
                 };
                 panels.insert(c.epoch, keys);
@@ -510,11 +517,11 @@ impl Chain {
             .map_err(q)?;
             keys.pubkeys
                 .chunks_exact(48)
-                .map(bolt_primitives::bls::BlsPublicKey::from_slice)
+                .map(borgchain_primitives::bls::BlsPublicKey::from_slice)
                 .collect()
         };
         for bytes in certs {
-            let ok = bolt_consensus::AuditCert::decode(&bytes).filter(|c| {
+            let ok = borgchain_consensus::AuditCert::decode(&bytes).filter(|c| {
                 c.epoch == epoch
                     && (c.task as usize) < audits.states.len()
                     && audits.states[c.task as usize] == 0
@@ -523,7 +530,7 @@ impl Chain {
             });
             match ok {
                 Some(c) => {
-                    results.push(bolt_system::AuditResult {
+                    results.push(borgchain_system::AuditResult {
                         epoch: c.epoch,
                         task: c.task,
                         passed: c.passed,
@@ -556,21 +563,21 @@ impl Chain {
         if !checkpointing {
             return Err(invalid("mined blocks outside phase B carry no certificate".into()));
         }
-        let Some(bolt_consensus::Cert::Qc(qc)) =
-            bolt_consensus::decode_cert::<bolt_consensus::BlsScheme>(cert)
+        let Some(borgchain_consensus::Cert::Qc(qc)) =
+            borgchain_consensus::decode_cert::<borgchain_consensus::BlsScheme>(cert)
         else {
             return Err(invalid("a mined block may only carry a checkpoint QC".into()));
         };
         if qc.is_anchor() || qc.epoch != self.rules.epoch_of(number) {
             return Err(invalid(format!("checkpoint QC of epoch {} in block {number}", qc.epoch)));
         }
-        let c = bolt_system::queries::committee_at(db, self.config.chain_id, qc.epoch)
+        let c = borgchain_system::queries::committee_at(db, self.config.chain_id, qc.epoch)
             .map_err(|e| ChainError::Exec(e.to_string()))?
             .ok_or_else(|| invalid(format!("no committee for epoch {}", qc.epoch)))?;
-        let scheme = bolt_consensus::BlsScheme::new(c.pubkeys.clone(), &[]);
-        let set = bolt_consensus::ValidatorSet::from_seats(
+        let scheme = borgchain_consensus::BlsScheme::new(c.pubkeys.clone(), &[]);
+        let set = borgchain_consensus::ValidatorSet::from_seats(
             c.committee.members.len(),
-            c.committee.seats.iter().map(|s| *s as bolt_consensus::ValidatorIndex).collect(),
+            c.committee.seats.iter().map(|s| *s as borgchain_consensus::ValidatorIndex).collect(),
         );
         if !qc.verify(&scheme, &set, self.config.chain_id, qc.epoch, &B256::ZERO) {
             return Err(invalid("invalid checkpoint QC".into()));
@@ -588,7 +595,12 @@ impl Chain {
                 .ok_or(ChainError::UnknownParent(parent.parent_hash))?;
             parent.timestamp.saturating_sub(gp.timestamp)
         };
-        Ok(bolt_pow::next_difficulty(&self.asert, parent.number, parent.difficulty, solve_time))
+        Ok(borgchain_pow::next_difficulty(
+            &self.asert,
+            parent.number,
+            parent.difficulty,
+            solve_time,
+        ))
     }
 
     /// Header of `hash`, whether committed or pending.
@@ -662,7 +674,7 @@ impl Chain {
         for a in &ancestors {
             changes.push(a.header.number, a.hash, &a.changes);
         }
-        let (cert_epoch, cert_round, bitmap) = bolt_consensus::cert_votes(&qc);
+        let (cert_epoch, cert_round, bitmap) = borgchain_consensus::cert_votes(&qc);
         let votes = CertVotes { epoch: cert_epoch, round: cert_round, bitmap };
 
         let mut included = Vec::new();
@@ -674,11 +686,11 @@ impl Chain {
             let kind = self.kind_of(&db, &parent_header)?;
             let params = params_fn(&parent_header, &kind);
             let producer = match kind {
-                BlockKind::Pos => bolt_system::Producer::Committee,
+                BlockKind::Pos => borgchain_system::Producer::Committee,
                 BlockKind::Mined { checkpointing: true, .. } => {
-                    bolt_system::Producer::MinerWithCheckpoints
+                    borgchain_system::Producer::MinerWithCheckpoints
                 }
-                BlockKind::Mined { .. } => bolt_system::Producer::Miner,
+                BlockKind::Mined { .. } => borgchain_system::Producer::Miner,
             };
             if let Some(exp) = expected {
                 self.check_kind(exp, &kind, &parent_header, &ancestors, &head)?;
@@ -698,7 +710,7 @@ impl Chain {
             };
             let (audit_results, verdicts, attestations, audits) =
                 self.check_audits(&db, number, audits, expected.is_some())?;
-            let history = bolt_system::HistoryInputs {
+            let history = borgchain_system::HistoryInputs {
                 epoch_index,
                 audits: audit_results,
                 verdicts,
@@ -707,7 +719,7 @@ impl Chain {
             let mut ex =
                 BlockExecutor::new(&db, params).map_err(|e| ChainError::Exec(e.to_string()))?;
             // Hard forks activating at this block (ADR 0008 §2).
-            for fork in bolt_primitives::forks::forks(self.config.chain_id) {
+            for fork in borgchain_primitives::forks::forks(self.config.chain_id) {
                 if fork.activation != number {
                     continue;
                 }
@@ -721,7 +733,7 @@ impl Chain {
                         .map_err(|e| ChainError::Exec(format!("fork {}: {e}", fork.name)))?;
                 }
             }
-            bolt_system::pre_block(
+            borgchain_system::pre_block(
                 &mut ex,
                 &self.rules,
                 &parent_header,
@@ -782,8 +794,13 @@ impl Chain {
             Some(p) => Some(p.bundle.root),
             None => self.store.reader()?.envelope_root(head.number)?,
         };
-        let bundle =
-            bolt_ipld::bundle_with_audits(&header, &executed.transactions, parent_root, qc, audits);
+        let bundle = borgchain_ipld::bundle_with_audits(
+            &header,
+            &executed.transactions,
+            parent_root,
+            qc,
+            audits,
+        );
         let hash = header.hash_slow();
         // Publish the IPFS blocks right away so peers can fetch them before the block is final
         // (validators must hold the data to vote), and record the block so that a restart can
@@ -835,7 +852,7 @@ impl Chain {
                 if exp.extra_data.len() > 32 {
                     return Err(invalid("extra data over 32 bytes".into()));
                 }
-                let h = bolt_pow::seed_height(exp.number);
+                let h = borgchain_pow::seed_height(exp.number);
                 let seed = if h == parent.number {
                     parent.hash_slow()
                 } else if h <= head.number {
@@ -858,7 +875,7 @@ impl Chain {
 
     /// Whether `header` is sealed under the RandomBOLT key of seed block `seed`.
     fn check_seal(&self, header: &Header, seed: &B256) -> Result<()> {
-        let key = bolt_pow::key_for(seed);
+        let key = borgchain_pow::key_for(seed);
         match self.pow.verify(&key, header) {
             Ok(true) => Ok(()),
             Ok(false) => Err(ChainError::InvalidBlock(format!(
@@ -993,10 +1010,12 @@ impl Chain {
         {
             let r = self.store.reader()?;
             for (number, hash, root) in records {
-                let decoded =
-                    r.ipld(&root)?.and_then(|b| bolt_ipld::Envelope::decode(&b).ok()).and_then(
-                        |env| bolt_ipld::decode_block(env, |c| r.ipld(c).ok().flatten()).ok(),
-                    );
+                let decoded = r
+                    .ipld(&root)?
+                    .and_then(|b| borgchain_ipld::Envelope::decode(&b).ok())
+                    .and_then(|env| {
+                        borgchain_ipld::decode_block(env, |c| r.ipld(c).ok().flatten()).ok()
+                    });
                 match decoded {
                     Some(d) if d.header.number == number && d.header.hash_slow() == hash => {
                         blocks.insert(hash, d);
@@ -1071,7 +1090,7 @@ impl Chain {
         w.commit()?;
         // Drop pending blocks that can no longer be built upon, and side blocks too old to win.
         self.pending.lock().retain(|_, b| b.header.number > number);
-        let horizon = number.saturating_sub(bolt_primitives::params::MAX_REORG_DEPTH);
+        let horizon = number.saturating_sub(borgchain_primitives::params::MAX_REORG_DEPTH);
         self.side.lock().retain(|_, b| b.header.number > horizon);
         tracing::debug!(number, hash = %p.hash, root = %p.bundle.root, gas = p.header.gas_used, "committed block");
         Ok(p.header.clone())
@@ -1146,7 +1165,7 @@ pub struct Certs {
 
 impl Certs {
     /// The certificates of an envelope.
-    pub fn of(env: &bolt_ipld::Envelope) -> Self {
+    pub fn of(env: &borgchain_ipld::Envelope) -> Self {
         Self { qc: env.qc.clone(), audits: env.audits.iter().map(|a| a.to_vec()).collect() }
     }
 }

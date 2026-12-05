@@ -1,5 +1,5 @@
 [package]
-name = "boltchain"
+name = "borgchain"
 description = "Boltchain node"
 version.workspace = true
 edition.workspace = true
@@ -10,25 +10,25 @@ license.workspace = true
 path = "src/lib.rs"
 
 [[bin]]
-name = "boltchain"
+name = "borgchain"
 path = "src/main.rs"
 
 [dependencies]
-bolt-primitives.workspace = true
-bolt-exec.workspace = true
-bolt-chain.workspace = true
-bolt-store.workspace = true
-bolt-txpool.workspace = true
-bolt-rpc.workspace = true
-bolt-net.workspace = true
-bolt-sync.workspace = true
-bolt-ipld.workspace = true
-bolt-consensus.workspace = true
+borgchain-primitives.workspace = true
+borgchain-exec.workspace = true
+borgchain-chain.workspace = true
+borgchain-store.workspace = true
+borgchain-txpool.workspace = true
+borgchain-rpc.workspace = true
+borgchain-net.workspace = true
+borgchain-sync.workspace = true
+borgchain-ipld.workspace = true
+borgchain-consensus.workspace = true
 serde_ipld_dagcbor.workspace = true
 alloy-rlp.workspace = true
-bolt-system.workspace = true
-bolt-vault.workspace = true
-bolt-attest.workspace = true
+borgchain-system.workspace = true
+borgchain-vault.workspace = true
+borgchain-attest.workspace = true
 rand_core = { version = "0.6", features = ["getrandom"] }
 ureq = "2.12"
 libp2p.workspace = true
@@ -44,7 +44,7 @@ serde_json.workspace = true
 serde.workspace = true
 k256 = { version = "0.13", features = ["ecdsa"] }
 alloy-sol-types.workspace = true
-bolt-pow.workspace = true
+borgchain-pow.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true

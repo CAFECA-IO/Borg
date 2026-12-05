@@ -7,9 +7,9 @@ use alloy_network::TxSignerSync;
 use alloy_primitives::TxKind;
 use alloy_signer_local::PrivateKeySigner;
 use alloy_sol_types::SolCall;
-use bolt_consensus::{BlsScheme, Cert, CommitProof, Qc, bitmap};
-use bolt_primitives::bls::{dev_key, pubkey_point, signature_point};
-use bolt_system::{abi::*, addresses::*, queries};
+use borgchain_consensus::{BlsScheme, Cert, CommitProof, Qc, bitmap};
+use borgchain_primitives::bls::{dev_key, pubkey_point, signature_point};
+use borgchain_system::{abi::*, addresses::*, queries};
 
 const L: u64 = 4;
 
@@ -94,7 +94,7 @@ pub(crate) fn cert_for(chain: &Chain, parent: &Header) -> Vec<u8> {
     } else {
         Cert::Qc(qc)
     };
-    bolt_consensus::encode_cert(&cert)
+    borgchain_consensus::encode_cert(&cert)
 }
 
 pub(crate) fn produce(chain: &Chain, txs: Vec<TxEnvelope>) -> Header {
@@ -184,7 +184,7 @@ fn epochs_rotate_committees_and_pay_rewards() {
     assert_eq!(c2.weights.iter().map(|w| *w as u32).sum::<u32>(), 8);
     assert_eq!(c2.seats.len(), 16);
     let emission =
-        bolt_primitives::params::consensus_reward(0) * U256::from(chain.rules().epoch_slots);
+        borgchain_primitives::params::consensus_reward(0) * U256::from(chain.rules().epoch_slots);
     let paid = view(&chain, REWARDS, IRewardDistributor::supplyCall {}) - supply_before;
     // Blocks 2-5 certify heights 1-4: every member voted in all four; votes are counted per
     // block, so the whole emission is paid.

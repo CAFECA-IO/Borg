@@ -11,7 +11,7 @@
 
 HotStuff-2 論文的正常路徑很簡潔，但它的 view change 靠「等待 Δ 或收到 leader 的鎖證明」，
 這要求對網路延遲上限 Δ 有正確估計。一旦估錯，就可能在逾時邊界出現活性問題。
-Boltchain 的節點是樹莓派，放在家用網路上，延遲的變動範圍很大。
+BorgChain 的節點是樹莓派，放在家用網路上，延遲的變動範圍很大。
 
 Jolteon（Gelashvili 等人，FC 2022；Aptos 2-chain DiemBFT 的基礎）用的也是兩鏈提交，
 但 view change 改用明確的逾時證書（TC）。它的規則更少、更容易逐條檢查，而且已經在正式網路上運作多年。

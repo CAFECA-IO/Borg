@@ -103,8 +103,8 @@ async fn announce_fetch_and_forward() {
     let small = b"small block".to_vec();
     let big = vec![7u8; 900 * 1024];
     let (c1, c2) = (
-        bolt_ipld::sha256_cid(bolt_ipld::RAW, &small),
-        bolt_ipld::sha256_cid(bolt_ipld::RAW, &big),
+        borgchain_ipld::sha256_cid(borgchain_ipld::RAW, &small),
+        borgchain_ipld::sha256_cid(borgchain_ipld::RAW, &big),
     );
     a_mem.0.write().insert(c1, small.clone());
     a_mem.0.write().insert(c2, big.clone());
@@ -142,13 +142,13 @@ async fn announce_fetch_and_forward() {
     println!("fetched {} KiB in {:?}", (small.len() + big.len()) / 1024, t.elapsed());
     for i in 0..3u8 {
         let d = vec![i; 190 * 1024];
-        let c = bolt_ipld::sha256_cid(bolt_ipld::RAW, &d);
+        let c = borgchain_ipld::sha256_cid(borgchain_ipld::RAW, &d);
         a_mem.0.write().insert(c, d);
         let t = std::time::Instant::now();
         b.fetch(&[c], &[a_id]).await.unwrap();
         println!("fetched 190 KiB in {:?}", t.elapsed());
         let d = vec![i + 10; 10];
-        let c = bolt_ipld::sha256_cid(bolt_ipld::RAW, &d);
+        let c = borgchain_ipld::sha256_cid(borgchain_ipld::RAW, &d);
         a_mem.0.write().insert(c, d);
         let t = std::time::Instant::now();
         b.fetch(&[c], &[a_id]).await.unwrap();
@@ -158,7 +158,7 @@ async fn announce_fetch_and_forward() {
     assert_eq!(blocks[&c2], big);
 
     // Unknown blocks time out instead of hanging.
-    let missing = bolt_ipld::sha256_cid(bolt_ipld::RAW, b"nobody has this");
+    let missing = borgchain_ipld::sha256_cid(borgchain_ipld::RAW, b"nobody has this");
     assert!(b.fetch(&[missing], &[a_id]).await.is_err());
 
     // B forwards a transaction to A; A answers.
@@ -187,7 +187,7 @@ async fn announcements_from_other_authors_are_dropped() {
         node(Some(producer), addrs(&a).await, identity::Keypair::generate_ed25519()).await;
     let ann = Announce {
         height: 1,
-        root: bolt_ipld::sha256_cid(bolt_ipld::RAW, b"x"),
+        root: borgchain_ipld::sha256_cid(borgchain_ipld::RAW, b"x"),
         envelope: vec![],
         header: vec![],
         inline: vec![],
@@ -258,7 +258,7 @@ async fn relayed_node_serves_blocks() {
     tokio::time::sleep(Duration::from_millis(500)).await;
     b.listen(relay_addr.clone().with(Protocol::P2pCircuit)).await.unwrap();
     let data = b"block served through a relay".to_vec();
-    let cid = bolt_ipld::sha256_cid(bolt_ipld::RAW, &data);
+    let cid = borgchain_ipld::sha256_cid(borgchain_ipld::RAW, &data);
     b_mem.0.write().insert(cid, data.clone());
     let circuit = relay_addr.clone().with(Protocol::P2pCircuit).with(Protocol::P2p(b.peer_id()));
     // C dials B only through the relay, then fetches the block from it.

@@ -9,23 +9,23 @@ use alloy_network::TxSignerSync;
 use alloy_primitives::{Address, Bytes, TxKind, U256};
 use alloy_signer_local::PrivateKeySigner;
 use alloy_sol_types::SolCall;
-use bolt_chain::Chain;
-use bolt_ipld::Cid;
-use bolt_net::{NetConfig, NetEvent, NetHandle};
-use bolt_primitives::{
+use borgchain::{
+    storage::{Storage, StorageConfig},
+    validator::{Finality, Validator, ValidatorConfig},
+};
+use borgchain_chain::Chain;
+use borgchain_ipld::Cid;
+use borgchain_net::{NetConfig, NetEvent, NetHandle};
+use borgchain_primitives::{
     Genesis,
     bls::{BlsSecretKey, dev_eth_key, dev_key},
     genesis::GenesisAccount,
 };
-use bolt_rpc::HeadState;
-use bolt_store::StateView;
-use bolt_sync::{ChainBlocks, Follower};
-use bolt_system::{abi::*, addresses::*, queries};
-use bolt_txpool::TxPool;
-use boltchain::{
-    storage::{Storage, StorageConfig},
-    validator::{Finality, Validator, ValidatorConfig},
-};
+use borgchain_rpc::HeadState;
+use borgchain_store::StateView;
+use borgchain_sync::{ChainBlocks, Follower};
+use borgchain_system::{abi::*, addresses::*, queries};
+use borgchain_txpool::TxPool;
 use libp2p::{Multiaddr, identity};
 use std::{sync::Arc, time::Duration};
 
@@ -80,7 +80,7 @@ async fn start_net(
     chain: Arc<Chain>,
     boot: Vec<Multiaddr>,
 ) -> (NetHandle, tokio::sync::mpsc::Receiver<NetEvent>) {
-    bolt_net::start(
+    borgchain_net::start(
         NetConfig {
             chain_id: chain.config().chain_id,
             keypair: identity::Keypair::generate_ed25519(),
@@ -144,7 +144,7 @@ async fn follower(g: &Genesis, boot: Vec<Multiaddr>) -> Node {
     let dir = tempfile::tempdir().unwrap();
     let chain = Arc::new(Chain::open(dir.path(), g).unwrap());
     let (net, events) = start_net(chain.clone(), boot).await;
-    let (mut events, srx) = boltchain::storage::split(events);
+    let (mut events, srx) = borgchain::storage::split(events);
     let storage = Storage::new(chain.clone(), net.clone(), StorageConfig::default());
     let s = tokio::spawn(storage.clone().run(srx));
     let f =
@@ -179,9 +179,9 @@ async fn a_user_file_is_kept_audited_paid_and_read_back() {
         let cfg = chain.config().clone();
         let (net, events) = start_net(chain.clone(), boot.clone()).await;
         boot.push(addr_of(&net).await);
-        let (events, srx) = boltchain::storage::split(events);
+        let (events, srx) = borgchain::storage::split(events);
         let keys: Vec<BlsSecretKey> = ids.iter().map(|i| dev_key(*i)).collect();
-        let pool = Arc::new(TxPool::new(bolt_txpool::PoolConfig::new(
+        let pool = Arc::new(TxPool::new(borgchain_txpool::PoolConfig::new(
             cfg.chain_id,
             cfg.gas_limit,
             cfg.min_base_fee_wei,
@@ -240,8 +240,8 @@ async fn a_user_file_is_kept_audited_paid_and_read_back() {
     // The user's node (no validators) hosts a sealed file.
     let user_node = follower(&g, boot.clone()).await;
     let data: Vec<u8> = (0..700_000u32).map(|i| (i * 7 + i / 13) as u8).collect();
-    let (sk, pk) = bolt_vault::SecretKey::derive(b"user vault key");
-    let sealed = bolt_vault::seal(
+    let (sk, pk) = borgchain_vault::SecretKey::derive(b"user vault key");
+    let sealed = borgchain_vault::seal(
         &data,
         "notes.bin",
         "application/octet-stream",
@@ -249,7 +249,7 @@ async fn a_user_file_is_kept_audited_paid_and_read_back() {
         &Default::default(),
     )
     .unwrap();
-    let to_ipld = |c: &bolt_vault::Cid| Cid::try_from(c.to_bytes().as_slice()).unwrap();
+    let to_ipld = |c: &borgchain_vault::Cid| Cid::try_from(c.to_bytes().as_slice()).unwrap();
     let mut blocks: Vec<(Cid, Vec<u8>)> = sealed
         .shards
         .iter()
@@ -259,7 +259,7 @@ async fn a_user_file_is_kept_audited_paid_and_read_back() {
     let listed: Vec<Cid> = blocks.iter().map(|(c, _)| *c).collect();
     let sizes: Vec<(Cid, u64)> = blocks.iter().map(|(c, b)| (*c, b.len() as u64)).collect();
     let (root, idx, index_blocks) =
-        bolt_ipld::deal::deal_index(&sizes, Some(to_ipld(&sealed.envelope.cid)));
+        borgchain_ipld::deal::deal_index(&sizes, Some(to_ipld(&sealed.envelope.cid)));
     blocks.extend(index_blocks);
     user_node.storage.host(root, &blocks).unwrap();
 
@@ -350,7 +350,7 @@ async fn a_user_file_is_kept_audited_paid_and_read_back() {
     let envelope = env.values().next().unwrap().clone();
     let all = s.fetch(&listed, Some(0), None).await.unwrap();
     let (manifest, back) =
-        bolt_vault::open(&envelope, &sk, |c| all.get(&to_ipld(c)).cloned()).unwrap();
+        borgchain_vault::open(&envelope, &sk, |c| all.get(&to_ipld(c)).cloned()).unwrap();
     assert_eq!(manifest.name, "notes.bin");
     assert_eq!(back, data);
 

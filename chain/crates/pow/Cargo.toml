@@ -1,5 +1,5 @@
 [package]
-name = "bolt-pow"
+name = "borgchain-pow"
 description = "Boltchain proof of work: RandomBOLT (RandomX variant), header seal, ASERT difficulty"
 version.workspace = true
 edition.workspace = true

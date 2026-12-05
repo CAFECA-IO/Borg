@@ -3,7 +3,7 @@
 use crate::abi::IConsensusRegistry;
 use alloy_primitives::Bytes;
 use alloy_sol_types::SolCall;
-use bolt_primitives::bls::{BlsPublicKey, BlsSignature, pubkey_point, signature_point};
+use borgchain_primitives::bls::{BlsPublicKey, BlsSignature, pubkey_point, signature_point};
 
 /// Calldata for `ConsensusRegistry.submitEvidence`: validator `id` signed both `(msg_a, sig_a)`
 /// and `(msg_b, sig_b)`. `None` if a key or signature does not decode.

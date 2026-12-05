@@ -6,7 +6,7 @@
 
 use crate::PROTOCOL;
 use alloy_primitives::{Address, B256, U256, keccak256};
-use bolt_exec::hooks::StateAccess;
+use borgchain_exec::hooks::StateAccess;
 
 /// Storage key.
 pub fn slot(ns: &str, parts: &[&[u8]]) -> U256 {

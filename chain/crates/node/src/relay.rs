@@ -10,7 +10,7 @@ use crate::wallet::{format_bolt, rpc, send_tx_nowait};
 use alloy_primitives::{Address, B256, Bytes, U256, hex};
 use alloy_signer_local::PrivateKeySigner;
 use alloy_sol_types::SolCall;
-use bolt_system::{
+use borgchain_system::{
     abi::{IComputeMarket, IEnclaveLease},
     addresses::{COMPUTE, LEASES},
 };
@@ -132,7 +132,7 @@ impl Relay {
     }
 }
 
-impl bolt_rpc::CallRelay for Relay {
+impl borgchain_rpc::CallRelay for Relay {
     fn relay(&self, to: Address, data: Vec<u8>) -> Result<B256, String> {
         self.check(to, &data)?;
         let _one = self.lock.lock();

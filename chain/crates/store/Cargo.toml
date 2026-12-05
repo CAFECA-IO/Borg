@@ -1,5 +1,5 @@
 [package]
-name = "bolt-store"
+name = "borgchain-store"
 description = "Local storage on libmdbx: flat state, path-based MPT, blocks, receipts and recent state history"
 version.workspace = true
 edition.workspace = true
@@ -15,7 +15,7 @@ alloy-eips.workspace = true
 revm.workspace = true
 libmdbx.workspace = true
 thiserror.workspace = true
-bolt-ipld.workspace = true
+borgchain-ipld.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true

@@ -1,4 +1,4 @@
-//! Transaction pool with Boltchain admission rules.
+//! Transaction pool with BorgChain admission rules.
 //!
 //! Admission: EIP-155 replay protection with the chain's id, no blob transactions, gas limit
 //! within both the EIP-7825 cap and the block gas limit, fee cap at least the minimum base fee,
@@ -81,7 +81,7 @@ pub enum AddError {
     #[error("invalid signature")]
     Signature,
     /// Blob transactions are not supported.
-    #[error("blob transactions are not supported on Boltchain")]
+    #[error("blob transactions are not supported on BorgChain")]
     Blob,
     /// Missing EIP-155 replay protection.
     #[error("transaction must be replay-protected (EIP-155)")]
@@ -315,7 +315,7 @@ impl TxPool {
             hash,
             Arc::new(PooledTx { tx, sender, signer, hash, size, admitted: Instant::now(), free }),
         );
-        bolt_primitives::metrics::TXS_ADMITTED.inc();
+        borgchain_primitives::metrics::TXS_ADMITTED.inc();
         Ok(hash)
     }
 

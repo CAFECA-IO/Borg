@@ -53,7 +53,7 @@
 
 - CPU 與 TPM 廠商的證明根金鑰、韌體與 TCB 公告。
 - Agent Runtime 映像檔的原始碼：必須可重現建置，任何人都能算出相同的量測值。
-- Boltchain 共識（驗證小組的 2/3 誠實假設，和 ADR 0009、0011 相同）。
+- BorgChain 共識（驗證小組的 2/3 誠實假設，和 ADR 0009、0011 相同）。
 - 外部 LLM API 業者：Agent 呼叫它時，提示與回應對它是明文（決定 6）。
 
 **不保證的事**
@@ -113,8 +113,8 @@
 | 驗證小組擴充 | 除了 `ComputeMarket` 的爭議，也驗證 SNP、TPM、GPU 證明；以 BLS 聚合的裁決憑證上鏈 | 節點與系統合約 |
 | `SwarmStorage` | 付費保存檢查點（ADR 0014） | 系統合約 |
 | Agent Runtime（`bolt-art`） | T1 用的機密 VM 映像與 T2 用的開機映像（x86-64 與 arm64）：可重現建置、唯讀根目錄、產生 enclave 金鑰、取得證明、解密狀態、執行 Agent、送檢查點 | 新目錄 `images/agent-runtime` |
-| `boltchain enclave` | 執行者端：偵測 TDX / SNP / TPM、登記機器、公布報價、啟動與停止、轉送證明與檢查點 | `crates/node` 子命令 |
-| `boltchain lease` | 租用者端：選報價、託管、本機驗證證明、交付金鑰、查看狀態、終止、搬家 | `crates/node` 子命令，另有 WASM 版 |
+| `borgchain enclave` | 執行者端：偵測 TDX / SNP / TPM、登記機器、公布報價、啟動與停止、轉送證明與檢查點 | `crates/node` 子命令 |
+| `borgchain lease` | 租用者端：選報價、託管、本機驗證證明、交付金鑰、查看狀態、終止、搬家 | `crates/node` 子命令，另有 WASM 版 |
 | Rust 證明驗證函式庫 | TDX、SNP、TPM（含事件記錄重播）；租用者端、驗證小組與測試共用 | 新 crate `bolt-attest` |
 
 ## 4. 租約流程
@@ -268,7 +268,7 @@
 
 租用者可以要求「押金 ≥ X」才願意租用。Agent 帳戶的支出上限應該小於執行者押金，這樣攻破 TEE 的預期收益低於損失。
 
-## 9. Boltchain 需要補充的設計
+## 9. BorgChain 需要補充的設計
 
 | 項目 | 內容 | 是否需要硬分叉 | 優先度 |
 | --- | --- | --- | --- |
@@ -281,7 +281,7 @@
 | 限權錢包合約 | EIP-7702 委派、會話金鑰、限額 | 否 | 高 |
 | `bolt-art` 映像 | T1 機密 VM 與 T2 開機映像，x86-64 與 arm64，可重現建置 | — | 高 |
 | `bolt-attest` | TDX / SNP / TPM 證明驗證 | — | 高 |
-| `boltchain enclave` / `lease` | 執行者與租用者 CLI | — | 高 |
+| `borgchain enclave` / `lease` | 執行者與租用者 CLI | — | 高 |
 | 節點提交附帶資料 | 自動抓 Intel PCS 更新並提交 | — | 中 |
 | ADR 0002 | **不需要修改**：P-256 驗證已是 Osaka 預編譯，其他證明由驗證小組處理 | — | — |
 
@@ -338,7 +338,7 @@
 ### 節點與命令列
 
 - 驗證小組：`AttestVote` / `AttestCert`（網域 `boltchain/attest/v1`，內容為 epoch、請求、是否通過、機器 ID），與抽查、裁決憑證共用區塊的 `audits` 清單；鏈驗證請求仍在等待、指派給該 epoch 的小組、超過三分之二後呼叫 `recordAttestation`。`--tpm-roots <目錄>` 提供 TPM 廠商根憑證，沒有就棄權。
-- `boltchain image register|measure|reproduce|list`、`collateral update|show`（從 Intel PCS 抓取、讀目錄或提交模擬資料；鏈上已有或不夠新的文件會跳過）、`enclave register|offer|bond|activate|exit|machines|withdraw|runtime`、`lease offers|create|show|verify|deliver|terminate|migrate|top-up|recheck|wallet`。
+- `borgchain image register|measure|reproduce|list`、`collateral update|show`（從 Intel PCS 抓取、讀目錄或提交模擬資料；鏈上已有或不夠新的文件會跳過）、`enclave register|offer|bond|activate|exit|machines|withdraw|runtime`、`lease offers|create|show|verify|deliver|terminate|migrate|top-up|recheck|wallet`。
 - `enclave runtime --simulate --kind tdx|tpm`：模擬的 Agent 執行環境，提供登記與啟用用的證明、證明包與 TPM 挑戰端點、接收秘密（bolt-vault）、定時送檢查點（經中繼或錢包），狀態保存在 `--state`（模擬封存）。
 - `lease verify` 在本機用 `bolt-attest` 驗證 quote，附帶資料直接向 Intel PCS 取得（不依賴鏈），並確認綁定、Agent 包、映像量測值與 TCB 要求。
 - 瀏覽器「TEE 租用」頁：信任根與附帶資料狀態、機器、租約、映像；租約與機器詳細頁。

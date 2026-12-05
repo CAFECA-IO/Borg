@@ -9,11 +9,11 @@ KEYS=${2:-2}
 PUBLIC_RPC=${3:-0}
 FAST=${4:-0}
 SRC=/tmp/boltchain-deploy
-BIN=/opt/boltchain/boltchain
+BIN=/opt/boltchain/borgchain
 
-id boltchain >/dev/null 2>&1 || useradd --system --home-dir /var/lib/boltchain --shell /usr/sbin/nologin boltchain
-install -d -m 755 /opt/boltchain
-install -d -m 750 -o boltchain -g boltchain /var/lib/boltchain
+id boltchain >/dev/null 2>&1 || useradd --system --home-dir /var/lib/boltchain --shell /usr/sbin/nologin borgchain
+install -d -m 755 /opt/borgchain
+install -d -m 750 -o boltchain -g boltchain /var/lib/borgchain
 install -d -m 700 -o boltchain -g boltchain /etc/boltchain /etc/boltchain/keys
 install -m 755 "$SRC/boltchain" "$BIN.new" && mv -f "$BIN.new" "$BIN"
 install -m 644 "$SRC/testnet.json" /opt/boltchain/testnet.json
@@ -50,5 +50,5 @@ fi
 
 systemctl daemon-reload
 systemctl enable boltchain >/dev/null 2>&1
-systemctl restart boltchain
+systemctl restart borgchain
 echo "peer $(cat /etc/boltchain/peer-id) account $ADDR"

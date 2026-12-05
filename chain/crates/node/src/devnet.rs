@@ -1,15 +1,15 @@
 //! Single-producer development network: one node produces every block and announces it over
-//! IPFS (gossipsub + Bitswap). Followers (`boltchain follow`) sync from those announcements.
+//! IPFS (gossipsub + Bitswap). Followers (`borgchain follow`) sync from those announcements.
 //! M3 replaces the single producer with HotStuff-2.
 
 use crate::p2p::P2pArgs;
 use alloy_primitives::Address;
 use anyhow::{Context, Result};
-use bolt_chain::{BuiltBlock, Chain};
-use bolt_net::NetEvent;
-use bolt_primitives::Genesis;
-use bolt_rpc::{HeadState, RpcContext};
-use bolt_txpool::{PoolConfig, TxPool};
+use borgchain_chain::{BuiltBlock, Chain};
+use borgchain_net::NetEvent;
+use borgchain_primitives::Genesis;
+use borgchain_rpc::{HeadState, RpcContext};
+use borgchain_txpool::{PoolConfig, TxPool};
 use std::{net::SocketAddr, path::PathBuf, sync::Arc, time::Duration};
 
 /// Devnet options.
@@ -51,7 +51,7 @@ pub struct DevnetArgs {
     pub p2p: P2pArgs,
     /// Borg patch: block hosting for `bolt_hostBlocks` / `bolt_getBlocks` (Vinculum objects).
     #[arg(skip)]
-    pub host: Option<Arc<dyn bolt_rpc::BlockHost>>,
+    pub host: Option<Arc<dyn borgchain_rpc::BlockHost>>,
 }
 
 fn now() -> u64 {
@@ -84,7 +84,7 @@ pub async fn run(args: DevnetArgs) -> Result<()> {
         relay: None,
         forwarder: None,
     };
-    let (addr, handle) = bolt_rpc::start(args.rpc, ctx).await?;
+    let (addr, handle) = borgchain_rpc::start(args.rpc, ctx).await?;
     tracing::info!(%addr, chain_id = cfg.chain_id, genesis = %chain.genesis_hash(), "JSON-RPC listening");
 
     let net = if args.no_p2p {
@@ -147,7 +147,7 @@ pub async fn run(args: DevnetArgs) -> Result<()> {
                 match tokio::task::spawn_blocking(move || produce(&c, &p, coinbase)).await {
                     Ok(Ok(built)) => {
                         if let Some(net) = &net
-                            && let Err(e) = bolt_sync::publish(net, &built).await
+                            && let Err(e) = borgchain_sync::publish(net, &built).await
                         {
                             tracing::warn!("announce failed: {e}");
                         }

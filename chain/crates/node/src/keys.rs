@@ -1,16 +1,16 @@
 //! Validator key tooling.
 //!
 //! Becoming a validator is the same for everyone (ADR 0007): nobody is listed in genesis.
-//! 1. `boltchain keys new --out validator.key` on the validator machine (the secret stays there,
+//! 1. `borgchain keys new --out validator.key` on the validator machine (the secret stays there,
 //!    in an EIP-2335 keystore encrypted with a password).
-//! 2. `boltchain keys register-tx --key validator.key --fee-recipient <addr>` prints the
+//! 2. `borgchain keys register-tx --key validator.key --fee-recipient <addr>` prints the
 //!    `StakingManager.register` transaction (key, proof of possession); send it from the wallet
 //!    that will own the stake, with at least 64 BOLT.
 
 use alloy_primitives::{Address, Bytes, hex};
 use alloy_sol_types::SolCall;
 use anyhow::{Context, Result, bail};
-use bolt_primitives::{
+use borgchain_primitives::{
     bls::{self, BlsSecretKey},
     params::{MIN_STAKE_WEI, WEI_PER_BOLT},
 };
@@ -198,7 +198,7 @@ pub fn run(cmd: KeysCmd) -> Result<()> {
             println!("{}", serde_json::to_string_pretty(&register_tx(&k, fee_recipient)?)?);
         }
         KeysCmd::SetPeerTx { id, node_key } => {
-            let peer = bolt_net::load_or_create_key(&node_key)?.public().to_peer_id();
+            let peer = borgchain_net::load_or_create_key(&node_key)?.public().to_peer_id();
             println!("{}", serde_json::to_string_pretty(&set_peer_tx(id, &peer))?);
         }
     }
@@ -210,7 +210,7 @@ pub fn register_tx(key: &BlsSecretKey, fee_recipient: Address) -> Result<serde_j
     let pk = key.public_key();
     let point = bls::pubkey_point(&pk).context("invalid public key")?;
     let pop = bls::signature_point(&key.proof_of_possession()).context("invalid PoP")?;
-    let data = bolt_system::abi::IStakingManager::registerCall {
+    let data = borgchain_system::abi::IStakingManager::registerCall {
         pubkey: Bytes::copy_from_slice(pk.as_slice()),
         pubkeyPoint: Bytes::copy_from_slice(&point),
         pop: Bytes::copy_from_slice(&pop),
@@ -218,7 +218,7 @@ pub fn register_tx(key: &BlsSecretKey, fee_recipient: Address) -> Result<serde_j
     }
     .abi_encode();
     Ok(serde_json::json!({
-        "to": bolt_system::addresses::STAKING,
+        "to": borgchain_system::addresses::STAKING,
         "data": hex::encode_prefixed(data),
         "minValueWei": MIN_STAKE_WEI.to_string(),
         "minValueBolt": (MIN_STAKE_WEI / WEI_PER_BOLT).to_string(),
@@ -227,13 +227,13 @@ pub fn register_tx(key: &BlsSecretKey, fee_recipient: Address) -> Result<serde_j
 
 /// The `setPeer` transaction (to, data) publishing `peer` for validator `id`.
 pub fn set_peer_tx(id: u32, peer: &libp2p::PeerId) -> serde_json::Value {
-    let data = bolt_system::abi::ISwarmStorage::setPeerCall {
+    let data = borgchain_system::abi::ISwarmStorage::setPeerCall {
         id,
         peerId: Bytes::copy_from_slice(&peer.to_bytes()),
     }
     .abi_encode();
     serde_json::json!({
-        "to": bolt_system::addresses::SWARM,
+        "to": borgchain_system::addresses::SWARM,
         "data": hex::encode_prefixed(data),
         "peerId": peer.to_string(),
     })

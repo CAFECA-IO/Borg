@@ -32,7 +32,7 @@ struct Shared {
     dataset: Option<RandomXDataset>,
 }
 
-// SAFETY (the only unsafe code in Boltchain): RandomX VMs, caches and datasets are plain heap
+// SAFETY (the only unsafe code in BorgChain): RandomX VMs, caches and datasets are plain heap
 // allocations with no thread affinity. Caches and datasets are read-only once initialised, and
 // RandomX supports many VMs over one cache or dataset on different threads. Each VM is used by
 // one thread at a time: it is owned by whoever took it from the pool.

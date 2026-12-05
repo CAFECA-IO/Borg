@@ -5,7 +5,7 @@
 //! `CIDv1(raw, sha2-256(object))` and anyone can check a block against the commit that names it.
 //! Public networks keep these blocks in the storage service (SwarmStorage deals and Bitswap).
 
-use bolt_ipld::{Cid, sha256_cid};
+use borgchain_ipld::{Cid, sha256_cid};
 use std::path::{Path, PathBuf};
 
 /// Largest block.
@@ -57,7 +57,7 @@ impl ObjectStore {
     }
 }
 
-impl bolt_rpc::BlockHost for ObjectStore {
+impl borgchain_rpc::BlockHost for ObjectStore {
     fn host(&self, _root: String, blocks: Vec<(String, Vec<u8>)>) -> Result<(), String> {
         let blocks = blocks
             .into_iter()
@@ -98,10 +98,10 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let s = ObjectStore::open(d.path()).unwrap();
         let b = b"blob 5\0hello".to_vec();
-        let c = sha256_cid(bolt_ipld::RAW, &b);
+        let c = sha256_cid(borgchain_ipld::RAW, &b);
         s.put(&[(c, b.clone())]).unwrap();
         assert_eq!(s.get(&c).unwrap(), b);
-        let other = sha256_cid(bolt_ipld::RAW, b"x");
+        let other = sha256_cid(borgchain_ipld::RAW, b"x");
         assert!(s.put(&[(other, b)]).unwrap_err().contains("does not match"));
     }
 }

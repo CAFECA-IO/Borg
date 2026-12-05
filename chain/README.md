@@ -1,8 +1,8 @@
-# Boltchain
+# BorgChain
 
 **把閒置的機器變成收入：出租算力與儲存空間，以 BOLT 結算。**
 
-Boltchain 是一條相容 EVM（Osaka）的公開鏈，區塊與資料都存放在 IPFS 上。除了一般的智能合約，鏈上內建兩個租賃市場：
+BorgChain 是一條相容 EVM（Osaka）的公開鏈，區塊與資料都存放在 IPFS 上。除了一般的智能合約，鏈上內建兩個租賃市場：
 
 - **儲存租賃（SwarmStorage）**：付費請多個節點保存你的加密檔案，節點要持續接受抽查，保存失敗會被罰款並換人。
 - **算力租賃（ComputeMarket 與 TEE Agent 租用）**：付費請別人的機器跑 AI 推論，或在經過證明的可信執行環境裡長時間執行一個 AI Agent；執行者看不到內容，交付結果依規則結算。
@@ -28,10 +28,10 @@ Boltchain 是一條相容 EVM（Osaka）的公開鏈，區塊與資料都存放�
 4. 可以延長、提前取消，或在任何節點取回檔案。
 
 ```sh
-boltchain validator ... --rpc 127.0.0.1:8545 --rpc-storage    # 你的節點接收要保存的區塊
-boltchain storage put --wallet me.json report.pdf --replicas 3 --epochs 30 --price 0.5
-boltchain storage deal 0                                      # 查看副本與付款狀態
-boltchain storage get --wallet me.json 0 --out report.pdf
+borgchain validator ... --rpc 127.0.0.1:8545 --rpc-storage    # 你的節點接收要保存的區塊
+borgchain storage put --wallet me.json report.pdf --replicas 3 --epochs 30 --price 0.5
+borgchain storage deal 0                                      # 查看副本與付款狀態
+borgchain storage get --wallet me.json 0 --out report.pdf
 ```
 
 **提供者**
@@ -39,9 +39,9 @@ boltchain storage get --wallet me.json 0 --out report.pdf
 - 驗證者，以及不需質押的存儲提供者（`wallet storage-register`，沒有 BOLT 時可以只簽名、請別人代送）都能開放報價：
 
   ```sh
-  boltchain storage offer --wallet me.json --id <提供者 id> --capacity 102400 --price 0.2
-  boltchain storage settle --wallet me.json <dealId>        # 領取已完成 epoch 的款項
-  boltchain storage withdraw --wallet me.json
+  borgchain storage offer --wallet me.json --id <提供者 id> --capacity 102400 --price 0.2
+  borgchain storage settle --wallet me.json <dealId>        # 領取已完成 epoch 的款項
+  borgchain storage withdraw --wallet me.json
   ```
 
 - 節點自動取得並保存分配到的資料。
@@ -71,16 +71,16 @@ boltchain storage get --wallet me.json 0 --out report.pdf
 
 ```sh
 # 模型（任何人都能登記）
-boltchain model register --wallet me.json --name "Qwen2.5-7B-Instruct Q4_K_M" --weights <CID> --runtime "llama.cpp b4500" --parameters 7.6e9 --vram 6144
+borgchain model register --wallet me.json --name "Qwen2.5-7B-Instruct Q4_K_M" --weights <CID> --runtime "llama.cpp b4500" --parameters 7.6e9 --vram 6144
 # 執行者：零 BOLT，經中繼登記與交付
-boltchain provider register --wallet me.json --node-key data/node.key --relay http://<中繼節點>:8545
-boltchain provider run --wallet me.json --backend http://127.0.0.1:8080 --model 1=qwen2.5-7b --open --relay http://<中繼節點>:8545
+borgchain provider register --wallet me.json --node-key data/node.key --relay http://<中繼節點>:8545
+borgchain provider run --wallet me.json --backend http://127.0.0.1:8080 --model 1=qwen2.5-7b --open --relay http://<中繼節點>:8545
 # 委託者：不指定執行者就是開放承接；--wait 會等結果並在有人接單時分享輸入
-boltchain job post --wallet me.json --model 1 --prompt "你好" --price-in 0.001 --price-out 0.002 --wait
-boltchain job approve --wallet me.json <jobId>        # 或 job dispute，小組指派後 job share
+borgchain job post --wallet me.json --model 1 --prompt "你好" --price-in 0.001 --price-out 0.002 --wait
+borgchain job approve --wallet me.json <jobId>        # 或 job dispute，小組指派後 job share
 # 節點：中繼、驗證小組
-boltchain validator ... --rpc-storage --relay-wallet relay.json --relay-min-fee 0.001 \
-  --verifier-cmd "boltchain judge --backend http://127.0.0.1:8080 --model 1=qwen2.5-7b"
+borgchain validator ... --rpc-storage --relay-wallet relay.json --relay-min-fee 0.001 \
+  --verifier-cmd "borgchain judge --backend http://127.0.0.1:8080 --model 1=qwen2.5-7b"
 ```
 
 ### 長時間執行 AI Agent：TEE 租用
@@ -105,10 +105,10 @@ boltchain validator ... --rpc-storage --relay-wallet relay.json --relay-min-fee 
 T2 裝置沒有機密 VM，對實體攻擊的防護比 T1 弱得多；三款裝置的支援程度還要實機確認。Agent 的 LLM 呼叫外部 API，所以 API 業者看得到提示內容。
 
 ```sh
-boltchain enclave register --wallet op.json --runtime http://127.0.0.1:9100 --price 0.8   # 執行者
-boltchain lease create --wallet me.json --machine 1 --image 1 --agent agent.tar --hours 24  # 租用者
-boltchain enclave activate --lease 1 --relay http://<中繼節點>:8545
-boltchain lease verify 1 && boltchain lease deliver 1 --file api-key.txt
+borgchain enclave register --wallet op.json --runtime http://127.0.0.1:9100 --price 0.8   # 執行者
+borgchain lease create --wallet me.json --machine 1 --image 1 --agent agent.tar --hours 24  # 租用者
+borgchain enclave activate --lease 1 --relay http://<中繼節點>:8545
+borgchain lease verify 1 && borgchain lease deliver 1 --file api-key.txt
 ```
 
 ## 為什麼能做到
@@ -155,8 +155,8 @@ boltchain lease verify 1 && boltchain lease deliver 1 --file api-key.txt
 
 ```sh
 cargo test --workspace
-cargo run --release -p boltchain -- devnet          # 單一出塊者的開發鏈；JSON-RPC 在 http://127.0.0.1:8545
-cargo run --release -p boltchain -- bench           # 區塊執行基準
+cargo run --release -p borgchain -- devnet          # 單一出塊者的開發鏈；JSON-RPC 在 http://127.0.0.1:8545
+cargo run --release -p borgchain -- bench           # 區塊執行基準
 (cd contracts && npm ci && node build.mjs)           # 重新編譯系統合約（產物已提交在 contracts/out）
 ```
 
@@ -165,21 +165,21 @@ devnet 的使用方式（MetaMask、Foundry）見 [`docs/devnet.md`](docs/devnet
 ### 沒有 BOLT，只有一台機器
 
 ```sh
-boltchain wallet new --out me.json
+borgchain wallet new --out me.json
 # 1. 挖礦（挖礦階段）：區塊獎勵直接記到你的地址
-boltchain mine --genesis genesis/testnet.json --datadir data --beneficiary <地址>
+borgchain mine --genesis genesis/testnet.json --datadir data --beneficiary <地址>
 # 2. 成為存儲提供者：只簽名，交給任何人代送
-boltchain wallet storage-register --wallet me.json --node-key data/node.key --signed
-boltchain validator --genesis genesis/testnet.json --datadir data --storage-account <地址>
+borgchain wallet storage-register --wallet me.json --node-key data/node.key --signed
+borgchain validator --genesis genesis/testnet.json --datadir data --storage-account <地址>
 # 3. 有了 BOLT 之後：質押成為驗證者（至少 64 BOLT），或開放儲存報價
-boltchain wallet stake --wallet me.json --key validator-key.json --amount 64
-boltchain storage offer --wallet me.json --id <提供者 id> --capacity 102400 --price 0.2
+borgchain wallet stake --wallet me.json --key validator-key.json --amount 64
+borgchain storage offer --wallet me.json --id <提供者 id> --capacity 102400 --price 0.2
 ```
 
 ### 本地挖礦鏈（從 PoW 切換到 PoS）
 
 ```sh
-cargo run --release -p boltchain -- mine --genesis genesis/pow-dev.json --datadir data/m0 \
+cargo run --release -p borgchain -- mine --genesis genesis/pow-dev.json --datadir data/m0 \
   --beneficiary 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266
 ```
 
@@ -188,24 +188,24 @@ cargo run --release -p boltchain -- mine --genesis genesis/pow-dev.json --datadi
 ### 成為驗證者
 
 ```sh
-boltchain keys new --out validator-key.json                 # 以密碼加密（EIP-2335），權限 0600；請離線備份
-boltchain wallet stake --wallet me.json --key validator-key.json --amount 64
-boltchain wallet set-peer --wallet me.json --key validator-key.json --node-key data/node.key
+borgchain keys new --out validator-key.json                 # 以密碼加密（EIP-2335），權限 0600；請離線備份
+borgchain wallet stake --wallet me.json --key validator-key.json --amount 64
+borgchain wallet set-peer --wallet me.json --key validator-key.json --node-key data/node.key
 ```
 
-金鑰與錢包預設以密碼加密：驗證者金鑰是 EIP-2335 keystore，錢包是 geth / MetaMask 通用的 v3 keystore（scrypt，開啟約 1 秒）。密碼依序取自 `BOLT_PASSWORD_FILE`（存放密碼的檔案）、`BOLT_PASSWORD`、終端機輸入；同一個節點的多把金鑰用同一個密碼只問一次。舊的未加密檔案仍可使用，用 `boltchain keys encrypt --key 舊檔 --out 新檔`、`boltchain wallet encrypt --wallet 舊檔 --out 新檔` 轉換；主網拒絕未加密的驗證者金鑰。`--plain` 可寫出未加密的檔案，只適合測試機。
+金鑰與錢包預設以密碼加密：驗證者金鑰是 EIP-2335 keystore，錢包是 geth / MetaMask 通用的 v3 keystore（scrypt，開啟約 1 秒）。密碼依序取自 `BOLT_PASSWORD_FILE`（存放密碼的檔案）、`BOLT_PASSWORD`、終端機輸入；同一個節點的多把金鑰用同一個密碼只問一次。舊的未加密檔案仍可使用，用 `borgchain keys encrypt --key 舊檔 --out 新檔`、`borgchain wallet encrypt --wallet 舊檔 --out 新檔` 轉換；主網拒絕未加密的驗證者金鑰。`--plain` 可寫出未加密的檔案，只適合測試機。
 
 驗證者同時負責確認區塊、擔任抽查與爭議的驗證小組，並保存分到的鏈歷史；沒有公布提供資料的節點，抽查一律算失敗（每次罰 1% 質押）。
 
 ### 節點選項
 
 ```sh
-boltchain validator --checkpoint <number>:<hash>      # 從快照起步，不必從 genesis 重放
-boltchain validator --archive                         # 保留全部區塊
-boltchain validator --gateway 0.0.0.0:8080 --explorer --archive   # IPFS 閘道與區塊鏈瀏覽器
-boltchain validator ... --explorer --geoip dbip-country-lite-2026-10.csv.gz   # 「網路」頁依國家統計節點
-boltchain validator --rpc 127.0.0.1:8545 --rpc-storage             # 接收要保存的檔案（RPC 請綁 localhost）
-boltchain history export --datadir data --epoch 3 --out epoch-3.car
+borgchain validator --checkpoint <number>:<hash>      # 從快照起步，不必從 genesis 重放
+borgchain validator --archive                         # 保留全部區塊
+borgchain validator --gateway 0.0.0.0:8080 --explorer --archive   # IPFS 閘道與區塊鏈瀏覽器
+borgchain validator ... --explorer --geoip dbip-country-lite-2026-10.csv.gz   # 「網路」頁依國家統計節點
+borgchain validator --rpc 127.0.0.1:8545 --rpc-storage             # 接收要保存的檔案（RPC 請綁 localhost）
+borgchain history export --datadir data --epoch 3 --out epoch-3.car
 ```
 
 ## Workspace 結構

@@ -16,10 +16,10 @@
 //!   knows (possibly on another branch), checks each seal and lets the chain's fork choice decide
 //!   (total difficulty, reorganisations of at most 128 blocks).
 
-use bolt_chain::{BuiltBlock, Chain, ChainError};
-use bolt_ipld::{BlockBundle, Cid, Envelope, IpldError, decode_block, verify};
-use bolt_net::{Announce, InlineBlock, NetError, NetHandle};
-use bolt_primitives::params::INLINE_BODY_BYTES;
+use borgchain_chain::{BuiltBlock, Chain, ChainError};
+use borgchain_ipld::{BlockBundle, Cid, Envelope, IpldError, decode_block, verify};
+use borgchain_net::{Announce, InlineBlock, NetError, NetHandle};
+use borgchain_primitives::params::INLINE_BODY_BYTES;
 use libp2p::PeerId;
 use std::{collections::HashMap, sync::Arc, time::Instant};
 
@@ -177,9 +177,9 @@ impl Follower {
         let r = self.handle_announce(via, a).await;
         match &r {
             Ok(Outcome::Imported { count, .. }) => {
-                bolt_primitives::metrics::BLOCKS_IMPORTED.add(*count)
+                borgchain_primitives::metrics::BLOCKS_IMPORTED.add(*count)
             }
-            Err(_) => bolt_primitives::metrics::IMPORT_ERRORS.inc(),
+            Err(_) => borgchain_primitives::metrics::IMPORT_ERRORS.inc(),
             _ => {}
         }
         r
@@ -289,7 +289,7 @@ impl Follower {
                 .is_some_and(|h| !h.difficulty.is_zero());
             if header_mined && self.finality.is_some() {
                 // Mined ancestors of a PoS block: checked by their seals.
-                let cert = bolt_chain::Certs::of(&env);
+                let cert = borgchain_chain::Certs::of(&env);
                 let block = decode_block(env, |c| have.get(c).cloned())?;
                 let chain = self.chain.clone();
                 height = block.header.number;
@@ -332,7 +332,7 @@ impl Follower {
                     }
                 }
             }
-            let qc = bolt_chain::Certs::of(&env);
+            let qc = borgchain_chain::Certs::of(&env);
             let block = decode_block(env, |c| have.get(c).cloned())?;
             let chain = self.chain.clone();
             height = block.header.number;
@@ -364,7 +364,8 @@ impl Follower {
             return Ok(Outcome::Known);
         }
         let head = self.head().await?;
-        let max_walk = a.height.saturating_sub(head) + bolt_primitives::params::MAX_REORG_DEPTH + 1;
+        let max_walk =
+            a.height.saturating_sub(head) + borgchain_primitives::params::MAX_REORG_DEPTH + 1;
         let mut have: HashMap<Cid, Vec<u8>> = HashMap::new();
         have.insert(envelope.header, a.header.clone());
         for b in a.inline {
@@ -414,7 +415,7 @@ impl Follower {
         let count = branch.len() as u64;
         let mut height = head;
         for (root, env) in branch.into_iter().rev() {
-            let cert = bolt_chain::Certs::of(&env);
+            let cert = borgchain_chain::Certs::of(&env);
             let block = decode_block(env, |c| have.get(c).cloned())?;
             let chain = self.chain.clone();
             height = block.header.number;
@@ -456,7 +457,7 @@ impl Follower {
 #[derive(Debug, Clone)]
 pub struct ChainBlocks(pub Arc<Chain>);
 
-impl bolt_net::bitswap::BlockSource for ChainBlocks {
+impl borgchain_net::bitswap::BlockSource for ChainBlocks {
     fn get(&self, cid: &Cid) -> Option<Vec<u8>> {
         self.0.store().reader().ok()?.ipld(cid).ok().flatten()
     }
@@ -466,9 +467,9 @@ impl bolt_net::bitswap::BlockSource for ChainBlocks {
 /// one at a time so imports never race.
 pub async fn run_follower(
     follower: Follower,
-    mut events: tokio::sync::mpsc::Receiver<bolt_net::NetEvent>,
+    mut events: tokio::sync::mpsc::Receiver<borgchain_net::NetEvent>,
 ) {
-    use bolt_net::NetEvent;
+    use borgchain_net::NetEvent;
     while let Some(ev) = events.recv().await {
         match ev {
             NetEvent::Announce { via, announce } => {

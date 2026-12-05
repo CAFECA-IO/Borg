@@ -1,4 +1,4 @@
-//! `borg-chain`: the Borg chain node. Boltchain with the Borg protocol installed
+//! `borg-chain`: the Borg chain node. BorgChain with the Borg protocol installed
 //! (`docs/design/CHAIN-C0.md`).
 //!
 //! ```text
@@ -26,7 +26,7 @@ use borg_node::{
 use clap::{Parser, Subcommand};
 
 #[derive(Debug, Parser)]
-#[command(name = "borg-chain", version, about = "Borg chain node (Boltchain + Borg protocol)")]
+#[command(name = "borg-chain", version, about = "Borg chain node (BorgChain + Borg protocol)")]
 struct Cli {
     /// Keystore password sealed to this machine's TPM (`seal-password`). Without it encrypted
     /// keys are asked for on the terminal.
@@ -41,7 +41,7 @@ enum Command {
     /// Writes a development genesis with the Borg protocol state.
     Genesis(GenesisArgs),
     /// Runs a single-producer development chain with the Borg protocol.
-    Devnet(boltchain::devnet::DevnetArgs),
+    Devnet(borgchain::devnet::DevnetArgs),
     /// Prints the development platform and issuer keys (insecure, public).
     DevKeys,
     /// Prints the address of an account key (a keystore, or a plain hex file / value).
@@ -69,9 +69,9 @@ enum Command {
         #[arg(long)]
         node_key: std::path::PathBuf,
     },
-    /// BLS validator keys (`new`, `show`, …), as `boltchain keys`.
+    /// BLS validator keys (`new`, `show`, …), as `borgchain keys`.
     #[command(subcommand)]
-    Keys(boltchain::keys::KeysCmd),
+    Keys(borgchain::keys::KeysCmd),
     /// Writes a new random account key (secp256k1; a v3 keystore, 0600) and prints its address
     /// and its compressed public key (for `setEscrowKeys`).
     AccountNew {
@@ -239,7 +239,7 @@ fn admin_send_to(
 #[derive(Debug, clap::Args)]
 struct BorgValidatorArgs {
     #[command(flatten)]
-    v: boltchain::validator::ValidatorArgs,
+    v: borgchain::validator::ValidatorArgs,
     /// The validator's account key (hex, or a file holding it): signs inclusion receipts and pays
     /// for `reportOmission` and `beaconShare`. Development chains: `dev-keys` prints them. Without
     /// it the node validates blocks but takes no part in receipts or the beacon.
@@ -342,7 +342,7 @@ fn main() -> Result<()> {
     let seal = seal.as_deref();
     if let Some(s) = seal {
         // BLS keystores (upstream loader) open with the unsealed password too.
-        boltchain::keystore::set_password(
+        borgchain::keystore::set_password(
             borg_keystore::SealedPassword::open(s).map_err(anyhow::Error::msg)?.to_string(),
         );
     }
@@ -350,7 +350,8 @@ fn main() -> Result<()> {
         Command::Genesis(a) => {
             let g = genesis(&a)?;
             let json = serde_json::to_string_pretty(&g)?;
-            bolt_primitives::Genesis::from_json(&json).context("generated genesis is invalid")?;
+            borgchain_primitives::Genesis::from_json(&json)
+                .context("generated genesis is invalid")?;
             std::fs::write(&a.out, json + "\n")?;
             println!("{}", a.out.display());
         }
@@ -360,11 +361,11 @@ fn main() -> Result<()> {
             // Vinculum objects (C1.5): `bolt_hostBlocks` / `bolt_getBlocks` on this node.
             let objects = borg_node::objects::ObjectStore::open(&args.datadir.join("objects"))?;
             args.host = Some(std::sync::Arc::new(objects));
-            boltchain::raise_open_file_limit();
+            borgchain::raise_open_file_limit();
             tokio::runtime::Builder::new_multi_thread()
                 .enable_all()
                 .build()?
-                .block_on(boltchain::devnet::run(args))?;
+                .block_on(borgchain::devnet::run(args))?;
         }
         Command::Validator(mut a) => {
             borg_protocol::install();
@@ -372,7 +373,7 @@ fn main() -> Result<()> {
             let objects = borg_node::objects::ObjectStore::open(&a.v.datadir.join("objects"))?;
             a.v.host = Some(std::sync::Arc::new(objects));
             let genesis =
-                bolt_primitives::Genesis::from_json(&std::fs::read_to_string(&a.v.genesis)?)
+                borgchain_primitives::Genesis::from_json(&std::fs::read_to_string(&a.v.genesis)?)
                     .context("genesis")?;
             let chain_id = genesis.config.chain_id;
             let plain = plaintext_ok(chain_id);
@@ -409,13 +410,13 @@ fn main() -> Result<()> {
                 println!("sidecar for validator account {}", side.address());
                 a.v.ext = Some(std::sync::Arc::new(side));
             }
-            boltchain::raise_open_file_limit();
+            borgchain::raise_open_file_limit();
             tokio::runtime::Builder::new_multi_thread()
                 .enable_all()
                 .build()?
-                .block_on(boltchain::validator::run(a.v))?;
+                .block_on(borgchain::validator::run(a.v))?;
         }
-        Command::Keys(k) => boltchain::keys::run(k)?,
+        Command::Keys(k) => borgchain::keys::run(k)?,
         Command::Address { key } => {
             println!(
                 "{}",
@@ -450,7 +451,7 @@ fn main() -> Result<()> {
             eprintln!("delete {} once the node starts with the keystore", input.display());
         }
         Command::NodeId { node_key } => {
-            println!("{}", bolt_net::load_or_create_key(&node_key)?.public().to_peer_id());
+            println!("{}", borgchain_net::load_or_create_key(&node_key)?.public().to_peer_id());
         }
         Command::AccountNew { out, plain } => {
             use rand::RngCore;
@@ -459,7 +460,7 @@ fn main() -> Result<()> {
             let addr = borg_protocol::address_of(&k).map_err(anyhow::Error::msg)?;
             let pk = borg_node::sidecar::ecies::public_key(&k).map_err(anyhow::Error::msg)?;
             if plain {
-                boltchain::keys::write_secret(&out, &format!("0x{}", hex::encode(k)))?;
+                borgchain::keys::write_secret(&out, &format!("0x{}", hex::encode(k)))?;
             } else {
                 write_keystore(&out, &k, addr.as_slice(), serde_json::json!({}), seal)?;
             }

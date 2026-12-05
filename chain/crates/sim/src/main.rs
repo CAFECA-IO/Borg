@@ -18,15 +18,15 @@ fn main() {
     let chunk = 100u64;
     let chunks: Vec<u64> = (0..count.div_ceil(chunk)).collect();
     use rayon::prelude::*;
-    let parts: Vec<bolt_sim::Summary> = chunks
+    let parts: Vec<borgchain_sim::Summary> = chunks
         .par_iter()
         .map(|c| {
             let start = first + c * chunk;
             let n = chunk.min(first + count - start);
-            bolt_sim::run_many(start, n)
+            borgchain_sim::run_many(start, n)
         })
         .collect();
-    let mut total = bolt_sim::Summary::default();
+    let mut total = borgchain_sim::Summary::default();
     for p in parts {
         total.scenarios += p.scenarios;
         total.liveness_required += p.liveness_required;

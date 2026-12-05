@@ -1,6 +1,6 @@
 # 存證證明檔格式 v1
 
-區塊鏈瀏覽器的 `/verify` 頁面（ADR 0015）讀這個格式。應用方替每個用戶產出一份 JSON 證明檔，用戶拿著它與原始檔案，就能在任何 Boltchain 瀏覽器上自行驗證，不需要應用方的網站還在。
+區塊鏈瀏覽器的 `/verify` 頁面（ADR 0015）讀這個格式。應用方替每個用戶產出一份 JSON 證明檔，用戶拿著它與原始檔案，就能在任何 BorgChain 瀏覽器上自行驗證，不需要應用方的網站還在。
 
 檔案只在瀏覽器裡計算雜湊，不會上傳。驗證結果可以下載成 JSON 報告或列印成 PDF。
 
@@ -120,4 +120,4 @@ JSON 報告包含：
 - 每一項檢查的結果，以及資料的可信程度（對區塊雜湊驗證、本機計算、節點回報、最新狀態）；
 - `reportHash`：去掉 `reportHash` 欄位、鍵排序後的 JSON 的 keccak-256。
 
-任何人都能拿這些資料，向任一個 Boltchain 節點以 `eth_getBlockByNumber`、`eth_getTransactionReceipt`、`eth_call`、`eth_getProof` 重做一次。
+任何人都能拿這些資料，向任一個 BorgChain 節點以 `eth_getBlockByNumber`、`eth_getTransactionReceipt`、`eth_call`、`eth_getProof` 重做一次。

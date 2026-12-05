@@ -10,8 +10,8 @@
 use crate::wallet::http;
 use alloy_primitives::{Address, B256, U256, hex};
 use anyhow::Result;
-use bolt_attest::tpm::{self, Evidence};
-use bolt_system::{abi::*, addresses::*};
+use borgchain_attest::tpm::{self, Evidence};
+use borgchain_system::{abi::*, addresses::*};
 use std::time::Duration;
 
 /// Request kinds (`EnclaveLease`).
@@ -169,14 +169,14 @@ pub fn tpm_roots(dir: Option<&std::path::Path>, dev: bool) -> Result<Vec<Vec<u8>
         for e in std::fs::read_dir(d)? {
             let b = std::fs::read(e?.path())?;
             if b.starts_with(b"-----BEGIN") {
-                out.extend(bolt_attest::der::pem_certs(&b)?);
+                out.extend(borgchain_attest::der::pem_certs(&b)?);
             } else {
                 out.push(b);
             }
         }
     }
     if dev {
-        out.push(bolt_attest::tpm_sim::SimTpmCa::dev().root_der());
+        out.push(borgchain_attest::tpm_sim::SimTpmCa::dev().root_der());
     }
     Ok(out)
 }

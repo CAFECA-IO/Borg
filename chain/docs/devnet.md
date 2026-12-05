@@ -1,8 +1,8 @@
 # 本地 devnet
 
-`boltchain devnet` 啟動一條只有一個出塊者的開發鏈（M1）。它使用 `genesis/dev.json`：
+`borgchain devnet` 啟動一條只有一個出塊者的開發鏈（M1）。它使用 `genesis/dev.json`：
 
-- chain id **1337**（開發鏈刻意避開 8017，交易才不會被重放到 Boltchain 主網）
+- chain id **1337**（開發鏈刻意避開 8017，交易才不會被重放到 BorgChain 主網）
 - 三個預先注資的開發帳戶，各 10,000 BOLT。這是公開的測試私鑰（與 Foundry/Anvil 預設帳戶相同），**絕對不要在任何有價值的鏈上使用**：
 
 | 地址 | 私鑰 |
@@ -14,7 +14,7 @@
 ## 啟動
 
 ```sh
-cargo run --release -p boltchain -- devnet \
+cargo run --release -p borgchain -- devnet \
   --datadir data/dev --rpc 127.0.0.1:8545 --block-time 6
 ```
 
@@ -26,7 +26,7 @@ cargo run --release -p boltchain -- devnet \
 在另一個終端機啟動跟隨節點：
 
 ```sh
-cargo run --release -p boltchain -- follow \
+cargo run --release -p borgchain -- follow \
   --datadir data/follower --rpc 127.0.0.1:8546 --p2p-port 8018 \
   --producer <peer id> --bootnode /ip4/127.0.0.1/udp/8017/quic-v1/p2p/<peer id>
 ```
@@ -35,7 +35,7 @@ cargo run --release -p boltchain -- follow \
 它的 JSON-RPC 可以查詢，`eth_sendRawTransaction` 會轉發給出塊者。跟隨節點也可以當作其他跟隨節點的 `--bootnode`，
 不必直接連到出塊者。
 
-節點身分金鑰預設存在 `<datadir>/node.key`；`boltchain node-id --node-key <檔案>` 會印出 peer ID。
+節點身分金鑰預設存在 `<datadir>/node.key`；`borgchain node-id --node-key <檔案>` 會印出 peer ID。
 
 ## MetaMask
 
@@ -43,7 +43,7 @@ cargo run --release -p boltchain -- follow \
 
 | 欄位 | 值 |
 | --- | --- |
-| 網路名稱 | Boltchain dev |
+| 網路名稱 | BorgChain dev |
 | RPC URL | `http://127.0.0.1:8545` |
 | Chain ID | `1337` |
 | 貨幣符號 | `BOLT` |
@@ -72,4 +72,4 @@ forge create --rpc-url http://127.0.0.1:8545 \
 `eth_getTransactionByHash`、`eth_getTransactionReceipt`、`eth_getBlockReceipts`、`eth_getLogs`。
 
 狀態查詢可以指定 `latest` 或最近 128 個區塊內的區塊號／hash；更早的狀態已修剪，會回傳錯誤。
-`eth_blobBaseFee` 一律回傳錯誤，因為 Boltchain 不支援 blob 交易。
+`eth_blobBaseFee` 一律回傳錯誤，因為 BorgChain 不支援 blob 交易。

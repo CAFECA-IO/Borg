@@ -1,9 +1,10 @@
 #!/bin/sh
-# Rebuilds bolt-vault for the explorer's compute page (crates/node/src/explorer/vault/).
+# Rebuilds borgchain-vault for the explorer's compute page (crates/node/src/explorer/vault/).
 # Needs the wasm32-unknown-unknown target and wasm-bindgen-cli at the version in Cargo.lock.
 set -e
 cd "$(dirname "$0")/.."
-cargo build -p bolt-vault --release --target wasm32-unknown-unknown --features wasm
-wasm-bindgen --target web --no-typescript --out-dir crates/node/src/explorer/vault \
-  target/wasm32-unknown-unknown/release/bolt_vault.wasm
+cargo build -p borgchain-vault --release --target wasm32-unknown-unknown --features wasm
+# --out-name keeps the file names the explorer serves (bolt_vault.js, bolt_vault_bg.wasm).
+wasm-bindgen --target web --no-typescript --out-name bolt_vault --out-dir crates/node/src/explorer/vault \
+  target/wasm32-unknown-unknown/release/borgchain_vault.wasm
 ls -l crates/node/src/explorer/vault

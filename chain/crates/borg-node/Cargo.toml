@@ -11,9 +11,9 @@ name = "borg-chain"
 path = "src/main.rs"
 
 [dependencies]
-boltchain = { path = "../node" }
+borgchain = { path = "../node" }
 borg-protocol = { path = "../borg-protocol" }
-bolt-primitives.workspace = true
+borgchain-primitives.workspace = true
 alloy-primitives.workspace = true
 clap.workspace = true
 anyhow.workspace = true
@@ -21,13 +21,13 @@ serde_json.workspace = true
 tokio.workspace = true
 tracing-subscriber.workspace = true
 hex.workspace = true
-bolt-ipld.workspace = true
-bolt-rpc.workspace = true
+borgchain-ipld.workspace = true
+borgchain-rpc.workspace = true
 alloy-sol-types.workspace = true
 alloy-consensus.workspace = true
 alloy-eips.workspace = true
-bolt-chain.workspace = true
-bolt-exec.workspace = true
+borgchain-chain.workspace = true
+borgchain-exec.workspace = true
 alloy-signer-local = "2.5"
 alloy-network = "2.5"
 tracing.workspace = true
@@ -36,13 +36,13 @@ chacha20poly1305 = "0.10"
 sha2.workspace = true
 ureq = { version = "2.12", features = ["json"] }
 rand = "0.8"
-bolt-net.workspace = true
+borgchain-net.workspace = true
 borg-keystore = { path = "../../../crates/borg-keystore" }
 
 [dev-dependencies]
-bolt-chain.workspace = true
-bolt-rpc.workspace = true
-bolt-txpool.workspace = true
+borgchain-chain.workspace = true
+borgchain-rpc.workspace = true
+borgchain-txpool.workspace = true
 alloy-sol-types.workspace = true
 alloy-consensus.workspace = true
 alloy-eips.workspace = true
@@ -51,9 +51,9 @@ alloy-signer-local = "2.5"
 alloy-network = "2.5"
 ureq = { version = "2.12", features = ["json"] }
 tempfile.workspace = true
-bolt-net.workspace = true
+borgchain-net.workspace = true
 libp2p.workspace = true
-bolt-sync.workspace = true
+borgchain-sync.workspace = true
 tokio.workspace = true
 
 [lints]

@@ -7,7 +7,7 @@
 //! local blockstore (which only ever holds blocks of validated chain data) and fetches blocks by
 //! sending `want-block` entries, first to the announcer and then to other connected peers.
 
-use bolt_ipld::{Cid, verify};
+use borgchain_ipld::{Cid, verify};
 use futures::{AsyncReadExt, AsyncWriteExt, StreamExt};
 use libp2p::{PeerId, StreamProtocol};
 use parking_lot::Mutex;
@@ -138,8 +138,8 @@ fn cid_from_prefix(prefix: &[u8], data: &[u8]) -> Option<Cid> {
         return None;
     }
     let digest: Vec<u8> = match code {
-        bolt_ipld::KECCAK_256 => alloy_primitives::keccak256(data).to_vec(),
-        bolt_ipld::SHA2_256 => sha2::Sha256::digest(data).to_vec(),
+        borgchain_ipld::KECCAK_256 => alloy_primitives::keccak256(data).to_vec(),
+        borgchain_ipld::SHA2_256 => sha2::Sha256::digest(data).to_vec(),
         _ => return None,
     };
     let mh = multihash::Multihash::<64>::wrap(code, &digest).ok()?;
@@ -280,7 +280,7 @@ impl Bitswap {
                     _ => {}
                 }
             }
-            bolt_primitives::metrics::BITSWAP_SERVED.add(reply.payload.len() as u64);
+            borgchain_primitives::metrics::BITSWAP_SERVED.add(reply.payload.len() as u64);
             tracing::trace!(
                 %peer,
                 blocks = reply.payload.len(),
@@ -452,7 +452,7 @@ impl Bitswap {
         if todo.is_empty() {
             Ok(got)
         } else {
-            bolt_primitives::metrics::BITSWAP_FETCH_FAILURES.inc();
+            borgchain_primitives::metrics::BITSWAP_FETCH_FAILURES.inc();
             Err(FetchError { missing: todo.into_iter().collect() })
         }
     }
@@ -524,9 +524,9 @@ mod tests {
     fn prefix_roundtrip_for_boltchain_codecs() {
         let data = b"hello boltchain".to_vec();
         for cid in [
-            bolt_ipld::sha256_cid(bolt_ipld::RAW, &data),
-            bolt_ipld::sha256_cid(bolt_ipld::DAG_CBOR, &data),
-            bolt_ipld::header_cid(alloy_primitives::keccak256(&data)),
+            borgchain_ipld::sha256_cid(borgchain_ipld::RAW, &data),
+            borgchain_ipld::sha256_cid(borgchain_ipld::DAG_CBOR, &data),
+            borgchain_ipld::header_cid(alloy_primitives::keccak256(&data)),
         ] {
             assert_eq!(cid_from_prefix(&cid_prefix(&cid), &data), Some(cid));
         }

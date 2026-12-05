@@ -16,19 +16,19 @@ use alloy_network::TxSignerSync;
 use alloy_primitives::{Address, Bytes, TxKind, U256};
 use alloy_signer_local::PrivateKeySigner;
 use alloy_sol_types::SolCall;
-use bolt_chain::{Chain, ChainError, pow::MinedOutcome};
-use bolt_net::{NetConfig, NetEvent, NetHandle};
-use bolt_primitives::{
-    Genesis,
-    bls::{BlsSecretKey, dev_key, pubkey_point, signature_point},
-};
-use bolt_rpc::HeadState;
-use bolt_system::{abi::*, addresses::*};
-use bolt_txpool::TxPool;
-use boltchain::{
+use borgchain::{
     miner::MinerConfig,
     validator::{Validator, ValidatorConfig},
 };
+use borgchain_chain::{Chain, ChainError, pow::MinedOutcome};
+use borgchain_net::{NetConfig, NetEvent, NetHandle};
+use borgchain_primitives::{
+    Genesis,
+    bls::{BlsSecretKey, dev_key, pubkey_point, signature_point},
+};
+use borgchain_rpc::HeadState;
+use borgchain_system::{abi::*, addresses::*};
+use borgchain_txpool::TxPool;
 use libp2p::{Multiaddr, identity};
 use std::{sync::Arc, sync::atomic::AtomicBool, time::Duration};
 
@@ -87,7 +87,7 @@ async fn start_net(
     chain: Arc<Chain>,
     boot: Vec<Multiaddr>,
 ) -> (NetHandle, tokio::sync::mpsc::Receiver<NetEvent>) {
-    bolt_net::start(
+    borgchain_net::start(
         NetConfig {
             chain_id: chain.config().chain_id,
             keypair: identity::Keypair::generate_ed25519(),
@@ -99,7 +99,7 @@ async fn start_net(
             relay_server: false,
             agent: String::new(),
         },
-        Arc::new(bolt_sync::ChainBlocks(chain)),
+        Arc::new(borgchain_sync::ChainBlocks(chain)),
     )
     .await
     .unwrap()
@@ -135,7 +135,7 @@ async fn node(
     if boot.len() < 3 {
         boot.push(addr_of(&net).await);
     }
-    let pool = Arc::new(TxPool::new(bolt_txpool::PoolConfig::new(
+    let pool = Arc::new(TxPool::new(borgchain_txpool::PoolConfig::new(
         cfg.chain_id,
         cfg.gas_limit,
         cfg.min_base_fee_wei,
@@ -153,7 +153,7 @@ async fn node(
         miner: miner.map(|beneficiary| MinerConfig {
             beneficiary,
             threads: 1,
-            mode: bolt_pow::Mode::Light,
+            mode: borgchain_pow::Mode::Light,
             extra_data: Bytes::from_static(b"m4.6 test"),
         }),
     };
@@ -195,7 +195,7 @@ fn submit(nodes: &[&Node], tx: &TxEnvelope) {
 
 fn view<C: SolCall>(chain: &Chain, to: Address, c: C) -> C::Return {
     let r = chain.store().reader().unwrap();
-    bolt_system::queries::call(&bolt_store::StateView::latest(&r), 1338, to, c).unwrap()
+    borgchain_system::queries::call(&borgchain_store::StateView::latest(&r), 1338, to, c).unwrap()
 }
 
 /// Copies canonical blocks `from..=to` of `src` into `dst`.
@@ -204,7 +204,7 @@ fn copy_blocks(src: &Chain, dst: &Chain, from: u64, to: u64) {
         let r = src.store().reader().unwrap();
         let b = r.block(n).unwrap().unwrap();
         let root = r.envelope_root(n).unwrap().unwrap();
-        let env = bolt_ipld::Envelope::decode(&r.ipld(&root).unwrap().unwrap()).unwrap();
+        let env = borgchain_ipld::Envelope::decode(&r.ipld(&root).unwrap().unwrap()).unwrap();
         drop(r);
         dst.import_mined_with_cert(&b.header, b.transactions, Some(root), env.qc).unwrap();
     }
@@ -301,7 +301,7 @@ async fn mining_then_stake_finality_then_pos() {
             .unwrap();
         let key = lone.1.seal_key(&parent.hash_slow(), parent.number + 1).unwrap();
         let stop = AtomicBool::new(false);
-        let seal = bolt_pow::seal_hash(&t.header);
+        let seal = borgchain_pow::seal_hash(&t.header);
         let (nonce, _) = lone
             .1
             .pow()
@@ -362,11 +362,11 @@ async fn mining_then_stake_finality_then_pos() {
     }
     // The first PoS block carries the proof that the terminal block is final.
     let root = r.envelope_root(terminal + 1).unwrap().unwrap();
-    let env = bolt_ipld::Envelope::decode(&r.ipld(&root).unwrap().unwrap()).unwrap();
+    let env = borgchain_ipld::Envelope::decode(&r.ipld(&root).unwrap().unwrap()).unwrap();
     assert!(
         matches!(
-            bolt_consensus::decode_cert::<bolt_consensus::BlsScheme>(&env.qc),
-            Some(bolt_consensus::Cert::Epoch(_))
+            borgchain_consensus::decode_cert::<borgchain_consensus::BlsScheme>(&env.qc),
+            Some(borgchain_consensus::Cert::Epoch(_))
         ),
         "first PoS block certifies the terminal block"
     );

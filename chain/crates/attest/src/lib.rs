@@ -1,4 +1,4 @@
-//! TEE attestation for Boltchain's enclave leases (ADR 0013).
+//! TEE attestation for BorgChain's enclave leases (ADR 0013).
 //!
 //! - [`tdx`]: Intel TDX quotes (DCAP v4), verified against [`intel::Collateral`] with the same
 //!   steps and results as the on-chain `TdxVerifier` / `TeeCollateral`. Renters verify locally

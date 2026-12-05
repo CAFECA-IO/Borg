@@ -1,6 +1,6 @@
-//! Borg 鏈的介面層（PLAN §7.1、CHAIN.md）。
+//! BorgChain的介面層（PLAN §7.1、CHAIN.md）。
 //!
-//! [`Chain`] 介面、[`MockChain`]（模擬鏈，單元測試用）與 [`RpcChain`]（Borg 鏈節點，C1 起的開發鏈；
+//! [`Chain`] 介面、[`MockChain`]（模擬鏈，單元測試用）與 [`RpcChain`]（BorgChain節點，C1 起的開發鏈；
 //! `docs/design/CHAIN-C0.md` §7）。
 //! 模擬鏈實作 drone 在 M1 需要的部分：帳戶、餘額、轉帳、交易冪等鍵（`tx.idem_ttl` 30 天內重複的鍵
 //! 不再執行、回傳第一次的結果）、`DirectiveRegistry`（版本單調遞增、主人指令只接受帳戶登錄上的現任主人）、

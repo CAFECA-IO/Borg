@@ -8,17 +8,17 @@
 use alloy_consensus::Header;
 use alloy_primitives::{B256, U256, keccak256};
 use anyhow::{Context, Result, bail};
-use bolt_chain::Chain;
-use bolt_consensus::{AttestCert, AttestVote, AuditCert, AuditVote, VerdictCert, VerdictVote};
-use bolt_ipld::{
+use borgchain_chain::Chain;
+use borgchain_consensus::{AttestCert, AttestVote, AuditCert, AuditVote, VerdictCert, VerdictVote};
+use borgchain_ipld::{
     Cid, Envelope,
     deal::DealIndex,
     history::{EpochIndex, SnapshotRoot, decode_group},
 };
-use bolt_net::{NetEvent, NetHandle};
-use bolt_primitives::bls::{BlsPublicKey, BlsSecretKey};
-use bolt_store::StateView;
-use bolt_system::{abi::*, addresses::*, queries};
+use borgchain_net::{NetEvent, NetHandle};
+use borgchain_primitives::bls::{BlsPublicKey, BlsSecretKey};
+use borgchain_store::StateView;
+use borgchain_system::{abi::*, addresses::*, queries};
 use libp2p::{Multiaddr, PeerId};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
@@ -53,7 +53,7 @@ pub struct VerifierKey {
     #[serde(with = "serde_bytes")]
     pub key: Vec<u8>,
     /// BLS signature over [`verifier_key_msg`].
-    pub sig: bolt_primitives::bls::BlsSignature,
+    pub sig: borgchain_primitives::bls::BlsSignature,
     /// Sender's clock (unix ms), unsigned: makes each re-announcement a new gossip message
     /// (gossipsub drops repeats of a recent message), as in [`SnapshotAnnounce`].
     #[serde(default)]
@@ -67,9 +67,11 @@ pub fn verifier_key_msg(chain_id: u64, id: u32, key: &[u8]) -> Vec<u8> {
 }
 
 /// The verifier encryption key pair of a validator (derived from its BLS secret key).
-pub fn verifier_vault_key(bls: &BlsSecretKey) -> (bolt_vault::SecretKey, bolt_vault::PublicKey) {
+pub fn verifier_vault_key(
+    bls: &BlsSecretKey,
+) -> (borgchain_vault::SecretKey, borgchain_vault::PublicKey) {
     let ikm = keccak256([b"boltchain/verifier-key/v1".as_slice(), &bls.to_bytes()].concat());
-    bolt_vault::SecretKey::derive(ikm.as_slice())
+    borgchain_vault::SecretKey::derive(ikm.as_slice())
 }
 
 /// The disputed job's files re-encrypted for the verifier panel (bolt-vault envelopes that add
@@ -326,7 +328,7 @@ pub trait Judge: Send + Sync + std::fmt::Debug + 'static {
 /// `BOLT_SHARED` (1 when those are the requester's re-encryptions for the panel),
 /// `BOLT_TOKENS_IN`, `BOLT_TOKENS_OUT`, `BOLT_VERIFIER_KEY` (hex X25519 secret key that opens the
 /// shared envelopes), `BOLT_RPC` (this node's JSON-RPC, for `bolt_getBlocks`)); its first output
-/// line decides: `fault`, `ok`, anything else abstains. `boltchain judge` is such a program.
+/// line decides: `fault`, `ok`, anything else abstains. `borgchain judge` is such a program.
 #[derive(Debug)]
 pub struct CommandJudge {
     /// Command line.
@@ -504,7 +506,7 @@ impl Storage {
     /// storage providers for [`HOSTED_FOR`], so they can fetch the deal (ADR 0014).
     pub fn host(&self, root: Cid, blocks: &[(Cid, Vec<u8>)]) -> Result<()> {
         for (c, b) in blocks {
-            let got = bolt_ipld::sha256_cid(c.codec(), b);
+            let got = borgchain_ipld::sha256_cid(c.codec(), b);
             if got != *c {
                 bail!("block does not match {c}");
             }
@@ -767,7 +769,7 @@ impl Storage {
                     "storage audit certified"
                 );
                 st.certified.insert((vote.epoch, vote.task));
-                bolt_primitives::metrics::AUDITS_CERTIFIED.inc();
+                borgchain_primitives::metrics::AUDITS_CERTIFIED.inc();
                 let epoch = vote.epoch;
                 st.votes.retain(|(e, _, _), _| *e + 2 > epoch);
                 drop(st);
@@ -852,7 +854,7 @@ impl Storage {
             for (m, k) in todo {
                 let vote = AuditVote::sign(&self.cfg.keys[k], chain_id, epoch, task16, passed, m);
                 self.state.lock().audited.insert((epoch, task16, m));
-                bolt_primitives::metrics::AUDIT_VOTES.inc();
+                borgchain_primitives::metrics::AUDIT_VOTES.inc();
                 let _ = self.net.publish_storage(StorageMsg::Audit(vote.clone()).encode()).await;
                 self.add_vote(vote)?;
             }
@@ -918,7 +920,8 @@ impl Storage {
         let pk =
             keys.pubkeys.get(..48).map(BlsPublicKey::from_slice).context("unknown validator")?;
         let chain_id = self.chain.config().chain_id;
-        if !bolt_primitives::bls::verify(&pk, &verifier_key_msg(chain_id, k.id, &key), &k.sig) {
+        if !borgchain_primitives::bls::verify(&pk, &verifier_key_msg(chain_id, k.id, &key), &k.sig)
+        {
             bail!("bad signature on the verifier key of validator {}", k.id);
         }
         self.state.lock().verifier_keys.insert(k.id, key);
@@ -1173,7 +1176,7 @@ impl Storage {
     async fn attest_round(&self) -> Result<()> {
         let chain_id = self.chain.config().chain_id;
         let head = self.chain.head()?.number;
-        if !bolt_primitives::forks::active(chain_id, bolt_primitives::forks::TEE, head) {
+        if !borgchain_primitives::forks::active(chain_id, borgchain_primitives::forks::TEE, head) {
             return Ok(());
         }
         let count = view(&self.chain, LEASES, IEnclaveLease::requestCountCall {})?.to::<u64>();
@@ -1271,7 +1274,7 @@ impl Storage {
             let idx = DealIndex::decode(&got[&root]).ok()?;
             let Some((group, pos)) = idx.locate(index) else { return Some(None) };
             let got = get_or_fetch(&self.chain, &self.net, &[group], &hint).await.ok()?;
-            let list = bolt_ipld::deal::decode_group(&got[&group]).ok()?;
+            let list = borgchain_ipld::deal::decode_group(&got[&group]).ok()?;
             list.get(pos).copied().map(Some)
         }
         .await;
@@ -1382,7 +1385,7 @@ impl Storage {
         let groups = get_or_fetch(&self.chain, &self.net, &idx.groups, peers).await?;
         let mut leaves = Vec::new();
         for g in &idx.groups {
-            leaves.extend(bolt_ipld::deal::decode_group(&groups[g])?);
+            leaves.extend(borgchain_ipld::deal::decode_group(&groups[g])?);
         }
         if leaves.len() as u64 != idx.count {
             bail!("deal index lists {} blocks, says {}", leaves.len(), idx.count);
@@ -1452,7 +1455,7 @@ impl Storage {
             if idx.is_empty() {
                 continue;
             }
-            let who = bolt_system::history::assignees(&idx, &validators, &storage);
+            let who = borgchain_system::history::assignees(&idx, &validators, &storage);
             if who.iter().any(|id| mine.contains_key(id)) {
                 let cid = Cid::try_from(idx.as_ref()).context("epoch index cid")?;
                 self.ensure_epoch(cid).await?;
@@ -1460,7 +1463,7 @@ impl Storage {
                 let chain = self.chain.clone();
                 let n = tokio::task::spawn_blocking(move || chain.prune_epoch(e)).await??;
                 if n > 0 {
-                    bolt_primitives::metrics::BLOCKS_PRUNED.add(n);
+                    borgchain_primitives::metrics::BLOCKS_PRUNED.add(n);
                     tracing::info!(epoch = e, blocks = n, "pruned history");
                 }
                 self.state.lock().pruned.insert(e);
@@ -1507,7 +1510,7 @@ pub struct RpcHost {
     pub rt: tokio::runtime::Handle,
 }
 
-impl bolt_rpc::BlockHost for RpcHost {
+impl borgchain_rpc::BlockHost for RpcHost {
     fn host(&self, root: String, blocks: Vec<(String, Vec<u8>)>) -> Result<(), String> {
         let root: Cid = root.parse().map_err(|e| format!("root: {e}"))?;
         let blocks = blocks

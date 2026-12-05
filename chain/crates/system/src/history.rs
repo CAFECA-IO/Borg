@@ -2,7 +2,9 @@
 //! computes the same assignments, tasks and panels.
 
 use alloy_primitives::{B256, keccak256};
-use bolt_primitives::params::{AUDIT_PANEL, AUDIT_TASKS, HISTORY_REPLICATION, STORAGE_REPLICATION};
+use borgchain_primitives::params::{
+    AUDIT_PANEL, AUDIT_TASKS, HISTORY_REPLICATION, STORAGE_REPLICATION,
+};
 
 /// The providers that keep epoch `index_cid`'s data: [`HISTORY_REPLICATION`] validators and, in
 /// addition, [`STORAGE_REPLICATION`] storage providers without stake (ADR 0012), each chosen by
@@ -101,7 +103,7 @@ mod tests {
     #[test]
     fn storage_providers_add_copies_without_displacing_validators() {
         let vals: Vec<u32> = (1..=100).collect();
-        let base = bolt_primitives::params::STORAGE_ID_BASE;
+        let base = borgchain_primitives::params::STORAGE_ID_BASE;
         let storage: Vec<u32> = (0..1000).map(|i| base + i).collect();
         let only_vals = assignees(b"cid-1", &vals, &[]);
         let both = assignees(b"cid-1", &vals, &storage);

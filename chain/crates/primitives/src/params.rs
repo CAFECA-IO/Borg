@@ -1,11 +1,11 @@
-//! Protocol constants for Boltchain.
+//! Protocol constants for BorgChain.
 //!
 //! Values that governance may tune live in `ParamRegistry` on chain; the constants here are
 //! either immutable protocol rules or the genesis defaults for those tunable parameters.
 
 use alloy_primitives::U256;
 
-/// EIP-155 chain id. Boltchain is the successor chain of iSunCoin Mainnet and keeps its id.
+/// EIP-155 chain id. BorgChain is the successor chain of iSunCoin Mainnet and keeps its id.
 pub const CHAIN_ID: u64 = 8017;
 
 /// Slot length in seconds.

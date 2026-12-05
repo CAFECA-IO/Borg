@@ -24,8 +24,8 @@ curl -s 127.0.0.1:9017/health               # 節點 i 的 metrics 在 9016+i
 
 ```sh
 for i in 1 2 3 4; do for k in ~/boltchain/n$i/keys/v*.json; do
-  ~/boltchain/bin/boltchain wallet stake --wallet ~/boltchain/n$i/wallet.json --key $k --amount 2000 --rpc http://127.0.0.1:$((8544+i))
-  ~/boltchain/bin/boltchain wallet set-peer --wallet ~/boltchain/n$i/wallet.json --key $k \
+  ~/boltchain/bin/borgchain wallet stake --wallet ~/boltchain/n$i/wallet.json --key $k --amount 2000 --rpc http://127.0.0.1:$((8544+i))
+  ~/boltchain/bin/borgchain wallet set-peer --wallet ~/boltchain/n$i/wallet.json --key $k \
     --node-key ~/boltchain/n$i/data/node.key --rpc http://127.0.0.1:$((8544+i))
 done; done
 ```

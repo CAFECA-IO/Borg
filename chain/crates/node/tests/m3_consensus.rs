@@ -3,11 +3,11 @@
 //! Two of them are stopped; the remaining five (> 2/3) keep finalizing blocks. A follower that is
 //! not a validator accepts blocks only with a valid finality proof and ends on the same head.
 
-use bolt_chain::Chain;
-use bolt_net::{NetConfig, NetEvent, NetHandle};
-use bolt_primitives::{Genesis, bls::dev_key};
-use bolt_sync::{ChainBlocks, Follower};
-use boltchain::validator::{Finality, Validator, ValidatorConfig};
+use borgchain::validator::{Finality, Validator, ValidatorConfig};
+use borgchain_chain::Chain;
+use borgchain_net::{NetConfig, NetEvent, NetHandle};
+use borgchain_primitives::{Genesis, bls::dev_key};
+use borgchain_sync::{ChainBlocks, Follower};
 use libp2p::{Multiaddr, identity};
 use std::{sync::Arc, time::Duration};
 
@@ -19,7 +19,7 @@ async fn start_net(
     chain: Arc<Chain>,
     boot: Vec<Multiaddr>,
 ) -> (NetHandle, tokio::sync::mpsc::Receiver<NetEvent>) {
-    bolt_net::start(
+    borgchain_net::start(
         NetConfig {
             chain_id: chain.config().chain_id,
             keypair: identity::Keypair::generate_ed25519(),
@@ -87,7 +87,7 @@ async fn seven_validators_survive_two_failures() {
         if boot.len() < 2 {
             boot.push(addr_of(&net).await);
         }
-        let pool = Arc::new(bolt_txpool::TxPool::new(bolt_txpool::PoolConfig::new(
+        let pool = Arc::new(borgchain_txpool::TxPool::new(borgchain_txpool::PoolConfig::new(
             cfg.chain_id,
             cfg.gas_limit,
             cfg.min_base_fee_wei,

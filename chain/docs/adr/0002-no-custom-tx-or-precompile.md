@@ -4,7 +4,7 @@
 
 ## 決定
 
-Boltchain 維持純 Osaka 的 EVM 等價性。質押、罰沒證據、共識證明、VRF 種子、CID 驗證，
+BorgChain 維持純 Osaka 的 EVM 等價性。質押、罰沒證據、共識證明、VRF 種子、CID 驗證，
 都用系統合約加上既有的預編譯（EIP-2537 BLS、0x02 SHA-256、EIP-4788 環形緩衝）完成。
 
 不做任何「在 EVM 內依 CID 讀取 IPFS 內容」的功能：執行結果會取決於節點當下抓不抓得到資料，

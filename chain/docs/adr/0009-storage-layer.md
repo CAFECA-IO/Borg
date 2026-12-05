@@ -69,7 +69,7 @@ IPFS 讓區塊天然可以被任何人取得與驗證，但必須有人真的保
   - **審計小組**：本 epoch 委員會中最多 16 位不重複的成員
   - **16 個任務**：每個任務是（舊 epoch、該 epoch 的一位被指派者、其中一個區塊）
 - **提供者的義務**：每位驗證者的 owner 用 `HistoryRegistry.setPeer(id, peerId)` 公布提供資料的節點。
-  - 產生交易內容：`boltchain keys set-peer-tx`
+  - 產生交易內容：`borgchain keys set-peer-tx`
   - 沒有公布的提供者一律抽查失敗
 - **審計者的做法**：
   - 對每個任務，只向提供者公布的 peer 以 Bitswap 要抽中區塊的第一個 body 分塊；空區塊則要它的 envelope。
@@ -94,7 +94,7 @@ IPFS 讓區塊天然可以被任何人取得與驗證，但必須有人真的保
   - `GET /history/epoch/<n>.car`：從鏈上的索引直接找到 epoch
 - CAR 走訪會跟隨所有 dag-cbor 連結，但不跟隨 envelope 的 `parent`，所以一個 epoch 的索引剛好匯出這個 epoch。
 - 內容全部以 CID 自我驗證，使用者不需要信任閘道。
-- 離線匯出：`boltchain history export --epoch <n>`，產生的檔案可以直接 `ipfs dag import`。
+- 離線匯出：`borgchain history export --epoch <n>`，產生的檔案可以直接 `ipfs dag import`。
 
 ## 後果
 

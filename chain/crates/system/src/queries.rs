@@ -3,8 +3,8 @@
 use crate::{abi::*, addresses::*, committee::Committee};
 use alloy_primitives::{Address, B256, Bytes, U256, keccak256};
 use alloy_sol_types::SolCall;
-use bolt_exec::{BlockInput, ViewError, view_call};
-use bolt_primitives::bls::BlsPublicKey;
+use borgchain_exec::{BlockInput, ViewError, view_call};
+use borgchain_primitives::bls::BlsPublicKey;
 use revm::{DatabaseRef, database::WrapDatabaseRef};
 
 /// Why a query failed.
@@ -153,14 +153,14 @@ where
 
 /// Consensus phase in the state of a block being executed.
 pub(crate) fn phase_in<D: DatabaseRef>(
-    exec: &mut bolt_exec::BlockExecutor<D>,
-) -> Result<crate::Phase, bolt_exec::block::BlockError<D::Error>>
+    exec: &mut borgchain_exec::BlockExecutor<D>,
+) -> Result<crate::Phase, borgchain_exec::block::BlockError<D::Error>>
 where
     D::Error: std::error::Error + Send + Sync + 'static,
 {
     let out = exec.view_call(CONSENSUS, IConsensusRegistry::phaseCall {}.abi_encode().into())?;
     let p = IConsensusRegistry::phaseCall::abi_decode_returns(&out)
-        .map_err(|e| bolt_exec::block::BlockError::Evm(format!("decode phase: {e}")))?;
+        .map_err(|e| borgchain_exec::block::BlockError::Evm(format!("decode phase: {e}")))?;
     Ok(crate::Phase {
         checkpoint_epoch: p.checkpointScheduled.then_some(p.checkpointEpoch),
         pos_epoch: p.posScheduled.then_some(p.posEpoch),

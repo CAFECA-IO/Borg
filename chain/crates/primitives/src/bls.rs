@@ -65,7 +65,7 @@ impl BlsSecretKey {
 
 fn getrandom(buf: &mut [u8]) {
     use std::io::Read;
-    // /dev/urandom is available on every platform Boltchain targets (Linux, macOS).
+    // /dev/urandom is available on every platform BorgChain targets (Linux, macOS).
     std::fs::File::open("/dev/urandom")
         .and_then(|mut f| f.read_exact(buf))
         .expect("reading /dev/urandom");

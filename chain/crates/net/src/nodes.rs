@@ -1,4 +1,4 @@
-//! Node census: which Boltchain nodes are online, the software they run, and a public address to
+//! Node census: which BorgChain nodes are online, the software they run, and a public address to
 //! locate them by (the explorer turns it into a country).
 //!
 //! Two sources:
@@ -39,7 +39,7 @@ pub struct NodeInfo {
     /// The author's peer id (must match the gossip author; keeps identical heartbeats of two
     /// nodes from sharing a message id).
     pub peer: serde_bytes::ByteBuf,
-    /// Software, e.g. `boltchain/v0.1.0-c01aee5`.
+    /// Software, e.g. `borgchain/v0.1.0-c01aee5`.
     pub agent: String,
     /// Public addresses (multiaddr bytes), at most 8.
     pub addrs: Vec<serde_bytes::ByteBuf>,
@@ -68,7 +68,7 @@ impl NodeInfo {
 pub struct NodeRecord {
     /// Peer id.
     pub peer: PeerId,
-    /// Software, e.g. `boltchain/v0.1.0-c01aee5` (first word of the identify agent string).
+    /// Software, e.g. `borgchain/v0.1.0-c01aee5` (first word of the identify agent string).
     pub version: String,
     /// Public IP addresses, best first (seen by this node before claimed by the node).
     pub ips: Vec<IpAddr>,
@@ -97,7 +97,7 @@ pub(crate) fn now_secs() -> u64 {
         .unwrap_or(0)
 }
 
-/// Software name in an identify agent string (`boltchain/v0.1.0-abc fork/…` → its first word).
+/// Software name in an identify agent string (`borgchain/v0.1.0-abc fork/…` → its first word).
 pub fn version_of(agent: &str) -> String {
     agent.split_whitespace().next().unwrap_or("").chars().take(64).collect()
 }
@@ -291,11 +291,11 @@ mod tests {
     fn census_merges_sources_and_limits_heartbeats() {
         let book = NodeBook::default();
         let (a, b) = (PeerId::random(), PeerId::random());
-        book.observe_peer(a, "boltchain/v0.1.0-abc fork/12-0", None, &[ma("/ip4/127.0.0.1/tcp/1")]);
+        book.observe_peer(a, "borgchain/v0.1.0-abc fork/12-0", None, &[ma("/ip4/127.0.0.1/tcp/1")]);
         let info = |ip: &str| NodeInfo {
             v: 1,
             peer: serde_bytes::ByteBuf::from(a.to_bytes()),
-            agent: "boltchain/v0.1.0-abc fork/12-0".into(),
+            agent: "borgchain/v0.1.0-abc fork/12-0".into(),
             addrs: vec![serde_bytes::ByteBuf::from(ma(&format!("/ip4/{ip}/tcp/8017")).to_vec())],
             at: now_secs(),
         };
@@ -310,14 +310,14 @@ mod tests {
         let stale =
             NodeInfo { at: 1, peer: serde_bytes::ByteBuf::from(c.to_bytes()), ..info("1.1.1.1") };
         assert!(!book.heartbeat(c, &stale), "stale");
-        book.set_local(PeerId::random(), "boltchain/v0.1.0-def fork/12-0", &[]);
+        book.set_local(PeerId::random(), "borgchain/v0.1.0-def fork/12-0", &[]);
         let n = book.nodes();
         assert_eq!(n.len(), 3);
         let ra = n.iter().find(|r| r.peer == a).unwrap();
-        assert_eq!((ra.version.as_str(), ra.direct), ("boltchain/v0.1.0-abc", true));
+        assert_eq!((ra.version.as_str(), ra.direct), ("borgchain/v0.1.0-abc", true));
         assert_eq!(ra.ips, vec!["8.8.8.8".parse::<IpAddr>().unwrap()]);
         // A seen address comes before a claimed one.
-        book.observe_peer(b, "boltchain/v0.1.0-abc", Some("5.5.5.5".parse().unwrap()), &[]);
+        book.observe_peer(b, "borgchain/v0.1.0-abc", Some("5.5.5.5".parse().unwrap()), &[]);
         let rb = book.nodes().into_iter().find(|r| r.peer == b).unwrap();
         assert_eq!(rb.ips[0], "5.5.5.5".parse::<IpAddr>().unwrap());
         assert!(NodeInfo::decode(&vec![0u8; MAX_INFO_BYTES + 1]).is_none());

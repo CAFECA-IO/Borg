@@ -2,10 +2,10 @@
 //! line in the log every minute, so testnet operators see what their node is doing.
 
 use anyhow::Result;
-use bolt_chain::Chain;
-use bolt_net::NetHandle;
-use bolt_primitives::metrics;
-use bolt_txpool::TxPool;
+use borgchain_chain::Chain;
+use borgchain_net::NetHandle;
+use borgchain_primitives::metrics;
+use borgchain_txpool::TxPool;
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 /// Node state sampled for gauges.

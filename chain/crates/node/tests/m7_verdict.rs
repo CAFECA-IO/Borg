@@ -10,22 +10,22 @@ use alloy_network::TxSignerSync;
 use alloy_primitives::{Address, Bytes, TxKind, U256};
 use alloy_signer_local::PrivateKeySigner;
 use alloy_sol_types::SolCall;
-use bolt_chain::Chain;
-use bolt_net::{NetConfig, NetEvent, NetHandle};
-use bolt_primitives::{
+use borgchain::{
+    storage::{DisputedJob, Judge, Storage, StorageConfig},
+    validator::{Validator, ValidatorConfig},
+};
+use borgchain_chain::Chain;
+use borgchain_net::{NetConfig, NetEvent, NetHandle};
+use borgchain_primitives::{
     Genesis,
     bls::{BlsSecretKey, dev_eth_key, dev_key},
     genesis::GenesisAccount,
 };
-use bolt_rpc::HeadState;
-use bolt_store::StateView;
-use bolt_sync::ChainBlocks;
-use bolt_system::{abi::*, addresses::*, queries};
-use bolt_txpool::TxPool;
-use boltchain::{
-    storage::{DisputedJob, Judge, Storage, StorageConfig},
-    validator::{Validator, ValidatorConfig},
-};
+use borgchain_rpc::HeadState;
+use borgchain_store::StateView;
+use borgchain_sync::ChainBlocks;
+use borgchain_system::{abi::*, addresses::*, queries};
+use borgchain_txpool::TxPool;
 use libp2p::{Multiaddr, identity};
 use std::{sync::Arc, time::Duration};
 
@@ -58,7 +58,7 @@ async fn start_net(
     chain: Arc<Chain>,
     boot: Vec<Multiaddr>,
 ) -> (NetHandle, tokio::sync::mpsc::Receiver<NetEvent>) {
-    bolt_net::start(
+    borgchain_net::start(
         NetConfig {
             chain_id: chain.config().chain_id,
             keypair: identity::Keypair::generate_ed25519(),
@@ -166,9 +166,9 @@ async fn a_dispute_is_decided_by_the_verifier_panel() {
         let cfg = chain.config().clone();
         let (net, events) = start_net(chain.clone(), boot.clone()).await;
         boot.push(addr_of(&net).await);
-        let (events, srx) = boltchain::storage::split(events);
+        let (events, srx) = borgchain::storage::split(events);
         let keys: Vec<BlsSecretKey> = ids.iter().map(|i| dev_key(*i)).collect();
-        let pool = Arc::new(TxPool::new(bolt_txpool::PoolConfig::new(
+        let pool = Arc::new(TxPool::new(borgchain_txpool::PoolConfig::new(
             cfg.chain_id,
             cfg.gas_limit,
             cfg.min_base_fee_wei,

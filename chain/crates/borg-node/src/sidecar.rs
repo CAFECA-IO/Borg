@@ -1,5 +1,5 @@
 //! The validator's Borg extension (C1.5): inclusion receipts and beacon shares, plugged into
-//! Boltchain's validator loop through `boltchain::validator::Extension`.
+//! BorgChain's validator loop through `borgchain::validator::Extension`.
 //!
 //! - Every Vinculum submission that enters this node's pool gets a receipt, gossiped on the
 //!   consensus topic ([`crate::receipts::MAGIC`] messages); other validators' receipts are kept and
@@ -20,9 +20,9 @@ use alloy_network::TxSignerSync;
 use alloy_primitives::{Address, B256, Bytes, TxKind, U256};
 use alloy_signer_local::PrivateKeySigner;
 use alloy_sol_types::SolCall;
-use bolt_chain::Chain;
-use bolt_exec::hooks::{CallInfo, CallResult, ProtocolHooks, ReadOnly};
 use borg_protocol::abi::IBorgProtocol as I;
+use borgchain_chain::Chain;
+use borgchain_exec::hooks::{CallInfo, CallResult, ProtocolHooks, ReadOnly};
 use std::collections::HashSet;
 use std::sync::Mutex;
 
@@ -317,7 +317,7 @@ impl Sidecar {
     }
 }
 
-impl boltchain::validator::Extension for Sidecar {
+impl borgchain::validator::Extension for Sidecar {
     fn on_tx(&self, chain: &Chain, raw: &[u8]) -> Vec<Vec<u8>> {
         let head = Self::head(chain);
         let Ok(mut b) = self.book.lock() else { return vec![] };

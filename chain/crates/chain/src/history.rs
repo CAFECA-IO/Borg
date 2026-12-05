@@ -4,12 +4,12 @@
 use crate::{Chain, ChainError, Result};
 use alloy_consensus::{Header, transaction::SignerRecoverable};
 use alloy_primitives::{Address, B256, U256};
-use bolt_ipld::{
+use borgchain_ipld::{
     Cid, Envelope,
     history::{SnapshotRoot, decode_accounts},
 };
-use bolt_primitives::params::MAX_REORG_DEPTH;
-use bolt_store::StoredBlock;
+use borgchain_primitives::params::MAX_REORG_DEPTH;
+use borgchain_store::StoredBlock;
 use std::collections::HashSet;
 
 /// Snapshots kept by each node (older ones are deleted once a new one is complete).
@@ -95,7 +95,7 @@ impl Chain {
             });
             let mut batch = Vec::new();
             let mut size = 0usize;
-            let root = bolt_store::build_snapshot(
+            let root = borgchain_store::build_snapshot(
                 &r,
                 self.config.chain_id,
                 &header,
@@ -107,7 +107,7 @@ impl Chain {
                     if size > 32 << 20 {
                         size = 0;
                         tx.send(std::mem::take(&mut batch))
-                            .map_err(|_| bolt_store::StoreError::Corrupt("snapshot writer"))?;
+                            .map_err(|_| borgchain_store::StoreError::Corrupt("snapshot writer"))?;
                     }
                     Ok(())
                 },
@@ -146,7 +146,7 @@ impl Chain {
         }
         w.set_snapshot_roots(&roots)?;
         w.commit()?;
-        bolt_primitives::metrics::SNAPSHOTS.inc();
+        borgchain_primitives::metrics::SNAPSHOTS.inc();
         tracing::info!(
             number,
             %root,
@@ -194,7 +194,7 @@ impl Chain {
         }
         let env = Envelope::decode(&get(&snap.envelope).ok_or(corrupt("envelope missing"))?)
             .map_err(|_| corrupt("envelope"))?;
-        let block = bolt_ipld::decode_block(env, get).map_err(|e| corrupt(&e.to_string()))?;
+        let block = borgchain_ipld::decode_block(env, get).map_err(|e| corrupt(&e.to_string()))?;
         let header = block.header.clone();
         if header.hash_slow() != *trusted || header.number != snap.number {
             return Err(corrupt("header does not match the trusted hash"));
@@ -227,14 +227,14 @@ impl Chain {
         let mut accounts = Vec::with_capacity(snap.accounts.len());
         for c in &snap.accounts {
             let b = get(c).ok_or(corrupt("chunk missing"))?;
-            bolt_ipld::verify(c, &b).map_err(|_| corrupt("chunk hash"))?;
+            borgchain_ipld::verify(c, &b).map_err(|_| corrupt("chunk hash"))?;
             decode_accounts(&b).map_err(|_| corrupt("chunk"))?;
             accounts.push(b);
         }
         let mut codes = Vec::with_capacity(snap.codes.len());
         for c in &snap.codes {
             let b = get(c).ok_or(corrupt("code chunk missing"))?;
-            bolt_ipld::verify(c, &b).map_err(|_| corrupt("code chunk hash"))?;
+            borgchain_ipld::verify(c, &b).map_err(|_| corrupt("code chunk hash"))?;
             codes.push(b);
         }
         drop(r);

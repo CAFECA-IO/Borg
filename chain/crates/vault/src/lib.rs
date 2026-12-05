@@ -1,4 +1,4 @@
-//! Boltchain Vault (ADR 0011): a file is padded, cut into chunks, each chunk encrypted
+//! BorgChain Vault (ADR 0011): a file is padded, cut into chunks, each chunk encrypted
 //! (XChaCha20-Poly1305), the ciphertext erasure-coded (Reed-Solomon, `k` data + `m` parity
 //! shards per stripe) and every shard stored as an IPFS raw block. A manifest listing the shards
 //! (and the file name, type and size) is encrypted with the same content key. The content key is

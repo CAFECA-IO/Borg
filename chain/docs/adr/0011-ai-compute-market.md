@@ -8,7 +8,7 @@
 
 ## 目標
 
-Boltchain 要成為 AI 算力的 Airbnb：
+BorgChain 要成為 AI 算力的 Airbnb：
 
 - 委託者付 BOLT，請別人的機器跑 AI 推論，依消耗的 AI tokens 計價。
 - 執行者提供機器，完成工作就拿到 BOLT。
@@ -73,7 +73,7 @@ Boltchain 要成為 AI 算力的 Airbnb：
   3. TEE 等級（之後）：支援機密運算的 GPU 附上遠端證明，只接受有證明的執行者。這一級連執行者本人也看不到明文。
 - **限制要寫清楚**：沒有 TEE 時，執行者為了計算一定看得到明文。「只有委託者與執行者能解讀」在儲存與傳輸上可以做到；對執行者的信任則靠信譽、押金與 TEE。
 
-### 5. 加密切片儲存（Boltchain Vault 格式）
+### 5. 加密切片儲存（BorgChain Vault 格式）
 
 **`file_operator.ts` 現況**（CAFECA-IO/SwarmStorage）：
 
@@ -101,7 +101,7 @@ Boltchain 要成為 AI 算力的 Airbnb：
 
 ### 6. 工作流程
 
-1. **註冊**：執行者用 `boltchain provider init` 偵測 GPU、跑基準測試，產生加密金鑰，簽署註冊資料；由中繼代送或自己送。
+1. **註冊**：執行者用 `borgchain provider init` 偵測 GPU、跑基準測試，產生加密金鑰，簽署註冊資料；由中繼代送或自己送。
 2. **委託**：委託者存入託管款（上限 = 最大 token 數 × 單價），指定模型（模型登記表的 ID）、截止時間、最低信譽。
 3. **配對**：
    - 執行者在 gossip topic `/bolt/<chain>/compute` 公布報價與可用容量。
@@ -128,14 +128,14 @@ Boltchain 要成為 AI 算力的 Airbnb：
 
 ## 實作紀錄：命令列、檔案分享與判定程式（2026-09-26）
 
-**執行者**（`boltchain provider`）
+**執行者**（`borgchain provider`）
 
-- `register`：在 `ComputeMarket` 登記，公布加密金鑰（由帳戶私鑰衍生，與 `boltchain storage` 相同）。
+- `register`：在 `ComputeMarket` 登記，公布加密金鑰（由帳戶私鑰衍生，與 `borgchain storage` 相同）。
 - `run --backend <URL> --model <id>=<名稱>`：接受指定給自己、且模型有對應的工作；經由自己的節點（`--rpc-storage`）取得並解密輸入，呼叫 OpenAI 相容的後端（llama.cpp 的 `llama-server`、Ollama、vLLM），把回應加密給委託者與自己後交付；token 數取自後端的 `usage`，並以工作的上限為界。
 - `status`、`collect`（結算已過爭議窗口的工作並提領）。
 - 目前執行者自己付 gas；零 BOLT 的簽名路徑（`acceptFor`、`deliverFor`）已在合約中，中繼服務尚未完成。
 
-**委託者**（`boltchain job`）
+**委託者**（`borgchain job`）
 
 - `post --provider <地址> --model <id> --prompt <文字>`（或 `--input` 指定 OpenAI 格式的請求）：加密給執行者與自己，交給自己的節點，第一次使用時登記自己的加密金鑰，託管最大費用。
 - `status`、`result`（取回並解密，印出回答）、`approve`（核可並付款）、`dispute`、`share`、`refund`、`withdraw`。
@@ -147,7 +147,7 @@ Boltchain 要成為 AI 算力的 Airbnb：
 - 小組指派後，委託者執行 `job share`：用自己的內容金鑰替輸入、輸出與理由各做一份加入小組成員為收件人的新 envelope（不必重新上傳資料），交給自己的節點，並以帳戶私鑰簽署後廣播（`DisputeShare`，RPC `bolt_shareDispute`）。節點驗證簽署者就是該工作的委託者。
 - 委託者不分享，小組無法判定，爭議 7 天後判執行者勝。
 
-**判定程式**（`boltchain judge`，給 `--verifier-cmd` 使用）
+**判定程式**（`borgchain judge`，給 `--verifier-cmd` 使用）
 
 - 節點以 `sh -c` 執行判定命令，環境變數帶入工作資料、分享後的 CID、這個節點其中一個席位的加密私鑰（`BOLT_VERIFIER_KEY`）與節點的 RPC 位址。
 - 判定規則（第一版）：
@@ -158,15 +158,15 @@ Boltchain 要成為 AI 算力的 Airbnb：
   5. 其他：執行者沒錯。
 - 限制：不同 GPU、不同量化的同一模型輸出會不同；相似度門檻要依實際模型與題型調整。之後改用 logits 比對（ADR 0011 原設計）或 TEE（ADR 0013）。
 
-**測試**：`m7_compute` 在開發鏈上跑完整流程：執行者登記、委託、以模擬後端執行與交付、委託者讀回並付款；第二筆工作被爭議，委託者分享檔案，小組成員以 `boltchain judge` 在另一個回答不同的後端重跑，判定執行者有錯，委託者拿回款項、執行者被罰押金。
+**測試**：`m7_compute` 在開發鏈上跑完整流程：執行者登記、委託、以模擬後端執行與交付、委託者讀回並付款；第二筆工作被爭議，委託者分享檔案，小組成員以 `borgchain judge` 在另一個回答不同的後端重跑，判定執行者有錯，委託者拿回款項、執行者被罰押金。
 
 ## 實作紀錄：中繼、開放承接、模型登記、log-probability 判定、瀏覽器（2026-10-14）
 
 - **中繼**：節點加 `--relay-wallet <帳戶檔> --relay-min-fee <BOLT>` 就開放 `bolt_relay`。它只代送認得的呼叫（`ComputeMarket` 的 `registerFor`、`acceptFor`、`deliverFor`、`settle`、`payout`；`EnclaveLease` 的 `checkpoint`、`activate`、`payout`），費用低於下限、或 `eth_estimateGas` 顯示會失敗的都拒絕，壞請求不花中繼的錢。執行者端 `provider register|run --relay <URL> --relay-fee <BOLT>`。
 - **中繼費**：`acceptFor` 簽 `(id, fee)`、`deliverFor` 簽 `(id, output, tokensIn, tokensOut, fee)`；代送者與費用記在 `relays[id]`（上限 0.1 BOLT），結算時先從工作款項付給中繼，剩下的才給執行者；工作沒有結算（退款、裁決執行者有錯）就不付，中繼承擔與執行者相同的風險。
 - **開放承接**：`job post` 不給 `--provider` 就是開放工作，輸入只加密給委託者；任何登記的執行者都能接（`provider run --open --min-price-in/out`），接單後委託者的 `job post --wait` / `job watch` 用 `add_recipient` 把執行者加為收件人並 `shareInput`。執行者發現輸入還讀不到時會稍後重試。
-- **ModelRegistry**（`0xB017…0007`）：任何人登記模型（名稱、權重 CID、tokenizer、執行環境、參數量、建議 VRAM），同一組權重 / tokenizer / 執行環境不能重複登記，執行者可以宣告支援（`setSupport`）。`post` 要求模型已登記。命令列 `boltchain model register|list|support`。
-- **log-probability 判定**：執行者預設要求後端回傳每個輸出 token 的 top-5 log-probability 並交付；`boltchain judge` 先檢查聲稱的 token 數不超過列出的數量、token 拼起來等於答案，再以貪婪解碼重跑，比對 top-k 重疊（預設 ≥ 0.5）、平均 log-probability 差距（≤ 1.0）與第一個分歧處的差距（`--tie-gap` 2.0，處理近乎平手的 token）。`job post --logprobs` 讓缺少 log-probability 的交付在爭議中直接判錯。
+- **ModelRegistry**（`0xB017…0007`）：任何人登記模型（名稱、權重 CID、tokenizer、執行環境、參數量、建議 VRAM），同一組權重 / tokenizer / 執行環境不能重複登記，執行者可以宣告支援（`setSupport`）。`post` 要求模型已登記。命令列 `borgchain model register|list|support`。
+- **log-probability 判定**：執行者預設要求後端回傳每個輸出 token 的 top-5 log-probability 並交付；`borgchain judge` 先檢查聲稱的 token 數不超過列出的數量、token 拼起來等於答案，再以貪婪解碼重跑，比對 top-k 重疊（預設 ≥ 0.5）、平均 log-probability 差距（≤ 1.0）與第一個分歧處的差距（`--tie-gap` 2.0，處理近乎平手的 token）。`job post --logprobs` 讓缺少 log-probability 的交付在爭議中直接判錯。
 - **瀏覽器**：「AI 推論」頁列出模型、執行者（從最近 500 件工作整理）、工作與工作詳細頁。節點設定了 CAFECA 錢包時可以直接發出工作：提示在瀏覽器內以 bolt-vault（WASM，約 350 KB，`scripts/build-vault-wasm.sh`）加密給委託者在瀏覽器保存的 X25519 金鑰與指定的執行者，區塊交給節點保存（`POST /api/compute/host`），以 CAFECA 頻道送出 `setEncryptionKey`（需要時）與 `post`；結果在瀏覽器內解密（`GET /api/compute/blocks`）。網頁只能發出指定執行者的工作，開放工作要用命令列（需要監看接單）。
 - **部署**：新版 `ComputeMarket` 與 `ModelRegistry` 在開發鏈與主網的 genesis；公開測試網在第 233401 塊的硬分叉 `tee` 換上（`relays` 放在儲存佈局最後，舊工作照常結算，有測試）。
 - **測試**：`m7_compute`（零 BOLT 執行者經中繼登記、接開放工作、交付附 log-probability 的結果，中繼與執行者的收款）、`m7_verdict`、合約測試 `relayers_of_signed_actions_are_paid_from_the_job`、`jobs_name_a_registered_model`、`the_testnet_tee_fork_keeps_compute_state`、判定程式的單元測試。
@@ -180,8 +180,8 @@ Boltchain 要成為 AI 算力的 Airbnb：
 | 發行分配 | 新增算力份額，只付給金絲雀任務 | `RewardDistributor`，需要硬分叉或新的 genesis |
 | `bolt-vault` crate | 分塊加密、Reed-Solomon、加密清單、HPKE 包金鑰；Rust 與 WASM | `crates/vault` |
 | `/bolt/<chain>/compute` topic | 報價、容量、接單訊息，加上 peer scoring 與限速 | `crates/net` |
-| `boltchain provider` | GPU 偵測、基準測試、沙箱執行（容器、無網路）、模型快取、工作迴圈、自動結算 | `crates/node` |
-| `boltchain job` | 委託 CLI：上傳加密輸入、託管、下載解密輸出 | `crates/node` |
+| `borgchain provider` | GPU 偵測、基準測試、沙箱執行（容器、無網路）、模型快取、工作迴圈、自動結算 | `crates/node` |
+| `borgchain job` | 委託 CLI：上傳加密輸入、託管、下載解密輸出 | `crates/node` |
 | 金絲雀協調 | 以 epoch 亂數種子派題、驗證小組批改、上鏈批改結果 | `crates/node` 加系統合約 |
 | 中繼 | 代送結算交易、收小額費用；任何節點都能開啟 | `crates/node` |
 | 瀏覽器 | 執行者頁（收入、押金、信譽）、工作頁（只顯示 CID 與金額，不顯示內容） | `explorer` |

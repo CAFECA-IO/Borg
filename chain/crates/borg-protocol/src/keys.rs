@@ -2,7 +2,7 @@
 //! keeps its address, so its identity, nanite, Hive account and work record stay.
 //!
 //! - The protocol maps a rotated key to its account ([`resolve_sender`], through the Borg patch
-//!   in `bolt_exec`): transactions signed by the new key run *as the account* (same address and
+//!   in `borgchain_exec`): transactions signed by the new key run *as the account* (same address and
 //!   nonce); the account's previous key is refused from then on.
 //! - The **controller** (the current owner) or the drone itself rotates at once.
 //! - **Social recovery**: 3 of the drone's 5 guardians approve the same new key — or the platform,

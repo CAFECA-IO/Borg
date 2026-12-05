@@ -7,7 +7,7 @@ use crate::{
 };
 use alloy_consensus::Header;
 use alloy_primitives::{Address, B256, U256};
-use bolt_ipld::{
+use borgchain_ipld::{
     Cid,
     history::{SnapshotBuilder, SnapshotRoot, decode_accounts, decode_codes},
 };
@@ -209,7 +209,7 @@ impl Tx<'_, RW> {
         }
         if let Some(root) = self.envelope_root(number)?
             && let Some(bytes) = self.ipld(&root)?
-            && let Ok(env) = bolt_ipld::Envelope::decode(&bytes)
+            && let Ok(env) = borgchain_ipld::Envelope::decode(&bytes)
         {
             for c in &env.chunks {
                 self.del_raw(t::IPLD, &c.to_bytes())?;

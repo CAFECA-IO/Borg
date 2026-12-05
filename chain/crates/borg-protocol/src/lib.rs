@@ -1,6 +1,6 @@
 //! Borg protocol modules (CHAIN.md §4; C1 scope in `docs/design/CHAIN-C0.md`).
 //!
-//! Installed into Boltchain through the Borg patch in `bolt_exec::hooks`:
+//! Installed into BorgChain through the Borg patch in `borgchain_exec::hooks`:
 //!
 //! - **protocol-native accounts** (§4.3): drone and human accounts, owner and controller, spending
 //!   limits, the transfer floor, status checks and idempotency keys, enforced *before* the EVM;
@@ -32,7 +32,7 @@ pub mod vinculum;
 use abi::IBorgProtocol::{self as I, IBorgProtocolCalls as Call};
 use alloy_primitives::{Address, B256, Bytes, Log, Signature, U256, address, keccak256};
 use alloy_sol_types::{SolCall, SolError, SolEvent, SolInterface, SolValue};
-use bolt_exec::hooks::{
+use borgchain_exec::hooks::{
     BlockInfo, CallInfo, CallResult, ProtocolHooks, StateAccess, TxClass, TxInfo,
 };
 use store::{Field, GenesisState, Store, slot};
@@ -135,10 +135,10 @@ pub(crate) const G_PER_WORD: u64 = 5_000;
 #[derive(Debug, Default)]
 pub struct BorgProtocol;
 
-/// Installs the protocol into this process's Boltchain (once; later calls are no-ops).
+/// Installs the protocol into this process's BorgChain (once; later calls are no-ops).
 pub fn install() {
     static P: BorgProtocol = BorgProtocol;
-    bolt_exec::hooks::install(&P);
+    borgchain_exec::hooks::install(&P);
 }
 
 /// The idempotency key carried by calldata, if any.

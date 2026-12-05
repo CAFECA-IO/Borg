@@ -25,7 +25,7 @@ fn d_steps() -> u32 {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ChainConfig {
-    /// `mock`：模擬鏈（測試用）；`devnet`：Borg 鏈節點（`borg-chain devnet`，C1 起）。
+    /// `mock`：模擬鏈（測試用）；`devnet`：BorgChain節點（`borg-chain devnet`，C1 起）。
     pub mode: String,
     pub path: PathBuf,
     pub platform: String,

@@ -8,12 +8,12 @@ use alloy_network::TxSignerSync;
 use alloy_primitives::TxKind;
 use alloy_signer_local::PrivateKeySigner;
 use alloy_sol_types::SolCall;
-use bolt_primitives::{
+use borgchain_primitives::{
     bls::{dev_key, pubkey_point, signature_point},
     genesis::PowAlgorithm,
     params::{WEI_PER_BOLT, consensus_reward},
 };
-use bolt_system::{abi::*, addresses::*, queries};
+use borgchain_system::{abi::*, addresses::*, queries};
 use std::sync::atomic::AtomicBool;
 
 const L: u64 = 4;
@@ -106,7 +106,7 @@ fn mine(
     assert_eq!(t.included.len(), n, "{:?}", t.rejected);
     let key = chain.seal_key(&head.hash_slow(), head.number + 1).unwrap();
     let stop = AtomicBool::new(false);
-    let seal = bolt_pow::seal_hash(&t.header);
+    let seal = borgchain_pow::seal_hash(&t.header);
     let (nonce, _) = chain
         .pow()
         .search(&key, &seal, t.header.difficulty, 0, 1, u64::MAX, &stop)
@@ -232,7 +232,7 @@ fn heavier_branch_wins_and_state_is_rewound() {
     assert_eq!(balance(&a, miner_b), balance(&b, miner_b));
     let r = a.store().reader().unwrap();
     assert_eq!(r.header(5).unwrap().unwrap(), b_blocks[2]);
-    assert_eq!(bolt_store::full_state_root(&r).unwrap(), b_blocks[2].state_root);
+    assert_eq!(borgchain_store::full_state_root(&r).unwrap(), b_blocks[2].state_root);
     drop(r);
     // The old branch can come back if it grows heavier.
     let (h, o) = mine(&b, vec![], miner_b, 12);
@@ -393,7 +393,7 @@ fn genesis_b() -> Genesis {
 /// A QC by every member of `epoch`'s committee over `block` (validator ids 1, 2 hold dev keys
 /// 20, 21).
 fn checkpoint_qc(chain: &Chain, epoch: u64, round: u64, block: &Header) -> Vec<u8> {
-    use bolt_consensus::{BlsScheme, Cert, Qc, Scheme, bitmap, vote_msg};
+    use borgchain_consensus::{BlsScheme, Cert, Qc, Scheme, bitmap, vote_msg};
     let r = chain.store().reader().unwrap();
     let c = queries::committee_at(&StateView::latest(&r), 1338, epoch).unwrap().unwrap();
     let keys: Vec<_> = c.committee.members.iter().map(|id| dev_key(19 + id)).collect();
@@ -409,7 +409,7 @@ fn checkpoint_qc(chain: &Chain, epoch: u64, round: u64, block: &Header) -> Vec<u
         signers: bitmap::encode(&(0..n as u16).collect::<Vec<_>>(), n),
         sig: scheme.aggregate(&sigs),
     };
-    bolt_consensus::encode_cert(&Cert::Qc(qc))
+    borgchain_consensus::encode_cert(&Cert::Qc(qc))
 }
 
 /// Mines on the head with a certificate in the envelope.
@@ -420,7 +420,15 @@ fn mine_with_cert(chain: &Chain, cert: Vec<u8>, miner: Address) -> Result<(Heade
     let stop = AtomicBool::new(false);
     let (nonce, _) = chain
         .pow()
-        .search(&key, &bolt_pow::seal_hash(&t.header), t.header.difficulty, 0, 1, u64::MAX, &stop)
+        .search(
+            &key,
+            &borgchain_pow::seal_hash(&t.header),
+            t.header.difficulty,
+            0,
+            1,
+            u64::MAX,
+            &stop,
+        )
         .unwrap()
         .unwrap();
     chain.seal_and_import(&t, nonce)
@@ -494,7 +502,7 @@ fn phase_b_splits_rewards_and_pays_checkpoint_voters() {
         let r = chain.store().reader().unwrap();
         let h = r.header(n).unwrap().unwrap();
         let root = r.envelope_root(n).unwrap().unwrap();
-        let env = bolt_ipld::Envelope::decode(&r.ipld(&root).unwrap().unwrap()).unwrap();
+        let env = borgchain_ipld::Envelope::decode(&r.ipld(&root).unwrap().unwrap()).unwrap();
         let txs = r.block(n).unwrap().unwrap().transactions;
         drop(r);
         follower.import_mined_with_cert(&h, txs, Some(root), env.qc).unwrap();

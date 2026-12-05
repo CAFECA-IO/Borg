@@ -8,11 +8,11 @@ use alloy_network::TxSignerSync;
 use alloy_primitives::{Address, B256, Bytes, TxKind, U256};
 use alloy_signer_local::PrivateKeySigner;
 use alloy_sol_types::SolCall;
-use bolt_chain::Chain;
-use bolt_rpc::RpcContext;
-use bolt_txpool::{PoolConfig, TxPool};
 use borg_node::{DEV_ISSUER_KEY, DEV_PLATFORM_KEY, GenesisArgs, genesis_typed, key};
 use borg_protocol::{PROTOCOL, abi::IBorgProtocol as I};
+use borgchain_chain::Chain;
+use borgchain_rpc::RpcContext;
+use borgchain_txpool::{PoolConfig, TxPool};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -56,7 +56,7 @@ impl Net {
         };
         let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
         let (addr, handle) =
-            rt.block_on(bolt_rpc::start("127.0.0.1:0".parse().unwrap(), ctx)).unwrap();
+            rt.block_on(borgchain_rpc::start("127.0.0.1:0".parse().unwrap(), ctx)).unwrap();
         std::mem::forget(handle);
         Net {
             _rt: rt,
@@ -91,7 +91,7 @@ impl Net {
     }
 
     pub fn block(&self) {
-        let b = boltchain::devnet::produce(&self.chain, &self.pool, Address::ZERO).unwrap();
+        let b = borgchain::devnet::produce(&self.chain, &self.pool, Address::ZERO).unwrap();
         for (h, why, _) in &b.rejected {
             eprintln!("rejected {h}: {why}");
         }
@@ -99,7 +99,7 @@ impl Net {
 
     /// Produces one block with `producer` as its fee recipient.
     pub fn block_by(&self, producer: Address) {
-        let b = boltchain::devnet::produce(&self.chain, &self.pool, producer).unwrap();
+        let b = borgchain::devnet::produce(&self.chain, &self.pool, producer).unwrap();
         for (h, why, _) in &b.rejected {
             eprintln!("rejected {h}: {why}");
         }

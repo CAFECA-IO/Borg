@@ -5,7 +5,7 @@ use crate::{abi::*, addresses::*, tests::Evm};
 use alloy_primitives::{Address, Bytes, U256};
 use alloy_sol_types::SolCall;
 
-const BASE: u32 = bolt_primitives::params::STORAGE_ID_BASE;
+const BASE: u32 = borgchain_primitives::params::STORAGE_ID_BASE;
 const GIB_PRICE: u128 = 1_000_000_000_000_000_000; // 1 BOLT per GiB per epoch
 
 fn bolt(n: u64) -> U256 {
@@ -339,7 +339,7 @@ fn validators_offer_storage_without_a_bond_limit() {
 /// the new functions must work on top of it.
 #[test]
 fn the_testnet_fork_keeps_history_state() {
-    use bolt_primitives::forks::TESTNET_SWARM_STORAGE;
+    use borgchain_primitives::forks::TESTNET_SWARM_STORAGE;
     const OLD: &[u8] = include_bytes!("../../../contracts/forks/8018-genesis/HistoryRegistry.bin");
     fn set_code(evm: &mut Evm, code: &[u8]) {
         let mut info = evm.db.load_account(SWARM).unwrap().info.clone();
@@ -429,7 +429,7 @@ fn the_testnet_fork_keeps_history_state() {
 fn pinned_testnet_swarm_code_is_current() {
     use sha2::{Digest, Sha256};
     assert_eq!(
-        hex::encode(Sha256::digest(bolt_primitives::forks::TESTNET_SWARM_STORAGE)),
+        hex::encode(Sha256::digest(borgchain_primitives::forks::TESTNET_SWARM_STORAGE)),
         "0314aa912f93115c81c8377394132c70c5b88d92e9bed75bcbe572c68c57ed20"
     );
 }

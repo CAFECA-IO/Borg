@@ -1,5 +1,5 @@
 [package]
-name = "bolt-primitives"
+name = "borgchain-primitives"
 description = "Boltchain core types, chain parameters and genesis format"
 version.workspace = true
 edition.workspace = true

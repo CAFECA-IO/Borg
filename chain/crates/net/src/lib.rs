@@ -1,8 +1,8 @@
-//! Boltchain networking on libp2p.
+//! BorgChain networking on libp2p.
 //!
 //! * Transports: QUIC (preferred) and TCP + Noise + Yamux, with DNS (including `/dnsaddr`).
 //! * Discovery: Kademlia on the chain's own protocol id (`/bolt/<chain id>/kad/1.0.0`), so the
-//!   Boltchain swarm stays separate from the public IPFS DHT.
+//!   BorgChain swarm stays separate from the public IPFS DHT.
 //! * Announcements: gossipsub topic `/bolt/<chain id>/announce`, signed by the author.
 //! * Block exchange: Bitswap 1.2.0 (see [`bitswap`]).
 //! * Transaction forwarding: request-response `/bolt/<chain id>/tx/1.0.0` to the block producer.
@@ -17,7 +17,7 @@ pub mod nodes;
 
 use alloy_primitives::B256;
 use bitswap::{Bitswap, BlockSource, FetchError};
-use bolt_ipld::Cid;
+use borgchain_ipld::Cid;
 use futures::StreamExt;
 use libp2p::{
     Multiaddr, PeerId, StreamProtocol, Swarm, autonat, dcutr, gossipsub, identify, identity, kad,
@@ -128,7 +128,7 @@ pub struct NetConfig {
     /// Relay connections for peers behind NAT (public nodes).
     pub relay_server: bool,
     /// Software name and version advertised to peers and in heartbeats, e.g.
-    /// `boltchain/v0.1.0-c01aee5` (empty: `boltchain/<crate version>`).
+    /// `borgchain/v0.1.0-c01aee5` (empty: `boltchain/<crate version>`).
     pub agent: String,
 }
 
@@ -392,7 +392,7 @@ fn nodes_topic(chain_id: u64) -> gossipsub::IdentTopic {
 /// Agent string: software and version, then the fork id.
 fn agent_string(cfg: &NetConfig) -> String {
     let sw = if cfg.agent.is_empty() {
-        format!("boltchain/{}", env!("CARGO_PKG_VERSION"))
+        format!("borgchain/{}", env!("CARGO_PKG_VERSION"))
     } else {
         cfg.agent.clone()
     };
@@ -864,10 +864,10 @@ async fn run(
                     let verdict = match (&cfg.fork_check, remote) {
                         (None, _) => PeerRules::Compatible,
                         (Some(check), Some(r)) => (check.0)(r),
-                        // Not a Boltchain node (e.g. a stock IPFS client fetching blocks over
+                        // Not a BorgChain node (e.g. a stock IPFS client fetching blocks over
                         // Bitswap): keep the connection, but it is not a chain peer.
                         (Some(_), None) => {
-                            tracing::debug!(%peer_id, agent = %info.agent_version, "non-Boltchain peer (IPFS client)");
+                            tracing::debug!(%peer_id, agent = %info.agent_version, "non-BorgChain peer (IPFS client)");
                             continue;
                         }
                     };
@@ -932,8 +932,8 @@ async fn run(
                     let _ = swarm.behaviour_mut().gossipsub.report_message_validation_result(
                         &message_id, &propagation_source, gossipsub::MessageAcceptance::Accept,
                     );
-                    bolt_primitives::metrics::CONSENSUS_MSGS.inc();
-                    bolt_primitives::metrics::CONSENSUS_BYTES.add(message.data.len() as u64);
+                    borgchain_primitives::metrics::CONSENSUS_MSGS.inc();
+                    borgchain_primitives::metrics::CONSENSUS_BYTES.add(message.data.len() as u64);
                     deliver(&ev_tx, NetEvent::Consensus { via: propagation_source, data: message.data });
                 }
                 SwarmEvent::Behaviour(BehaviourEvent::Gossipsub(gossipsub::Event::Message {
@@ -1250,7 +1250,7 @@ const EVENT_BUFFER: usize = 1024;
 /// of stalling Bitswap and every other protocol for all its peers.
 fn deliver(tx: &mpsc::Sender<NetEvent>, ev: NetEvent) {
     if let Err(mpsc::error::TrySendError::Full(ev)) = tx.try_send(ev) {
-        bolt_primitives::metrics::EVENTS_DROPPED.inc();
+        borgchain_primitives::metrics::EVENTS_DROPPED.inc();
         tracing::warn!(event = ev.kind(), "node is not keeping up; dropped a network event");
     }
 }

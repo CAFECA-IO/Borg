@@ -7,7 +7,7 @@ use alloy_primitives::{Address, B256, U256};
 use alloy_rpc_types_eth::{
     Block, BlockTransactions, Filter, Header as RpcHeader, Log, Transaction, TransactionReceipt,
 };
-use bolt_store::{RO, StoredBlock, Tx};
+use borgchain_store::{RO, StoredBlock, Tx};
 use serde_json::Value;
 
 fn to_json<T: serde::Serialize>(v: T) -> RpcResult<Value> {
@@ -50,7 +50,7 @@ pub(crate) fn block_json(r: &Tx<'_, RO>, number: u64, full: bool) -> RpcResult<O
     let rpc: Block<Transaction, RpcHeader> =
         Block { header, uncles: vec![], transactions, withdrawals: Some(Default::default()) };
     let mut v = to_json(rpc)?;
-    // Boltchain extension: the block's IPFS root (its envelope), so any IPFS client can fetch
+    // BorgChain extension: the block's IPFS root (its envelope), so any IPFS client can fetch
     // the block and follow `parent` links from there.
     if let (Some(obj), Some(root)) = (v.as_object_mut(), r.envelope_root(number).map_err(internal)?)
     {

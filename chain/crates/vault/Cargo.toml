@@ -1,5 +1,5 @@
 [package]
-name = "bolt-vault"
+name = "borgchain-vault"
 description = "Boltchain Vault: files split, encrypted and erasure-coded for IPFS, readable only by their recipients (ADR 0011)"
 version.workspace = true
 edition.workspace = true

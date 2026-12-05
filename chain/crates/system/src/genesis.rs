@@ -1,4 +1,4 @@
-//! Genesis state: the user `alloc`, the Osaka protocol predeploys, and the Boltchain system
+//! Genesis state: the user `alloc`, the Osaka protocol predeploys, and the BorgChain system
 //! contracts deployed at fixed addresses (ADR 0006 §7, ADR 0008: immutable, no governance).
 //!
 //! Deployment runs each contract's init code *at its final address* (the account's code is set to
@@ -12,7 +12,7 @@ use alloy_consensus::Header;
 use alloy_primitives::{Address, B256, Bytes, U256, keccak256};
 use alloy_sol_types::SolCall;
 use alloy_trie::root::state_root_unhashed;
-use bolt_primitives::{Genesis, genesis::GenesisAccount, params::WEI_PER_BOLT};
+use borgchain_primitives::{Genesis, genesis::GenesisAccount, params::WEI_PER_BOLT};
 use revm::{
     Context, MainBuilder, MainContext, SystemCallCommitEvm,
     bytecode::Bytecode,
@@ -49,7 +49,7 @@ impl Builder {
         block.prevrandao = Some(B256::ZERO);
         let mut evm = Context::mainnet()
             .with_db(&mut self.db)
-            .with_cfg(bolt_exec::cfg_env(self.chain_id))
+            .with_cfg(borgchain_exec::cfg_env(self.chain_id))
             .with_block(block)
             .build_mainnet();
         match evm.system_call_commit(to, data) {
@@ -153,22 +153,24 @@ fn build(g: &Genesis) -> Result<BTreeMap<Address, GenesisAccount>, GenesisBuildE
     b.deploy(REWARDS, &artifacts::reward_distributor().bytecode, &[])?;
     // ADR 0014; the public testnet started with HistoryRegistry and gets SwarmStorage at its
     // `swarm` fork.
-    if bolt_primitives::forks::active(g.config.chain_id, bolt_primitives::forks::SWARM, 0) {
+    if borgchain_primitives::forks::active(g.config.chain_id, borgchain_primitives::forks::SWARM, 0)
+    {
         b.deploy(SWARM, &artifacts::swarm_storage().bytecode, &[])?;
     } else {
-        let init = Bytes::from_static(bolt_primitives::forks::TESTNET_GENESIS_HISTORY_REGISTRY);
+        let init =
+            Bytes::from_static(borgchain_primitives::forks::TESTNET_GENESIS_HISTORY_REGISTRY);
         b.deploy(SWARM, &init, &[])?;
     }
     // ADR 0011. The public testnet keeps the version its genesis was built with; it gets the
     // current one at its `tee` fork.
-    if g.config.chain_id == bolt_primitives::forks::TESTNET_CHAIN_ID {
-        let init = Bytes::from_static(bolt_primitives::forks::TESTNET_GENESIS_COMPUTE_MARKET);
+    if g.config.chain_id == borgchain_primitives::forks::TESTNET_CHAIN_ID {
+        let init = Bytes::from_static(borgchain_primitives::forks::TESTNET_GENESIS_COMPUTE_MARKET);
         b.deploy(COMPUTE, &init, &[])?;
     } else {
         b.deploy(COMPUTE, &artifacts::compute_market().bytecode, &[])?;
     }
     // ADR 0011 §7 and ADR 0013; the public testnet gets them at its `tee` fork.
-    if bolt_primitives::forks::active(g.config.chain_id, bolt_primitives::forks::TEE, 0) {
+    if borgchain_primitives::forks::active(g.config.chain_id, borgchain_primitives::forks::TEE, 0) {
         b.deploy(MODELS, &artifacts::model_registry().bytecode, &[])?;
         b.deploy(IMAGES, &artifacts::image_registry().bytecode, &[])?;
         b.deploy(COLLATERAL, &artifacts::tee_collateral().bytecode, &[])?;

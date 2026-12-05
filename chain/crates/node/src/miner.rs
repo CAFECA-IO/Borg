@@ -6,11 +6,11 @@
 
 use alloy_primitives::{Address, Bytes};
 use anyhow::Result;
-use bolt_chain::{Chain, ChainError, pow::MinedOutcome};
-use bolt_net::NetHandle;
-use bolt_pow::{Mode, Pow};
-use bolt_rpc::HeadState;
-use bolt_txpool::TxPool;
+use borgchain_chain::{Chain, ChainError, pow::MinedOutcome};
+use borgchain_net::NetHandle;
+use borgchain_pow::{Mode, Pow};
+use borgchain_rpc::HeadState;
+use borgchain_txpool::TxPool;
 use std::{
     sync::{
         Arc,
@@ -100,7 +100,7 @@ pub async fn run(
             pool.remove(&invalid);
         }
         let key = chain.seal_key(&parent, head.number + 1)?;
-        let seal = bolt_pow::seal_hash(&template.header);
+        let seal = borgchain_pow::seal_hash(&template.header);
         let difficulty = template.header.difficulty;
         let stop = Arc::new(AtomicBool::new(false));
         let (tx, mut rx) = tokio::sync::mpsc::channel::<u64>(threads);
@@ -119,7 +119,7 @@ pub async fn run(
                             return;
                         }
                         Ok(None) => {
-                            bolt_primitives::metrics::HASHES.add(64);
+                            borgchain_primitives::metrics::HASHES.add(64);
                             start = start.wrapping_add(64 * threads as u64)
                         }
                         Err(e) => {
@@ -154,7 +154,7 @@ pub async fn run(
                 if outcome == MinedOutcome::Extended
                     || matches!(outcome, MinedOutcome::Reorged { .. })
                 {
-                    bolt_primitives::metrics::BLOCKS_MINED.inc();
+                    borgchain_primitives::metrics::BLOCKS_MINED.inc();
                     tracing::info!(
                         number,
                         hash = %header.hash_slow(),
@@ -165,13 +165,13 @@ pub async fn run(
                     if let Ok(r) = chain.store().reader() {
                         pool.on_new_block(&HeadState(&r));
                     }
-                    if let Some(a) = bolt_sync::announce_stored(&chain, number, Vec::new()) {
+                    if let Some(a) = borgchain_sync::announce_stored(&chain, number, Vec::new()) {
                         let _ = net.publish(a).await;
                     }
                 }
             }
             // The template's parent was reorganised away while the nonce was being found.
-            Err(bolt_chain::ChainError::UnknownParent(p)) => {
+            Err(borgchain_chain::ChainError::UnknownParent(p)) => {
                 tracing::debug!(parent = %p, "sealed block is stale (parent reorganised away)")
             }
             Err(e) => tracing::warn!("sealed block not imported: {e}"),

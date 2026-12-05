@@ -26,19 +26,19 @@ use crate::keys;
 use alloy_consensus::Header;
 use alloy_primitives::{Address, B256, Bytes};
 use anyhow::{Context, Result, bail};
-use bolt_chain::{Chain, ChainError, EXTRA_DATA_LEN};
-use bolt_consensus::{
+use borgchain_chain::{Chain, ChainError, EXTRA_DATA_LEN};
+use borgchain_consensus::{
     Action, BlockInfo, BlsScheme, Cert, CommitProof, Config, Engine, Message, Persisted, Proposal,
     Qc, Tc, ValidatorIndex, ValidatorSet, decode_cert, encode_cert, randao_msg,
 };
-use bolt_ipld::{Envelope, decode_block, verify};
-use bolt_net::{Announce, NetEvent, NetHandle};
-use bolt_primitives::bls::{self, BlsSecretKey, BlsSignature};
-use bolt_rpc::HeadState;
-use bolt_store::StateView;
-use bolt_sync::{FinalityCheck, Follower, Verdict};
-use bolt_system::queries::{self, EpochCommittee};
-use bolt_txpool::TxPool;
+use borgchain_ipld::{Envelope, decode_block, verify};
+use borgchain_net::{Announce, NetEvent, NetHandle};
+use borgchain_primitives::bls::{self, BlsSecretKey, BlsSignature};
+use borgchain_rpc::HeadState;
+use borgchain_store::StateView;
+use borgchain_sync::{FinalityCheck, Follower, Verdict};
+use borgchain_system::queries::{self, EpochCommittee};
+use borgchain_txpool::TxPool;
 use libp2p::PeerId;
 use std::{
     collections::{HashMap, VecDeque},
@@ -543,7 +543,7 @@ impl Validator {
             let after = (ctx.engine.round(), ctx.engine.high_qc().round);
             if after != logged {
                 logged = after;
-                bolt_primitives::metrics::CONSENSUS_ROUND.set(after.0);
+                borgchain_primitives::metrics::CONSENSUS_ROUND.set(after.0);
                 tracing::debug!(
                     round = after.0,
                     high_qc = after.1,
@@ -572,7 +572,7 @@ impl Validator {
                 }
                 ev = events.recv() => match ev {
                     None => break,
-                    Some(NetEvent::Consensus { via, data }) => match bolt_consensus::decode::<BlsScheme>(&data) {
+                    Some(NetEvent::Consensus { via, data }) => match borgchain_consensus::decode::<BlsScheme>(&data) {
                         Some(msg) => {
                             self.watch_equivocation(&ctx, &msg, &mut seen);
                             self.watch_doppelganger(&ctx, &msg, &data, &mut dg);
@@ -701,7 +701,7 @@ impl Validator {
                 ev = events.recv() => match ev {
                     None => break None,
                     Some(NetEvent::Consensus { data, .. }) => {
-                        if let Some(msg) = bolt_consensus::decode::<BlsScheme>(&data) {
+                        if let Some(msg) = borgchain_consensus::decode::<BlsScheme>(&data) {
                             if future.len() >= 4096 {
                                 future.pop_front();
                             }
@@ -754,7 +754,7 @@ impl Validator {
         if head.number == 0 || head.difficulty.is_zero() {
             return;
         }
-        if let Some(a) = bolt_sync::announce_stored(&self.chain, head.number, Vec::new()) {
+        if let Some(a) = borgchain_sync::announce_stored(&self.chain, head.number, Vec::new()) {
             let _ = self.net.publish(a).await;
         }
     }
@@ -886,13 +886,13 @@ impl Validator {
             Message::Vote(v) => (
                 v.signer,
                 v.round,
-                bolt_consensus::vote_msg(chain_id, v.epoch, v.round, &v.block),
+                borgchain_consensus::vote_msg(chain_id, v.epoch, v.round, &v.block),
                 &v.sig,
             ),
             Message::Timeout(t) => (
                 t.signer,
                 t.round,
-                bolt_consensus::timeout_msg(chain_id, t.epoch, t.round, t.high_qc.round),
+                borgchain_consensus::timeout_msg(chain_id, t.epoch, t.round, t.high_qc.round),
                 &t.sig,
             ),
             Message::Proposal(_) => return,
@@ -911,7 +911,7 @@ impl Validator {
         if !dg.tripped.insert(id) {
             return;
         }
-        bolt_primitives::metrics::DOPPELGANGER.set(dg.tripped.len() as u64);
+        borgchain_primitives::metrics::DOPPELGANGER.set(dg.tripped.len() as u64);
         tracing::error!(
             validator = id,
             epoch = ctx.epoch,
@@ -940,8 +940,8 @@ impl Validator {
                 let Some(pk) = ctx.committee.pubkeys.get(v.signer as usize) else { return };
                 let chain_id = self.chain.config().chain_id;
                 let (ma, mb) = (
-                    bolt_consensus::vote_msg(chain_id, v.epoch, v.round, block),
-                    bolt_consensus::vote_msg(chain_id, v.epoch, v.round, &v.block),
+                    borgchain_consensus::vote_msg(chain_id, v.epoch, v.round, block),
+                    borgchain_consensus::vote_msg(chain_id, v.epoch, v.round, &v.block),
                 );
                 if !bls::verify(pk, &ma, sig) || !bls::verify(pk, &mb, &v.sig) {
                     return;
@@ -953,14 +953,14 @@ impl Validator {
                     round = v.round,
                     "equivocation: two votes in one round"
                 );
-                if let Some(data) =
-                    bolt_system::evidence::submit_evidence_calldata(id, pk, &ma, sig, &mb, &v.sig)
-                {
+                if let Some(data) = borgchain_system::evidence::submit_evidence_calldata(
+                    id, pk, &ma, sig, &mb, &v.sig,
+                ) {
                     let dir = self.cfg.state_dir.join("evidence");
                     let _ = std::fs::create_dir_all(&dir);
                     let file = dir.join(format!("{}-{}-{id}.json", v.epoch, v.round));
                     let json = serde_json::json!({
-                        "to": bolt_system::addresses::CONSENSUS,
+                        "to": borgchain_system::addresses::CONSENSUS,
                         "data": data,
                         "validator": id,
                         "epoch": v.epoch,
@@ -1030,7 +1030,7 @@ impl Validator {
                         if dg.blocks(ctx, &m) {
                             continue;
                         }
-                        let data = bolt_consensus::encode(&m);
+                        let data = borgchain_consensus::encode(&m);
                         if dg.sent.len() > 50_000 {
                             dg.sent.clear();
                         }
@@ -1062,7 +1062,7 @@ impl Validator {
                             let ok = match res {
                                 Ok(()) => true,
                                 Err(e) => {
-                                    bolt_primitives::metrics::PROPOSALS_REJECTED.inc();
+                                    borgchain_primitives::metrics::PROPOSALS_REJECTED.inc();
                                     tracing::warn!(
                                         round = p.block.round,
                                         height = p.block.height,
@@ -1192,7 +1192,7 @@ impl Validator {
         }
         tracing::info!(height = last.height, hash = %last.hash, "checkpoint final");
         let bytes = serde_ipld_dagcbor::to_vec(&proof).expect("proof serializes");
-        if let Some(a) = bolt_sync::announce_stored(&self.chain, last.height, bytes) {
+        if let Some(a) = borgchain_sync::announce_stored(&self.chain, last.height, bytes) {
             let _ = self.net.publish(a).await;
         }
     }
@@ -1357,7 +1357,7 @@ async fn propose(
         }
         pool.remove(&invalid);
     }
-    let payload = bolt_sync::announce_for(&built.bundle).encode();
+    let payload = borgchain_sync::announce_for(&built.bundle).encode();
     Ok((
         BlockInfo { hash: built.hash, parent: qc.block, round, height: built.header.number },
         payload,
@@ -1493,7 +1493,7 @@ async fn fetch_missing_parents(
         for (c, b) in &have {
             verify(c, b)?;
         }
-        let (height, certs) = (e.height, bolt_chain::Certs::of(&e));
+        let (height, certs) = (e.height, borgchain_chain::Certs::of(&e));
         let block = decode_block(e, |c| have.get(c).cloned())?;
         let chain = chain.clone();
         tokio::task::spawn_blocking(move || {
@@ -1539,7 +1539,7 @@ async fn validate(
             "envelope certificate differs from the proposal's"
         );
     }
-    let mut have: HashMap<bolt_ipld::Cid, Vec<u8>> = HashMap::new();
+    let mut have: HashMap<borgchain_ipld::Cid, Vec<u8>> = HashMap::new();
     have.insert(env.header, a.header.clone());
     for b in a.inline {
         have.insert(b.cid, b.data);
@@ -1550,7 +1550,7 @@ async fn validate(
         peers.extend(net.peers().await.into_iter().filter(|x| Some(*x) != via));
         have.extend(net.fetch(&missing, &peers).await?);
     }
-    let qc = bolt_chain::Certs::of(&env);
+    let qc = borgchain_chain::Certs::of(&env);
     let block = decode_block(env, |c| have.get(c).cloned())?;
     let h = &block.header;
     anyhow::ensure!(h.parent_hash == p.block.parent, "header parent differs");
@@ -1577,7 +1577,7 @@ pub struct ValidatorArgs {
     /// Data directory.
     #[arg(long, default_value = "data/validator")]
     pub datadir: PathBuf,
-    /// BLS key file (`boltchain keys new` / `keys dev`); repeat for several validators. Without
+    /// BLS key file (`borgchain keys new` / `keys dev`); repeat for several validators. Without
     /// any, the node follows the chain (and mines with `--mine`) but does not validate.
     #[arg(long)]
     pub key: Vec<PathBuf>,
@@ -1609,7 +1609,7 @@ pub struct ValidatorArgs {
     /// Borg patch: block hosting for `bolt_hostBlocks` / `bolt_getBlocks` (Vinculum objects),
     /// used when `--rpc-storage` does not provide one.
     #[arg(skip)]
-    pub host: Option<Arc<dyn bolt_rpc::BlockHost>>,
+    pub host: Option<Arc<dyn borgchain_rpc::BlockHost>>,
 }
 
 /// Storage-layer options (ADR 0009).
@@ -1655,17 +1655,17 @@ pub struct StorageArgs {
     pub cafeca_wallet: String,
     /// Serve history as a storage provider without stake (ADR 0012) for this account's registered
     /// provider ids: keep the epochs assigned to them. Repeatable. Register first with
-    /// `boltchain wallet storage-register`. The node also keeps the SwarmStorage deals assigned
+    /// `borgchain wallet storage-register`. The node also keeps the SwarmStorage deals assigned
     /// to them (ADR 0014).
     #[arg(long = "storage-account", value_name = "ADDRESS")]
     pub storage_accounts: Vec<alloy_primitives::Address>,
     /// Enable `bolt_hostBlocks` / `bolt_getBlocks` on the JSON-RPC (SwarmStorage deals, ADR 0014):
-    /// `boltchain storage put/get` go through them. Anyone reaching the RPC can then store blocks
+    /// `borgchain storage put/get` go through them. Anyone reaching the RPC can then store blocks
     /// on this node, so bind the RPC to localhost when enabling it.
     #[arg(long)]
     pub rpc_storage: bool,
     /// Command line (run by `sh -c`) that judges the compute disputes (ADR 0011) given to this
-    /// node's validators on a verifier panel, e.g. `boltchain judge --backend http://127.0.0.1:8080
+    /// node's validators on a verifier panel, e.g. `borgchain judge --backend http://127.0.0.1:8080
     /// --model 1=qwen2.5-7b`: it receives the job in `BOLT_*` environment variables and prints
     /// `fault` or `ok` (anything else abstains). Needs `--rpc-storage` to read the files. Without
     /// it the validators do not vote on disputes.
@@ -1696,17 +1696,17 @@ pub async fn run(args: ValidatorArgs) -> Result<()> {
             // Mainnet (the only non-dev chain) refuses unencrypted validator keys.
             if !genesis.dev {
                 bail!(
-                    "{} is not encrypted; convert it with `boltchain keys encrypt` before running on mainnet",
+                    "{} is not encrypted; convert it with `borgchain keys encrypt` before running on mainnet",
                     p.display()
                 );
             }
-            tracing::warn!(key = %p.display(), "validator key is not encrypted (`boltchain keys encrypt`)");
+            tracing::warn!(key = %p.display(), "validator key is not encrypted (`borgchain keys encrypt`)");
         }
         keys.push(k);
     }
     let chain = Arc::new(Chain::open(&args.datadir, &genesis)?);
     let cfg = chain.config().clone();
-    let pool = Arc::new(TxPool::new(bolt_txpool::PoolConfig::new(
+    let pool = Arc::new(TxPool::new(borgchain_txpool::PoolConfig::new(
         cfg.chain_id,
         cfg.gas_limit,
         cfg.min_base_fee_wei,
@@ -1718,7 +1718,8 @@ pub async fn run(args: ValidatorArgs) -> Result<()> {
     let (events, mut storage_rx) = crate::storage::split(events);
     if let Some(cp) = &args.storage.checkpoint {
         let (number, hash) = crate::storage::parse_checkpoint(cp)?;
-        let root = args.storage.snapshot.as_deref().map(bolt_ipld::Cid::try_from).transpose()?;
+        let root =
+            args.storage.snapshot.as_deref().map(borgchain_ipld::Cid::try_from).transpose()?;
         crate::storage::checkpoint_sync(&chain, &net, number, hash, root, &mut storage_rx).await?;
     }
     let storage = crate::storage::Storage::new(
@@ -1738,11 +1739,11 @@ pub async fn run(args: ValidatorArgs) -> Result<()> {
             ..Default::default()
         },
     );
-    let host: Option<Arc<dyn bolt_rpc::BlockHost>> = args.storage.rpc_storage.then(|| {
+    let host: Option<Arc<dyn borgchain_rpc::BlockHost>> = args.storage.rpc_storage.then(|| {
         Arc::new(crate::storage::RpcHost {
             storage: storage.clone(),
             rt: tokio::runtime::Handle::current(),
-        }) as Arc<dyn bolt_rpc::BlockHost>
+        }) as Arc<dyn borgchain_rpc::BlockHost>
     });
     // Borg patch: the caller's block host (Vinculum objects) when storage does not provide one.
     let host = host.or(args.host.clone());
@@ -1759,7 +1760,7 @@ pub async fn run(args: ValidatorArgs) -> Result<()> {
         let addr = args.storage.gateway.unwrap_or(([127, 0, 0, 1], 8080).into());
         let certs = args.storage.certificates.map(|a| {
             let st = storage.clone();
-            let announce: Arc<dyn Fn(bolt_ipld::Cid) + Send + Sync> = Arc::new(move |root| {
+            let announce: Arc<dyn Fn(borgchain_ipld::Cid) + Send + Sync> = Arc::new(move |root| {
                 if let Err(e) = st.host(root, &[]) {
                     tracing::warn!("announcing certificate deal {root}: {e:#}");
                 }
@@ -1800,11 +1801,11 @@ pub async fn run(args: ValidatorArgs) -> Result<()> {
             };
             let r = crate::relay::Relay::new(format!("http://{ip}:{}", args.rpc.port()), s, min);
             tracing::info!(account = %r.address(), "relaying signed actions (bolt_relay)");
-            Some(Arc::new(r) as Arc<dyn bolt_rpc::CallRelay>)
+            Some(Arc::new(r) as Arc<dyn borgchain_rpc::CallRelay>)
         }
         None => None,
     };
-    let ctx = bolt_rpc::RpcContext {
+    let ctx = borgchain_rpc::RpcContext {
         chain: chain.clone(),
         pool: pool.clone(),
         client_version: crate::CLIENT_VERSION.to_string(),
@@ -1812,7 +1813,7 @@ pub async fn run(args: ValidatorArgs) -> Result<()> {
         host,
         relay,
     };
-    let (addr, handle) = bolt_rpc::start(args.rpc, ctx).await?;
+    let (addr, handle) = borgchain_rpc::start(args.rpc, ctx).await?;
     tracing::info!(%addr, keys = keys.len(), "JSON-RPC listening");
     let slot_ms = args.block_time.unwrap_or(cfg.slot_seconds) * 1000;
     let miner = args.mining.config()?;

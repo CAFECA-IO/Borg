@@ -7,10 +7,10 @@ use alloy_consensus::{SignableTransaction, TxEip1559, TxEnvelope};
 use alloy_network::TxSignerSync;
 use alloy_primitives::{Address, Bytes, TxKind, U256};
 use alloy_signer_local::PrivateKeySigner;
-use bolt_chain::Chain;
-use bolt_net::{NetConfig, NetEvent, NetHandle};
-use bolt_primitives::Genesis;
-use bolt_sync::{ChainBlocks, Follower, Outcome};
+use borgchain_chain::Chain;
+use borgchain_net::{NetConfig, NetEvent, NetHandle};
+use borgchain_primitives::Genesis;
+use borgchain_sync::{ChainBlocks, Follower, Outcome};
 use libp2p::{Multiaddr, PeerId, identity};
 use parking_lot::Mutex;
 use std::{sync::Arc, time::Duration};
@@ -26,7 +26,7 @@ async fn start_net(
     producer: Option<PeerId>,
     boot: Vec<Multiaddr>,
 ) -> (NetHandle, tokio::sync::mpsc::Receiver<NetEvent>) {
-    bolt_net::start(
+    borgchain_net::start(
         NetConfig {
             chain_id: chain.config().chain_id,
             keypair: identity::Keypair::generate_ed25519(),
@@ -167,7 +167,7 @@ async fn five_followers_sync_only_over_ipfs() {
         .unwrap();
         assert!(built.rejected.is_empty(), "{:?}", built.rejected);
         sizes.push((i, built.bundle.body_len(), built.bundle.envelope.chunks.len()));
-        bolt_sync::publish(&pnet, &built).await.unwrap();
+        borgchain_sync::publish(&pnet, &built).await.unwrap();
         wait_all(&all, i, 15).await;
     }
 
@@ -206,7 +206,7 @@ async fn five_followers_sync_only_over_ipfs() {
             .await
             .unwrap()
             .unwrap();
-    bolt_sync::publish(&pnet, &built).await.unwrap();
+    borgchain_sync::publish(&pnet, &built).await.unwrap();
     wait_all(&[&late, &f1, &f5], 25, 30).await;
     assert_eq!(late.chain.head().unwrap(), producer.head().unwrap());
     println!("late joiner backfilled 25 blocks via parent links");

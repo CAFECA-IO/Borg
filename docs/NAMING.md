@@ -13,7 +13,7 @@
 | 蜂群 | **Collective** | 集體 |
 | 蜂群大模型 | **Collective 模型** | |
 | bee-lm | **drone-lm** | drone 日常思考用的模型 |
-| SinoBee 鏈 | Borg 鏈 | |
+| SinoBee 鏈 | BorgChain | 2026-12-05 起的正式名稱（之前稱「Borg 鏈」）；程式碼以 Boltchain 為上游，fork 內的套件改名 `borgchain`、`borgchain-*`（`docs/decisions/2026-12-05-borgchain.md`） |
 
 ## 經濟與社群
 

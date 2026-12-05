@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prepares N testnet nodes under ~/boltchain on one host, without root. Idempotent: keys and
+# Prepares N testnet nodes under ~/borgchain on one host, without root. Idempotent: keys and
 # data are created once and kept.
 #
 #   setup.sh <nodes> <keys-per-node> <mining-threads-per-node> <public-host>
@@ -9,7 +9,7 @@
 set -euo pipefail
 N=$1; KEYS=$2; THREADS=$3; PUBLIC=$4
 ROOT=$HOME/boltchain
-B=$ROOT/bin/boltchain
+B=$ROOT/bin/borgchain
 chmod +x "$ROOT/bin/boltchain" "$ROOT/node.sh" "$ROOT/start.sh" "$ROOT/stop.sh"
 for i in $(seq 1 "$N"); do
   D=$ROOT/n$i

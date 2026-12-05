@@ -1,5 +1,5 @@
 use super::*;
-use bolt_primitives::bls::dev_key;
+use borgchain_primitives::bls::dev_key;
 
 fn bls_set(n: usize) -> (Vec<BlsSecretKey>, Vec<BlsPublicKey>) {
     let sks: Vec<_> = (0..n as u32).map(dev_key).collect();

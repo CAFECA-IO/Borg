@@ -1,14 +1,14 @@
-//! Boltchain node binary.
+//! BorgChain node binary.
 
-use boltchain::{bench, compute, devnet, follow, keys, swarm, validator, wallet};
+use borgchain::{bench, compute, devnet, follow, keys, swarm, validator, wallet};
 
 use anyhow::{Context, Result};
-use bolt_primitives::Genesis;
+use borgchain_primitives::Genesis;
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 
 #[derive(Debug, Parser)]
-#[command(name = "boltchain", version = boltchain::VERSION, about = "Boltchain node")]
+#[command(name = "borgchain", version = borgchain::VERSION, about = "BorgChain node")]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -43,18 +43,18 @@ enum Command {
     Model(compute::ModelCmd),
     /// Agent runtime images and their measurements (ADR 0013).
     #[command(subcommand)]
-    Image(boltchain::tee::ImageCmd),
+    Image(borgchain::tee::ImageCmd),
     /// Intel attestation collateral on chain: submit Intel's current documents, show them.
     #[command(subcommand)]
-    Collateral(boltchain::tee::CollateralCmd),
+    Collateral(borgchain::tee::CollateralCmd),
     /// TEE machine operators: register and offer machines, bond, activate leases, run a
     /// (simulated) agent runtime.
     #[command(subcommand)]
-    Enclave(boltchain::tee::EnclaveCmd),
+    Enclave(borgchain::tee::EnclaveCmd),
     /// Rent a TEE to run an AI agent: offers, leases, local verification, secrets, migration,
     /// the agent's limited wallet.
     #[command(subcommand)]
-    Lease(boltchain::tee::LeaseCmd),
+    Lease(borgchain::tee::LeaseCmd),
     /// Verifier program for `--verifier-cmd`: re-runs a disputed compute job on an
     /// OpenAI-compatible backend and prints `fault`, `ok` or `abstain` (job from `BOLT_*`).
     Judge(compute::JudgeArgs),
@@ -123,7 +123,7 @@ enum GenesisCmd {
         #[arg(long)]
         fund: Vec<alloy_primitives::Address>,
         /// Header extra data.
-        #[arg(long, default_value = "Boltchain dev")]
+        #[arg(long, default_value = "BorgChain dev")]
         extra: String,
     },
 }
@@ -137,7 +137,7 @@ fn main() -> Result<()> {
         // Colours only on a terminal: log files and journald get plain text.
         .with_ansi(std::io::IsTerminal::is_terminal(&std::io::stdout()))
         .init();
-    boltchain::raise_open_file_limit();
+    borgchain::raise_open_file_limit();
     match Cli::parse().command {
         Command::Devnet(args) => {
             tokio::runtime::Builder::new_multi_thread()
@@ -152,10 +152,10 @@ fn main() -> Result<()> {
         Command::Provider(cmd) => compute::run_provider(cmd)?,
         Command::Job(cmd) => compute::run_job(cmd)?,
         Command::Model(cmd) => compute::run_model(cmd)?,
-        Command::Image(cmd) => boltchain::tee::run_image(cmd)?,
-        Command::Collateral(cmd) => boltchain::tee::run_collateral(cmd)?,
-        Command::Enclave(cmd) => boltchain::tee::run_enclave(cmd)?,
-        Command::Lease(cmd) => boltchain::tee::run_lease(cmd)?,
+        Command::Image(cmd) => borgchain::tee::run_image(cmd)?,
+        Command::Collateral(cmd) => borgchain::tee::run_collateral(cmd)?,
+        Command::Enclave(cmd) => borgchain::tee::run_enclave(cmd)?,
+        Command::Lease(cmd) => borgchain::tee::run_lease(cmd)?,
         Command::Judge(args) => {
             let env: std::collections::HashMap<String, String> = std::env::vars().collect();
             match compute::judge(&args, &env) {
@@ -189,25 +189,29 @@ fn main() -> Result<()> {
         }
         Command::History(HistoryCmd::Export { genesis, datadir, epoch, out }) => {
             let genesis = devnet::load_genesis(&genesis)?;
-            let chain = bolt_chain::Chain::open(&datadir, &genesis)?;
-            let car = boltchain::gateway::export_epoch(&chain, epoch)?;
+            let chain = borgchain_chain::Chain::open(&datadir, &genesis)?;
+            let car = borgchain::gateway::export_epoch(&chain, epoch)?;
             std::fs::write(&out, &car)?;
             println!("wrote epoch {epoch} ({} bytes) to {}", car.len(), out.display());
         }
         Command::NodeId { node_key } => {
-            let key = bolt_net::load_or_create_key(&node_key)?;
+            let key = borgchain_net::load_or_create_key(&node_key)?;
             println!("{}", key.public().to_peer_id());
         }
         Command::Genesis(GenesisCmd::MakeDev { out, chain_id, validators, fund, extra }) => {
             let g = make_dev_genesis(chain_id, validators, &fund, &extra)?;
             std::fs::write(&out, serde_json::to_string_pretty(&g)? + "\n")?;
-            println!("wrote {} (genesis hash {})", out.display(), bolt_system::genesis_hash(&g)?);
+            println!(
+                "wrote {} (genesis hash {})",
+                out.display(),
+                borgchain_system::genesis_hash(&g)?
+            );
         }
         Command::Genesis(GenesisCmd::Inspect { path }) => {
             let json = std::fs::read_to_string(&path)
                 .with_context(|| format!("reading {}", path.display()))?;
             let genesis = Genesis::from_json(&json)?;
-            let header = bolt_system::genesis_header(&genesis)?;
+            let header = borgchain_system::genesis_header(&genesis)?;
             println!("genesis valid");
             println!("  chain id          {}", genesis.config.chain_id);
             println!("  block hash        {}", header.hash_slow());
@@ -237,8 +241,8 @@ fn main() -> Result<()> {
             println!("  governance        none (rules change by hard fork only)");
         }
         Command::Params => {
-            use bolt_primitives::params::*;
-            println!("evm spec          {:?}", bolt_exec::SPEC);
+            use borgchain_primitives::params::*;
+            println!("evm spec          {:?}", borgchain_exec::SPEC);
             println!("chain id          {CHAIN_ID}");
             println!("slot              {SLOT_SECONDS}s, epoch {EPOCH_SLOTS} slots");
             println!("committee floor   {MIN_COMMITTEE_SIZE}");
@@ -272,7 +276,7 @@ fn make_dev_genesis(
     fund: &[alloy_primitives::Address],
     extra: &str,
 ) -> Result<Genesis> {
-    use bolt_primitives::{bls, genesis::*, params::*};
+    use borgchain_primitives::{bls, genesis::*, params::*};
     let dev = chain_id != CHAIN_ID;
     if !dev && (!fund.is_empty() || validators > 0) {
         anyhow::bail!("chain id {CHAIN_ID} genesis cannot fund accounts or list validators");
@@ -313,7 +317,7 @@ fn make_dev_genesis(
         // Dev chains trust the simulated attestation PKI (ADR 0013), so `enclave runtime
         // --simulate` machines verify.
         dev_tee_root: dev.then(|| {
-            let (x, y) = bolt_attest::sim::SimIntel::dev().root_point();
+            let (x, y) = borgchain_attest::sim::SimIntel::dev().root_point();
             [alloy_primitives::B256::from(x), alloy_primitives::B256::from(y)]
         }),
         alloc,

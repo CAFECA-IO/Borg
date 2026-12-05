@@ -29,4 +29,4 @@
 ## 補充：本地開發鏈（2026-09-25）
 
 genesis 加入 `"dev": true` 旗標。只有開發鏈可以在 `alloc` 裡注資帳戶，而且開發鏈**不得**使用 chain id 8017，
-以免開發用的交易被重放到 Boltchain。主網 genesis（`dev` 為 false）的規則不變：chain id 必須是 8017、所有帳戶餘額必須為 0。
+以免開發用的交易被重放到 BorgChain。主網 genesis（`dev` 為 false）的規則不變：chain id 必須是 8017、所有帳戶餘額必須為 0。

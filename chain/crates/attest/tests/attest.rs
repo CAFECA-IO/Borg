@@ -1,6 +1,6 @@
 //! Collateral from Intel's PCS, simulated TDX quotes, and the software TPM.
 
-use bolt_attest::{
+use borgchain_attest::{
     Collateral, Error,
     intel::status,
     sim::{SimIntel, SimPlatform},

@@ -6,7 +6,7 @@ use alloy_eips::eip2718::{Decodable2718, Encodable2718};
 use alloy_primitives::{Address, B256, Bytes, U256, keccak256};
 use alloy_rlp::{Decodable, Encodable};
 use alloy_trie::{EMPTY_ROOT_HASH, KECCAK_EMPTY};
-use bolt_ipld::Cid;
+use borgchain_ipld::Cid;
 use libmdbx::{
     Database, DatabaseOptions, Mode, NoWriteMap, RO, RW, ReadWriteOptions, SyncMode, Table,
     TableFlags, Transaction, TransactionKind, WriteFlags,

@@ -21,7 +21,7 @@ use alloy_consensus::{Transaction, TxEnvelope, transaction::SignerRecoverable};
 use alloy_eips::eip2718::Decodable2718;
 use alloy_primitives::{Address, B256, U256, keccak256};
 use alloy_sol_types::SolCall;
-use bolt_exec::hooks::{BlockInfo, TxInfo};
+use borgchain_exec::hooks::{BlockInfo, TxInfo};
 
 /// Digest a validator signs for a receipt: it saw `tx` while the head was `seen_block`.
 pub fn receipt_digest(chain_id: u64, tx: B256, seen_block: u64) -> B256 {

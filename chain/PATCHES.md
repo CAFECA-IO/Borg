@@ -22,3 +22,4 @@
 | `crates/node/src/follow.rs` | `ValidatorArgs` 加上兩個新欄位 | 同上 |
 | `crates/node/src/explorer.rs` | `Extension` 型別、`set_extension()`；`respond()` 對 GET 先問擴充，沒有安裝或回 `None` 時照原本的路由 | 內建瀏覽器的 Borg 頁面（CHAIN.md §3A.1）：`borg-node` 提供 `/borg`、`/api/borg/…`，不改上游的頁面 |
 | `Cargo.lock` | 加入 `borg-protocol`、`borg-node` | 新 crate |
+| 全部（`scripts/rename-borgchain.py`） | 套件與 Rust 路徑改名：`boltchain` → `borgchain`、`bolt-*` → `borgchain-*`；節點執行檔 `borgchain`；註解、訊息、瀏覽器畫面與文件的 Boltchain → BorgChain；版本字串 `borgchain/v…`。網域標籤、p2p 主題、RPC 方法、環境變數、合約與創世不變 | 鏈的正式名稱 BorgChain（`docs/decisions/2026-12-05-borgchain.md`）。合併上游時先在上游副本上跑這支腳本，再套 `patches/borg.diff` |

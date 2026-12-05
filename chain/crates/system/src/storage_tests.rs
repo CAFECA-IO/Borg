@@ -6,7 +6,7 @@ use alloy_primitives::{Address, B256, Bytes, U256};
 use alloy_signer::SignerSync;
 use alloy_signer_local::PrivateKeySigner;
 
-const BASE: u32 = bolt_primitives::params::STORAGE_ID_BASE;
+const BASE: u32 = borgchain_primitives::params::STORAGE_ID_BASE;
 
 fn bolt(n: u64) -> U256 {
     U256::from(n) * U256::from(10u128.pow(18))

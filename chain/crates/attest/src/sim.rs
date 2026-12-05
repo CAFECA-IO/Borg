@@ -228,7 +228,7 @@ impl SimIntel {
         }
     }
 
-    /// The development PKI every dev chain trusts (`boltchain genesis make-dev`).
+    /// The development PKI every dev chain trusts (`borgchain genesis make-dev`).
     pub fn dev() -> Self {
         Self::new(b"boltchain-dev")
     }

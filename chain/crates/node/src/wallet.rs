@@ -10,7 +10,7 @@ use alloy_primitives::{Address, B256, Bytes, TxKind, U256, hex};
 use alloy_signer_local::PrivateKeySigner;
 use alloy_sol_types::SolCall;
 use anyhow::{Context, Result, bail};
-use bolt_primitives::params::WEI_PER_BOLT;
+use borgchain_primitives::params::WEI_PER_BOLT;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -436,11 +436,11 @@ fn sign_call(
 
 /// The chain's current epoch (ConsensusRegistry).
 pub fn current_epoch(url: &str) -> Result<u64> {
-    let data = bolt_system::abi::IConsensusRegistry::currentEpochCall {}.abi_encode();
+    let data = borgchain_system::abi::IConsensusRegistry::currentEpochCall {}.abi_encode();
     let out = rpc(
         url,
         "eth_call",
-        json!([{"to": bolt_system::addresses::CONSENSUS, "data": hex::encode_prefixed(data)}, "latest"]),
+        json!([{"to": borgchain_system::addresses::CONSENSUS, "data": hex::encode_prefixed(data)}, "latest"]),
     )?;
     Ok(quantity(&out)?.to::<u64>())
 }
@@ -482,7 +482,7 @@ pub fn run(cmd: WalletCmd) -> Result<()> {
             let k = keys::load_key(&key)?;
             let tx = keys::register_tx(&k, fee_recipient.unwrap_or(s.address()))?;
             let data: Bytes = tx["data"].as_str().context("data")?.parse()?;
-            send_tx(&url, &s, bolt_system::addresses::STAKING, parse_bolt(&amount)?, data)?;
+            send_tx(&url, &s, borgchain_system::addresses::STAKING, parse_bolt(&amount)?, data)?;
             println!(
                 "validator {} registered; it joins committees once its stake matures",
                 k.public_key()
@@ -492,34 +492,34 @@ pub fn run(cmd: WalletCmd) -> Result<()> {
             let s = load_wallet(&wallet)?;
             let k = keys::load_key(&key)?;
             let h = alloy_primitives::keccak256(k.public_key().as_slice());
-            let call = bolt_system::abi::IStakingManager::idOfPubkeyCall { h }.abi_encode();
+            let call = borgchain_system::abi::IStakingManager::idOfPubkeyCall { h }.abi_encode();
             let out = rpc(
                 &url,
                 "eth_call",
-                json!([{"to": bolt_system::addresses::STAKING, "data": hex::encode_prefixed(call)}, "latest"]),
+                json!([{"to": borgchain_system::addresses::STAKING, "data": hex::encode_prefixed(call)}, "latest"]),
             )?;
             let id = quantity(&out)?.to::<u32>();
             if id == 0 {
                 bail!("this BLS key is not registered yet (run `wallet stake` first)");
             }
-            let peer = bolt_net::load_or_create_key(&node_key)?.public().to_peer_id();
+            let peer = borgchain_net::load_or_create_key(&node_key)?.public().to_peer_id();
             let tx = keys::set_peer_tx(id, &peer);
             let data: Bytes = tx["data"].as_str().context("data")?.parse()?;
-            send_tx(&url, &s, bolt_system::addresses::SWARM, U256::ZERO, data)?;
+            send_tx(&url, &s, borgchain_system::addresses::SWARM, U256::ZERO, data)?;
             println!("validator {id} serves history from {peer}");
         }
         WalletCmd::DeployCertificates { wallet, rpc: url } => {
             let s = load_wallet(&wallet)?;
-            let code = bolt_system::artifacts::certificates().bytecode.clone();
+            let code = borgchain_system::artifacts::certificates().bytecode.clone();
             let a = deploy(&url, &s, code)?;
             println!("Certificates deployed at {a}");
         }
         WalletCmd::StorageRegister { wallet, node_key, signed, rpc: url } => {
-            use bolt_system::abi::ISwarmStorage;
+            use borgchain_system::abi::ISwarmStorage;
             let s = load_wallet(&wallet)?;
-            let peer = bolt_net::load_or_create_key(&node_key)?.public().to_peer_id();
+            let peer = borgchain_net::load_or_create_key(&node_key)?.public().to_peer_id();
             let peer_bytes = Bytes::copy_from_slice(&peer.to_bytes());
-            let history = bolt_system::addresses::SWARM;
+            let history = borgchain_system::addresses::SWARM;
             if !signed {
                 let data = ISwarmStorage::registerStorageCall { peerId: peer_bytes }.abi_encode();
                 send_tx(&url, &s, history, U256::ZERO, data.into())?;

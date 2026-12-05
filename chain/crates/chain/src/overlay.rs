@@ -1,7 +1,7 @@
 //! State of not-yet-final blocks layered over the committed store.
 
 use alloy_primitives::{Address, B256, U256};
-use bolt_store::{RO, StateView, StoreError};
+use borgchain_store::{RO, StateView, StoreError};
 use revm::{DatabaseRef, bytecode::Bytecode, database::states::StateChangeset, state::AccountInfo};
 use std::collections::{HashMap, HashSet};
 

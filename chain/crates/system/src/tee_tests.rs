@@ -8,7 +8,7 @@ use crate::{abi::*, addresses::*, tests::Evm};
 use alloy_primitives::{Address, B256, Bytes, U256, keccak256};
 use alloy_signer::SignerSync;
 use alloy_signer_local::PrivateKeySigner;
-use bolt_attest::{
+use borgchain_attest::{
     Collateral,
     sim::{SimIntel, SimPlatform},
     tdx::{self, TdReport},
@@ -30,7 +30,7 @@ fn fixture(name: &str) -> Bytes {
     std::fs::read(format!("{FIX}{name}")).unwrap().into()
 }
 
-fn genesis_dev() -> bolt_primitives::Genesis {
+fn genesis_dev() -> borgchain_primitives::Genesis {
     crate::tests::dev_genesis()
 }
 

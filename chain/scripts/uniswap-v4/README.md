@@ -1,6 +1,6 @@
 # Uniswap v4 部署腳本
 
-把 Uniswap v4 部署到 Boltchain，接著跑一次冒煙測試：
+把 Uniswap v4 部署到 BorgChain，接著跑一次冒煙測試：
 
 1. 建立原生 BOLT / tUSD 池（手續費 0.30%，初始價格 1 BOLT = 10 tUSD）
 2. 經由 PositionManager 加入全區間流動性
@@ -17,7 +17,7 @@
 | WBOLT | `contracts/TestContracts.sol`，相容 WETH9 |
 | tUSD | `contracts/TestContracts.sol`，任何人都能 mint 的測試代幣（每次最多 100 萬），只供測試網使用 |
 
-Permit2 沒辦法用原本的 CREATE2 部署器放到標準位址 `0x000000000022D473…`：那個部署器需要不帶 chain id 的交易，而 Boltchain 只收 EIP-155 交易。
+Permit2 沒辦法用原本的 CREATE2 部署器放到標準位址 `0x000000000022D473…`：那個部署器需要不帶 chain id 的交易，而 BorgChain 只收 EIP-155 交易。
 所以 Permit2 部署在一般位址，部署後腳本會檢查兩件事：鏈上的程式碼與標準 runtime 逐位元組相同（兩個 immutable 除外），以及 `DOMAIN_SEPARATOR()` 正確。
 
 ## 使用方式
@@ -30,7 +30,7 @@ npm install
 RPC=http://127.0.0.1:8545 WALLET=~/.boltchain-testnet/wallet.json node deploy.mjs
 ```
 
-- `WALLET`：`boltchain wallet new` 產生的金鑰檔；也可以改用 `PRIVATE_KEY=0x...`
+- `WALLET`：`borgchain wallet new` 產生的金鑰檔；也可以改用 `PRIVATE_KEY=0x...`
 - `LIQUIDITY`：冒煙測試的流動性，以 1e18 為單位，預設 100（約需 32 BOLT 與 320 tUSD）
 - `SKIP_SMOKE=1`：只部署合約，不跑冒煙測試
 
@@ -39,7 +39,7 @@ RPC=http://127.0.0.1:8545 WALLET=~/.boltchain-testnet/wallet.json node deploy.mj
 本機 devnet（`genesis/dev.json`，chain 1337）：
 
 ```sh
-boltchain devnet --datadir /tmp/dev --no-p2p --block-time 1
+borgchain devnet --datadir /tmp/dev --no-p2p --block-time 1
 PRIVATE_KEY=0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80 node deploy.mjs
 ```
 
