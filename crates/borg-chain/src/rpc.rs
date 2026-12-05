@@ -143,6 +143,26 @@ pub struct ChannelInfo {
     pub status: u8,
 }
 
+/// 雇用的狀態（協定 `hire.rs`）。
+pub const HIRE_OFFERED: u8 = 1;
+pub const HIRE_ACTIVE: u8 = 2;
+pub const HIRE_ENDED: u8 = 3;
+pub const HIRE_WITHDRAWN: u8 = 4;
+
+/// 按天雇用（`hireOf`；CHAIN.md §4.12）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HireInfo {
+    pub id: u64,
+    pub employer: Addr,
+    pub drone: Addr,
+    pub days: u64,
+    pub paid: u64,
+    pub daily_wei: u128,
+    pub budget_wei: u128,
+    pub status: u8,
+    pub end_at: u64,
+}
+
 /// 委託的狀態（協定 `commission.rs`）。
 pub const CM_OPEN: u8 = 1;
 pub const CM_ASSIGNED: u8 = 2;
@@ -987,6 +1007,108 @@ impl RpcChain {
     pub fn has_incidents(&self, a: &Addr) -> Result<bool, ChainError> {
         let out = self.view(eth::call("incidentsOf(address)", &[Abi::addr(a)]))?;
         Ok(!Ret(&out).bytes(0).map_err(err)?.is_empty())
+    }
+
+    /// 雇用（`hireOf`）：(雇主, drone, 天數, 已付天數, 日薪 wei, 剩下的推論預算 wei, 狀態, 結束的期)；不存在時 None。
+    pub fn hire_of(&self, id: u64) -> Result<Option<HireInfo>, ChainError> {
+        let out = self.view(eth::call("hireOf(uint64)", &[Abi::uint(id as u128)]))?;
+        let r = Ret(&out);
+        let status = r.u64(6).map_err(err)? as u8;
+        if status == 0 {
+            return Ok(None);
+        }
+        Ok(Some(HireInfo {
+            id,
+            employer: r.addr(0).map_err(err)?,
+            drone: r.addr(1).map_err(err)?,
+            days: r.u64(2).map_err(err)?,
+            paid: r.u64(3).map_err(err)?,
+            daily_wei: r.u128(4).map_err(err)?,
+            budget_wei: r.u128(5).map_err(err)?,
+            status,
+            end_at: r.u64(7).map_err(err)?,
+        }))
+    }
+
+    /// 雇用的工作範圍（內容雜湊）與開始的期。
+    pub fn hire_scope(&self, id: u64) -> Result<([u8; 32], u64), ChainError> {
+        let out = self.view(eth::call("hireScopeOf(uint64)", &[Abi::uint(id as u128)]))?;
+        let r = Ret(&out);
+        Ok((r.word(0).map_err(err)?, r.u64(1).map_err(err)?))
+    }
+
+    /// `HireState` 事件裡出現過的雇用編號（從 `from_block` 起，不重複、由小到大）。
+    pub fn hires_seen(&self, from_block: u64) -> Result<Vec<u64>, ChainError> {
+        let topic = eth::keccak(b"HireState(uint64,uint8)");
+        let logs = self.rpc(
+            "eth_getLogs",
+            serde_json::json!([{
+                "fromBlock": format!("0x{from_block:x}"),
+                "toBlock": "latest",
+                "address": eth::addr_hex(&PROTOCOL),
+                "topics": [format!("0x{}", hex::encode(topic))],
+            }]),
+        )?;
+        let mut out: Vec<u64> = logs
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|l| l["topics"][1].as_str().and_then(h32))
+            .map(|w| u64::from_be_bytes(w[24..].try_into().expect("8 bytes")))
+            .collect();
+        out.sort();
+        out.dedup();
+        Ok(out)
+    }
+
+    pub fn accept_hire(&self, id: u64) -> Result<(), ChainError> {
+        self.cm("acceptHire(uint64)", id, None)
+    }
+
+    pub fn end_hire(&self, id: u64) -> Result<(), ChainError> {
+        self.cm("endHire(uint64)", id, None)
+    }
+
+    /// 以雇用的推論預算開（或補）到 `operator` 的雇用通道；回傳通道編號。
+    pub fn hire_channel(
+        &self,
+        id: u64,
+        operator: &Addr,
+        amount_wei: u128,
+    ) -> Result<u64, ChainError> {
+        self.proto_tx(
+            eth::call(
+                "hireChannel(uint64,address,uint256)",
+                &[
+                    Abi::uint(id as u128),
+                    Abi::addr(operator),
+                    Abi::uint(amount_wei),
+                ],
+            ),
+            &[
+                b"hire.ch",
+                &id.to_be_bytes(),
+                operator,
+                &eth::word_u128(amount_wei),
+                &self.height().to_be_bytes(),
+            ],
+        )?;
+        self.hire_channel_id(&self.address(), operator)
+    }
+
+    /// drone 到 `operator` 的雇用通道（沒有是 0）。
+    pub fn hire_channel_id(&self, drone: &Addr, operator: &Addr) -> Result<u64, ChainError> {
+        Ret(&self.view(eth::call(
+            "hireChannelId(address,address)",
+            &[Abi::addr(drone), Abi::addr(operator)],
+        ))?)
+        .u64(0)
+        .map_err(err)
+    }
+
+    /// 要求關閉通道（延遲後 `finishClose`）。
+    pub fn request_close(&self, channel: u64) -> Result<(), ChainError> {
+        self.cm("requestClose(uint64)", channel, None)
     }
 
     /// 帳戶的節點 id（drone 是目前簽署金鑰的壓縮公鑰，交付以它加密）。

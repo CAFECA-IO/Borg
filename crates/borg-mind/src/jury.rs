@@ -62,6 +62,11 @@ pub struct Case {
     /// 當事人（委託方、承接方），私人迴避用。
     #[serde(default)]
     pub parties: Vec<String>,
+    /// 雇用爭議：雇用編號與爭議的那一期（`spec` 是工作範圍，`delivered` 是那一天的工作報告）。
+    #[serde(default)]
+    pub hire: u64,
+    #[serde(default)]
+    pub epoch: u64,
 }
 
 impl Case {
@@ -258,6 +263,24 @@ pub fn commission_request(case: &Case, report: &str) -> String {
         "陪審：委託爭議（案件 #{no}，委託 #{cm}）\n\n委託方驗收後退件，承接方申請仲裁。只依說明與交付判斷：說明的要求與驗收指令是否達成，不要考慮雙方是誰。\n\n{files}\n\n結論是給承接方報酬的比例：100%（完全達成）、75%、50%、25%、0%（沒有達成或空殼）。\n\n投票要押 {bond} nanite：與最終結論一致時退回並分得仲裁費；被上一級推翻的多數會被沒收。期限：區塊 {deadline}（現在約 {height}）。\n\nKernel 在交付的檔案上重跑了說明的驗收指令：\n{report}\n\n可以自己檢查檔案、重跑指令。判斷完成後把結論寫進檔案：第一行「結論：100%」這樣的比例，之後每項發現一行，以「- 」開頭並附證據（不要整段貼出交付的內容）。然後執行 `tool verdict <檔案>`，收到確認後宣告完成。",
         no = case.case,
         cm = case.commission,
+        bond = case.bond as f64 / 1_000_000.0,
+        deadline = case.deadline,
+        height = case.height,
+    )
+}
+
+/// 雇用爭議的陪審任務。
+pub fn hire_request(case: &Case) -> String {
+    let files = if case.delivered.is_empty() {
+        format!("（取不到那一天的工作報告：{}。）", case.fetch_error)
+    } else {
+        "那一天的工作報告在工作目錄的 `delivered/report.md`，工作範圍在 `spec.md`。".to_owned()
+    };
+    format!(
+        "陪審：雇用爭議（案件 #{no}，雇用 #{hire} 第 {epoch} 期）\n\n雇主對這一天提出爭議。依工作範圍與工作報告判斷 drone 這一天有沒有盡責，不要考慮雙方是誰。依指令拒絕的動作不算失職（PLAN §7.6：違反指令的任務拒絕且不扣薪）；雇主沒有交辦任務的時間也不算失職。\n\n{files}\n\n結論是給 drone 那一天日薪的比例：100%（盡責）、75%、50%、25%、0%（沒有工作或空報）。\n\n投票要押 {bond} nanite：與最終結論一致時退回並分得仲裁費；被上一級推翻的多數會被沒收。期限：區塊 {deadline}（現在約 {height}）。\n\n判斷完成後把結論寫進檔案：第一行「結論：100%」這樣的比例，之後每項發現一行，以「- 」開頭並附證據（引用報告的任務與結果，不要整段貼出）。然後執行 `tool verdict <檔案>`，收到確認後宣告完成。",
+        no = case.case,
+        hire = case.hire,
+        epoch = case.epoch,
         bond = case.bond as f64 / 1_000_000.0,
         deadline = case.deadline,
         height = case.height,

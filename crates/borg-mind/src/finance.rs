@@ -75,6 +75,8 @@ pub fn origin_of(from: &str) -> String {
         "peer".into()
     } else if from.starts_with("drive:learning") {
         "learning".into()
+    } else if crate::hire::is_employer(from) {
+        "employer".into()
     } else if from.starts_with(crate::jury::JURY_FROM) {
         "jury".into()
     } else if from.is_empty() {

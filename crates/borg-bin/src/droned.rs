@@ -701,6 +701,8 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
         }
         pool.add(Box::new(h), None);
     }
+    // 付費的 Locutus（雇用通道用）
+    let mut paid_ops: Vec<(String, borg_chain::eth::Addr)> = Vec::new();
     if cfg.chain.mode == "devnet" && cfg.chain.discover_locutus {
         for d in discover_locutus(&cfg)? {
             if cfg.locutus.iter().any(|l| l.url == d.endpoint) {
@@ -717,6 +719,11 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
                     .parse()
                     .map_err(|e| format!("Locutus endpoint {}: {e}", d.endpoint))?;
                 let key = drone_key(&cfg.root)?;
+                if d.paid {
+                    if let Ok(op) = borg_chain::eth::parse_addr(&d.operator) {
+                        paid_ops.push((d.id.clone(), op));
+                    }
+                }
                 let channel = if d.paid {
                     match open_paid_channel(&cfg, &d.operator) {
                         Ok(ch) => Some(ch),
@@ -816,6 +823,7 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
         .owner
         .clone()
         .or_else(|| chain.account(&cfg.drone_id).and_then(|a| a.owner));
+    let hire_channels = pool.hire.clone();
     let kernel = Kernel::open(kc.clone(), chain, pool, exec).map_err(|e| e.to_string())?;
     // 勘誤（PLAN §9.7.6）：每小時檢查安裝的工具，發布者撤回的版本移到 tool/.disabled/
     if let Some(url) = cfg.chain.url.clone() {
@@ -869,6 +877,7 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
         Duration::from_secs(cfg.heartbeat_s.max(1)),
         kc.state_dir.join("events.jsonl"),
     );
+    let server_owner = owner.clone();
     let server = Arc::new(Server::new(
         Arc::new(handle),
         Roles {
@@ -878,6 +887,30 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
             host: cfg.roles.host.clone(),
         },
     ));
+    // 按天雇用（PLAN §7.6）：邀約、雇用通道、每日工作報告；雇用中把雇主設成 RPC 的雇主角色
+    if let (Some(url), true) = (cfg.chain.url.clone(), cfg.chain.commission_poll_s > 0) {
+        let (root, key) = (cfg.root.clone(), drone_key(&cfg.root)?.to_hex());
+        let every = Duration::from_secs(cfg.chain.commission_poll_s);
+        let (server, base) = (server.clone(), cfg.roles.clone());
+        let owner_now = server_owner.clone();
+        std::thread::spawn(move || loop {
+            match borg_bin::hire::sync(&root, &url, &key, &paid_ops, &hire_channels) {
+                Ok(r) => {
+                    for l in r.log {
+                        eprintln!("droned: hire: {l}");
+                    }
+                    server.set_roles(Roles {
+                        platform: base.platform.clone(),
+                        owner: owner_now.clone(),
+                        employers: r.employer.into_iter().collect(),
+                        host: base.host.clone(),
+                    });
+                }
+                Err(e) => eprintln!("droned: hire: {e}"),
+            }
+            std::thread::sleep(every);
+        });
+    }
     let sock = cfg.socket();
     let join = server
         .clone()

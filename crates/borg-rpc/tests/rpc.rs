@@ -194,6 +194,59 @@ fn signed_roles_and_task_flow() {
     );
 }
 
+/// 雇主（PLAN §7.6「指定與雇用」）：雇用期間可以交辦任務，只看得到、只能操作自己交辦的。
+#[test]
+fn employers_see_only_their_own_tasks() {
+    let (sock, owner, platform, server) = start("employer", true);
+    let boss_key = Key::generate().unwrap();
+    let boss_addr = boss_key.address();
+    let mut boss = Client::new(&sock, boss_key);
+    let mut o = Client::new(&sock, owner);
+    let owner_task = o
+        .call("borg_createTask", json!({"request": "owner job"}))
+        .unwrap()["task"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    // 還沒被雇用：一般使用者
+    assert_eq!(
+        boss.call("borg_createTask", json!({"request": "x"}))
+            .unwrap_err()
+            .code,
+        ERR_ROLE
+    );
+    server.set_roles(Roles {
+        platform: vec![platform.address()],
+        employers: vec![boss_addr.clone()],
+        ..Roles::default()
+    });
+    let t = boss
+        .call("borg_createTask", json!({"request": "boss job"}))
+        .unwrap();
+    let id = t["task"].as_str().unwrap().to_owned();
+    let v = boss.call("borg_getTask", json!({"task": id})).unwrap();
+    assert_eq!(v["from"], format!("employer:{}", boss_addr.to_lowercase()));
+    assert_eq!(
+        boss.call("borg_getTask", json!({"task": owner_task}))
+            .unwrap_err()
+            .code,
+        borg_rpc::ERR_NOT_FOUND
+    );
+    assert_eq!(
+        boss.call("borg_cancelTask", json!({"task": owner_task}))
+            .unwrap_err()
+            .code,
+        borg_rpc::ERR_NOT_FOUND
+    );
+    std::thread::sleep(Duration::from_millis(500));
+    let ev = boss
+        .call("borg_events", json!({"since": 0, "limit": 1000}))
+        .unwrap();
+    let evs = ev["events"].as_array().unwrap();
+    assert!(!evs.is_empty());
+    assert!(evs.iter().all(|e| e["task"] == id), "{evs:?}");
+}
+
 #[test]
 fn tampered_and_replayed_requests_are_rejected() {
     let (sock, owner, _platform, _server) = start("replay", true);

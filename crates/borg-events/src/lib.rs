@@ -286,6 +286,12 @@ pub enum EventBody {
         kind: String,
         template: String,
     },
+    /// 按天雇用（PLAN §7.6；CHAIN.md §4.12）：`accepting`、`declined`、`active`、`report`（每日工作報告）、`ended`。
+    Hire {
+        id: u64,
+        action: String,
+        detail: String,
+    },
     /// 委託（PLAN §7.6；CHAIN.md §4.1）：承接方 `declined`、`accepting`、`working`（工作任務）、`delivering`、
     /// `failed`、`disputing`、`conceded`；委託方 `posting`、`posted`、`received`、`approving`、`rejecting`；
     /// 雙方 `closed`（`detail` 是結果）。`id` 在發布前是 0。

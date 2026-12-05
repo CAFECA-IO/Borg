@@ -69,7 +69,7 @@ droned init --root ~/drone-t --owner 0xOWNER --chain devnet --chain-url http://1
 
 ## 換創世（待做）
 
-CHAIN 0.42 改了網域標籤、p2p 主題、RPC 方法與合約（BorgChain 完整改名），新執行檔無法接續現在的網路。依主人決定，先讓測試網的 drone 照設計餓死（約 12-11），之後三台換新執行檔（當時最新的版本，目前是 CHAIN 0.44）與新創世、重新設定信標委員會、託管金鑰、平台指令、Collective 模型與 Locutus（`docs/decisions/2026-12-05-borgchain.md`）。在那之前測試網照舊執行 CHAIN 0.40。
+CHAIN 0.42 改了網域標籤、p2p 主題、RPC 方法與合約（BorgChain 完整改名），新執行檔無法接續現在的網路。依主人決定，先讓測試網的 drone 照設計餓死（約 12-11），之後三台換新執行檔（當時最新的版本，目前是 CHAIN 0.45）與新創世、重新設定信標委員會、託管金鑰、平台指令、Collective 模型與 Locutus（`docs/decisions/2026-12-05-borgchain.md`）。在那之前測試網照舊執行 CHAIN 0.40。
 
 ## 升級紀錄
 

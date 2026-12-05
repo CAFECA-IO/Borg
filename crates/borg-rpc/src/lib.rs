@@ -171,6 +171,18 @@ impl Server {
             })
             .unwrap_or(Role::User);
         use Role::*;
+        // 雇主只看得到、只能操作自己交辦的任務（PLAN §7.6「指定與雇用」）
+        let mine = |task: &str| -> Result<(), RpcError> {
+            if role != Employer {
+                return Ok(());
+            }
+            let from = h.task(task).map(|t| t.from).unwrap_or_default();
+            if from.eq_ignore_ascii_case(&format!("employer:{addr}")) {
+                Ok(())
+            } else {
+                Err(err(ERR_NOT_FOUND, format!("task {task} not found")))
+            }
+        };
         match method {
             "borg_status" => {
                 let st = h
@@ -187,7 +199,12 @@ impl Server {
                 }
             }
             "borg_createTask" => {
-                allow(role, &[Owner])?;
+                allow(role, &[Owner, Employer])?;
+                let from = if role == Employer {
+                    format!("employer:{}", addr.to_lowercase())
+                } else {
+                    "owner".to_owned()
+                };
                 let request = s(p, "request")?;
                 let priority = match p["priority"].as_str() {
                     None => borg_events::Priority::Normal,
@@ -197,7 +214,7 @@ impl Server {
                 let id = h
                     .create_task_with_priority(
                         request,
-                        "owner",
+                        &from,
                         p["max_steps"].as_u64().map(|v| v as u32),
                         p["budget"].as_u64(),
                         priority,
@@ -212,14 +229,16 @@ impl Server {
                 Ok(json!({"task": id}))
             }
             "borg_getTask" => {
-                allow(role, &[Owner, Platform])?;
+                allow(role, &[Owner, Platform, Employer])?;
                 let id = s(p, "task")?;
+                mine(id)?;
                 h.task(id)
                     .map(|v| json!(v))
                     .ok_or_else(|| err(ERR_NOT_FOUND, format!("task {id} not found")))
             }
             "borg_steerTask" => {
-                allow(role, &[Owner])?;
+                allow(role, &[Owner, Employer])?;
+                mine(s(p, "task")?)?;
                 h.steer(s(p, "task")?, s(p, "text")?).map_err(|e| {
                     if e.contains("directive") {
                         err(ERR_DIRECTIVE, e)
@@ -232,12 +251,13 @@ impl Server {
                 Ok(json!({"ok": true}))
             }
             "borg_cancelTask" => {
-                allow(role, &[Owner])?;
+                allow(role, &[Owner, Employer])?;
+                mine(s(p, "task")?)?;
                 h.cancel(s(p, "task")?).map_err(|e| err(ERR_NOT_FOUND, e))?;
                 Ok(json!({"ok": true}))
             }
             "borg_events" => {
-                allow(role, &[Owner, Platform])?;
+                allow(role, &[Owner, Platform, Employer])?;
                 let since = p["since"].as_u64().unwrap_or(0);
                 let types: Vec<String> = p["types"]
                     .as_array()
@@ -248,13 +268,34 @@ impl Server {
                     })
                     .unwrap_or_default();
                 let task = p["task"].as_str();
+                if let Some(t) = task {
+                    mine(t)?;
+                }
                 let limit = p["limit"].as_u64().unwrap_or(200).min(1000) as usize;
                 let wait = Duration::from_secs(p["wait"].as_u64().unwrap_or(0).min(60));
                 let start = Instant::now();
                 loop {
-                    let evs = read_events(&h.shared.events_path, since, &types, task, limit);
+                    let mut evs = read_events(&h.shared.events_path, since, &types, task, limit);
+                    let raw_next = evs.last().map(|e| e.seq + 1).unwrap_or(since);
+                    if role == Employer {
+                        // 只留自己交辦的任務的事件
+                        let me = format!("employer:{}", addr.to_lowercase());
+                        let all = read_events(
+                            &h.shared.events_path,
+                            0,
+                            &["task_start".into()],
+                            None,
+                            usize::MAX,
+                        );
+                        let own: Vec<String> = all
+                            .iter()
+                            .filter(|e| matches!(&e.body, borg_events::EventBody::TaskStart { from, .. } if from.eq_ignore_ascii_case(&me)))
+                            .filter_map(|e| e.task.clone())
+                            .collect();
+                        evs.retain(|e| e.task.as_ref().is_some_and(|t| own.contains(t)));
+                    }
                     if !evs.is_empty() || start.elapsed() >= wait {
-                        let next = evs.last().map(|e| e.seq + 1).unwrap_or(since);
+                        let next = evs.last().map(|e| e.seq + 1).unwrap_or(raw_next);
                         return Ok(json!({"events": evs, "next": next}));
                     }
                     thread::sleep(Duration::from_millis(200));

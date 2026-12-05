@@ -11,7 +11,7 @@ impl Kernel {
     /// 這個任務的主人資料來源。
     pub(crate) fn owner_data(&self, state: &TaskState) -> Vec<String> {
         let mut v = Vec::new();
-        if state.from == "owner" || state.from == "employer" {
+        if state.from == "owner" || borg_mind::hire::is_employer(&state.from) {
             v.push(state.request.clone());
         }
         let grants: Vec<String> = self

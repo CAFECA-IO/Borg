@@ -4419,6 +4419,119 @@ fn contribute_checks_training_value_and_runs_the_frontier_check() {
         .any(|e| matches!(&e.body, EventBody::Contribution { kind, .. } if kind == "correction")));
 }
 
+/// 按天雇用（PLAN §7.6「指定與雇用」；M6 第 4 段）：日薪實得高於委託的機會成本才接；雇用期間不接其他委託，
+/// 也不接第二份雇用；雇主交辦的任務推論費從雇用通道付；每日工作報告列出雇主的任務與被指令拒絕的動作。
+#[test]
+fn hires_are_accepted_by_pay_and_report_the_employers_tasks() {
+    let mut k = kernel(
+        "hire",
+        chain_with_directive(),
+        vec![Script::new(
+            "loc",
+            &[
+                r#"{"action":"run","argv":["echo","boss"]}"#,
+                r#"{"action":"done","summary":"做好了"}"#,
+            ],
+        )],
+        Box::new(LocalExecutor),
+    );
+    let dir = k.cfg.state_dir.join("hire");
+    let offer = |id: u64, daily: u64| borg_mind::hire::Offer {
+        id,
+        employer: "0xB055".into(),
+        days: 3,
+        daily: daily * NANITE,
+        budget: NANITE,
+        scope: "整理資料".into(),
+        ..Default::default()
+    };
+    std::fs::create_dir_all(dir.join("offers")).unwrap();
+    std::fs::write(dir.join("offers/1.toml"), offer(1, 10).to_toml()).unwrap();
+    // 委託收入近 7 天每天 20：日薪 10 不划算
+    k.record_interaction(1, None, "0xc", "success", 140 * NANITE, 140 * NANITE)
+        .unwrap();
+    k.heartbeat(2).unwrap();
+    assert!(!dir.join("accept/1").exists());
+    std::fs::write(dir.join("offers/2.toml"), offer(2, 30).to_toml()).unwrap();
+    k.heartbeat(3).unwrap();
+    assert!(dir.join("accept/2").exists());
+    let mut acc = offer(2, 30);
+    acc.start_epoch = 5;
+    std::fs::create_dir_all(dir.join("accepted")).unwrap();
+    std::fs::write(dir.join("accepted/2.toml"), acc.to_toml()).unwrap();
+    k.heartbeat(4).unwrap();
+    assert_eq!(k.active_hire().unwrap().id, 2);
+    // 雇用中：不接第二份雇用，也不接委託
+    std::fs::write(dir.join("offers/3.toml"), offer(3, 50).to_toml()).unwrap();
+    let cm = k.cfg.state_dir.join("commission/offers");
+    std::fs::create_dir_all(&cm).unwrap();
+    std::fs::write(
+        cm.join("9.toml"),
+        borg_mind::commission::Offer {
+            id: 9,
+            client: "0xC".into(),
+            reward: 10 * NANITE,
+            spec: "---\ntitle = \"x\"\ndeliver = [\"a\"]\nchecks = [\"true\"]\n---\n\nx\n".into(),
+            ..Default::default()
+        }
+        .to_toml(),
+    )
+    .unwrap();
+    k.heartbeat(5).unwrap();
+    assert!(!dir.join("accept/3").exists());
+    let hire_ev: Vec<String> = k
+        .log()
+        .events()
+        .iter()
+        .filter_map(|e| match &e.body {
+            EventBody::Hire { id, action, detail } => Some(format!("{id} {action} {detail}")),
+            EventBody::Commission { id, action, detail } => {
+                Some(format!("c{id} {action} {detail}"))
+            }
+            _ => None,
+        })
+        .collect();
+    assert!(
+        hire_ev
+            .iter()
+            .any(|e| e.starts_with("1 declined") && e.contains("委託收入")),
+        "{hire_ev:?}"
+    );
+    assert!(
+        hire_ev
+            .iter()
+            .any(|e| e.starts_with("3 declined") && e.contains("雇用 #2")),
+        "{hire_ev:?}"
+    );
+    assert!(
+        hire_ev
+            .iter()
+            .any(|e| e.starts_with("c9 declined") && e.contains("雇用 #2")),
+        "{hire_ev:?}"
+    );
+
+    // 雇主交辦的任務，與每日工作報告
+    let boss = k
+        .create_task(6, "幫雇主整理資料", "employer:0xb055", None, None)
+        .unwrap();
+    let mine = k.create_task(6, "主人的事", "owner", None, None).unwrap();
+    let _ = k.run_task(|| 7, &boss);
+    std::fs::create_dir_all(dir.join("report")).unwrap();
+    std::fs::write(dir.join("report/2-5"), "").unwrap();
+    k.heartbeat(8).unwrap();
+    let r = std::fs::read_to_string(dir.join("reports/2-5.md")).unwrap();
+    assert!(
+        r.contains(&boss) && r.contains("幫雇主整理資料") && r.contains("success"),
+        "{r}"
+    );
+    assert!(!r.contains(&mine), "only the employer's tasks");
+    // 結束
+    std::fs::create_dir_all(dir.join("ended")).unwrap();
+    std::fs::write(dir.join("ended/2.toml"), offer(2, 30).to_toml()).unwrap();
+    k.heartbeat(9).unwrap();
+    assert!(k.active_hire().is_none());
+}
+
 /// 委託（PLAN §7.6；M6 第 3 段）：承接方評估公開委託（可行性、EV、¼ Kelly、互動姿態），開工作任務，驗收通過
 /// 才交付；被退件時自己重跑驗收決定要不要申請仲裁。委託方在主人交辦的任務裡發布（報酬算進預算），收到交付
 /// 依 checks 驗收。結案記成互動紀錄。

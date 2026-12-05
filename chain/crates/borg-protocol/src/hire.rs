@@ -164,6 +164,10 @@ pub(crate) fn is_hire_subject(s: B256) -> bool {
 
 pub fn view(st: &mut Store<'_>, call: &Call) -> Result<Option<Vec<u8>>, String> {
     Ok(Some(match call {
+        Call::hireScopeOf(x) => I::hireScopeOfCall::abi_encode_returns(&I::hireScopeOfReturn {
+            scope: st.get_b256(hk(x.id, "scope"))?,
+            start: st.get_u64(hk(x.id, "start"))?,
+        }),
         Call::hireOf(x) => {
             let id = x.id;
             I::hireOfCall::abi_encode_returns(&I::hireOfReturn {
@@ -286,7 +290,13 @@ pub fn write(st: &mut Store<'_>, me: Address, call: &Call) -> Result<Option<u64>
             }
             st.set(hk(id, "budget"), b - x.amount)?;
             let employer = st.get_addr(hk(id, "employer"))?;
-            crate::locutus::open_channel(st, me, x.operator, x.amount, U256::ZERO, employer)?;
+            // An open hire channel to this Locutus is topped up (v0.45); otherwise one is opened.
+            let open = st.get_u64(crate::locutus::hire_key(me, x.operator))?;
+            if open != 0 {
+                crate::locutus::top_up_hire(st, open, employer, x.amount)?;
+            } else {
+                crate::locutus::open_channel(st, me, x.operator, x.amount, U256::ZERO, employer)?;
+            }
             G_WRITE * 8
         }
         Call::endHire(x) => {

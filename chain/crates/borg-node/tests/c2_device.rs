@@ -171,6 +171,9 @@ fn hiring_by_the_day_pays_daily_funds_inference_and_refunds_on_end() {
     };
     assert!(n.proto(&owner, allow, false).unwrap());
     assert!(n.proto(&d, I::acceptHireCall { id: 1 }, false).unwrap());
+    let sc = n.call(I::hireScopeOfCall { id: 1 });
+    assert_eq!(sc.scope, keccak256(b"scope"));
+    assert_eq!(sc.start, n.epoch());
     assert!(n.proto(&employer, offer, false).unwrap());
     assert!(!n.proto(&d, I::acceptHireCall { id: 2 }, false).unwrap(), "one hire at a time");
     assert!(n.proto(&employer, I::withdrawOfferCall { id: 2 }, false).unwrap());
@@ -203,7 +206,27 @@ fn hiring_by_the_day_pays_daily_funds_inference_and_refunds_on_end() {
         )
         .unwrap()
     );
-    let ch = n.call(I::channelIdCall { payer: d.address(), operator: op.address() });
+    // The hire channel sits beside the drone's own channel to the same Locutus (v0.45) and
+    // further budget tops it up.
+    let ch = n.call(I::hireChannelIdCall { drone: d.address(), operator: op.address() });
+    assert!(ch != 0);
+    assert_eq!(n.call(I::channelIdCall { payer: d.address(), operator: op.address() }), 0);
+    n.exec(&platform(), d.address(), nanite(10), vec![], false).unwrap();
+    assert!(
+        n.proto(
+            &d,
+            I::openChannelCall { operator: op.address(), amount: nanite(1), credit: U256::ZERO },
+            false
+        )
+        .unwrap(),
+        "the drone's own channel still opens"
+    );
+    assert!(
+        n.proto(&d, I::hireChannelCall { id: 1, operator: op.address(), amount: nanite(2) }, false)
+            .unwrap()
+    );
+    assert_eq!(n.call(I::channelOfCall { id: ch }).locked, nanite(17));
+    assert_eq!(n.call(I::hireChannelIdCall { drone: d.address(), operator: op.address() }), ch);
 
     // Two days paid (2% burnt each), then the employer ends it with a day's notice.
     let e = n.epoch();
@@ -216,9 +239,9 @@ fn hiring_by_the_day_pays_daily_funds_inference_and_refunds_on_end() {
     let h = n.call(I::hireOfCall { id: 1 });
     assert_eq!(h.status, 3, "ended");
     assert!(h.paid < 5);
-    // Unpaid days and the unused budget (5) return to the employer.
+    // Unpaid days and the unused budget (3) return to the employer.
     let back = n.balance(employer.address()) + nanite(1) - eb;
-    let expected = nanite(10) * U256::from(5 - h.paid) + nanite(5);
+    let expected = nanite(10) * U256::from(5 - h.paid) + nanite(3);
     assert!(back >= expected && back <= expected + nanite(1), "refund {back}");
     // Closing the channel refunds the employer, not the drone.
     assert!(n.proto(&d, I::requestCloseCall { id: ch }, false).unwrap());
@@ -226,5 +249,5 @@ fn hiring_by_the_day_pays_daily_funds_inference_and_refunds_on_end() {
     n.block();
     let eb = n.balance(employer.address());
     assert!(n.proto(&d, I::finishCloseCall { id: ch }, false).unwrap());
-    assert_eq!(n.balance(employer.address()) - eb, nanite(15));
+    assert_eq!(n.balance(employer.address()) - eb, nanite(17));
 }

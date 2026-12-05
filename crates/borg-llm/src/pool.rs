@@ -215,7 +215,15 @@ pub struct Pool {
     /// 每幾個步驟請求做一次交叉比對（預設 50，即 2%；0 表示不做）。
     pub crosscheck_every: u64,
     steps: u64,
+    /// 雇用通道（CHAIN.md §4.12 v0.45）：Locutus id → 以雇主的推論預算開的通道。droned 開通道、補錢，
+    /// Kernel 在雇主交辦的任務設 `hire_mode`。
+    pub hire: HireChannels,
+    /// 這次請求替雇主做事：付費的 Locutus 只用雇用通道付款，沒有雇用通道就不能用。
+    pub hire_mode: bool,
 }
+
+/// 共用的雇用通道表。
+pub type HireChannels = std::sync::Arc<std::sync::Mutex<HashMap<String, Channel>>>;
 
 impl Pool {
     pub fn new(tokenizer: Box<dyn Tokenizer>) -> Pool {
@@ -231,6 +239,8 @@ impl Pool {
             suspicion: HashMap::new(),
             crosscheck_every: 50,
             steps: 0,
+            hire: Default::default(),
+            hire_mode: false,
         }
     }
 
@@ -643,12 +653,26 @@ impl Pool {
         if overreported {
             *self.suspicion.entry(id.clone()).or_default() += 1;
         }
-        let voucher = match m.channel.as_mut() {
-            Some(c) => Some(
+        let voucher = match (m.channel.as_mut(), self.hire_mode) {
+            // 替雇主做事：付費的 Locutus 用雇主的預算
+            (Some(_), true) => {
+                let mut hire = self
+                    .hire
+                    .lock()
+                    .map_err(|_| PoolError::Channel("hire channels poisoned".into()))?;
+                let c = hire.get_mut(&id).ok_or_else(|| {
+                    PoolError::Channel(format!("沒有到 {id} 的雇用通道（雇主的推論預算）"))
+                })?;
+                Some(
+                    c.charge(req.idem_key, cost, collective)
+                        .map_err(|e| PoolError::Channel(format!("雇用通道：{e}")))?,
+                )
+            }
+            (Some(c), false) => Some(
                 c.charge(req.idem_key, cost, collective)
                     .map_err(|e| PoolError::Channel(e.to_string()))?,
             ),
-            None => None,
+            (None, _) => None,
         };
         if let Some(v) = &voucher {
             m.l.set_voucher(v);
@@ -1134,6 +1158,43 @@ pub(crate) mod tests {
         // 同一冪等鍵重送不重複計費
         let again = pool.complete(&r, public(), Purpose::Step, &[], 1).unwrap();
         assert_eq!(again.voucher.unwrap().cumulative, honest_cost);
+    }
+
+    /// 替雇主做事時用雇用通道付款（CHAIN.md §4.12 v0.45）；沒有雇用通道的付費 Locutus 不能用。
+    #[test]
+    fn hire_mode_pays_from_the_hire_channel() {
+        let mut pool = Pool::new(Box::new(ApproxTokenizer));
+        pool.add(
+            Box::new(Fake::new("p", Route::Public, 1_000_000)),
+            Some(Channel::open("own", 1_000_000_000)),
+        );
+        let own = pool
+            .complete(&req("mine"), public(), Purpose::Step, &[], 0)
+            .unwrap();
+        assert_eq!(own.voucher.unwrap().channel, "own");
+        pool.hire_mode = true;
+        assert!(pool
+            .complete(&req("employer 1"), public(), Purpose::Step, &[], 1)
+            .is_err());
+        pool.hire
+            .lock()
+            .unwrap()
+            .insert("p".into(), Channel::open("hire", 1_000_000_000));
+        let h = pool
+            .complete(&req("employer 2"), public(), Purpose::Step, &[], 2)
+            .unwrap();
+        let v = h.voucher.unwrap();
+        assert_eq!((v.channel.as_str(), v.cumulative), ("hire", h.cost));
+        pool.hire
+            .lock()
+            .unwrap()
+            .get_mut("p")
+            .unwrap()
+            .add_deposit(5);
+        assert_eq!(
+            pool.hire.lock().unwrap()["p"].remaining(),
+            1_000_000_005 - h.cost
+        );
     }
 
     #[test]

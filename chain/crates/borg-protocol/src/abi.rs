@@ -131,6 +131,7 @@ alloy_sol_types::sol! {
         function reportFraud(address operator, bytes32 evidence) external;
         function channelOf(uint64 id) external view returns (address payer, address operator, uint256 locked, uint256 redeemed, uint256 credit, uint8 status, uint64 closeAt);
         function channelId(address payer, address operator) external view returns (uint64);
+        function hireChannelId(address drone, address operator) external view returns (uint64);
         function locutusOf(address operator) external view returns (uint256 stake, uint64 unbondEpoch, bool bootstrap, bool delisted, uint64 slashes, bool serves);
 
         // Devices and hosts (CHAIN.md §4.12; C2).
@@ -152,6 +153,7 @@ alloy_sol_types::sol! {
         function topUpHire(uint64 id, uint256 amount) external;
         function hireChannel(uint64 id, address operator, uint256 amount) external;
         function endHire(uint64 id) external;
+        function hireScopeOf(uint64 id) external view returns (bytes32 scope, uint64 start);
         function hireOf(uint64 id) external view returns (address employer, address drone, uint64 days, uint64 paid, uint256 daily, uint256 budget, uint8 status, uint64 endAt);
 
         // OwnerRegistry (CHAIN.md §4.3; C2).

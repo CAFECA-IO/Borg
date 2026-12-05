@@ -320,6 +320,11 @@ impl Channel {
         self.deposit - self.cumulative
     }
 
+    /// 鏈上補了押金（雇用通道從推論預算補錢）。
+    pub fn add_deposit(&mut self, amount: MicroNanite) {
+        self.deposit += amount;
+    }
+
     pub fn cumulative(&self) -> MicroNanite {
         self.cumulative
     }

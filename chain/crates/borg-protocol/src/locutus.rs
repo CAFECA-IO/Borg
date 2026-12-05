@@ -38,6 +38,16 @@ fn of_key(payer: Address, op: Address) -> U256 {
     slot("ch.of", &[payer.as_slice(), op.as_slice()])
 }
 
+/// The hire channel of `payer` to `op` (v0.45): funded from a hire's inference budget, beside the
+/// drone's own channel to the same Locutus; refunds go to the employer.
+pub(crate) fn hire_key(payer: Address, op: Address) -> U256 {
+    slot("ch.hire", &[payer.as_slice(), op.as_slice()])
+}
+
+fn key_of(payer: Address, op: Address, refund_to: Address) -> U256 {
+    if refund_to.is_zero() { of_key(payer, op) } else { hire_key(payer, op) }
+}
+
 /// Voucher digest the payer signs: the channel's cumulative total.
 pub fn voucher_digest(chain_id: u64, channel: u64, cumulative: U256) -> B256 {
     let mut b = b"BORG-VOUCHER\0".to_vec();
@@ -172,7 +182,8 @@ fn close_channel(st: &mut Store<'_>, id: u64) -> Result<(), String> {
         st.state().transfer(PROTOCOL, Some(to), refund)?;
     }
     st.set_u64(ck(id, "status"), CLOSED)?;
-    st.set_u64(of_key(payer, op), 0)?;
+    let refund_to = st.get_addr(ck(id, "refundTo"))?;
+    st.set_u64(key_of(payer, op, refund_to), 0)?;
     log(st, &I::ChannelState { id, status: CLOSED as u8 });
     Ok(())
 }
@@ -192,7 +203,7 @@ pub(crate) fn open_channel(
     if crate::jury::conflict(st, payer, op)? {
         return Err("payer and Locutus have the same owner".into());
     }
-    if st.get_u64(of_key(payer, op))? != 0 {
+    if st.get_u64(key_of(payer, op, refund_to))? != 0 {
         return Err("a channel to this Locutus is already open".into());
     }
     let nk = slot("ch.next", &[]);
@@ -204,9 +215,24 @@ pub(crate) fn open_channel(
     st.set(ck(id, "credit"), credit)?;
     st.set_addr(ck(id, "refundTo"), refund_to)?;
     st.set_u64(ck(id, "status"), OPEN)?;
-    st.set_u64(of_key(payer, op), id)?;
+    st.set_u64(key_of(payer, op, refund_to), id)?;
     log(st, &I::ChannelState { id, status: OPEN as u8 });
     Ok(id)
+}
+
+/// Adds `amount` (already in custody, from a hire budget) to the open hire channel `id` whose
+/// refunds go to `employer`.
+pub(crate) fn top_up_hire(
+    st: &mut Store<'_>,
+    id: u64,
+    employer: Address,
+    amount: U256,
+) -> Result<(), String> {
+    if st.get_u64(ck(id, "status"))? != OPEN || st.get_addr(ck(id, "refundTo"))? != employer {
+        return Err("the hire channel is not open for this employer".into());
+    }
+    let l = st.get(ck(id, "locked"))?;
+    st.set(ck(id, "locked"), l + amount)
 }
 
 /// Moves `amount` of `a`'s nanite into custody (not a transfer: no floor, but no debt).
@@ -305,6 +331,9 @@ pub fn view(st: &mut Store<'_>, call: &Call) -> Result<Option<Vec<u8>>, String> 
                 status: st.get_u64(ck(id, "status"))? as u8,
                 closeAt: st.get_u64(ck(id, "closeAt"))?,
             })
+        }
+        Call::hireChannelId(x) => {
+            I::hireChannelIdCall::abi_encode_returns(&st.get_u64(hire_key(x.drone, x.operator))?)
         }
         Call::channelId(x) => {
             I::channelIdCall::abi_encode_returns(&st.get_u64(of_key(x.payer, x.operator))?)

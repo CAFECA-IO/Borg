@@ -171,7 +171,7 @@ impl Kernel {
         self.survival
             .as_ref()
             .is_some_and(|s| s.level == Level::Red)
-            && (from == "owner" || from == "employer")
+            && (from == "owner" || borg_mind::hire::is_employer(from))
     }
 
     /// 冬眠時暫停的主動驅力（會花 nanite 的成長與學習）。

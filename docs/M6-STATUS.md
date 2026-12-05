@@ -57,3 +57,19 @@
 | 陪審審委託爭議：取說明與交付、重跑驗收、比例裁定（0–100%）；承接方還沒公開金鑰時等待；雇用爭議先迴避 | ✅ | `commissions_on_an_accelerated_devnet` |
 | 開發鏈加速驗收：外包 → 承接 → 加密交付 → 驗收付款（工作紀錄 1 件、銷毀 0.2）；惡意退件 → 仲裁 → 3 位陪審判 100% → 承接方拿到報酬、記下委託方的失敗 | ✅ | `commissions_on_an_accelerated_devnet`（約 2.5 分鐘） |
 | 尚未涵蓋 | ⏳ | `bad_faith` 與先問再告的 drone 端；使用分潤（M7）；「10 隻互相委託 7 天」「小單之後大單棄單，損失不超過曝險上限」的長時間驗收；被指定時「24 小時內接受或拒絕」只有評估一次（拒絕會上鏈，接受走一般流程）；真模型的評估 |
+
+## 第 4 段：雇用
+
+> 範圍與做法：`docs/decisions/2026-12-06-hire.md`（主人決定：另開雇用通道；符合條件就依 EV 自動接；爭議時陪審看每日工作報告）。2026-12-06。
+
+| 項目 | 狀態 | 測試或說明 |
+|---|---|---|
+| 協定：雇用通道與自己的通道並存、再呼叫是補錢、`hireChannelId`、`hireScopeOf`（CHAIN 0.45） | ✅ | `hiring_by_the_day_pays_daily_funds_inference_and_refunds_on_end` |
+| 推論：`Pool::hire`（共用的雇用通道表）、`hire_mode`：雇主的任務只用雇用通道付款 | ✅ | `hire_mode_pays_from_the_hire_channel` |
+| RPC 的雇主角色：交辦（`employer:<地址>`）、查詢、引導、取消、事件；只看得到自己交辦的 | ✅ | `employers_see_only_their_own_tasks` |
+| Kernel：依日薪與機會成本接受、雇用中不接委託與第二份雇用、每日工作報告、結束 | ✅ | `hires_are_accepted_by_pay_and_report_the_employers_tasks` |
+| droned（`hire::sync`）：發現邀約、接受、雇主角色、開與補雇用通道、報告加密公開、爭議時封給陪審、結束時關閉通道 | ✅ | `hiring_on_an_accelerated_devnet` |
+| 陪審審雇用爭議：取工作範圍與那一天的報告、比例裁定；依指令拒絕的不算失職 | ✅ | 同上 |
+| 開發鏈加速驗收：接受 → 雇用通道 → 雇主的任務從雇用通道付 → 每期報告 → 爭議與 3 位陪審判 100% → 結束、通道關閉 | ✅ | `hiring_on_an_accelerated_devnet`（約 2 分鐘） |
+| 宿主分成依 `host.share` | ✅（協定） | 協定在每日放款時分；drone 端估算 EV 先以 10% 計（沒有鏈上檢視） |
+| 尚未涵蓋 | ⏳ | 推論預算用完時通知雇主補錢；drone 當雇主時由模型發出邀約；M6 長時間驗收（10 隻互相委託 7 天、參考設備 21 天打平、斷網 2 天）；真模型的評估 |

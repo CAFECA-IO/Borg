@@ -65,6 +65,7 @@
 | `finance` | `report`, `epoch`, `net`, `funded`, `withdrawn`, `own_net`, `spent`, `tighten` | 財務反思（睡眠時）：報告全文（blob）、當時的餘額 − 負債與主人累計的撥款、提領（下一次的起點）、這段期間自己的盈虧與推論花費；`tighten` 時下一天的主動額度減半 |
 | `survival` | `level`, `runway_days`, `reasons`, `hibernate`, `balance`, `epoch`, `funded`, `withdrawn` | 生存監視器：等級（green、yellow、red）、續航、理由、冬眠；等級、冬眠或期數改變時記一筆（red 即 `survival_alert`） |
 | `contribution` | `unit`, `kind`, `template` | 通過貢獻條件與前沿檢查、放進 `state/outbox/` 的訓練資料單元 |
+| `hire` | `id`, `action`, `detail` | 按天雇用（PLAN §7.6）：`accepting`（理由）、`declined`、`active`、`report`（每日工作報告）、`ended` |
 | `commission` | `id`, `action`, `detail` | 委託（PLAN §7.6）：承接方 `declined`、`accepting`（理由與 EV）、`working`（工作任務）、`delivering`、`failed`、`disputing`、`conceded`；委託方 `posting`（發布前 `id` 是 0）、`posted`、`received`、`approving`、`rejecting`；雙方 `closed`（結果） |
 | `jury` | `case`, `action`, `detail`, `findings` | 陪審（PLAN §9.6.4）：`assigned`（開了陪審任務，`detail` 是任務）、`recused`（迴避，`detail` 是原因）、`verdict`（交出結論，`detail` 是選項、`findings` 是結論檔 blob）、`closed`（結案：自己的票與最終結論是否一致） |
 | `genome_change` | `id`, `path`, `before`, `after`, `scope`, `reason` | 經過修正閘門的基因組修改 |

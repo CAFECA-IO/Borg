@@ -3,6 +3,7 @@
 pub mod channels;
 pub mod commission;
 pub mod genome;
+pub mod hire;
 pub mod jury;
 pub mod toolpkg;
 pub mod units;

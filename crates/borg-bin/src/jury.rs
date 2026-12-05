@@ -285,6 +285,19 @@ fn write_inbox(
         }
     }
     if c.kind == CASE_COMMISSION {
+        if let Some((hid, epoch)) = crate::hire::hire_subject(&c.subject) {
+            case.hire = hid;
+            case.epoch = epoch;
+            match fetch_report(root, chain, (chain_url, key_hex), hid, epoch, c.id) {
+                Ok((scope, parties)) => {
+                    case.spec = scope;
+                    case.parties = parties;
+                    case.delivered = vec!["report.md".into()];
+                }
+                Err(Fetch::Wait(_)) if wait_for_key => return Ok(false),
+                Err(Fetch::Wait(e) | Fetch::Fail(e)) => case.fetch_error = e,
+            }
+        }
         if let Some(id) = commission_subject(&c.subject) {
             case.commission = id;
             match fetch_delivery(root, chain, (chain_url, key_hex), id, c.id) {
@@ -318,6 +331,69 @@ enum Fetch {
     /// 承接方還沒公開給陪審的金鑰。
     Wait(String),
     Fail(String),
+}
+
+/// 雇用爭議的證據：(工作範圍, 當事人)；那一天的工作報告寫進 `state/jury/files/<案件>/report.md`。
+fn fetch_report(
+    root: &Path,
+    chain: &RpcChain,
+    (chain_url, key_hex): (&str, &str),
+    hid: u64,
+    epoch: u64,
+    case: u64,
+) -> Result<(String, Vec<String>), Fetch> {
+    let f = |e: String| Fetch::Fail(e);
+    let h = chain
+        .hire_of(hid)
+        .map_err(|e| f(e.to_string()))?
+        .ok_or_else(|| f(format!("沒有雇用 #{hid}")))?;
+    let vin = borg_vinculum::chain::Vinculum::new(
+        RpcChain::connect(chain_url, key_from_hex(key_hex).map_err(f)?)
+            .map_err(|e| f(e.to_string()))?,
+    );
+    let (scope, _) = chain.hire_scope(hid).map_err(|e| f(e.to_string()))?;
+    let scope = vin
+        .get_one(&scope)
+        .ok()
+        .and_then(|b| String::from_utf8(b).ok())
+        .unwrap_or_default();
+    let parties = vec![
+        borg_chain::eth::addr_hex(&h.employer),
+        borg_chain::eth::addr_hex(&h.drone),
+    ];
+    let wait = || Fetch::Wait("drone 還沒公開陪審的金鑰".into());
+    let (dir, head) =
+        crate::units::fetch_public(root, chain_url, key_hex, &h.drone, crate::hire::HIRE_REPO)
+            .map_err(Fetch::Wait)?;
+    let head = head.ok_or_else(wait)?;
+    let body = git(
+        &dir,
+        &[],
+        &["show", &format!("{head}:reports/{hid}/{epoch}.json")],
+        None,
+    )
+    .map_err(|_| wait())?;
+    let body: serde_json::Value = serde_json::from_str(&body).map_err(|e| f(e.to_string()))?;
+    let env: [u8; 32] = body["envelope"]
+        .as_str()
+        .and_then(|h| hex::decode(h).ok())
+        .and_then(|v| v.try_into().ok())
+        .ok_or_else(|| f("報告的信封格式錯誤".into()))?;
+    let keys: std::collections::BTreeMap<String, String> =
+        serde_json::from_value(body["keys"].clone()).unwrap_or_default();
+    let sk = key_from_hex(key_hex).map_err(f)?;
+    let me = borg_chain::eth::addr_hex(&chain.address());
+    let k = borg_vinculum::delivery::open_key(&keys, &me, &sk).map_err(|_| wait())?;
+    let env = vin.envelope(&env).map_err(f)?;
+    let files = vin.delivery_files(&env, &k).map_err(f)?;
+    let out = jury(root).join("files").join(case.to_string());
+    let _ = std::fs::remove_dir_all(&out);
+    for (p, data) in files {
+        let t = out.join(&p);
+        std::fs::create_dir_all(t.parent().unwrap_or(&out)).map_err(|e| f(e.to_string()))?;
+        std::fs::write(&t, data).map_err(|e| f(e.to_string()))?;
+    }
+    Ok((scope, parties))
 }
 
 /// 委託爭議的證據：(說明, 當事人, 交付的檔案名稱)；檔案寫進 `state/jury/files/<案件>/`。

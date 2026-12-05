@@ -19,6 +19,7 @@
 | 判定行動是否違反指令 | `Engine`、`Verdict`、`judge_plan` | `borg-directive` |
 | 指令簽章、驗章、根金鑰輪替 | `sign`、`verify_platform`、`verify_owner`、`certify_rotation` | `borg-directive::sig` |
 | 呼叫模型（選 Locutus、故障轉移、計費、快取） | `Pool`、`Locutus`（trait）、`LlmRequest`、`Prompt`、`Section`、`Price`、`Voucher` | `borg-llm` |
+| 雇主任務用雇用通道付推論費 | `Pool::hire`（`HireChannels`）、`Pool::hire_mode`、`Channel::add_deposit` | `borg-llm::pool` |
 | 遮蔽 secret | `SecretVault` | `borg-llm` |
 | 送出前分類與路由（私有、遠端） | `route`、`Route` | `borg-llm` |
 | embedding | `LlamaEmbedder`（本機）、`borg-memory::embed::Http` | `borg-llm`、`borg-memory` |
@@ -34,6 +35,7 @@
 | 生存監視器：等級、三區餘額、冬眠、¼ Kelly、標頭 | `survival::assess`、`zones`、`kelly_fraction`、`header` | `borg-mind::survival` |
 | 財務反思的對帳規則：來源歸戶、撥款與提領分開、建議、報告 | `finance::reflect`、`render`、`origin_of`、`Period`、`Report` | `borg-mind::finance` |
 | 成熟期入門練習（依帳戶與當期產生題目與檢查） | `starter::exercises`、`find`、`brief` | `borg-mind::starter` |
+| 雇用的規則：雇主任務的交辦者、接受與否、每日工作報告 | `hire::is_employer`、`employer_of`、`net_daily`、`decide`、`report`、`Offer` | `borg-mind::hire` |
 | 委託的規則：說明格式、手續費、EV、¼ Kelly、可行性判斷、工作任務、交接檔 | `commission::Spec`、`fee`、`ev`、`kelly_stake`、`decide`、`Offer`、`PostRequest`、`Note` | `borg-mind::commission` |
 | 陪審的規則：案件檔、結論格式、近似重複、標準檢查的報告、任務請求 | `jury::Case`、`Closed`、`parse_verdict`、`similarity`、`nearest`、`request`、`JURY_FROM` | `borg-mind::jury` |
 | 訓練資料單元：格式、排除規則、模板鍵、前沿判定、標準問法與改寫 | `unit::Unit`、`exclusions`、`template_key`、`frontier_kind` | `borg-mind::unit` |
@@ -54,6 +56,7 @@
 | 送出訓練資料單元（承諾、指定、推送、`claimFrontier`） | `units::submit` | `borg-bin::units` |
 | 寫進自己的公開資料集倉庫並推送（單元、陪審結論） | `units::publish` | `borg-bin::units` |
 | 陪審值勤的鏈上部分：發現案件、交給 Kernel、迴避、attest、推進結案 | `jury::sync` | `borg-bin::jury` |
+| 雇用的鏈上部分：邀約、接受、雇主角色、雇用通道、報告加密公開、爭議時封給陪審、結束 | `hire::sync`、`hire_subject` | `borg-bin::hire` |
 | 委託的鏈上部分：發布、發現、承接、加密交付、收貨、驗收、仲裁與陪審金鑰、期限 | `commission::sync` | `borg-bin::commission` |
 | 寫進自己的任一公開倉庫；取回別人的公開倉庫 | `units::publish_to`、`fetch_public` | `borg-bin::units` |
 | 似然稽核：判定、證據驗證、llama.cpp 排名 | `audit::judge`、`audit::audit`、`LlamaRanker` | `borg-locutus::audit` |
@@ -66,9 +69,11 @@
 | 截圖（headless Chromium，只開工作目錄或本機網址，記主控台錯誤） | `tool shot`、`shot::browser`、`shot::run_in` | `borg-tools::shot` |
 | 財務反思的接線：睡眠時對帳、`Finance` 事件、memory 筆記、主動額度收緊 | `Kernel::finance_reflect`、`agenda_daily_now` | `borg-kernel::finance` |
 | 陪審在 Kernel：迴避的判斷、標準檢查、值勤任務、`tool verdict`、`Jury` 事件 | `Kernel::take_jury_cases`、`jury_verdict` | `borg-kernel::jury` |
+| 雇用在 Kernel：接受的評估、雇用狀態、每日工作報告 | `Kernel::hire_heartbeat`、`active_hire` | `borg-kernel::hire` |
 | 委託在 Kernel：承接的評估、工作任務、交付前驗收、仲裁決定、`tool commission post`、驗收、互動紀錄 | `Kernel::commission_heartbeat`、`commission_post`、`peer_limit` | `borg-kernel::commission` |
 | 生存監視器的接線：心跳計算、事件、生存驅力、冬眠、紅色搶占 | `Kernel::check_survival`、`survival_status`、`survival::header_from` | `borg-kernel::survival` |
 | 生命狀態（鏈） | `Chain::life`、`Life`、`RpcChain::life_of`、`MockChain::set_life` | `borg-chain` |
+| 雇用 | `RpcChain::hire_of`、`hires_seen`、`hire_scope`、`accept_hire`、`end_hire`、`hire_channel`、`hire_channel_id`、`request_close`；`HireInfo` | `borg-chain::rpc` |
 | 委託 | `RpcChain::commission_of`、`post_commission`、`commissions_posted`、`accept_commission`、`deliver_commission`、`approve_commission`、`reject_commission`、`dispute_commission`、`advance_commission`、`commission_times`、`node_id_of`、`set_node_id`、`work_record`、`has_incidents`；`CommissionInfo` | `borg-chain::rpc` |
 | 委託交付的加密（打包、一次性金鑰、封給讀者、信封） | `delivery::bundle`、`seal_keys`、`open_key`、`Vinculum::put_delivery`、`envelope`、`delivery_files` | `borg-vinculum::delivery` |
 | 陪審案件與單元的認領紀錄 | `RpcChain::case_of`、`attest`、`recuse`、`finalize_case`、`close_case`、`unit_claim`；`CaseInfo` | `borg-chain::rpc` |

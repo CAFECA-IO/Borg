@@ -143,6 +143,15 @@ impl Kernel {
         from: &str,
     ) -> Result<(), KernelError> {
         let files = self.jury_dir("files").join(case.case.to_string());
+        if case.hire != 0 {
+            let id = self.create_task(now, &jm::hire_request(case), from, Some(24), None)?;
+            let wd = self.workdir(&id);
+            std::fs::write(wd.join("spec.md"), &case.spec)?;
+            if files.is_dir() {
+                copy_tree(&files, &wd.join("delivered"))?;
+            }
+            return self.jury_log(now, Some(&id), case.case, "assigned", id.clone(), None);
+        }
         let mut report = Vec::new();
         let spec = borg_mind::commission::Spec::parse(&case.spec);
         let scratch = self.jury_dir("review").join(case.case.to_string());
@@ -212,7 +221,8 @@ impl Kernel {
 
     /// 要迴避的原因；不必迴避時 None。
     fn jury_recusal(&self, case: &Case) -> Option<String> {
-        let commission = case.kind == jm::KIND_COMMISSION && case.commission != 0;
+        let commission =
+            case.kind == jm::KIND_COMMISSION && (case.commission != 0 || case.hire != 0);
         if case.kind != jm::KIND_AUDIT && !commission {
             return Some(format!(
                 "案件種類 {}：目前審抽樣審核與委託爭議（雇用爭議在 M6 第 4 段、檢舉在 Hive H3）",

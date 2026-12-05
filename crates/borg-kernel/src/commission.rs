@@ -176,6 +176,9 @@ impl Kernel {
         if !self.cfg.commissions {
             return Ok(Err("沒有開啟自動承接".into()));
         }
+        if let Some(h) = self.active_hire() {
+            return Ok(Err(format!("雇用 #{} 期間不接其他委託", h.id)));
+        }
         if !self.cm_allowed("commission.accept", ActionClass::PublicCommit) {
             return Ok(Err("指令禁止承接委託（commission.accept）".into()));
         }
@@ -395,7 +398,7 @@ impl Kernel {
         workdir: &Path,
         args: &str,
     ) -> Result<Result<String, String>, KernelError> {
-        if state.from != "owner" && state.from != "employer" {
+        if state.from != "owner" && !borg_mind::hire::is_employer(&state.from) {
             return Ok(Err("只有主人或雇主交辦的任務可以發布委託".into()));
         }
         let a: Vec<&str> = args.split_whitespace().collect();

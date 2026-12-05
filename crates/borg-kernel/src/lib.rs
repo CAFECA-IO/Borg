@@ -15,6 +15,7 @@ pub mod experience;
 pub mod failure;
 pub mod finance;
 pub mod gate;
+pub mod hire;
 pub mod jury;
 pub mod learning;
 pub mod lessons;
@@ -774,6 +775,7 @@ impl Kernel {
         self.check_survival(now)?;
         self.take_jury_cases(now)?;
         self.commission_heartbeat(now)?;
+        self.hire_heartbeat(now)?;
         // 錨定排隊（PLAN §10.5「斷網時」）：送不出去就留到下一次心跳重送，不讓心跳失敗
         if self.anchor_pending || self.heartbeats % self.cfg.anchor_every.max(1) == 0 {
             let head = self.log.head();
@@ -1147,6 +1149,16 @@ impl Kernel {
 
     /// 執行任務的一步。
     pub fn step(&mut self, now: u64, id: &str) -> Result<StepResult, KernelError> {
+        // 雇主交辦的任務：推論費從雇用通道（雇主的推論預算）付（CHAIN.md §4.12 v0.45）
+        self.pool.hire_mode = self
+            .task(id)
+            .is_ok_and(|s| borg_mind::hire::is_employer(&s.from));
+        let r = self.step_inner(now, id);
+        self.pool.hire_mode = false;
+        r
+    }
+
+    fn step_inner(&mut self, now: u64, id: &str) -> Result<StepResult, KernelError> {
         // 每一步前確認指令仍是鏈上最新的有效版本：新版本在區塊確認後的下一個動作就生效（PLAN §10.5）
         self.refresh_directives(now)?;
         if let Some(why) = &self.standstill {
@@ -2352,7 +2364,8 @@ impl Kernel {
                 untrusted: state.untrusted,
             },
             has_private_locutus: self.pool_has_private(),
-            involves_private_data: state.from == "owner" || state.from == "employer",
+            involves_private_data: state.from == "owner"
+                || borg_mind::hire::is_employer(&state.from),
             force_judge: false,
         };
         let directive_text = self

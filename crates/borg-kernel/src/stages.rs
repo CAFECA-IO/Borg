@@ -124,7 +124,7 @@ impl Kernel {
         if state.from == "owner" {
             return false;
         }
-        state.from == "employer"
+        borg_mind::hire::is_employer(&state.from)
             || state.from.starts_with("peer:")
             || crate::learning::is_practice(&state.from)
             || self.task_value_nanite(state) >= self.cfg.foresight.regen_fee
