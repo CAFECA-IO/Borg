@@ -16,6 +16,8 @@
 | 隨機信標 | 3 個成員、門檻 2；分片 .146＝1、.147＝2、.149＝3（`keys/beacon-share`），驗證者自動送出 |
 | 金鑰託管 | 平台與 3 個驗證者帳戶的公鑰（`admin escrow-keys`） |
 
+瀏覽器：.147 `127.0.0.1:8556`（只聽本機；`~/borgnet/extra-args`：`--explorer --gateway 127.0.0.1:8556`，8080 是 Strata）。Borg 的頁面在 `/borg`、`/borg/drone/<地址>`；從自己的電腦看：`ssh -L 8556:127.0.0.1:8556 borg@211.22.118.147` 後開 `http://127.0.0.1:8556/borg`。
+
 埠選 4720／8555 是為了避開同機的其他鏈：.146 的 isuncoin（30303／8545）、.149 的 twaicloud boltchain（8545）。
 
 ## 檔案
@@ -69,6 +71,7 @@ droned init --root ~/drone-t --owner 0xOWNER --chain devnet --chain-url http://1
 
 | 日期 | 版本 | 方式 |
 |---|---|---|
+| 2026-12-05 | CHAIN 0.40：`openChannel` 免費配額、`fundingOf`（主人撥款與提領）、內建瀏覽器的 Borg 頁面；執行檔 sha256 `5800308b…`（`cargo zigbuild`，GLIBC 2.30） | 原地輪流重啟：.149（12-04，區塊約 370,519）→ .146（12-04，Mac 斷線中途完成）→ .147（12-05，約 383,008，以機器上的 `upgrade.sh` 執行，不受連線中斷影響）；三台在 383,024 的區塊雜湊相同。`fundingOf` 從升級後開始累計，之前的撥款（例如測試網 drone 的 200）不在裡面。.147 的 `extra-args` 開啟瀏覽器 |
 | 2026-11-19 | 11-14 之後的鏈修改與 M5（雇用爭議修正、主人驗證期限、引導 Locutus 上限、仲裁費、前沿檢查、`redeemSplit`、`admin collective-model`），執行檔 sha256 `2506ea6c…` | 原地輪流重啟：.149（區塊約 153,109）→ .146、.147（主人同意，約 154,269–154,276）；第 10 期、下一次結算之前換完，三台在 154,279 的區塊雜湊相同。舊執行檔留在 `bin/borg-chain.prev`。之後平台以 `admin collective-model qwen3.8-flash-next-iq3_s` 指定 Collective 模型（主人同意；`collectiveModel()` 已確認） |
 | 2026-11-09 | C2（`a082f35` 之後：結算、陪審、委託、推論通道、設備、雇用、主人登錄） | 原地輪流重啟（.149 → .146 → .147），區塊約 8,660；舊執行檔留在 `bin/borg-chain.prev`。當時還在第 0 期（每期 14,400 個區塊），還沒有任何結算，舊區塊在新規則下的結果相同，所以不換創世；Locutus 登記、信標委員會與託管金鑰都保留 |
 

@@ -8,10 +8,13 @@ KEYS=""
 for k in keys/bls-*.ks.json; do KEYS="$KEYS --key $k"; done
 BOOT=""
 for b in $(cat bootnodes.txt); do BOOT="$BOOT --bootnode $b"; done
+EXTRA=""
+# 這台機器另外要加的參數（例如 .147 的瀏覽器：--explorer --gateway 127.0.0.1:8556）
+[ -f extra-args ] && EXTRA=$(cat extra-args)
 SHARE=""
 [ -f keys/beacon.json ] && SHARE="--beacon-share-file keys/beacon.json"
 nohup bin/borg-chain --seal keys/password.seal validator --genesis genesis.json --datadir data $KEYS \
   --rpc 127.0.0.1:8555 --p2p-port 4720 --node-key keys/node.key $BOOT \
-  --account-key keys/account.json $SHARE >> node.log 2>&1 &
+  --account-key keys/account.json $SHARE $EXTRA >> node.log 2>&1 &
 echo $! > node.pid
 echo "started $(cat node.pid)"
