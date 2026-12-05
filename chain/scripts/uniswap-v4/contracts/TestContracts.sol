@@ -4,8 +4,8 @@ pragma solidity 0.8.17;
 import {ERC20} from "solmate/src/tokens/ERC20.sol";
 import {SafeTransferLib} from "solmate/src/utils/SafeTransferLib.sol";
 
-/// @notice Wrapped BOLT, WETH9-compatible (deposit, withdraw, receive).
-contract WBOLT is ERC20("Wrapped BOLT", "WBOLT", 18) {
+/// @notice Wrapped nanite, WETH9-compatible (deposit, withdraw, receive).
+contract WNANITE is ERC20("Wrapped nanite", "WNANITE", 18) {
     using SafeTransferLib for address;
 
     event Deposit(address indexed from, uint256 amount);

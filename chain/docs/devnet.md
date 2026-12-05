@@ -3,7 +3,7 @@
 `borgchain devnet` 啟動一條只有一個出塊者的開發鏈（M1）。它使用 `genesis/dev.json`：
 
 - chain id **1337**（開發鏈刻意避開 8017，交易才不會被重放到 BorgChain 主網）
-- 三個預先注資的開發帳戶，各 10,000 BOLT。這是公開的測試私鑰（與 Foundry/Anvil 預設帳戶相同），**絕對不要在任何有價值的鏈上使用**：
+- 三個預先注資的開發帳戶，各 10,000 nanite。這是公開的測試私鑰（與 Foundry/Anvil 預設帳戶相同），**絕對不要在任何有價值的鏈上使用**：
 
 | 地址 | 私鑰 |
 | --- | --- |
@@ -46,7 +46,7 @@ cargo run --release -p borgchain -- follow \
 | 網路名稱 | BorgChain dev |
 | RPC URL | `http://127.0.0.1:8545` |
 | Chain ID | `1337` |
-| 貨幣符號 | `BOLT` |
+| 貨幣符號 | `nanite` |
 
 再用上表的私鑰匯入帳戶即可轉帳。RPC 已開啟 CORS，瀏覽器裡的 dapp 也能直接連線。
 

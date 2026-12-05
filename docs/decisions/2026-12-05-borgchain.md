@@ -1,5 +1,7 @@
 # 鏈的正式名稱 BorgChain；思考津貼維持 0.25（2026-12-05）
 
+> 第一步只改套件與看得到的名稱；第二步（同日）把其餘名稱也一併改，見「第二步」。
+
 > 主人決定。
 
 ## 思考津貼
@@ -15,21 +17,27 @@
   - Borg 自己的部分不變：`borg-chain`（BorgChain 的節點執行檔）、`borg-protocol`、`borg-node`。
 - 改名以 `chain/scripts/rename-borgchain.py` 進行（可重跑、只改上面列的範圍）。之後合併上游時，先在上游的副本上跑這支腳本，再套 `patches/borg.diff`。
 
-## 刻意不改的
+## 第二步：其餘名稱也一併改（同日，主人決定）
 
-改了會讓執行中的測試網分裂，或讓既有的簽章、雜湊失效：
+第一步刻意保留的名稱，主人決定一併修改。`chain/scripts/rename-borgchain.py` 改為完整改名：
 
-| 類別 | 例 |
+| 類別 | 改成 |
 |---|---|
-| 簽章與雜湊的網域標籤、被簽的文字 | `b"boltchain/vote/v2"`、`b"boltchain/genesis-seed"`、"Boltchain validator key binding…" |
-| p2p 主題與協定 id | `/bolt/<chain id>/consensus`、`/bolt/<chain id>/kad/1.0.0` |
-| RPC 方法 | `bolt_hostBlocks`、`bolt_getBlocks`、`bolt_relay`（drone 的 Vinculum 用到） |
-| 環境變數 | `BOLT_PASSWORD`、`BOLT_COMMIT` |
-| 合約 ABI、`contracts/`、`genesis/` | `stakeBolt`；創世檔內的合約位元組碼與原始碼雜湊 |
-| 其他 | vault／art 的標籤、瀏覽器載入的 `bolt_vault.js`、模擬 TPM 的測試憑證、`third_party/` |
+| 簽章與雜湊的網域標籤、被簽的文字 | `b"borgchain/vote/v2"`、`b"borgchain/genesis-seed"`、"BorgChain validator key binding…"（長度與原本相同） |
+| p2p 主題與協定 id | `/borgchain/<chain id>/…` |
+| RPC 方法、指標 | `borgchain_hostBlocks`、`borgchain_getBlocks`、`borgchain_relay`…；Prometheus 指標 `borgchain_*`（drone 的 Vinculum 一起改） |
+| 環境變數 | `BORGCHAIN_PASSWORD`、`BORGCHAIN_COMMIT`、算力市場的 `BORGCHAIN_*` |
+| 原生代幣 | 上游的 BOLT 就是 nanite：程式裡 `BOLT` → `NANITE`、`…Bolt` → `…Nanite`（例如 `stakeNanite`、`posMinStakeNanite`、`WEI_PER_NANITE`），文字裡寫 nanite；`WBOLT` → `WNANITE` |
+| PoW 函式 | RandomBOLT → RandomBORG（BorgChain 不用 PoW，只是名稱一致） |
+| 合約 | 原始碼一起改，以 `contracts/build.mjs`（solc 0.8.30）重新編譯 `contracts/out/`；`LimitedWallet` 的儲存槽常數依新標籤重算（`keccak256("borgchain.limited-wallet.v1") - 1`） |
+| 開發用的固定金鑰與創世檔 | 開發驗證者、手續費帳戶與模擬 TEE 信任根的推導字串改成 `borgchain-insecure-dev-…`，`genesis/dev.json`、`pow-dev.json` 的驗證者公鑰、持有證明、地址與 `devTeeRoot` 跟著重算；各創世檔的 extra data 改成 BorgChain；`devnet.json`、`testnet.json` 的 genesis hash 重新釘住，`contracts/forks/8018-tee` 的 `LimitedWallet`、`EnclaveLease` 換成新編譯的版本（上游的 8018 測試網與我們本來就不相連） |
+| 其他 | vault 與 art 的標籤、瀏覽器載入的 `borgchain_vault.js`、模擬 TPM 的測試憑證名稱、`deploy/testnet/borgchain.service` |
 
-這些若要改，要和換創世一起做（另行決定）。
+仍不改的：`third_party/`、`UPSTREAM.md`、`patches/`（上游的差異）、連到上游專案 CAFECA-IO/Boltchain 的連結、瀏覽器內嵌的 logo 圖片。
 
-## 測試網
+## 測試網要換創世
 
-協定行為不變，測試網不需要立刻升級；下一次升級時換成改名後的執行檔即可（版本字串會變成 `borgchain/v…`）。
+網域標籤與合約改了，新的節點無法接續現在的測試網：
+
+- 依主人決定，先讓測試網的 drone（`0xeb8f…134c`）照設計餓死（約 6 期，12-11 前後）；在那之前測試網照舊執行 CHAIN 0.40 的執行檔。
+- 之後換創世：三台清掉 `data/`、以新執行檔與新創世重啟，重新設定信標委員會、託管金鑰、平台指令、Collective 模型與 Locutus 登記（平台金鑰的操作，屆時再請主人同意）。

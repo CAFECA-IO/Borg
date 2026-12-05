@@ -227,7 +227,7 @@ where
             .with_cfg(cfg_env(self.params.input.chain_id))
             .with_block(block)
             .build_mainnet()
-            .with_precompiles(crate::hooks::BoltPrecompiles::new());
+            .with_precompiles(crate::hooks::BorgPrecompiles::new());
         let res =
             evm.system_call_commit(to, Bytes::copy_from_slice(arg.as_slice())).map_err(map_evm)?;
         if !res.is_success() {
@@ -249,7 +249,7 @@ where
             .with_cfg(cfg_env(self.params.input.chain_id))
             .with_block(block)
             .build_mainnet()
-            .with_precompiles(crate::hooks::BoltPrecompiles::new());
+            .with_precompiles(crate::hooks::BorgPrecompiles::new());
         match evm.system_call_commit(to, data).map_err(map_evm)? {
             ExecutionResult::Success { output, .. } => Ok(output.into_data()),
             _ => Err(BlockError::SystemCall(to)),
@@ -266,7 +266,7 @@ where
         })
     }
 
-    /// Credits newly issued BOLT to `to` (epoch emission). Not a transaction; recorded in the
+    /// Credits newly issued nanite to `to` (epoch emission). Not a transaction; recorded in the
     /// block's state changes.
     pub fn credit(&mut self, to: Address, amount: u128) -> Result<(), BlockError<D::Error>> {
         use revm::database_interface::DatabaseCommitExt;
@@ -399,7 +399,7 @@ where
             .with_cfg(cfg_env(self.params.input.chain_id))
             .with_block(block)
             .build_mainnet()
-            .with_precompiles(crate::hooks::BoltPrecompiles::new());
+            .with_precompiles(crate::hooks::BorgPrecompiles::new());
         let result = match evm.transact_commit(env) {
             Ok(r) => r,
             Err(EVMError::Transaction(e)) => return Ok(Err(TxRejection::Invalid(e))),
@@ -569,7 +569,7 @@ pub fn view_call<DB: revm::Database>(
         .with_cfg(cfg)
         .with_block(block)
         .build_mainnet()
-        .with_precompiles(crate::hooks::BoltPrecompiles::new());
+        .with_precompiles(crate::hooks::BorgPrecompiles::new());
     match evm.transact(tx) {
         Ok(r) => match r.result {
             ExecutionResult::Success { output, .. } => Ok(output.into_data()),

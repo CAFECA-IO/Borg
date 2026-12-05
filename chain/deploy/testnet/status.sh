@@ -17,7 +17,7 @@ while read -r name target _rest; do
   health=$(ssh "${SSH_OPTS[@]}" "$target" curl -s --max-time 5 127.0.0.1:9017/health 2>/dev/null || echo unreachable)
   echo "$name $health"
   if [ -n "$LOGS" ]; then
-    ssh "${SSH_OPTS[@]}" "$target" "journalctl -u boltchain --since '1 hour ago' --no-pager -o short-iso" > "$LOGS/$name.log" 2>/dev/null || true
+    ssh "${SSH_OPTS[@]}" "$target" "journalctl -u borgchain --since '1 hour ago' --no-pager -o short-iso" > "$LOGS/$name.log" 2>/dev/null || true
     echo "   $(grep -c ' WARN ' "$LOGS/$name.log" || true) warnings, $(grep -c ' ERROR ' "$LOGS/$name.log" || true) errors in the last hour"
   fi
 done < "$HOSTS"

@@ -20,7 +20,7 @@ pub(crate) fn genesis() -> Genesis {
     g
 }
 
-pub(crate) fn bolt(n: u64) -> U256 {
+pub(crate) fn nanite(n: u64) -> U256 {
     U256::from(n) * U256::from(10u64).pow(U256::from(18))
 }
 
@@ -60,7 +60,7 @@ fn register_tx(s: &PrivateKeySigner, nonce: u64, key: u32) -> TxEnvelope {
         feeRecipient: Address::repeat_byte(0x50 + key as u8),
     }
     .abi_encode();
-    call_tx(s, nonce, STAKING, bolt(100), data)
+    call_tx(s, nonce, STAKING, nanite(100), data)
 }
 
 /// A certificate for `parent` in which every member of its epoch's committee voted.
@@ -141,7 +141,7 @@ fn epochs_rotate_committees_and_pay_rewards() {
     let dir = tempfile::tempdir().unwrap();
     let chain = Chain::open(dir.path(), &g).unwrap();
     let s = signer();
-    // Every address that can hold BOLT in this test.
+    // Every address that can hold nanite in this test.
     let mut tracked: Vec<Address> = g.alloc.keys().copied().collect();
     tracked.extend([STAKING, REWARDS, CONSENSUS, Address::repeat_byte(0xbe)]);
     tracked.extend(g.dev_validators.iter().map(|v| v.fee_recipient));

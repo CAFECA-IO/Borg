@@ -3,7 +3,7 @@
 //! panel drawn from the committee.
 
 use super::*;
-use crate::epoch_tests::{bolt, call_tx, genesis, produce, signer, view};
+use crate::epoch_tests::{call_tx, genesis, nanite, produce, signer, view};
 use alloy_signer_local::PrivateKeySigner;
 use alloy_sol_types::SolCall;
 use borgchain_system::{abi::*, addresses::*};
@@ -45,7 +45,7 @@ fn disputes_reach_a_panel_at_the_next_epoch() {
         vramMiB: 1,
     };
     produce(&chain, vec![call_tx(&requester, 0, MODELS, U256::ZERO, model.abi_encode())]);
-    produce(&chain, vec![call_tx(&requester, 1, COMPUTE, bolt(2), post.abi_encode())]);
+    produce(&chain, vec![call_tx(&requester, 1, COMPUTE, nanite(2), post.abi_encode())]);
     let id = U256::ZERO;
     let accept = IComputeMarket::acceptCall { id };
     let deliver = IComputeMarket::deliverCall {
@@ -57,7 +57,7 @@ fn disputes_reach_a_panel_at_the_next_epoch() {
     produce(&chain, vec![call_tx(&provider, 1, COMPUTE, U256::ZERO, accept.abi_encode())]);
     produce(&chain, vec![call_tx(&provider, 2, COMPUTE, U256::ZERO, deliver.abi_encode())]);
     let dispute = IComputeMarket::disputeCall { id, reason: Bytes::new() };
-    produce(&chain, vec![call_tx(&requester, 2, COMPUTE, bolt(1), dispute.abi_encode())]);
+    produce(&chain, vec![call_tx(&requester, 2, COMPUTE, nanite(1), dispute.abi_encode())]);
     assert_eq!(view(&chain, COMPUTE, IComputeMarket::pendingDisputesCall {}), vec![id]);
 
     // Up to the first block of the next epoch.

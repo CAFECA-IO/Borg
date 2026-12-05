@@ -49,7 +49,7 @@ Jolteon（Gelashvili 等人，FC 2022；Aptos 2-chain DiemBFT 的基礎）用的
 
 ## 驗證
 
-決定性模擬器（`crates/sim`，`bolt-sim`）隨機產生以下條件：
+決定性模擬器（`crates/sim`，`nanite-sim`）隨機產生以下條件：
 
 - 4–10 個驗證者，其中最多 f 個拜占庭；
 - GST 之前任意延遲與丟包，節點崩潰與重啟（故障總數有時超過 f，這類情境只檢查安全）；

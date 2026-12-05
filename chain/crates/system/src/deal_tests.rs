@@ -6,9 +6,9 @@ use alloy_primitives::{Address, Bytes, U256};
 use alloy_sol_types::SolCall;
 
 const BASE: u32 = borgchain_primitives::params::STORAGE_ID_BASE;
-const GIB_PRICE: u128 = 1_000_000_000_000_000_000; // 1 BOLT per GiB per epoch
+const GIB_PRICE: u128 = 1_000_000_000_000_000_000; // 1 nanite per GiB per epoch
 
-fn bolt(n: u64) -> U256 {
+fn nanite(n: u64) -> U256 {
     U256::from(n) * U256::from(10u128.pow(18))
 }
 
@@ -31,8 +31,8 @@ fn set_epoch(evm: &mut Evm, epoch: u64) {
     );
 }
 
-/// `n` storage providers without stake, each with a 1 BOLT bond and an open offer of 1 GiB at
-/// 0.5 BOLT per GiB per epoch.
+/// `n` storage providers without stake, each with a 1 nanite bond and an open offer of 1 GiB at
+/// 0.5 nanite per GiB per epoch.
 fn net(n: u8) -> Net {
     let mut evm = Evm::from_genesis(&crate::tests::dev_genesis());
     evm.timestamp = evm.timestamp.max(1_000_000);
@@ -40,7 +40,7 @@ fn net(n: u8) -> Net {
     let mut providers = Vec::new();
     for i in 0..n {
         let account = Address::repeat_byte(0x40 + i);
-        evm.fund(account, bolt(2));
+        evm.fund(account, nanite(2));
         let peer = Bytes::from(vec![i; 4]);
         let id = evm.call(
             account,
@@ -48,7 +48,7 @@ fn net(n: u8) -> Net {
             U256::ZERO,
             ISwarmStorage::registerStorageCall { peerId: peer },
         );
-        evm.call(account, SWARM, bolt(1), ISwarmStorage::depositBondCall { id });
+        evm.call(account, SWARM, nanite(1), ISwarmStorage::depositBondCall { id });
         evm.call(
             account,
             SWARM,
@@ -58,12 +58,12 @@ fn net(n: u8) -> Net {
         providers.push((id, account));
     }
     let owner = Address::repeat_byte(0xd0);
-    evm.fund(owner, bolt(1_000));
+    evm.fund(owner, nanite(1_000));
     Net { evm, providers, owner }
 }
 
 impl Net {
-    /// A 3 MiB deal of 10 blocks: `replicas` copies for `epochs` epochs at 1 BOLT per GiB.
+    /// A 3 MiB deal of 10 blocks: `replicas` copies for `epochs` epochs at 1 nanite per GiB.
     fn create(&mut self, replicas: u8, epochs: u64) -> Option<U256> {
         let c = ISwarmStorage::createDealCall {
             root: Bytes::from_static(b"deal-root-cid"),
@@ -91,7 +91,7 @@ impl Net {
     }
 }
 
-/// 3 MiB at 1 BOLT per GiB: 3/1024 BOLT per copy per epoch (rounded up).
+/// 3 MiB at 1 nanite per GiB: 3/1024 nanite per copy per epoch (rounded up).
 fn per_epoch() -> U256 {
     (U256::from(GIB_PRICE) * U256::from(3) + U256::from(1023)) / U256::from(1024)
 }
@@ -117,7 +117,7 @@ fn a_deal_is_assigned_paid_per_epoch_and_closed() {
     set_epoch(&mut n.evm, 13);
     let p0 = s.providers[0];
     let bond0 = n.evm.view(SWARM, ISwarmStorage::storageProviderCall { id: p0 }).bond;
-    n.evm.fund(Address::repeat_byte(0xee), bolt(1));
+    n.evm.fund(Address::repeat_byte(0xee), nanite(1));
     n.evm.call(
         Address::repeat_byte(0xee),
         SWARM,
@@ -170,7 +170,7 @@ fn assignment_needs_enough_eligible_offers() {
         epochs: 1,
         price: GIB_PRICE / 4,
     };
-    assert!(!n.evm.try_call(n.owner, SWARM, bolt(1), c));
+    assert!(!n.evm.try_call(n.owner, SWARM, nanite(1), c));
     // Underpaid escrow.
     let c = ISwarmStorage::createDealCall {
         root: Bytes::from_static(b"r"),
@@ -193,18 +193,18 @@ fn assignment_needs_enough_eligible_offers() {
 
 #[test]
 fn unpaid_value_is_limited_by_the_bond() {
-    // 1 BOLT bond: at most 5 + 10 = 15 BOLT of unpaid deal value per provider.
+    // 1 nanite bond: at most 5 + 10 = 15 nanite of unpaid deal value per provider.
     let mut n = net(1);
     let big = |epochs: u64| ISwarmStorage::createDealCall {
         root: Bytes::from_static(b"r"),
         blocks: 1,
-        size: 1024 * 1024 * 1024, // 1 GiB: 1 BOLT per epoch
+        size: 1024 * 1024 * 1024, // 1 GiB: 1 nanite per epoch
         replicas: 1,
         epochs,
         price: GIB_PRICE,
     };
-    assert!(!n.evm.try_call(n.owner, SWARM, bolt(16), big(16)));
-    assert!(n.evm.try_call(n.owner, SWARM, bolt(15), big(15)));
+    assert!(!n.evm.try_call(n.owner, SWARM, nanite(16), big(16)));
+    assert!(n.evm.try_call(n.owner, SWARM, nanite(15), big(15)));
 }
 
 #[test]
@@ -240,13 +240,13 @@ fn a_failed_deal_audit_penalises_forfeits_and_replaces() {
     let supply = n.evm.view(REWARDS, IRewardDistributor::supplyCall {});
     assert!(n.evm.system(SWARM, ISwarmStorage::recordAuditCall { epoch: 14, task: 0, ok: false }));
 
-    // Penalty: 10% of the 1 BOLT bond burned, deactivated.
+    // Penalty: 10% of the 1 nanite bond burned, deactivated.
     let p = n.evm.view(SWARM, ISwarmStorage::storageProviderCall { id: bad });
-    assert_eq!(p.bond, bolt(1) - bolt(1) / U256::from(10));
+    assert_eq!(p.bond, nanite(1) - nanite(1) / U256::from(10));
     assert!(!p.active);
     assert_eq!(
         n.evm.view(REWARDS, IRewardDistributor::supplyCall {}),
-        supply - bolt(1) / U256::from(10)
+        supply - nanite(1) / U256::from(10)
     );
     // Its four unclaimed epochs are forfeited; the third provider took over from epoch 14.
     let s2 = n.slots(id);
@@ -312,7 +312,7 @@ fn validators_offer_storage_without_a_bond_limit() {
     let mut n = net(0);
     let g = crate::tests::dev_genesis();
     let owner = g.dev_validators[0].owner;
-    n.evm.fund(owner, bolt(1));
+    n.evm.fund(owner, nanite(1));
     n.evm.call(
         owner,
         SWARM,
@@ -327,11 +327,11 @@ fn validators_offer_storage_without_a_bond_limit() {
         epochs: 100,
         price: GIB_PRICE,
     };
-    let id = n.evm.call(n.owner, SWARM, bolt(100), c);
+    let id = n.evm.call(n.owner, SWARM, nanite(100), c);
     assert_eq!(n.slots(id).providers, vec![1]);
     set_epoch(&mut n.evm, 12);
     n.evm.call(owner, SWARM, U256::ZERO, ISwarmStorage::claimCall { id, slot: U256::ZERO });
-    assert_eq!(n.in_contract(owner), bolt(2), "validators are paid in full");
+    assert_eq!(n.in_contract(owner), nanite(2), "validators are paid in full");
 }
 
 /// The public testnet switches from HistoryRegistry to SwarmStorage by replacing the code at the
@@ -357,14 +357,14 @@ fn the_testnet_fork_keeps_history_state() {
     let cid = Bytes::from_static(b"epoch-0-index");
     evm.system(SWARM, ISwarmStorage::recordEpochCall { epoch: 0, cid: cid.clone() });
     let account = Address::repeat_byte(0x61);
-    evm.fund(account, bolt(1));
+    evm.fund(account, nanite(1));
     let id = evm.call(
         account,
         SWARM,
         U256::ZERO,
         ISwarmStorage::registerStorageCall { peerId: Bytes::from_static(b"peer") },
     );
-    evm.fund(REWARDS, bolt(10));
+    evm.fund(REWARDS, nanite(10));
     evm.system(
         SWARM,
         ISwarmStorage::beginAuditsCall {
@@ -376,11 +376,11 @@ fn the_testnet_fork_keeps_history_state() {
         },
     );
     assert!(evm.system(SWARM, ISwarmStorage::recordAuditCall { epoch: 10, task: 0, ok: true }));
-    evm.system(REWARDS, IRewardDistributor::settleStorageCall { epoch: 10, emission: bolt(10) });
+    evm.system(REWARDS, IRewardDistributor::settleStorageCall { epoch: 10, emission: nanite(10) });
     evm.call(account, REWARDS, U256::ZERO, IRewardDistributor::claimCall { id });
     let bond = evm.view(SWARM, ISwarmStorage::storageProviderCall { id }).bond;
-    assert_eq!(bond, bolt(2));
-    assert_eq!(evm.balance(SWARM), bolt(2));
+    assert_eq!(bond, nanite(2));
+    assert_eq!(evm.balance(SWARM), nanite(2));
     // The old contract knows nothing of deals.
     assert!(!evm.try_call(account, SWARM, U256::ZERO, ISwarmStorage::dealCountCall {}));
 
@@ -389,13 +389,13 @@ fn the_testnet_fork_keeps_history_state() {
     assert_eq!(evm.view(SWARM, ISwarmStorage::epochIndexCall { epoch: 0 }), cid);
     assert_eq!(evm.view(SWARM, ISwarmStorage::indexedEpochsCall {}), 1);
     let p = evm.view(SWARM, ISwarmStorage::storageProviderCall { id });
-    assert_eq!((p.account, p.active, p.bond), (account, true, bolt(2)));
+    assert_eq!((p.account, p.active, p.bond), (account, true, nanite(2)));
     assert_eq!(evm.view(SWARM, ISwarmStorage::peerOfCall { id }), Bytes::from_static(b"peer"));
     let a = evm.view(SWARM, ISwarmStorage::auditsCall { epoch: 10 });
     assert_eq!((a.providers, a.heights, a.states), (vec![id], vec![3], vec![1u8]));
     assert_eq!(evm.view(SWARM, ISwarmStorage::taskKindsCall { epoch: 10 }), vec![0u8]);
     assert_eq!(evm.view(SWARM, ISwarmStorage::passedCall { epoch: 10 }), vec![id]);
-    assert_eq!(evm.balance(SWARM), bolt(2));
+    assert_eq!(evm.balance(SWARM), nanite(2));
     assert_eq!(evm.view(SWARM, ISwarmStorage::dealCountCall {}), U256::ZERO);
 
     // Deals work on top.
@@ -406,11 +406,11 @@ fn the_testnet_fork_keeps_history_state() {
         ISwarmStorage::offerStorageCall { id, capacityMiB: 64, minPrice: 1 },
     );
     let owner = Address::repeat_byte(0x62);
-    evm.fund(owner, bolt(10));
+    evm.fund(owner, nanite(10));
     let d = evm.call(
         owner,
         SWARM,
-        bolt(1),
+        nanite(1),
         ISwarmStorage::createDealCall {
             root: Bytes::from_static(b"r"),
             blocks: 4,

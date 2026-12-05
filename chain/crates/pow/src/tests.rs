@@ -14,10 +14,10 @@ fn seed_heights_rotate_with_lag() {
 fn hashes_are_deterministic_and_differ_from_monero_randomx() {
     let h = Hasher::new(Mode::Light);
     let key = key_for(&B256::repeat_byte(1));
-    let a = h.hash(&key, b"boltchain").unwrap();
-    assert_eq!(a, h.hash(&key, b"boltchain").unwrap());
-    assert_ne!(a, h.hash(&key, b"boltchaim").unwrap());
-    assert_ne!(a, h.hash(&key_for(&B256::repeat_byte(2)), b"boltchain").unwrap());
+    let a = h.hash(&key, b"borgchain").unwrap();
+    assert_eq!(a, h.hash(&key, b"borgchain").unwrap());
+    assert_ne!(a, h.hash(&key, b"borgchaim").unwrap());
+    assert_ne!(a, h.hash(&key_for(&B256::repeat_byte(2)), b"borgchain").unwrap());
     // RandomX reference vector (Monero parameters): key "test key 000", input "This is a test"
     // hashes to 639183aae1bf4c9a35884cb46b09cad9175f04efd7684e7262a0ac1c2f0b4e3f. With the
     // BorgChain salt the same inputs must hash differently.
@@ -70,7 +70,7 @@ fn asert_keeps_on_schedule_halves_and_doubles() {
 
 #[test]
 fn search_finds_a_valid_nonce() {
-    for algo in [Algorithm::RandomBolt, Algorithm::Keccak] {
+    for algo in [Algorithm::RandomBorg, Algorithm::Keccak] {
         let pow = Pow::light(algo);
         let key = key_for(&B256::repeat_byte(3));
         let seal = B256::repeat_byte(9);

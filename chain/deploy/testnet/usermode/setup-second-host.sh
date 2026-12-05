@@ -5,8 +5,8 @@
 #   setup.sh <nodes> <keys-per-node> <mining-threads-per-node> <public-host> <tag>
 set -euo pipefail
 N=$1; KEYS=$2; THREADS=$3; PUBLIC=$4; TAG=$5
-ROOT=$HOME/boltchain
-B=$ROOT/bin/boltchain
+ROOT=$HOME/borgchain
+B=$ROOT/bin/borgchain
 BOOT="/ip4/211.22.118.149/udp/8017/quic-v1/p2p/12D3KooWCFZiVi5pkzNA83AZqaUevCbi5fYULiEGtmz8FSvMuhDo /ip4/211.22.118.149/tcp/8017/p2p/12D3KooWCFZiVi5pkzNA83AZqaUevCbi5fYULiEGtmz8FSvMuhDo"
 chmod +x "$B" "$ROOT"/*.sh
 for i in $(seq 1 "$N"); do
@@ -33,6 +33,6 @@ for i in $(seq 1 "$N"); do
   done
   echo "$A" > "$D/args"
 done
-{ { crontab -l 2>/dev/null || true; } | { grep -v 'boltchain/start.sh' || true; }; echo "@reboot $ROOT/start.sh $N"; } | crontab - \
+{ { crontab -l 2>/dev/null || true; } | { grep -v 'borgchain/start.sh' || true; }; echo "@reboot $ROOT/start.sh $N"; } | crontab - \
   || echo "warning: could not install the @reboot crontab entry"
 echo "public host $PUBLIC; peers:"; for i in $(seq 1 "$N"); do echo "n$i $(cat $ROOT/n$i/peer-id)"; done

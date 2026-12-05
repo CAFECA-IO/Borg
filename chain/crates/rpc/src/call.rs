@@ -86,7 +86,7 @@ fn run(
         .with_cfg(cfg)
         .with_block(block.block_env())
         .build_mainnet()
-        .with_precompiles(borgchain_exec::hooks::BoltPrecompiles::new());
+        .with_precompiles(borgchain_exec::hooks::BorgPrecompiles::new());
     let res = evm.transact(tx).map_err(|e| err(-32000, format!("{e:?}")))?;
     let gas_used = res.result.tx_gas_used();
     Ok(match res.result {

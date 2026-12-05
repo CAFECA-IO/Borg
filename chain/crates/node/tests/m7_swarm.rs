@@ -1,5 +1,5 @@
 //! ADR 0014 acceptance: on a dev PoS chain (7 genesis validators on 3 nodes, 6-block epochs),
-//! validators offer user storage; a user's node hosts a bolt-vault file, the user pays a deal of
+//! validators offer user storage; a user's node hosts a borgchain-vault file, the user pays a deal of
 //! 3 copies, the 3 assigned validators' nodes fetch it, deal audits are certified as passed, a
 //! copy is paid for its finished epochs, and another node reads the file back.
 

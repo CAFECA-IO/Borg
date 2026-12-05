@@ -1,16 +1,16 @@
 //! BorgChain networking on libp2p.
 //!
 //! * Transports: QUIC (preferred) and TCP + Noise + Yamux, with DNS (including `/dnsaddr`).
-//! * Discovery: Kademlia on the chain's own protocol id (`/bolt/<chain id>/kad/1.0.0`), so the
+//! * Discovery: Kademlia on the chain's own protocol id (`/borgchain/<chain id>/kad/1.0.0`), so the
 //!   BorgChain swarm stays separate from the public IPFS DHT.
-//! * Announcements: gossipsub topic `/bolt/<chain id>/announce`, signed by the author.
+//! * Announcements: gossipsub topic `/borgchain/<chain id>/announce`, signed by the author.
 //! * Block exchange: Bitswap 1.2.0 (see [`bitswap`]).
-//! * Transaction forwarding: request-response `/bolt/<chain id>/tx/1.0.0` to the block producer.
+//! * Transaction forwarding: request-response `/borgchain/<chain id>/tx/1.0.0` to the block producer.
 //! * NAT traversal: AutoNAT (am I reachable?), UPnP port mapping, circuit relay v2 (public nodes
 //!   with `relay_server` relay for others; a node found to be behind NAT reserves a slot on up to
 //!   two relay-capable peers and is reachable through them) and DCUtR hole punching, which
 //!   upgrades relayed connections to direct ones when the NATs allow it.
-//! * Node census: heartbeats on `/bolt/<chain id>/nodes` and identify (see [`nodes`]).
+//! * Node census: heartbeats on `/borgchain/<chain id>/nodes` and identify (see [`nodes`]).
 
 pub mod bitswap;
 pub mod nodes;
@@ -128,7 +128,7 @@ pub struct NetConfig {
     /// Relay connections for peers behind NAT (public nodes).
     pub relay_server: bool,
     /// Software name and version advertised to peers and in heartbeats, e.g.
-    /// `borgchain/v0.1.0-c01aee5` (empty: `boltchain/<crate version>`).
+    /// `borgchain/v0.1.0-c01aee5` (empty: `borgchain/<crate version>`).
     pub agent: String,
 }
 
@@ -370,23 +370,23 @@ impl NetHandle {
 }
 
 fn topic(chain_id: u64) -> gossipsub::IdentTopic {
-    gossipsub::IdentTopic::new(format!("/bolt/{chain_id}/announce"))
+    gossipsub::IdentTopic::new(format!("/borgchain/{chain_id}/announce"))
 }
 
 fn consensus_topic(chain_id: u64) -> gossipsub::IdentTopic {
-    gossipsub::IdentTopic::new(format!("/bolt/{chain_id}/consensus"))
+    gossipsub::IdentTopic::new(format!("/borgchain/{chain_id}/consensus"))
 }
 
 fn tx_topic(chain_id: u64) -> gossipsub::IdentTopic {
-    gossipsub::IdentTopic::new(format!("/bolt/{chain_id}/tx"))
+    gossipsub::IdentTopic::new(format!("/borgchain/{chain_id}/tx"))
 }
 
 fn storage_topic(chain_id: u64) -> gossipsub::IdentTopic {
-    gossipsub::IdentTopic::new(format!("/bolt/{chain_id}/storage"))
+    gossipsub::IdentTopic::new(format!("/borgchain/{chain_id}/storage"))
 }
 
 fn nodes_topic(chain_id: u64) -> gossipsub::IdentTopic {
-    gossipsub::IdentTopic::new(format!("/bolt/{chain_id}/nodes"))
+    gossipsub::IdentTopic::new(format!("/borgchain/{chain_id}/nodes"))
 }
 
 /// Agent string: software and version, then the fork id.
@@ -492,9 +492,9 @@ pub async fn start(
     let chain_id = cfg.chain_id;
     let agent = agent_string(&cfg);
     let relay_server = cfg.relay_server;
-    let kad_protocol = StreamProtocol::try_from_owned(format!("/bolt/{chain_id}/kad/1.0.0"))
+    let kad_protocol = StreamProtocol::try_from_owned(format!("/borgchain/{chain_id}/kad/1.0.0"))
         .map_err(|e| setup(&e))?;
-    let tx_protocol = StreamProtocol::try_from_owned(format!("/bolt/{chain_id}/tx/1.0.0"))
+    let tx_protocol = StreamProtocol::try_from_owned(format!("/borgchain/{chain_id}/tx/1.0.0"))
         .map_err(|e| setup(&e))?;
 
     let mut swarm: Swarm<Behaviour> =
@@ -539,7 +539,7 @@ pub async fn start(
                 kad.set_mode(Some(kad::Mode::Server));
                 Ok(Behaviour {
                     identify: identify::Behaviour::new(
-                        identify::Config::new(format!("/bolt/{chain_id}/1.0.0"), key.public())
+                        identify::Config::new(format!("/borgchain/{chain_id}/1.0.0"), key.public())
                             .with_agent_version(agent.clone()),
                     ),
                     ping: ping::Behaviour::default(),
@@ -1226,7 +1226,7 @@ fn score_params(chain_id: u64) -> (gossipsub::PeerScoreParams, gossipsub::PeerSc
     let mut params =
         gossipsub::PeerScoreParams { ip_colocation_factor_weight: 0.0, ..Default::default() };
     for (name, weight) in [("announce", 1.0), ("consensus", 1.0), ("tx", 0.5), ("storage", 0.5)] {
-        let t = gossipsub::IdentTopic::new(format!("/bolt/{chain_id}/{name}"));
+        let t = gossipsub::IdentTopic::new(format!("/borgchain/{chain_id}/{name}"));
         params.topics.insert(t.hash(), topic(weight));
     }
     let thresholds = gossipsub::PeerScoreThresholds {

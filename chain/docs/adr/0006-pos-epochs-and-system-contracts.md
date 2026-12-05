@@ -16,7 +16,7 @@
 ## 2. 委員會提前一個 epoch 決定並寫進鏈上狀態
 
 - 執行 `start(e)` 這個區塊時，節點在交易之前做「epoch 前置步驟」：
-  1. 讀取 `StakingManager.snapshot()`，取得所有 Active 且質押 ≥ 64 BOLT 的驗證者。
+  1. 讀取 `StakingManager.snapshot()`，取得所有 Active 且質押 ≥ 64 nanite 的驗證者。
   2. 抽出 **epoch e+1** 的委員會，用 system call 寫進 `ConsensusRegistry`。
 - **抽籤**：
   - 種子是 parent（也就是 `end(e-1)`）的 `mix_hash`。
@@ -27,7 +27,7 @@
   - `weights`：每人的席次數。
   - `seats`：每一席的 member 索引，依抽籤順序排列，leader 就在 `seats` 上輪流。
   - 共識層的 `ValidatorSet` 就是這個結構：quorum 依席次權重計算，QC 的 bitmap 以 member 為單位。
-- **啟動期**：只要還沒達到退出條件（≥ 128 個質押者且總質押 ≥ 1,000 萬 BOLT，dev 鏈可以調低），委員會就是 genesis 的啟動期驗證者，每人 1 席、等權重。
+- **啟動期**：只要還沒達到退出條件（≥ 128 個質押者且總質押 ≥ 1,000 萬 nanite，dev 鏈可以調低），委員會就是 genesis 的啟動期驗證者，每人 1 席、等權重。
   達到條件的那個 epoch 抽出的委員會開始依質押權重抽選，`bootstrapEnded` 在同一次 system call 中設定。
 - epoch 0 和 epoch 1 的委員會都來自 genesis：epoch 1 在高度 1 的前置步驟中寫入，那時還沒有質押者。
 - 委員會存在狀態裡，所以任何節點在高度 ≥ `start(e-1)` 時都能直接讀出 epoch e 的委員會，不需要歷史狀態。
@@ -41,7 +41,7 @@
 
 - 委員會 e 不為高度 > `end(e)` 的**真實區塊**投票。
 - 當 high QC 已經落在 `end(e)`（記為 X）或 X 的 nil 後代上，leader 只能提議 **nil 區塊**：
-  `hash = keccak("boltchain/nil/v1" ‖ epoch ‖ parent ‖ round)`，高度是 parent + 1。nil 區塊沒有內容，不上鏈，也不需要執行。
+  `hash = keccak("borgchain/nil/v1" ‖ epoch ‖ parent ‖ round)`，高度是 parent + 1。nil 區塊沒有內容，不上鏈，也不需要執行。
   它只用來讓委員會 e 以正常的兩鏈規則提交 X。
 - X 一旦被提交（透過 X 或它的某個 nil 後代的兩鏈），epoch e 結束。
   epoch e+1 一律從 **X** 開始，這是由高度決定的，所有誠實節點都會得到同一個 X。
@@ -82,7 +82,7 @@
 ## 6. RANDAO
 
 - `extra_data = round (8 bytes) ‖ reveal (96 bytes)`。
-  `reveal` 是 proposer 以 BLS 對 `("boltchain/randao/v1", chain, height)` 的簽章。BLS 簽章是唯一的，所以 proposer 只能選擇發或不發，最多造成 1 bit 的偏差。
+  `reveal` 是 proposer 以 BLS 對 `("borgchain/randao/v1", chain, height)` 的簽章。BLS 簽章是唯一的，所以 proposer 只能選擇發或不發，最多造成 1 bit 的偏差。
 - `mix_hash(h) = keccak(mix_hash(h-1) ‖ keccak(reveal))`，並作為 EVM 的 `prevrandao`。
   驗證者投票前會用 proposer 的公鑰檢查 reveal，所以 QC 同時也為 reveal 背書。
 - nil 區塊沒有 reveal。
@@ -125,7 +125,7 @@
       - 啟動期驗證者只拿 25%，而且直接鎖進質押，啟動期結束才能動；
       - 合約回傳實際要發放的總額。
    2. 節點把 `payout` 直接加到 RewardDistributor 的餘額，流通量增加同樣的數字。沒發出去的部分留在未發行池。
-   3. 存儲獎勵要到 M5 才有抽查機制，M4 先不鑄造（金額後來改為每塊 1 BOLT，見 ADR 0012）。
+   3. 存儲獎勵要到 M5 才有抽查機制，M4 先不鑄造（金額後來改為每塊 1 nanite，見 ADR 0012）。
 3. 若本區塊是 `start(e)`：抽 epoch e+1 的委員會，執行 `ConsensusRegistry.beginEpoch(e, committee(e+1), bootstrapEnded)`。
 
 在 genesis 起算的整條鏈上，所有帳戶餘額加總應該等於「流通量 + 被罰沒而鎖死的金額」；測試會逐塊檢查這個不變量。
@@ -155,22 +155,22 @@
 
 **問題**：依方案，啟動期驗證者拿 25% 的投票獎勵，自動質押並鎖倉。若鎖倉獎勵完全算作質押：
 
-- 7 位啟動期驗證者每天共鎖入約 40.8 萬 BOLT，約 25 天就能自己達成「總質押 ≥ 1,000 萬」的退出條件；
+- 7 位啟動期驗證者每天共鎖入約 40.8 萬 nanite，約 25 天就能自己達成「總質押 ≥ 1,000 萬」的退出條件；
 - 退出後他們握有大部分質押，委員會實際上由他們主導。
 
-M4 驗收測試中，外部驗證者各押約 100 BOLT 時，抽出的委員會全部是啟動期驗證者。
+M4 驗收測試中，外部驗證者各押約 100 nanite 時，抽出的委員會全部是啟動期驗證者。
 
 **決定**：鎖倉獎勵在抽籤時設上限。
 
 - 抽籤權重 = 未鎖倉質押 + min(鎖倉獎勵, `lockedWeightCap`)。`StakingManager.snapshot()` 回傳的就是這個權重。
 - 退出條件的「總質押」也用同樣的權重計算，所以啟動期驗證者無法靠鎖倉獎勵自己達標。
-- `lockedWeightCap` 預設為「退出門檻的平均質押」= 1,000 萬 ÷ 128 = **78,125 BOLT**。每位啟動期驗證者的鎖倉獎勵最多只跟一位平均質押者一樣重。dev 鏈依其退出門檻計算。
-- 這個上限存在 ParamRegistry，只有 16 天 timelock 能改，而且不得低於 64 BOLT。
+- `lockedWeightCap` 預設為「退出門檻的平均質押」= 1,000 萬 ÷ 128 = **78,125 nanite**。每位啟動期驗證者的鎖倉獎勵最多只跟一位平均質押者一樣重。dev 鏈依其退出門檻計算。
+- 這個上限存在 ParamRegistry，只有 16 天 timelock 能改，而且不得低於 64 nanite。
 - 上限只影響抽籤權重，不影響資金：罰沒比例仍以實際質押計算，提領也是全額。
 
 **已知限制**：上限跟著「仍在質押中的鎖倉部分」。啟動期結束後，啟動期驗證者可以退出、等 15 個 epoch 的解除質押期、提領後重新註冊，這樣上限就不再適用。這個過程有成本（期間沒有獎勵），而且公開可見。如果要進一步限制，需要另外的機制（例如按地址追蹤），目前不做。
 
-**效果**：同一個驗收情境（外部驗證者各約 100 BOLT、每位啟動期驗證者鎖倉約 5.8 萬 BOLT）下，epoch 2–6 共 80 席中，啟動期驗證者只佔 2 席。
+**效果**：同一個驗收情境（外部驗證者各約 100 nanite、每位啟動期驗證者鎖倉約 5.8 萬 nanite）下，epoch 2–6 共 80 席中，啟動期驗證者只佔 2 席。
 
 ## 12. 驗證結果
 

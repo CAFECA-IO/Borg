@@ -8,19 +8,19 @@
     "gasLimit": 30000000,
     "minBaseFeeWei": 10000000,
     "pow": {
-      "algorithm": "randombolt",
+      "algorithm": "randomborg",
       "initialDifficulty": "0x4000",
       "blockSeconds": 12,
       "halfLifeSeconds": 3600
     },
     "checkpointMinStakers": 8,
-    "checkpointMinStakeBolt": 20000,
+    "checkpointMinStakeNanite": 20000,
     "historyRecentEpochs": 3,
     "posMinStakers": 16,
-    "posMinStakeBolt": 100000,
+    "posMinStakeNanite": 100000,
     "posStreakEpochs": 3
   },
   "timestamp": 1790416800,
-  "extraData": "0x426f6c74636861696e20546573746e6574",
+  "extraData": "0x426f7267436861696e20546573746e6574",
   "alloc": {}
 }

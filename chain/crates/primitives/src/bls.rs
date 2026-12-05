@@ -206,7 +206,7 @@ pub fn fast_aggregate_verify(pks: &[BlsPublicKey], msg: &[u8], agg: &BlsSignatur
 /// Text a validator's fee-recipient address signs (EIP-191 `personal_sign`) to claim a BLS key.
 pub fn binding_message(chain_id: u64, bls: &BlsPublicKey, address: &Address) -> String {
     format!(
-        "Boltchain validator key binding\nchain id: {chain_id}\nBLS public key: {bls}\naddress: {}",
+        "BorgChain validator key binding\nchain id: {chain_id}\nBLS public key: {bls}\naddress: {}",
         address.to_checksum(None)
     )
 }
@@ -246,13 +246,13 @@ pub fn sign_binding(
 
 /// Deterministic development secp256k1 key `index` for fee-recipient addresses. **Insecure.**
 pub fn dev_eth_key(index: u32) -> [u8; 32] {
-    alloy_primitives::keccak256(format!("boltchain-insecure-dev-fee-recipient-{index}")).0
+    alloy_primitives::keccak256(format!("borgchain-insecure-dev-fee-recipient-{index}")).0
 }
 
 /// Deterministic development key `index`. **Insecure**: anyone can derive it. Used only by dev
 /// genesis files and tests.
 pub fn dev_key(index: u32) -> BlsSecretKey {
-    let ikm = alloy_primitives::keccak256(format!("boltchain-insecure-dev-validator-{index}"));
+    let ikm = alloy_primitives::keccak256(format!("borgchain-insecure-dev-validator-{index}"));
     BlsSecretKey::from_ikm(ikm.as_slice()).expect("32 bytes")
 }
 

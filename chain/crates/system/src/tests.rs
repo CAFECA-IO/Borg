@@ -165,7 +165,7 @@ fn solidity_bls_matches_blst() {
         let c = evm.view(harness, IBLSHarness::compressCall { pk: bytes(&pkp) });
         assert_eq!(c.as_ref(), pk.as_slice());
         // signature over a message
-        let msg = format!("boltchain test message {i}").into_bytes();
+        let msg = format!("borgchain test message {i}").into_bytes();
         let sig = sk.sign(&msg);
         let sp = signature_point(&sig).unwrap();
         assert!(evm.view(
@@ -229,13 +229,13 @@ fn genesis_deploys_system_contracts() {
     let keys = evm.view(STAKING, IStakingManager::keysOfCall { ids: vec![1, 2] });
     assert_eq!(&keys.pubkeys[..48], g.dev_validators[0].bls_pubkey.as_slice());
     assert_eq!(keys.recipients[1], g.dev_validators[1].fee_recipient);
-    let staked: U256 = g.dev_validators.iter().map(|v| bolt(v.stake_bolt)).sum();
+    let staked: U256 = g.dev_validators.iter().map(|v| nanite(v.stake_nanite)).sum();
     assert_eq!(evm.view(STAKING, IStakingManager::totalActiveStakeCall {}), staked);
     assert_eq!(evm.balance(STAKING), staked);
     // Genesis stake counts as matured.
     assert_eq!(
         evm.view(STAKING, IStakingManager::maturedStakeCall { id: 1, minAge: 14 }),
-        bolt(g.dev_validators[0].stake_bolt)
+        nanite(g.dev_validators[0].stake_nanite)
     );
     let funded: U256 = g.alloc.values().map(|a| a.balance).sum();
     assert_eq!(evm.view(REWARDS, IRewardDistributor::supplyCall {}), funded + staked);
@@ -288,7 +288,7 @@ pub(crate) fn register(evm: &mut Evm, i: u32, owner: Address, stake: U256) -> bo
     )
 }
 
-fn bolt(n: u64) -> U256 {
+fn nanite(n: u64) -> U256 {
     U256::from(n) * U256::from(10u64).pow(U256::from(18))
 }
 
@@ -309,17 +309,17 @@ fn staking_register_exit_withdraw() {
     let mut evm = Evm::from_genesis(&dev_genesis());
     let alice = Address::repeat_byte(0xa1);
     // below the minimum
-    assert!(!register(&mut evm, 20, alice, bolt(63)));
-    assert!(register(&mut evm, 20, alice, bolt(64)));
+    assert!(!register(&mut evm, 20, alice, nanite(63)));
+    assert!(register(&mut evm, 20, alice, nanite(64)));
     // same key twice
-    assert!(!register(&mut evm, 20, Address::repeat_byte(0xa2), bolt(64)));
+    assert!(!register(&mut evm, 20, Address::repeat_byte(0xa2), nanite(64)));
     // wrong proof of possession
     let (sk, other) = (dev_key(21), dev_key(22));
-    evm.fund(alice, bolt(100));
+    evm.fund(alice, nanite(100));
     assert!(!evm.try_call(
         alice,
         STAKING,
-        bolt(64),
+        nanite(64),
         IStakingManager::registerCall {
             pubkey: bytes(sk.public_key().as_slice()),
             pubkeyPoint: bytes(&pubkey_point(&sk.public_key()).unwrap()),
@@ -338,12 +338,12 @@ fn staking_register_exit_withdraw() {
     begin_epoch(&mut evm, 13);
     assert_eq!(evm.view(STAKING, IStakingManager::maturedStakeCall { id, minAge: 14 }), U256::ZERO);
     begin_epoch(&mut evm, 14);
-    assert_eq!(evm.view(STAKING, IStakingManager::maturedStakeCall { id, minAge: 14 }), bolt(64));
+    assert_eq!(evm.view(STAKING, IStakingManager::maturedStakeCall { id, minAge: 14 }), nanite(64));
     // top-up by anyone (restarts the clock for the new deposit), exit by owner only
-    evm.fund(Address::repeat_byte(0xb0), bolt(10));
-    evm.call(Address::repeat_byte(0xb0), STAKING, bolt(1), IStakingManager::depositCall { id });
-    assert_eq!(evm.view(STAKING, IStakingManager::maturedStakeCall { id, minAge: 14 }), bolt(64));
-    assert_eq!(evm.view(STAKING, IStakingManager::maturedStakeCall { id, minAge: 0 }), bolt(65));
+    evm.fund(Address::repeat_byte(0xb0), nanite(10));
+    evm.call(Address::repeat_byte(0xb0), STAKING, nanite(1), IStakingManager::depositCall { id });
+    assert_eq!(evm.view(STAKING, IStakingManager::maturedStakeCall { id, minAge: 14 }), nanite(64));
+    assert_eq!(evm.view(STAKING, IStakingManager::maturedStakeCall { id, minAge: 0 }), nanite(65));
     assert!(!evm.try_call(
         Address::repeat_byte(0xb0),
         STAKING,
@@ -359,14 +359,14 @@ fn staking_register_exit_withdraw() {
     begin_epoch(&mut evm, 29);
     let before = evm.balance(alice);
     evm.call(alice, STAKING, U256::ZERO, IStakingManager::withdrawCall { id });
-    assert_eq!(evm.balance(alice) - before, bolt(65));
+    assert_eq!(evm.balance(alice) - before, nanite(65));
 }
 
 /// Consensus message layouts (duplicated here so the contract test does not depend on the
 /// consensus crate; the node-level test checks the real encoder).
 fn vote_msg(chain: u64, epoch: u64, round: u64, block: B256) -> Vec<u8> {
     [
-        b"boltchain/vote/v2".as_slice(),
+        b"borgchain/vote/v2".as_slice(),
         &chain.to_be_bytes(),
         &epoch.to_be_bytes(),
         &round.to_be_bytes(),
@@ -381,7 +381,7 @@ fn double_vote_is_slashed() {
     let mut evm = Evm::from_genesis(&g);
     let owners: Vec<Address> = (0..10u8).map(|i| Address::repeat_byte(0x10 + i)).collect();
     for (i, o) in owners.iter().enumerate() {
-        assert!(register(&mut evm, 30 + i as u32, *o, bolt(1000)));
+        assert!(register(&mut evm, 30 + i as u32, *o, nanite(1000)));
     }
     let id = 8u32; // dev key 30
     let sk = dev_key(30);
@@ -391,7 +391,7 @@ fn double_vote_is_slashed() {
     );
     let (sa, sb) = (sk.sign(&a), sk.sign(&b));
     let reporter = Address::repeat_byte(0xee);
-    evm.fund(reporter, bolt(1));
+    evm.fund(reporter, nanite(1));
     let data =
         crate::evidence::submit_evidence_calldata(id, &sk.public_key(), &a, &sa, &b, &sb).unwrap();
     // wrong validator id: rejected
@@ -428,14 +428,14 @@ fn double_vote_is_slashed() {
     let (ok, out) = evm.tx(reporter, CONSENSUS, U256::ZERO, data.to_vec());
     assert!(ok, "{out}");
     let slashed = IConsensusRegistry::submitEvidenceCall::abi_decode_returns(&out).unwrap();
-    assert_eq!(slashed, bolt(50));
-    assert_eq!(evm.balance(reporter) - before, bolt(50) / U256::from(100));
+    assert_eq!(slashed, nanite(50));
+    assert_eq!(evm.balance(reporter) - before, nanite(50) / U256::from(100));
     assert_eq!(
         supply_before - evm.view(REWARDS, IRewardDistributor::supplyCall {}),
-        bolt(50) * U256::from(99) / U256::from(100)
+        nanite(50) * U256::from(99) / U256::from(100)
     );
     let v = evm.view(STAKING, IStakingManager::validatorCall { id });
-    assert_eq!(v.stake, bolt(950));
+    assert_eq!(v.stake, nanite(950));
     assert!(matches!(v.status, IStakingManager::Status::Slashed));
     assert!(!evm.view(STAKING, IStakingManager::snapshotCall { minAge: 0 }).ids.contains(&id));
     // replay rejected
@@ -450,7 +450,7 @@ fn no_governance_only_the_node_can_call_admin_functions() {
     let g = dev_genesis();
     let mut evm = Evm::from_genesis(&g);
     let anyone = Address::repeat_byte(0x99);
-    evm.fund(anyone, bolt(1));
+    evm.fund(anyone, nanite(1));
     // Former governance addresses are empty; ParamRegistry's address stays unused.
     for a in [
         "0xB0170000000000000000000000000000000000A0",
@@ -498,7 +498,7 @@ fn no_governance_only_the_node_can_call_admin_functions() {
         U256::ZERO,
         IRewardDistributor::onBlockCall {
             burned: U256::ZERO,
-            minted: bolt(1_000_000),
+            minted: nanite(1_000_000),
             certEpoch: 0,
             certRound: 0,
             bitmap: Bytes::new(),
@@ -508,7 +508,7 @@ fn no_governance_only_the_node_can_call_admin_functions() {
         anyone,
         REWARDS,
         U256::ZERO,
-        IRewardDistributor::settleCall { epoch: 0, emission: bolt(1) }
+        IRewardDistributor::settleCall { epoch: 0, emission: nanite(1) }
     ));
 }
 
@@ -564,13 +564,13 @@ fn phases_are_scheduled_after_the_threshold_streaks() {
         REWARDS,
         IRewardDistributor::onBlockCall {
             burned: U256::ZERO,
-            minted: bolt(5),
+            minted: nanite(5),
             certEpoch: 4,
             certRound: 7,
             bitmap: bytes(&[0b11]),
         },
     );
-    assert_eq!(evm.view(REWARDS, IRewardDistributor::supplyCall {}), bolt(5));
+    assert_eq!(evm.view(REWARDS, IRewardDistributor::supplyCall {}), nanite(5));
     for round in [7, 6, 8] {
         evm.system(
             REWARDS,
@@ -598,16 +598,16 @@ fn devnet_genesis_hash_is_pinned() {
     let g = Genesis::from_json(include_str!("../../../genesis/devnet.json")).unwrap();
     assert_eq!(
         crate::genesis_hash(&g).unwrap(),
-        "0xdd0c76a261ea871c3134fd81159bb069cc2abb31ff37c2538daa5173dd05e44b"
+        "0x8016e9abfe8e4daac2b0375d2ed1667428daf834138cce50b9e13d3418f387d5"
             .parse::<B256>()
             .unwrap()
     );
-    // The public testnet (restarted with ADR 0012's rules): every chain has ComputeMarket at
-    // genesis.
+    // The testnet template (upstream's 8018 genesis; the BorgChain rename changed its hash, so it
+    // no longer matches upstream's network): every chain has ComputeMarket at genesis.
     let t = Genesis::from_json(include_str!("../../../genesis/testnet.json")).unwrap();
     assert_eq!(
         crate::genesis_hash(&t).unwrap(),
-        "0x0dd221dfcc1a212819e50717e4700e464cd0bf61065df9ed1c624c426ce162bb"
+        "0x1c9add84b77d4442ab6748a18fbef661289218f6bbf46b2750ee55369d15b447"
             .parse::<B256>()
             .unwrap()
     );
@@ -626,11 +626,11 @@ fn gas_of_registration_and_evidence() {
     let owner = Address::repeat_byte(0x31);
     let sk = dev_key(40);
     let pk = sk.public_key();
-    evm.fund(owner, bolt(100));
+    evm.fund(owner, nanite(100));
     let (ok, _, reg) = evm.tx_gas(
         owner,
         STAKING,
-        bolt(64),
+        nanite(64),
         IStakingManager::registerCall {
             pubkey: bytes(pk.as_slice()),
             pubkeyPoint: bytes(&pubkey_point(&pk).unwrap()),

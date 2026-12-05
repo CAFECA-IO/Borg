@@ -1,5 +1,5 @@
 //! Minimal wallet for operators (no MetaMask needed on a server): create an account key, check
-//! balances, send BOLT, stake a validator key and publish a validator's history peer, through
+//! balances, send nanite, stake a validator key and publish a validator's history peer, through
 //! any node's JSON-RPC.
 
 use crate::keys;
@@ -10,7 +10,7 @@ use alloy_primitives::{Address, B256, Bytes, TxKind, U256, hex};
 use alloy_signer_local::PrivateKeySigner;
 use alloy_sol_types::SolCall;
 use anyhow::{Context, Result, bail};
-use borgchain_primitives::params::WEI_PER_BOLT;
+use borgchain_primitives::params::WEI_PER_NANITE;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -25,7 +25,7 @@ pub enum WalletCmd {
     /// Create a new account key file (0600; refuses to overwrite).
     New {
         /// Output file: a Web3 Secret Storage v3 keystore (the geth / MetaMask format) encrypted
-        /// with a password (asked on the terminal, or `BOLT_PASSWORD_FILE`).
+        /// with a password (asked on the terminal, or `BORGCHAIN_PASSWORD_FILE`).
         #[arg(long)]
         out: PathBuf,
         /// Write the key unencrypted instead (test machines only).
@@ -54,7 +54,7 @@ pub enum WalletCmd {
         #[arg(long, default_value = "http://127.0.0.1:8545")]
         rpc: String,
     },
-    /// Send BOLT (and optionally call data).
+    /// Send nanite (and optionally call data).
     Send {
         /// Account key file.
         #[arg(long)]
@@ -62,7 +62,7 @@ pub enum WalletCmd {
         /// Recipient.
         #[arg(long)]
         to: Address,
-        /// Amount in BOLT (decimals allowed).
+        /// Amount in nanite (decimals allowed).
         #[arg(long, default_value = "0")]
         value: String,
         /// Call data (hex).
@@ -72,7 +72,7 @@ pub enum WalletCmd {
         #[arg(long, default_value = "http://127.0.0.1:8545")]
         rpc: String,
     },
-    /// Register a validator key with a stake (at least 64 BOLT) paid by this account, which
+    /// Register a validator key with a stake (at least 64 nanite) paid by this account, which
     /// becomes the validator's owner.
     Stake {
         /// Account key file (owner; pays the stake).
@@ -81,7 +81,7 @@ pub enum WalletCmd {
         /// BLS validator key file.
         #[arg(long)]
         key: PathBuf,
-        /// Stake in BOLT.
+        /// Stake in nanite.
         #[arg(long)]
         amount: String,
         /// Receives rewards and tips (defaults to the owner).
@@ -117,7 +117,7 @@ pub enum WalletCmd {
         rpc: String,
     },
     /// Register this account as a storage provider without stake (ADR 0012), serving history
-    /// from the node key's peer id. Needs a little BOLT for gas; with `--signed` it only prints a
+    /// from the node key's peer id. Needs a little nanite for gas; with `--signed` it only prints a
     /// signed registration that anyone can submit for you (`wallet send --to <to> --data <data>`).
     /// Then run the node with `--storage-account <address>`.
     StorageRegister {
@@ -184,20 +184,20 @@ fn write_wallet(out: &Path, s: &PrivateKeySigner, encrypt: bool) -> Result<()> {
     crate::keys::write_secret(out, &serde_json::to_string_pretty(&json)?)
 }
 
-/// Parses a decimal BOLT amount into wei.
-pub fn parse_bolt(s: &str) -> Result<U256> {
+/// Parses a decimal nanite amount into wei.
+pub fn parse_nanite(s: &str) -> Result<U256> {
     let (int, frac) = s.split_once('.').unwrap_or((s, ""));
     if frac.len() > 18 || int.is_empty() && frac.is_empty() {
         bail!("invalid amount {s}");
     }
     let frac = format!("{frac:0<18}");
     let int = if int.is_empty() { U256::ZERO } else { U256::from_str_radix(int, 10)? };
-    Ok(int * U256::from(WEI_PER_BOLT) + U256::from_str_radix(&frac, 10)?)
+    Ok(int * U256::from(WEI_PER_NANITE) + U256::from_str_radix(&frac, 10)?)
 }
 
-/// Formats wei as BOLT.
-pub fn format_bolt(wei: U256) -> String {
-    let w = U256::from(WEI_PER_BOLT);
+/// Formats wei as nanite.
+pub fn format_nanite(wei: U256) -> String {
+    let w = U256::from(WEI_PER_NANITE);
     let frac = format!("{:018}", wei % w).trim_end_matches('0').to_string();
     if frac.is_empty() { format!("{}", wei / w) } else { format!("{}.{frac}", wei / w) }
 }
@@ -471,18 +471,18 @@ pub fn run(cmd: WalletCmd) -> Result<()> {
                 (None, None) => bail!("give --wallet or --address"),
             };
             let b = quantity(&rpc(&url, "eth_getBalance", json!([a, "latest"]))?)?;
-            println!("{a} {} BOLT", format_bolt(b));
+            println!("{a} {} nanite", format_nanite(b));
         }
         WalletCmd::Send { wallet, to, value, data, rpc: url } => {
             let s = load_wallet(&wallet)?;
-            send_tx(&url, &s, to, parse_bolt(&value)?, data.unwrap_or_default())?;
+            send_tx(&url, &s, to, parse_nanite(&value)?, data.unwrap_or_default())?;
         }
         WalletCmd::Stake { wallet, key, amount, fee_recipient, rpc: url } => {
             let s = load_wallet(&wallet)?;
             let k = keys::load_key(&key)?;
             let tx = keys::register_tx(&k, fee_recipient.unwrap_or(s.address()))?;
             let data: Bytes = tx["data"].as_str().context("data")?.parse()?;
-            send_tx(&url, &s, borgchain_system::addresses::STAKING, parse_bolt(&amount)?, data)?;
+            send_tx(&url, &s, borgchain_system::addresses::STAKING, parse_nanite(&amount)?, data)?;
             println!(
                 "validator {} registered; it joins committees once its stake matures",
                 k.public_key()
@@ -571,11 +571,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn bolt_amounts() {
-        assert_eq!(parse_bolt("64").unwrap(), U256::from(64u128 * WEI_PER_BOLT));
-        assert_eq!(parse_bolt("0.5").unwrap(), U256::from(WEI_PER_BOLT / 2));
-        assert_eq!(format_bolt(parse_bolt("1.25").unwrap()), "1.25");
-        assert_eq!(format_bolt(U256::from(3u128 * WEI_PER_BOLT)), "3");
-        assert!(parse_bolt("1.0000000000000000001").is_err());
+    fn borgchain_amounts() {
+        assert_eq!(parse_nanite("64").unwrap(), U256::from(64u128 * WEI_PER_NANITE));
+        assert_eq!(parse_nanite("0.5").unwrap(), U256::from(WEI_PER_NANITE / 2));
+        assert_eq!(format_nanite(parse_nanite("1.25").unwrap()), "1.25");
+        assert_eq!(format_nanite(U256::from(3u128 * WEI_PER_NANITE)), "3");
+        assert!(parse_nanite("1.0000000000000000001").is_err());
     }
 }

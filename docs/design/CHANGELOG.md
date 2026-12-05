@@ -109,6 +109,7 @@
 - **0.39**（2026-12-03）：§4.3 `openChannel` 列入 drone 的系統交易免費配額。開發鏈加速驗收（`crates/borg-bin/tests/life.rs`）發現：成熟期的 drone 餘額低於轉出下限，手續費過不了下限檢查，無法以成熟期預支開推論通道，餘額 0 出生的 drone 不能思考（`docs/decisions/2026-12-03-open-channel-free.md`，主人決定）。
 - **0.40**（2026-12-04）：§4.3 `fundingOf`：協定累計主人與平台對 drone 的撥款，以及 drone 轉給主人或控制者 `transferFrom` 的提領（財務反思把它們和自己的盈虧分開）；§3A.1 內建瀏覽器的 drone 頁與協定狀態（`/borg`，經上游瀏覽器的擴充掛點）；`reward.think` 的說明改回已採納的 0.25（`docs/decisions/2026-12-04-funding-view-explorer.md`，主人決定）。
 - **0.41**（2026-12-05）：正式名稱 **BorgChain**；fork 內的套件與 Rust 路徑改名（`boltchain` → `borgchain`、`bolt-*` → `borgchain-*`，上游的節點執行檔改名 `borgchain`），看得到的名稱一起改；簽章與雜湊的網域標籤、p2p 主題、RPC 方法、環境變數、合約與創世不變，測試網不分裂（`docs/decisions/2026-12-05-borgchain.md`，主人決定）。
+- **0.42**（2026-12-05）：0.41 保留的名稱也一併改：簽章與雜湊的網域標籤、p2p 主題（`/borgchain/…`）、RPC 方法與指標（`borgchain_*`）、環境變數（`BORGCHAIN_*`）、上游的代幣名稱 BOLT → nanite、合約原始碼（重新編譯）。舊網路無法接續，測試網要換創世（`docs/decisions/2026-12-05-borgchain.md`，主人決定）。
 
 ## Hive 設計（`HIVE.md`）
 

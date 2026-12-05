@@ -12,7 +12,7 @@ use alloy_consensus::Header;
 use alloy_primitives::{Address, B256, Bytes, U256, keccak256};
 use alloy_sol_types::SolCall;
 use alloy_trie::root::state_root_unhashed;
-use borgchain_primitives::{Genesis, genesis::GenesisAccount, params::WEI_PER_BOLT};
+use borgchain_primitives::{Genesis, genesis::GenesisAccount, params::WEI_PER_NANITE};
 use revm::{
     Context, MainBuilder, MainContext, SystemCallCommitEvm,
     bytecode::Bytecode,
@@ -188,7 +188,7 @@ fn build(g: &Genesis) -> Result<BTreeMap<Address, GenesisAccount>, GenesisBuildE
         let mut ids = Vec::new();
         let mut staked = U256::ZERO;
         for v in &g.dev_validators {
-            let stake = U256::from(v.stake_bolt) * U256::from(WEI_PER_BOLT);
+            let stake = U256::from(v.stake_nanite) * U256::from(WEI_PER_NANITE);
             let id = b.call(
                 STAKING,
                 IStakingManager::registerGenesisCall {

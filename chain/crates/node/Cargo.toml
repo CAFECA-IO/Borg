@@ -1,6 +1,6 @@
 [package]
 name = "borgchain"
-description = "Boltchain node"
+description = "BorgChain node"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

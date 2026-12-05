@@ -102,7 +102,7 @@ pub fn transact<DB: Database>(
         .with_cfg(cfg_env(block.chain_id))
         .with_block(block.block_env())
         .build_mainnet()
-        .with_precompiles(hooks::BoltPrecompiles::new());
+        .with_precompiles(hooks::BorgPrecompiles::new());
     Ok(evm.transact(tx)?)
 }
 

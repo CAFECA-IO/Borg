@@ -363,7 +363,7 @@ impl Chain {
         Ok(built)
     }
 
-    /// The RandomBOLT key for a mined block after `parent`.
+    /// The RandomBORG key for a mined block after `parent`.
     pub fn seal_key(&self, parent: &B256, number: u64) -> Result<B256> {
         Ok(borgchain_pow::key_for(&self.ancestor_hash(parent, borgchain_pow::seed_height(number))?))
     }

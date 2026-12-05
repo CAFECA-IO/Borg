@@ -46,5 +46,5 @@ Verified 2026-09-25 on a devnet with 60 transfers (12 of them carrying 2 KB call
 BorgChain nodes keep connections from peers that announce no BorgChain fork id (plain IPFS
 clients), so they can fetch blocks, but such peers are not treated as chain peers.
 Discovery is not through the public IPFS DHT (BorgChain runs its own Kademlia under
-`/bolt/<chain>/kad/1.0.0`): connect to a BorgChain node directly, or use a node's HTTP gateway
+`/borgchain/<chain>/kad/1.0.0`): connect to a BorgChain node directly, or use a node's HTTP gateway
 (`--gateway`).

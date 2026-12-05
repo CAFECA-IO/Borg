@@ -39,9 +39,9 @@ pub const DEFAULT_K: usize = 4;
 /// Default parity shards per stripe (any 2 of 6 may be lost).
 pub const DEFAULT_M: usize = 2;
 
-const CHUNK_AAD: &[u8] = b"bolt-vault/v1/chunk";
-const MANIFEST_AAD: &[u8] = b"bolt-vault/v1/manifest";
-const KEY_INFO: &[u8] = b"bolt-vault/v1/key";
+const CHUNK_AAD: &[u8] = b"borgchain-vault/v1/chunk";
+const MANIFEST_AAD: &[u8] = b"borgchain-vault/v1/manifest";
+const KEY_INFO: &[u8] = b"borgchain-vault/v1/key";
 
 type Kem = hpke::kem::X25519HkdfSha256;
 type Kdf = hpke::kdf::HkdfSha256;

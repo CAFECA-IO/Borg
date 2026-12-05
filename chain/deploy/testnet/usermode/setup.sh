@@ -8,9 +8,9 @@
 # Node i (i > 1) uses P2P 8017 + 10(i-1), RPC and metrics on localhost only.
 set -euo pipefail
 N=$1; KEYS=$2; THREADS=$3; PUBLIC=$4
-ROOT=$HOME/boltchain
+ROOT=$HOME/borgchain
 B=$ROOT/bin/borgchain
-chmod +x "$ROOT/bin/boltchain" "$ROOT/node.sh" "$ROOT/start.sh" "$ROOT/stop.sh"
+chmod +x "$ROOT/bin/borgchain" "$ROOT/node.sh" "$ROOT/start.sh" "$ROOT/stop.sh"
 for i in $(seq 1 "$N"); do
   D=$ROOT/n$i
   mkdir -p "$D/keys" && chmod 700 "$D" "$D/keys"
@@ -42,6 +42,6 @@ for i in $(seq 1 "$N"); do
   echo "$A" > "$D/args"
 done
 # Start again after a reboot (no root needed).
-{ { crontab -l 2>/dev/null || true; } | { grep -v 'boltchain/start.sh' || true; }; echo "@reboot $ROOT/start.sh $N"; } | crontab - \
+{ { crontab -l 2>/dev/null || true; } | { grep -v 'borgchain/start.sh' || true; }; echo "@reboot $ROOT/start.sh $N"; } | crontab - \
   || echo "warning: could not install the @reboot crontab entry"
 echo "bootnodes: $BOOT1"

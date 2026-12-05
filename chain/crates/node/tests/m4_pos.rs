@@ -36,14 +36,14 @@ fn genesis() -> Genesis {
     let mut g = Genesis::from_json(include_str!("../../../genesis/dev.json")).unwrap();
     g.config.epoch_slots = EPOCH;
     g.config.committee_size = 16;
-    // Genesis validators stake 100 BOLT each here, like an average new staker.
+    // Genesis validators stake 100 nanite each here, like an average new staker.
     for v in &mut g.dev_validators {
-        v.stake_bolt = 100;
+        v.stake_nanite = 100;
     }
     g
 }
 
-fn bolt(n: u64) -> U256 {
+fn nanite(n: u64) -> U256 {
     U256::from(n) * U256::from(10u64).pow(U256::from(18))
 }
 
@@ -79,7 +79,7 @@ fn call_tx(
     t.into_signed(sig).into()
 }
 
-/// Staker k registers dev key FIRST_STAKER_KEY + k with 64 + (k mod 37) BOLT.
+/// Staker k registers dev key FIRST_STAKER_KEY + k with 64 + (k mod 37) nanite.
 fn register_tx(k: u32) -> TxEnvelope {
     let sk = dev_key(FIRST_STAKER_KEY + k);
     let pk = sk.public_key();
@@ -90,7 +90,7 @@ fn register_tx(k: u32) -> TxEnvelope {
         feeRecipient: Address::with_last_byte(k as u8),
     }
     .abi_encode();
-    call_tx(&account(0), k as u64, STAKING, bolt(64 + (k % 37) as u64), data, 800_000)
+    call_tx(&account(0), k as u64, STAKING, nanite(64 + (k % 37) as u64), data, 800_000)
 }
 
 async fn start_net(
@@ -232,7 +232,7 @@ async fn hundred_validators_rotate_committees_and_equivocation_is_slashed() {
         members_seen.extend(c.ids.iter().copied());
         committees.push(c.ids);
     }
-    // Genesis validators hold 700 of ~10,000 BOLT: no special weight.
+    // Genesis validators hold 700 of ~10,000 nanite: no special weight.
     eprintln!("genesis validators held {genesis_seats} of {all_seats} seats in epochs 2-6");
     assert!(genesis_seats * 5 < all_seats, "genesis validators dominate");
     eprintln!("committees of epochs 2-6: {committees:?}");

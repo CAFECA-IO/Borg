@@ -1,7 +1,7 @@
 # ADR 0013：租用遠端 TEE 執行 AI Agent
 
-- 狀態：已採納（2026-09-26）；第一期的軟體部分已實作（2026-10-14，見文末實作紀錄），`bolt-art` 映像與實機確認未完成
-- 相關：ADR 0002（不加客製交易與預編譯）、ADR 0008（治理只靠硬分叉）、ADR 0009（儲存層與抽查）、ADR 0011（算力市場、bolt-vault）、ADR 0012（發行）、ADR 0014（SwarmStorage）
+- 狀態：已採納（2026-09-26）；第一期的軟體部分已實作（2026-10-14，見文末實作紀錄），`borgchain-art` 映像與實機確認未完成
+- 相關：ADR 0002（不加客製交易與預編譯）、ADR 0008（治理只靠硬分叉）、ADR 0009（儲存層與抽查）、ADR 0011（算力市場、borgchain-vault）、ADR 0012（發行）、ADR 0014（SwarmStorage）
 
 ## 決定（2026-09-26）
 
@@ -16,7 +16,7 @@
 
 ## 目標
 
-委託者（以下稱「租用者」）付 BOLT，租用別人機器上的 TEE（可信執行環境），長時間執行一個 AI Agent：
+委託者（以下稱「租用者」）付 nanite，租用別人機器上的 TEE（可信執行環境），長時間執行一個 AI Agent：
 
 - 執行者（機器主人）看不到 Agent 的程式狀態、記憶、金鑰與對話內容，也改不了它的行為。
 - Agent 可以跨重啟、跨機器延續狀態（記憶、檔案、錢包）。
@@ -69,7 +69,7 @@
 | 等級 | 硬體 | 隔離方式 | 證明 | 驗證方式 |
 | --- | --- | --- | --- | --- |
 | **T1 機密 VM** | Intel TDX（Xeon 第 4 代以後）、AMD SEV-SNP（EPYC 7003 以後）；之後加入 Arm CCA | CPU 以硬體加密並隔離 VM 記憶體，主機作業系統與 hypervisor 都讀不到 | TD quote（P-256）/ SNP 報告（P-384） | TDX 鏈上；SNP 驗證小組 |
-| **T2 量測開機裝置** | DGX Spark、Intel AI PC（Core Ultra）、AMD AI PC（Ryzen AI）等沒有機密 VM 的機器 | 整台機器開進專用的 `bolt-art` 系統，沒有登入、沒有 SSH，執行者無法在上面跑自己的程式 | TPM 2.0 quote（PCR + 事件記錄）+ EK 憑證 | 驗證小組 |
+| **T2 量測開機裝置** | DGX Spark、Intel AI PC（Core Ultra）、AMD AI PC（Ryzen AI）等沒有機密 VM 的機器 | 整台機器開進專用的 `borgchain-art` 系統，沒有登入、沒有 SSH，執行者無法在上面跑自己的程式 | TPM 2.0 quote（PCR + 事件記錄）+ EK 憑證 | 驗證小組 |
 
 租約標明等級，租用者依需要選擇；T2 的押金門檻與接單上限可以設得比 T1 保守。
 
@@ -86,7 +86,7 @@
 
 ### 2.3 T2 的做法
 
-1. 機器開進專用的 `bolt-art` 開機項目（USB 或獨立分割區）：UEFI Secure Boot 簽章的統一核心映像（UKI，內含核心、initrd、命令列），根目錄 dm-verity 唯讀，沒有任何登入方式。
+1. 機器開進專用的 `borgchain-art` 開機項目（USB 或獨立分割區）：UEFI Secure Boot 簽章的統一核心映像（UKI，內含核心、initrd、命令列），根目錄 dm-verity 唯讀，沒有任何登入方式。
 2. 開機過程把每一段量測寫進 TPM 的 PCR（韌體與設定 0–7，UKI 各部分 11，系統設定另外的 PCR）。
 3. Runtime 產生 enclave 金鑰（第 4.2 節），用 TPM 的證明金鑰（AK）對 PCR 簽出 quote，quote 的 `qualifyingData` 填入與 T1 相同的綁定資料。
 4. Runtime 另外回報硬體狀態：記憶體加密是否開啟、IOMMU 與 DMA 保護、Boot Guard / Platform Secure Boot 狀態。這份回報出自已量測的程式，因此可信。
@@ -100,7 +100,7 @@
 
 - 實體攻擊便宜得多：冷開機攻擊、在記憶體或匯流排上擷取資料；AMD 韌體 TPM 已有電壓故障注入攻擊的公開研究（faulTPM，2023）。記憶體焊在封裝上（這幾款多半如此）會提高難度，但不能排除。
 - 開機韌體由機器主人控制：如果 OEM 沒有啟用 Boot Guard / Platform Secure Boot，主人可以刷入會謊報量測值的韌體。驗證小組只接受有啟用的機器。
-- 系統漏洞：`bolt-art` 若有可遠端利用的漏洞，執行者可以透過網路攻擊它。系統要極小化，只開放 Agent 需要的對外連線，不開任何對內服務。
+- 系統漏洞：`borgchain-art` 若有可遠端利用的漏洞，執行者可以透過網路攻擊它。系統要極小化，只開放 Agent 需要的對外連線，不開任何對內服務。
 
 ## 3. 元件
 
@@ -112,10 +112,10 @@
 | `EnclaveLease` | 機器登記、報價、託管、啟用、檢查點、按小時結算、終止、搬家、押金與罰沒；把 SNP / TPM / GPU 證明交給驗證小組 | 系統合約（需要 epoch 掛勾），與 `ComputeMarket` 共用執行者身分與押金規則 |
 | 驗證小組擴充 | 除了 `ComputeMarket` 的爭議，也驗證 SNP、TPM、GPU 證明；以 BLS 聚合的裁決憑證上鏈 | 節點與系統合約 |
 | `SwarmStorage` | 付費保存檢查點（ADR 0014） | 系統合約 |
-| Agent Runtime（`bolt-art`） | T1 用的機密 VM 映像與 T2 用的開機映像（x86-64 與 arm64）：可重現建置、唯讀根目錄、產生 enclave 金鑰、取得證明、解密狀態、執行 Agent、送檢查點 | 新目錄 `images/agent-runtime` |
+| Agent Runtime（`borgchain-art`） | T1 用的機密 VM 映像與 T2 用的開機映像（x86-64 與 arm64）：可重現建置、唯讀根目錄、產生 enclave 金鑰、取得證明、解密狀態、執行 Agent、送檢查點 | 新目錄 `images/agent-runtime` |
 | `borgchain enclave` | 執行者端：偵測 TDX / SNP / TPM、登記機器、公布報價、啟動與停止、轉送證明與檢查點 | `crates/node` 子命令 |
 | `borgchain lease` | 租用者端：選報價、託管、本機驗證證明、交付金鑰、查看狀態、終止、搬家 | `crates/node` 子命令，另有 WASM 版 |
-| Rust 證明驗證函式庫 | TDX、SNP、TPM（含事件記錄重播）；租用者端、驗證小組與測試共用 | 新 crate `bolt-attest` |
+| Rust 證明驗證函式庫 | TDX、SNP、TPM（含事件記錄重播）；租用者端、驗證小組與測試共用 | 新 crate `nanite-attest` |
 
 ## 4. 租約流程
 
@@ -126,7 +126,7 @@
 
 ### 4.2 啟動與證明
 
-1. 執行者用指定映像啟動（T1：機密 VM；T2：重新開機進入 `bolt-art`）。
+1. 執行者用指定映像啟動（T1：機密 VM；T2：重新開機進入 `borgchain-art`）。
 2. Runtime 在 TEE 內產生兩把金鑰：簽章金鑰 `S`（secp256k1，用於鏈上簽名）與加密金鑰 `E`（X25519，用於 HPKE）。私鑰從不離開 TEE。
 3. Runtime 取得證明，綁定資料（TDX 的 REPORT_DATA、SNP 的 REPORT_DATA、TPM 的 qualifyingData）填入：
 
@@ -140,7 +140,7 @@
 
 ### 4.3 交付秘密
 
-- 狀態金鑰、LLM API 金鑰等秘密一律用 HPKE 包給 `E`。`bolt-vault` 的 `add_recipient` 可以直接把既有的加密狀態加上新收件人，不必重新加密整份資料。
+- 狀態金鑰、LLM API 金鑰等秘密一律用 HPKE 包給 `E`。`borgchain-vault` 的 `add_recipient` 可以直接把既有的加密狀態加上新收件人，不必重新加密整份資料。
 - 租用者端在包金鑰前**自己再驗證一次證明**（本機驗證，不只相信鏈上結果），並確認 `E` 就是綁定資料裡那把。
 
 ### 4.4 運行、檢查點與計費
@@ -148,7 +148,7 @@
 - **每小時上鏈一次**（決定 5）：Runtime 送出由 `S` 簽名的檢查點 `(leaseId, 版本號, 狀態根 CID, 狀態根雜湊, 最近看到的 blockhash)`，任何人都能代送。
 - 檢查點兼作「存活證明」：它證明 enclave 在那個區塊之後還在運行，並且狀態已經備份。**計費單位是 1 小時**，每個有效檢查點付一小時。
 - **兩次上鏈之間**：Runtime 每 10 分鐘產生一份簽名的中間檢查點，透過 P2P 交給租用者與保管小組（第 5.4 節），不上鏈。
-- 執行者沒有 BOLT 也能運作：檢查點與領款交易的手續費從託管款扣（和 `ComputeMarket` 的中繼模式相同）。
+- 執行者沒有 nanite 也能運作：檢查點與領款交易的手續費從託管款扣（和 `ComputeMarket` 的中繼模式相同）。
 
 ### 4.5 終止與搬家
 
@@ -175,7 +175,7 @@
    - 每次啟動在 TEE 內產生隨機的磁碟金鑰，用 dm-crypt + dm-integrity 加密並驗證完整性；根目錄用 dm-verity 唯讀。
    - 執行者只看得到密文，改動會被偵測。重啟後磁碟金鑰消失，本機資料作廢，一律從檢查點恢復。
 2. **狀態檢查點（持久，可搬家）**
-   - Agent 的持久狀態（記憶、向量資料庫、檔案、設定）打包後用 `bolt-vault` 加密。
+   - Agent 的持久狀態（記憶、向量資料庫、檔案、設定）打包後用 `borgchain-vault` 加密。
    - 內容金鑰包給租用者的加密公鑰與現役 enclave 的 `E`（第二期再加保管小組）。
    - 每小時的上鏈檢查點建立一筆 `SwarmStorage` 保存委託（ADR 0014），由多個保存者各存一份並接受抽查；中間檢查點只放在租用者、執行者與保管小組的節點上。
    - 保存委託以增量方式建立：兩次檢查點之間沒變的分塊 CID 不變，保存者不必重新下載。
@@ -237,7 +237,7 @@
 ### 6.4 驗證小組背書（SEV-SNP、T2、GPU）
 
 - 驗證小組沿用 `ComputeMarket` 的機制，每個 epoch 從委員會抽選（挖礦階段從質押者抽）。
-- 小組成員用 `bolt-attest` 在鏈下驗證，以 BLS 聚合簽章回報；三分之二同意才算通過。
+- 小組成員用 `nanite-attest` 在鏈下驗證，以 BLS 聚合簽章回報；三分之二同意才算通過。
 - T2 的 AK 挑戰需要與執行者即時互動：小組成員透過 P2P 把加密給 EK 的挑戰送給執行者，Runtime 用 TPM 解開並回傳。
 - 信任假設比鏈上驗證弱（依賴小組誠實）；租約標示驗證方式。之後可以改成零知識證明（在 zkVM 裡驗證，鏈上用 BN254 預編譯驗證 Groth16），不影響其他部分。
 
@@ -279,8 +279,8 @@
 | 驗證小組擴充 | SNP / TPM / GPU 證明；裁決憑證（BLS 聚合），M7 本來就要做 | 是 | 高（T2 必須依賴它） |
 | 保管小組 | TEE 間的 t-of-n 秘密分享與釋出 | 是 | 中（第二期） |
 | 限權錢包合約 | EIP-7702 委派、會話金鑰、限額 | 否 | 高 |
-| `bolt-art` 映像 | T1 機密 VM 與 T2 開機映像，x86-64 與 arm64，可重現建置 | — | 高 |
-| `bolt-attest` | TDX / SNP / TPM 證明驗證 | — | 高 |
+| `borgchain-art` 映像 | T1 機密 VM 與 T2 開機映像，x86-64 與 arm64，可重現建置 | — | 高 |
+| `nanite-attest` | TDX / SNP / TPM 證明驗證 | — | 高 |
 | `borgchain enclave` / `lease` | 執行者與租用者 CLI | — | 高 |
 | 節點提交附帶資料 | 自動抓 Intel PCS 更新並提交 | — | 中 |
 | ADR 0002 | **不需要修改**：P-256 驗證已是 Osaka 預編譯，其他證明由驗證小組處理 | — | — |
@@ -294,7 +294,7 @@
    - `SwarmStorage`（ADR 0014）
    - 驗證小組裁決憑證，加上 T2 驗證（TPM）
    - `TdxVerifier`、`TeeCollateral`、`ImageRegistry`、`EnclaveLease`
-   - `bolt-art` 最小映像（x86-64 與 arm64），範例 Agent 呼叫外部 LLM API
+   - `borgchain-art` 最小映像（x86-64 與 arm64），範例 Agent 呼叫外部 LLM API
    - 限權錢包
    - 驗收：在 AI PC 上啟動 Agent 並寫入記憶；關機後在 DGX Spark 恢復，記憶一致；用舊檢查點重啟會被拒絕；同版本雙簽會罰沒全部押金
 3. **第二期：可自動搬家**
@@ -306,7 +306,7 @@
 
 ## 實作紀錄：第一期軟體部分（2026-10-14）
 
-範圍（專案負責人決定）：合約、`bolt-attest`、驗證小組的 TPM 背書、`enclave` / `lease` 命令列，以模擬的 TDX quote 與軟體 TPM 測試；實機確認與 `bolt-art` 映像不在這次範圍。新合約放進主網 genesis，公開測試網以硬分叉 `tee` 加入。操作說明見 [`docs/tee.md`](../tee.md)。
+範圍（專案負責人決定）：合約、`nanite-attest`、驗證小組的 TPM 背書、`enclave` / `lease` 命令列，以模擬的 TDX quote 與軟體 TPM 測試；實機確認與 `borgchain-art` 映像不在這次範圍。新合約放進主網 genesis，公開測試網以硬分叉 `tee` 加入。操作說明見 [`docs/tee.md`](../tee.md)。
 
 ### 合約（系統合約，固定位址）
 
@@ -321,37 +321,37 @@
 **實作時的決定**
 
 - 證明綁定：登記機器時 REPORT_DATA / qualifyingData 為 `machineBinding(執行者)`；啟用時 TDX 為 `enclaveBinding ‖ Agent 包雜湊`，TPM 為 `keccak256(enclaveBinding ‖ Agent 包雜湊)`（qualifyingData 只放 32 bytes）。nonce 在建立與搬家時由 `prevrandao` 產生（原本設計用指定區塊的 blockhash；`prevrandao` 立即可用，啟用前也無法預先算出）。
-- 檢查點的簽名內容 `(chainId, EnclaveLease, 租約, 版本, 狀態根, CID 雜湊, 最近看到的 blockhash)`，`seenBlock` 必須在最近 256 塊內。每個檢查點與 TDX 啟用付租約的中繼費給代送者，所以 enclave 與執行者都不需要 BOLT。
+- 檢查點的簽名內容 `(chainId, EnclaveLease, 租約, 版本, 狀態根, CID 雜湊, 最近看到的 blockhash)`，`seenBlock` 必須在最近 256 塊內。每個檢查點與 TDX 啟用付租約的中繼費給代送者，所以 enclave 與執行者都不需要 nanite。
 - 雙簽：兩份簽名可以是任何曾經在這份租約上現役的金鑰（記錄 `signerLease` 與 `signerMachine`），罰的是當時那台機器的執行者；押金（含解除綁定中）全部罰沒，一半給檢舉人，一半鎖在合約（燒掉）。
 - 搬家條件：租約等待中、已降級、執行者已宣告退出或被罰沒、機器列入黑名單，或 2 小時沒有檢查點。
 - 驗證小組：待審請求每一塊都交給當期小組（每個 epoch 第一筆請求時抽出，之後沿用），不必等 epoch 開始；1 天沒有結果的請求任何人都能讓它過期，啟用退回等待狀態可以重試。證明包不上鏈，只記 sha256，由小組成員向機器登記的端點取得（TPM 挑戰本來就要與機器互動）。
-- `ComputeMarket` 與 `EnclaveLease` 的押金分開記帳（規則相同：收入扣 20% 到 64 BOLT）。
+- `ComputeMarket` 與 `EnclaveLease` 的押金分開記帳（規則相同：收入扣 20% 到 64 nanite）。
 
 **gas（開發鏈測試）**：登記 TDX 機器約 560 萬、TDX 啟用約 555 萬；提交 Intel 的 CA 約 33 萬、PCK 平台 CRL 約 281 萬、真實的 TDX TCB Info（6 個等級）約 1,484 萬、QE 身分約 122 萬。TCB Info 接近 EIP-7825 的單筆上限 16,777,216，Intel 的等級再增加就需要優化 JSON 解析（例如只解析需要的欄位、或改成提交預先解析的結構加上原文雜湊）。
 
-### `bolt-attest`（`crates/attest`）
+### `nanite-attest`（`crates/attest`）
 
 - `tdx`：與 `TdxVerifier` 相同的步驟與結果（測試比對兩者的機器 ID、TCB 與 QE 狀態、PCK 序號、量測值）；`intel::Collateral` 與 `TeeCollateral` 相同的接受規則與 TCB 等級演算法。真實的 Intel 附帶資料放在 `fixtures/intel`（2026-10-14 取自 Intel PCS），鏈上與鏈下都驗證通過。
 - `tpm`：TPMS_ATTEST 與 TPMT_SIGNATURE、AK（ECC P-256，必須是 restricted、fixedTPM、fixedParent、sensitiveDataOrigin、sign）、TCG crypto-agile 事件記錄重播（含 StartupLocality）、EK 憑證鏈（RSA 或 ECDSA 簽章）、MakeCredential（RSA-OAEP 標籤 `IDENTITY`、KDFa、AES-128-CFB、HMAC）。目前只支援 RSA EK。
-- `sim`：模擬的 Intel PKI（根 CA → PCK 平台 CA → 帶 SGX 擴充欄位的 PCK 憑證；TCB 簽章憑證；CRL；TCB Info 與 QE 身分 JSON），名稱都是「Boltchain Simulated」；可以產生任意 TD 報告的 quote。`tpm_sim`：RSA-2048 EK（由模擬廠商 CA 簽發）、P-256 AK、量測開機、quote、ActivateCredential。開發鏈的 genesis 信任 `SimIntel::dev()` 的根，開發鏈的驗證者信任 `SimTpmCa::dev()`。
+- `sim`：模擬的 Intel PKI（根 CA → PCK 平台 CA → 帶 SGX 擴充欄位的 PCK 憑證；TCB 簽章憑證；CRL；TCB Info 與 QE 身分 JSON），名稱都是「BorgChain Simulated」；可以產生任意 TD 報告的 quote。`tpm_sim`：RSA-2048 EK（由模擬廠商 CA 簽發）、P-256 AK、量測開機、quote、ActivateCredential。開發鏈的 genesis 信任 `SimIntel::dev()` 的根，開發鏈的驗證者信任 `SimTpmCa::dev()`。
 
 ### 節點與命令列
 
-- 驗證小組：`AttestVote` / `AttestCert`（網域 `boltchain/attest/v1`，內容為 epoch、請求、是否通過、機器 ID），與抽查、裁決憑證共用區塊的 `audits` 清單；鏈驗證請求仍在等待、指派給該 epoch 的小組、超過三分之二後呼叫 `recordAttestation`。`--tpm-roots <目錄>` 提供 TPM 廠商根憑證，沒有就棄權。
+- 驗證小組：`AttestVote` / `AttestCert`（網域 `borgchain/attest/v1`，內容為 epoch、請求、是否通過、機器 ID），與抽查、裁決憑證共用區塊的 `audits` 清單；鏈驗證請求仍在等待、指派給該 epoch 的小組、超過三分之二後呼叫 `recordAttestation`。`--tpm-roots <目錄>` 提供 TPM 廠商根憑證，沒有就棄權。
 - `borgchain image register|measure|reproduce|list`、`collateral update|show`（從 Intel PCS 抓取、讀目錄或提交模擬資料；鏈上已有或不夠新的文件會跳過）、`enclave register|offer|bond|activate|exit|machines|withdraw|runtime`、`lease offers|create|show|verify|deliver|terminate|migrate|top-up|recheck|wallet`。
-- `enclave runtime --simulate --kind tdx|tpm`：模擬的 Agent 執行環境，提供登記與啟用用的證明、證明包與 TPM 挑戰端點、接收秘密（bolt-vault）、定時送檢查點（經中繼或錢包），狀態保存在 `--state`（模擬封存）。
-- `lease verify` 在本機用 `bolt-attest` 驗證 quote，附帶資料直接向 Intel PCS 取得（不依賴鏈），並確認綁定、Agent 包、映像量測值與 TCB 要求。
+- `enclave runtime --simulate --kind tdx|tpm`：模擬的 Agent 執行環境，提供登記與啟用用的證明、證明包與 TPM 挑戰端點、接收秘密（borgchain-vault）、定時送檢查點（經中繼或錢包），狀態保存在 `--state`（模擬封存）。
+- `lease verify` 在本機用 `nanite-attest` 驗證 quote，附帶資料直接向 Intel PCS 取得（不依賴鏈），並確認綁定、Agent 包、映像量測值與 TCB 要求。
 - 瀏覽器「TEE 租用」頁：信任根與附帶資料狀態、機器、租約、映像；租約與機器詳細頁。
 
 ### 測試
 
 - 合約（`crates/system/src/tee_tests.rs`）：真實 Intel 附帶資料上鏈、模擬 quote 鏈上鏈下結果一致、租約完整流程與按小時付款、回滾被拒、搬家、平台降級、雙簽罰沒與黑名單、T2 經驗證小組、限權錢包上限。
-- `bolt-attest`：真實附帶資料、模擬 quote 的竄改與撤銷、TPM 證明的竄改、挑戰只能由正確的 TPM 解開。
+- `nanite-attest`：真實附帶資料、模擬 quote 的竄改與撤銷、TPM 證明的竄改、挑戰只能由正確的 TPM 解開。
 - 端到端（`crates/node/tests/m8_tee.rs`，3 節點 7 位驗證者）：以命令列完成上述流程，含經中繼啟用與檢查點、驗證小組實際取證明與挑戰模擬 TPM、EIP-7702 委派。
 
 ### 尚未完成
 
-- 第零期實機確認，以及 `bolt-art` 映像（TDX 機密 VM、T2 開機映像，x86-64 / arm64，可重現建置）。
+- 第零期實機確認，以及 `borgchain-art` 映像（TDX 機密 VM、T2 開機映像，x86-64 / arm64，可重現建置）。
 - ECC EK；內建的 TPM 廠商根憑證清單；韌體黑名單。
 - 節點自動提交 Intel 附帶資料（目前用 `collateral update`，可以排程執行）。
 - SEV-SNP、保管小組、GPU 證明（第二、三期）。

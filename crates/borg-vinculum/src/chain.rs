@@ -1,5 +1,5 @@
 //! Vinculum on the chain: repository calls to the protocol precompile and object blocks through
-//! `bolt_hostBlocks` / `bolt_getBlocks`.
+//! `borgchain_hostBlocks` / `borgchain_getBlocks`.
 
 use borg_chain::eth::{self, Abi, Addr, Ret};
 use borg_chain::rpc::PROTOCOL;
@@ -8,9 +8,9 @@ use serde_json::json;
 
 /// Largest block a node accepts.
 pub const MAX_BLOCK: usize = 1 << 20;
-/// Most blocks per `bolt_getBlocks`.
+/// Most blocks per `borgchain_getBlocks`.
 const GET_BATCH: usize = 256;
-/// Raw bytes per `bolt_hostBlocks`.
+/// Raw bytes per `borgchain_hostBlocks`.
 const PUT_BATCH: usize = 4 << 20;
 
 /// Repository kinds (`borg_protocol::vinculum`).
@@ -332,7 +332,7 @@ impl Vinculum {
             }
             let root = batch[0][0].clone();
             self.chain
-                .rpc("bolt_hostBlocks", json!([root, batch]))
+                .rpc("borgchain_hostBlocks", json!([root, batch]))
                 .map_err(e)?;
             batch.clear();
             Ok(())
@@ -359,8 +359,11 @@ impl Vinculum {
         let mut out = Vec::with_capacity(digests.len());
         for chunk in digests.chunks(GET_BATCH) {
             let cids: Vec<String> = chunk.iter().map(cid).collect();
-            let v = self.chain.rpc("bolt_getBlocks", json!([cids])).map_err(e)?;
-            let arr = v.as_array().ok_or("bolt_getBlocks: not a list")?;
+            let v = self
+                .chain
+                .rpc("borgchain_getBlocks", json!([cids]))
+                .map_err(e)?;
+            let arr = v.as_array().ok_or("borgchain_getBlocks: not a list")?;
             for (d, x) in chunk.iter().zip(arr) {
                 let b = hex::decode(x.as_str().unwrap_or_default().trim_start_matches("0x"))
                     .map_err(e)?;

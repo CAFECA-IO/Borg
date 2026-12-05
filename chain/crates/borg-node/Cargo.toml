@@ -1,6 +1,6 @@
 [package]
 name = "borg-node"
-description = "Borg chain node: Boltchain with the Borg protocol installed (devnet, genesis, dev keys)"
+description = "Borg chain node: BorgChain with the Borg protocol installed (devnet, genesis, dev keys)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

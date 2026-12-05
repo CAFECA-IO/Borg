@@ -11,7 +11,7 @@ use alloy_sol_types::SolCall;
 use borgchain_primitives::{
     bls::{dev_key, pubkey_point, signature_point},
     genesis::PowAlgorithm,
-    params::{WEI_PER_BOLT, consensus_reward},
+    params::{WEI_PER_NANITE, consensus_reward},
 };
 use borgchain_system::{abi::*, addresses::*, queries};
 use std::sync::atomic::AtomicBool;
@@ -19,7 +19,7 @@ use std::sync::atomic::AtomicBool;
 const L: u64 = 4;
 
 /// Dev PoW chain: keccak seal, easy difficulty, 4-block epochs, PoS after 2 epochs with 2
-/// stakers holding 128 BOLT.
+/// stakers holding 128 nanite.
 fn genesis() -> Genesis {
     let mut g = Genesis::from_json(include_str!("../../../genesis/pow-dev.json")).unwrap();
     g.config.pow.algorithm = PowAlgorithm::Keccak;
@@ -30,9 +30,9 @@ fn genesis() -> Genesis {
     g.config.committee_size = 4;
     // T1 = T2: phase B never runs here (phase B has its own tests).
     g.config.checkpoint_min_stakers = Some(2);
-    g.config.checkpoint_min_stake_bolt = Some(128);
+    g.config.checkpoint_min_stake_nanite = Some(128);
     g.config.pos_min_stakers = Some(2);
-    g.config.pos_min_stake_bolt = Some(128);
+    g.config.pos_min_stake_nanite = Some(128);
     g.validate().unwrap();
     g
 }
@@ -47,8 +47,8 @@ fn signer() -> PrivateKeySigner {
     "ac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80".parse().unwrap()
 }
 
-fn bolt(n: u64) -> U256 {
-    U256::from(n) * U256::from(WEI_PER_BOLT)
+fn nanite(n: u64) -> U256 {
+    U256::from(n) * U256::from(WEI_PER_NANITE)
 }
 
 fn call_tx(nonce: u64, to: Address, value: U256, data: Vec<u8>) -> TxEnvelope {
@@ -68,7 +68,7 @@ fn call_tx(nonce: u64, to: Address, value: U256, data: Vec<u8>) -> TxEnvelope {
 }
 
 fn register_tx(nonce: u64, key: u32) -> TxEnvelope {
-    register_tx_with(nonce, key, bolt(100))
+    register_tx_with(nonce, key, nanite(100))
 }
 
 fn register_tx_with(nonce: u64, key: u32, stake: U256) -> TxEnvelope {
@@ -143,7 +143,7 @@ fn mined_blocks_pay_the_miner_and_follow_asert() {
     assert_eq!(o, MinedOutcome::Extended);
     assert_eq!(h1.difficulty, U256::from(64), "initial difficulty");
     let reward = consensus_reward(0);
-    assert_eq!(reward, bolt(31), "32 BOLT per block, 1 of it for storage (ADR 0012)");
+    assert_eq!(reward, nanite(31), "32 nanite per block, 1 of it for storage (ADR 0012)");
     assert_eq!(balance(&chain, miner), reward);
     assert_eq!(view(&chain, REWARDS, IRewardDistributor::supplyCall {}), supply0 + reward);
     // Fast blocks raise the difficulty, slow ones lower it.
@@ -200,10 +200,10 @@ fn heavier_branch_wins_and_state_is_rewound() {
         b.import_mined(&h, vec![], None).unwrap();
     }
     // A mines 2 blocks with a transfer; B mines 3 (more work) without it.
-    let transfer = call_tx(0, Address::repeat_byte(0xcc), bolt(5), vec![]);
+    let transfer = call_tx(0, Address::repeat_byte(0xcc), nanite(5), vec![]);
     mine(&a, vec![transfer.clone()], miner_a, 12);
     mine(&a, vec![], miner_a, 12);
-    assert_eq!(balance(&a, Address::repeat_byte(0xcc)), bolt(5));
+    assert_eq!(balance(&a, Address::repeat_byte(0xcc)), nanite(5));
     let mut b_blocks = Vec::new();
     for _ in 0..3 {
         let (h, _) = mine(&b, vec![], miner_b, 12);
@@ -277,7 +277,7 @@ fn stake_thresholds_switch_the_chain_to_pos() {
         blocks.push(h);
         let _ = chain;
     };
-    // Block 1 (epoch 0): two validators with 100 BOLT each (thresholds: 2 stakers, 128 BOLT).
+    // Block 1 (epoch 0): two validators with 100 nanite each (thresholds: 2 stakers, 128 nanite).
     let (h, _) = mine(&chain, vec![register_tx(0, 20), register_tx(1, 21)], miner, 12);
     push(&chain, h);
     assert_eq!(view(&chain, STAKING, IStakingManager::countCall {}), 2);
@@ -295,7 +295,7 @@ fn stake_thresholds_switch_the_chain_to_pos() {
         let (h, _) = mine(&chain, vec![], miner, 12);
         push(&chain, h);
     }
-    let (h, _) = mine(&chain, vec![register_tx_with(2, 22, bolt(5_000))], miner, 12);
+    let (h, _) = mine(&chain, vec![register_tx_with(2, 22, nanite(5_000))], miner, 12);
     push(&chain, h);
     // ...but the committee of epoch 4, drawn at block 13 (start of epoch 3), only counts stake at
     // least 2 epochs old: the whale gets no seat.
@@ -381,11 +381,11 @@ fn gas_limit_moves_by_less_than_1_1024() {
     assert!(matches!(other.import_mined(&greedy, vec![], None), Err(ChainError::InvalidBlock(_))));
 }
 
-/// Phase B genesis: T1 = 2 stakers / 128 BOLT, T2 = 3 stakers / 192 BOLT (pow-dev defaults).
+/// Phase B genesis: T1 = 2 stakers / 128 nanite, T2 = 3 stakers / 192 nanite (pow-dev defaults).
 fn genesis_b() -> Genesis {
     let mut g = genesis();
     g.config.pos_min_stakers = Some(3);
-    g.config.pos_min_stake_bolt = Some(192);
+    g.config.pos_min_stake_nanite = Some(192);
     g.validate().unwrap();
     g
 }
@@ -561,7 +561,7 @@ fn one_rich_staker_cannot_start_a_committee() {
     let g = genesis_b();
     let (_d, chain) = open(&g);
     let miner = Address::repeat_byte(0x33);
-    mine(&chain, vec![register_tx_with(0, 20, bolt(5_000))], miner, 12);
+    mine(&chain, vec![register_tx_with(0, 20, nanite(5_000))], miner, 12);
     while chain.head().unwrap().number < 6 * L {
         mine(&chain, vec![], miner, 12);
     }

@@ -49,9 +49,9 @@ contract EnclaveLease is SystemContract {
     /// A panel request not decided within this time may be retried.
     uint256 public constant REQUEST_TIMEOUT = 1 days;
 
-    bytes32 internal constant CHECKPOINT = keccak256("boltchain/checkpoint/v1");
-    bytes32 internal constant MACHINE = keccak256("boltchain/machine/v1");
-    bytes32 internal constant ENCLAVE = keccak256("boltchain/enclave/v1");
+    bytes32 internal constant CHECKPOINT = keccak256("borgchain/checkpoint/v1");
+    bytes32 internal constant MACHINE = keccak256("borgchain/machine/v1");
+    bytes32 internal constant ENCLAVE = keccak256("borgchain/enclave/v1");
 
     // ------------------------------------------------------------------ machines
 
@@ -312,7 +312,7 @@ contract EnclaveLease is SystemContract {
     /// Rents machine `m` for image `image` running the agent package `agentHash`, escrowing
     /// `msg.value` (at least one hour). `minTcb`: worst TDX TCB status accepted (1 = up to
     /// date). `minBond`: the operator's bond required. `relayFee`: paid out of the escrow to
-    /// whoever submits each checkpoint and the activation (operators need no BOLT).
+    /// whoever submits each checkpoint and the activation (operators need no nanite).
     function createLease(
         uint64 m,
         uint64 image,

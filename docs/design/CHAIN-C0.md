@@ -9,7 +9,7 @@
 | 項目 | 決定 |
 |---|---|
 | 程式碼來源 | Boltchain（CAFECA-IO/Boltchain，commit `d20ba76e8d72b12707f155cf9bdaedbdc7ad5ab6`）原樣放進 `chain/`，獨立的 Cargo workspace（edition 2024、toolchain 1.95）；Borg 的修改集中在 4 個掛鉤點，列在 `chain/PATCHES.md` |
-| 協定模組的掛載 | 一個**協定掛鉤**介面（`bolt_exec::hooks`）：固定地址的有狀態 precompile、進入 EVM 前的交易驗證、交易後紀錄、區塊開頭（每期結算）。沒有安裝掛鉤時與上游行為完全相同 |
+| 協定模組的掛載 | 一個**協定掛鉤**介面（`borgchain_exec::hooks`）：固定地址的有狀態 precompile、進入 EVM 前的交易驗證、交易後紀錄、區塊開頭（每期結算）。沒有安裝掛鉤時與上游行為完全相同 |
 | 協定狀態放哪裡 | 全部存在協定地址 `0x…b046` 的 storage：自然進入狀態根、歷史與證明，不必另外設計承諾方式 |
 | 介面 | Solidity ABI（`IBorgProtocol`，§5）：錢包、合約、ethers/viem 都能直接呼叫；讀取用 `eth_call` |
 | 原生代幣 | nanite，18 位小數；身體以 micro-nanite（10⁻⁶）計，1 micro-nanite = 10¹² wei |
@@ -43,7 +43,7 @@
 
 開發鏈的創世檔以 Boltchain 的 `genesis/dev.json` 為範本（開發驗證者、Hardhat #0–#2 的資金），加上協定地址的初始 storage（平台、發行者、參數覆寫）。協定帳戶 nonce = 1、code = `0xfe`：nonce 讓它永遠不會被 EIP-161 當成空帳戶清除；code 只是讓檢查 `extcodesize` 的合約可以呼叫。
 
-## 4. 協定掛鉤（`bolt_exec::hooks`）
+## 4. 協定掛鉤（`borgchain_exec::hooks`）
 
 ```rust
 pub trait ProtocolHooks: Send + Sync + Debug {
@@ -57,7 +57,7 @@ pub trait ProtocolHooks: Send + Sync + Debug {
 
 | 掛鉤 | 呼叫的地方 | 狀態存取 |
 |---|---|---|
-| `call` | 每個 EVM（區塊執行、`eth_call`、`eth_estimateGas`、view call）的 precompile provider `BoltPrecompiles` | EVM journal：隨呼叫一起回滾 |
+| `call` | 每個 EVM（區塊執行、`eth_call`、`eth_estimateGas`、view call）的 precompile provider `BorgPrecompiles` | EVM journal：隨呼叫一起回滾 |
 | `validate_tx` | 交易池收單（對最新狀態，唯讀）與區塊執行（交易進入 EVM 前） | 區塊狀態／唯讀 |
 | `after_tx` | 區塊執行，每筆交易之後 | 區塊狀態 |
 | `begin_block` | 區塊執行，系統呼叫之後、第一筆交易之前 | 區塊狀態 |
@@ -225,7 +225,7 @@ pub trait Chain: Send {
 | 實作 | 用途 |
 |---|---|
 | `MockChain` | 單元測試與不需要鏈的開發 |
-| `RpcChain` | BorgChain節點（JSON-RPC）：讀取是對 precompile 的 `eth_call`，寫入是以 drone 金鑰簽署的 EIP-1559 交易（ABI、RLP、簽章都在 `borg-chain` 內手寫，Kernel 不必引入 alloy）；`register`／`activate`／`anchor` 先送免費交易，配額用完改付費 |
+| `RpcChain` | BorgChain 節點（JSON-RPC）：讀取是對 precompile 的 `eth_call`，寫入是以 drone 金鑰簽署的 EIP-1559 交易（ABI、RLP、簽章都在 `borg-chain` 內手寫，Kernel 不必引入 alloy）；`register`／`activate`／`anchor` 先送免費交易，配額用完改付費 |
 
 ### 7.1 地址與 ID
 

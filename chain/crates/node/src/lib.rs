@@ -1,11 +1,11 @@
-//! BorgChain node library: devnet producer, follower, benchmarks, used by the `boltchain` binary.
+//! BorgChain node library: devnet producer, follower, benchmarks, used by the `borgchain` binary.
 
 /// Version with the source commit, e.g. `0.1.0-9ffeafb` (see `build.rs`).
-pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "-", env!("BOLT_COMMIT"));
+pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "-", env!("BORGCHAIN_COMMIT"));
 
 /// Client name and version, e.g. `borgchain/v0.1.0-9ffeafb` (explorer, `web3_clientVersion`).
 pub const CLIENT_VERSION: &str =
-    concat!("borgchain/v", env!("CARGO_PKG_VERSION"), "-", env!("BOLT_COMMIT"));
+    concat!("borgchain/v", env!("CARGO_PKG_VERSION"), "-", env!("BORGCHAIN_COMMIT"));
 
 /// Raises this process's open-file limit to the hard limit (capped at 1,048,576). A node holds a
 /// socket per connection, stream server and client plus its database files; the usual soft

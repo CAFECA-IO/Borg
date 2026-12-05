@@ -1,6 +1,6 @@
 [package]
 name = "borgchain-exec"
-description = "Boltchain execution layer: revm configured for the Osaka hard fork, block execution"
+description = "BorgChain execution layer: revm configured for the Osaka hard fork, block execution"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -55,8 +55,8 @@ contract ConsensusRegistry is SystemContract {
     error EvidenceUsed();
 
     // Signed-message layouts (must match crates/consensus/src/types.rs).
-    bytes17 private constant VOTE_TAG = "boltchain/vote/v2";
-    bytes21 private constant PROPOSAL_TAG = "boltchain/proposal/v2";
+    bytes17 private constant VOTE_TAG = "borgchain/vote/v2";
+    bytes21 private constant PROPOSAL_TAG = "borgchain/proposal/v2";
     uint256 private constant VOTE_LEN = 17 + 24 + 32;
     uint256 private constant PROPOSAL_LEN = 21 + 24 + 64;
 

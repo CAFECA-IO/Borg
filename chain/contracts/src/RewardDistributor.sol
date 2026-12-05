@@ -17,7 +17,7 @@ interface IStakingRewards {
 }
 
 /// @title Circulating supply, participation records and epoch rewards.
-/// @notice New BOLT enters in two ways: while blocks are mined, the node credits each block's
+/// @notice New nanite enters in two ways: while blocks are mined, the node credits each block's
 /// reward to its miner and reports it in `onBlock`; under PoS, the node credits this contract with
 /// the epoch's consensus emission in `settle`, which pays it out by participation (what is not
 /// paid is never issued). Burned base fees and slashed stake leave the supply; there is no cap

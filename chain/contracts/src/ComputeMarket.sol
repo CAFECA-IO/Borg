@@ -4,9 +4,9 @@ pragma solidity 0.8.30;
 import {Sys, SystemContract} from "./System.sol";
 
 /// @title AI compute market (ADR 0011).
-/// @notice Requesters escrow BOLT for AI inference priced per 1,000 input and output tokens;
-/// providers run it and are paid on settlement. Inputs and outputs are bolt-vault files on IPFS
-/// (only their CIDs appear here). Providers need no BOLT to start: every provider action can be
+/// @notice Requesters escrow nanite for AI inference priced per 1,000 input and output tokens;
+/// providers run it and are paid on settlement. Inputs and outputs are borgchain-vault files on IPFS
+/// (only their CIDs appear here). Providers need no nanite to start: every provider action can be
 /// signed off-chain and submitted by anyone (the requester or a relayer), a relayer's
 /// registration fee is repaid from the provider's first earnings, and the provider's bond is
 /// withheld from its earnings instead of being paid up front.
@@ -14,7 +14,7 @@ import {Sys, SystemContract} from "./System.sol";
 /// Settlement is optimistic: a delivered job is paid when the requester approves it or its
 /// dispute window passes. A requester may dispute within the window (with a deposit); the node
 /// assigns disputes to a verifier panel drawn from the committee, the requester discloses the
-/// files to the panel (bolt-vault recipients), and the panel's certified verdict is recorded by a
+/// files to the panel (borgchain-vault recipients), and the panel's certified verdict is recorded by a
 /// system call.
 ///
 /// There is no emission here (ADR 0012): providers earn only what requesters pay.
@@ -58,7 +58,7 @@ contract ComputeMarket is SystemContract {
     }
 
     mapping(address => Provider) internal providers;
-    /// X25519 public key for bolt-vault files, per account (providers, requesters, verifiers).
+    /// X25519 public key for borgchain-vault files, per account (providers, requesters, verifiers).
     mapping(address => bytes32) public encryptionKey;
     /// Withdrawable balance per account.
     mapping(address => uint256) public balanceOf;
@@ -93,8 +93,8 @@ contract ComputeMarket is SystemContract {
         uint128 priceOut; // wei per 1,000 output tokens
         uint128 relayFee; // paid to whoever settles the job (0 if the requester does)
         uint128 escrow;
-        bytes input; // bolt-vault envelope CID of the input
-        bytes output; // bolt-vault envelope CID of the output
+        bytes input; // borgchain-vault envelope CID of the input
+        bytes output; // borgchain-vault envelope CID of the output
     }
 
     Job[] internal jobs;
@@ -115,7 +115,7 @@ contract ComputeMarket is SystemContract {
     struct Dispute {
         uint64 openedAt;
         uint64 panelEpoch; // epoch whose panel decides (0 until assigned)
-        bytes reason; // bolt-vault envelope CID of the requester's statement
+        bytes reason; // borgchain-vault envelope CID of the requester's statement
     }
 
     mapping(uint256 => Dispute) public disputes;
@@ -208,7 +208,7 @@ contract ComputeMarket is SystemContract {
         emit EncryptionKeySet(p, encKey);
     }
 
-    /// Registers the caller as a provider (costs gas; see `registerFor` for BOLT-less providers).
+    /// Registers the caller as a provider (costs gas; see `registerFor` for nanite-less providers).
     function register(bytes32 encKey, bytes calldata peerId) external {
         _register(msg.sender, encKey, peerId, address(0), 0);
     }
@@ -227,7 +227,7 @@ contract ComputeMarket is SystemContract {
         _register(provider_, encKey, peerId, msg.sender, fee);
     }
 
-    /// Sets the caller's bolt-vault encryption key.
+    /// Sets the caller's borgchain-vault encryption key.
     function setEncryptionKey(bytes32 key) external {
         encryptionKey[msg.sender] = key;
         emit EncryptionKeySet(msg.sender, key);
@@ -350,7 +350,7 @@ contract ComputeMarket is SystemContract {
     }
 
     /// Takes the job for `provider` from its signature, submitted by anyone (the requester, or a
-    /// relayer for a provider without BOLT). The provider agrees to `fee` for the caller, paid
+    /// relayer for a provider without nanite). The provider agrees to `fee` for the caller, paid
     /// from the job's cost when it settles.
     function acceptFor(uint256 id, address provider_, uint128 fee, uint256 deadline, bytes calldata sig) external {
         if (fee > MAX_RELAY_FEE) revert FeeTooHigh();
@@ -363,7 +363,7 @@ contract ComputeMarket is SystemContract {
     }
 
     /// The requester publishes the input envelope that includes the provider as a recipient
-    /// (bolt-vault `add_recipient`, no re-upload).
+    /// (borgchain-vault `add_recipient`, no re-upload).
     function shareInput(uint256 id, bytes calldata input) external {
         Job storage j = jobs[id];
         if (msg.sender != j.requester || j.state != JobState.Accepted) revert NotAllowed();
@@ -459,7 +459,7 @@ contract ComputeMarket is SystemContract {
     }
 
     /// The requester disputes a delivery within its window (with DISPUTE_DEPOSIT); `reason` is a
-    /// bolt-vault envelope the panel will be able to read.
+    /// borgchain-vault envelope the panel will be able to read.
     function dispute(uint256 id, bytes calldata reason) external payable {
         Job storage j = jobs[id];
         if (msg.sender != j.requester || j.state != JobState.Delivered) revert NotAllowed();

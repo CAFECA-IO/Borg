@@ -8,7 +8,7 @@ use alloy_sol_types::{SolCall, SolValue};
 const CERTS: Address = Address::new([0xce; 20]);
 const GIB_PRICE: u128 = 1_000_000_000_000_000_000;
 
-fn bolt(n: u64) -> U256 {
+fn nanite(n: u64) -> U256 {
     U256::from(n) * U256::from(10u128.pow(18))
 }
 
@@ -26,14 +26,14 @@ fn setup(providers: u8) -> (Evm, Address) {
     );
     for i in 0..providers {
         let account = Address::repeat_byte(0x40 + i);
-        evm.fund(account, bolt(2));
+        evm.fund(account, nanite(2));
         let id = evm.call(
             account,
             SWARM,
             U256::ZERO,
             ISwarmStorage::registerStorageCall { peerId: Bytes::from(vec![i; 4]) },
         );
-        evm.call(account, SWARM, bolt(1), ISwarmStorage::depositBondCall { id });
+        evm.call(account, SWARM, nanite(1), ISwarmStorage::depositBondCall { id });
         evm.call(
             account,
             SWARM,
@@ -43,7 +43,7 @@ fn setup(providers: u8) -> (Evm, Address) {
     }
     evm.deploy_at(CERTS, &artifacts::certificates().deployed);
     let user = Address::repeat_byte(0xd0);
-    evm.fund(user, bolt(1_000));
+    evm.fund(user, nanite(1_000));
     (evm, user)
 }
 
@@ -90,7 +90,7 @@ fn issue_call(files: &[(B256, B256, u64)], salt: u8, deal_root: &[u8]) -> ICerti
     }
 }
 
-/// 1 MiB at 1 BOLT per GiB for 3 copies and 100 epochs.
+/// 1 MiB at 1 nanite per GiB for 3 copies and 100 epochs.
 fn cost() -> U256 {
     (U256::from(GIB_PRICE) + U256::from(1023)) / U256::from(1024) * U256::from(300)
 }
@@ -138,7 +138,7 @@ fn the_root_matches_and_a_certificate_pays_its_deal() {
 
     // Anyone can extend the deal.
     let other = Address::repeat_byte(0xd1);
-    evm.fund(other, bolt(10));
+    evm.fund(other, nanite(10));
     let per_epoch = cost() / U256::from(300) * U256::from(3);
     evm.call(
         other,

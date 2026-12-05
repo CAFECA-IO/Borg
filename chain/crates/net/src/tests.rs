@@ -377,16 +377,16 @@ async fn nodes_learn_each_other_from_heartbeats() {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
     };
-    let (a, _ra) = start_node(vec![], "boltchain/v9-a").await;
-    let (b, _rb) = start_node(vec![addr(a.clone()).await], "boltchain/v9-b").await;
-    let (c, _rc) = start_node(vec![addr(b.clone()).await], "boltchain/v9-c").await;
+    let (a, _ra) = start_node(vec![], "borgchain/v9-a").await;
+    let (b, _rb) = start_node(vec![addr(a.clone()).await], "borgchain/v9-b").await;
+    let (c, _rc) = start_node(vec![addr(b.clone()).await], "borgchain/v9-c").await;
     let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
     loop {
         let n = a.nodes();
         let v = |p: PeerId| n.iter().find(|r| r.peer == p).map(|r| r.version.clone());
-        if v(a.peer_id()).as_deref() == Some("boltchain/v9-a")
-            && v(b.peer_id()).as_deref() == Some("boltchain/v9-b")
-            && v(c.peer_id()).as_deref() == Some("boltchain/v9-c")
+        if v(a.peer_id()).as_deref() == Some("borgchain/v9-a")
+            && v(b.peer_id()).as_deref() == Some("borgchain/v9-b")
+            && v(c.peer_id()).as_deref() == Some("borgchain/v9-c")
         {
             assert!(n.iter().find(|r| r.peer == b.peer_id()).unwrap().direct);
             break;

@@ -122,7 +122,7 @@ pub fn genesis(a: &GenesisArgs) -> Result<serde_json::Value> {
                 "proofOfPossession": pop,
                 "owner": format!("{account:#x}"),
                 "feeRecipient": format!("{account:#x}"),
-                "stakeBolt": 1000,
+                "stakeNanite": 1000,
             }));
             if !accts.contains(&account) {
                 accts.push(account);

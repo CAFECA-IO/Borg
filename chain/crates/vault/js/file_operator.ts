@@ -1,5 +1,5 @@
 /**
- * Drop-in replacement for SwarmStorage `src/lib/file_operator.ts` built on bolt-vault (WASM).
+ * Drop-in replacement for SwarmStorage `src/lib/file_operator.ts` built on borgchain-vault (WASM).
  *
  * Differences from the original:
  * - Files are encrypted (XChaCha20-Poly1305 per chunk). The manifest (name, type, size, shard
@@ -9,12 +9,12 @@
  * - Sizes are padded to buckets (4 KiB … 256 KiB chunks), not to 20 MB per stripe.
  * - Every shard is checked against its CID before use.
  *
- * Build the WASM package (from the Boltchain repository):
- *   cargo build -p bolt-vault --release --target wasm32-unknown-unknown --features wasm
- *   wasm-bindgen --target web --out-dir pkg target/wasm32-unknown-unknown/release/bolt_vault.wasm
+ * Build the WASM package (from the BorgChain repository):
+ *   cargo build -p borgchain-vault --release --target wasm32-unknown-unknown --features wasm
+ *   wasm-bindgen --target web --out-dir pkg target/wasm32-unknown-unknown/release/borgchain_vault.wasm
  * and import it below (adjust the path).
  */
-import init, * as vault from './pkg/bolt_vault';
+import init, * as vault from './pkg/borgchain_vault';
 
 export interface IUploadCallbacks {
   onProgress?: (percentage: number) => void;

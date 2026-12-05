@@ -1,6 +1,6 @@
 [package]
 name = "borg-protocol"
-description = "Borg protocol modules on Boltchain: protocol-native accounts, owner registry, directives, regen, Params, Locutus registry"
+description = "Borg protocol modules on BorgChain: protocol-native accounts, owner registry, directives, regen, Params, Locutus registry"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

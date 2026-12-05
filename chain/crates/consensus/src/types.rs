@@ -134,12 +134,12 @@ fn domain_msg(tag: &[u8], chain_id: u64, epoch: u64, round: Round, extra: &[u8])
 
 /// Bytes signed by a vote. `ConsensusRegistry` parses this layout for equivocation evidence.
 pub fn vote_msg(chain_id: u64, epoch: u64, round: Round, block: &B256) -> Vec<u8> {
-    domain_msg(b"boltchain/vote/v2", chain_id, epoch, round, block.as_slice())
+    domain_msg(b"borgchain/vote/v2", chain_id, epoch, round, block.as_slice())
 }
 
 /// Bytes signed by a timeout.
 pub fn timeout_msg(chain_id: u64, epoch: u64, round: Round, high_qc_round: Round) -> Vec<u8> {
-    domain_msg(b"boltchain/timeout/v2", chain_id, epoch, round, &high_qc_round.to_be_bytes())
+    domain_msg(b"borgchain/timeout/v2", chain_id, epoch, round, &high_qc_round.to_be_bytes())
 }
 
 /// Bytes signed by a proposal. `ConsensusRegistry` parses this layout for equivocation evidence.
@@ -151,7 +151,7 @@ pub fn proposal_msg(
     payload: &[u8],
 ) -> Vec<u8> {
     domain_msg(
-        b"boltchain/proposal/v2",
+        b"borgchain/proposal/v2",
         chain_id,
         epoch,
         round,
@@ -161,7 +161,7 @@ pub fn proposal_msg(
 
 /// Bytes a proposer signs for the RANDAO reveal at `height` (ADR 0006 §6).
 pub fn randao_msg(chain_id: u64, height: u64) -> Vec<u8> {
-    let mut m = b"boltchain/randao/v1".to_vec();
+    let mut m = b"borgchain/randao/v1".to_vec();
     m.extend_from_slice(&chain_id.to_be_bytes());
     m.extend_from_slice(&height.to_be_bytes());
     m
@@ -170,7 +170,7 @@ pub fn randao_msg(chain_id: u64, height: u64) -> Vec<u8> {
 /// Hash of the nil block proposed in `round` on `parent` when the epoch's last block is reached
 /// (ADR 0006 §3). Nil blocks carry no data and never enter the ledger.
 pub fn nil_hash(epoch: u64, parent: &B256, round: Round) -> B256 {
-    let mut m = b"boltchain/nil/v1".to_vec();
+    let mut m = b"borgchain/nil/v1".to_vec();
     m.extend_from_slice(&epoch.to_be_bytes());
     m.extend_from_slice(parent.as_slice());
     m.extend_from_slice(&round.to_be_bytes());

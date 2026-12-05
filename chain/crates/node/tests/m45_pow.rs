@@ -1,6 +1,6 @@
 //! M4.5 acceptance (ADR 0007): a chain that starts with nobody special.
 //!
-//! Five nodes mine with RandomBOLT (two of them also hold validator keys) and ten follow. Four
+//! Five nodes mine with RandomBORG (two of them also hold validator keys) and ten follow. Four
 //! validators register during the mining phase; once stake meets the thresholds for the required
 //! epochs, PoS is scheduled and the committee takes over from the last mined block. Every node
 //! ends on the same chain, a mined block after the switch is rejected, and a fresh node syncs from
@@ -42,13 +42,13 @@ fn genesis() -> Genesis {
     g.config.pow.block_seconds = 3;
     g.config.pow.half_life_seconds = 60;
     g.config.pos_min_stakers = Some(STAKERS);
-    g.config.pos_min_stake_bolt = Some(256);
+    g.config.pos_min_stake_nanite = Some(256);
     g.config.pos_streak_epochs = Some(2);
     g.validate().unwrap();
     g
 }
 
-fn bolt(n: u64) -> U256 {
+fn nanite(n: u64) -> U256 {
     U256::from(n) * U256::from(10u64).pow(U256::from(18))
 }
 
@@ -71,7 +71,7 @@ fn register_tx(k: u32) -> TxEnvelope {
         max_fee_per_gas: 5_000_000_000,
         max_priority_fee_per_gas: 1_000_000,
         to: TxKind::Call(STAKING),
-        value: bolt(100),
+        value: nanite(100),
         input: data.into(),
         ..Default::default()
     };

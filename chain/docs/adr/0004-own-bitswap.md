@@ -10,7 +10,7 @@
 
 ## 決定
 
-在 `bolt-net` 內用 `libp2p-stream` 自行實作 Bitswap 1.2.0（約 400 行）：
+在 `nanite-net` 內用 `libp2p-stream` 自行實作 Bitswap 1.2.0（約 400 行）：
 
 - 協定 `/ipfs/bitswap/1.2.0`，unsigned-varint 長度前綴的 protobuf，欄位編號與官方 `message.proto` 相同（以 prost derive 手寫，不需 protoc）
 - 支援 want-block、want-have、HAVE / DONT_HAVE、帶 CID prefix 的 payload

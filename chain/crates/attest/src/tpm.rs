@@ -60,7 +60,7 @@ pub const EV_IPL: u32 = 0x0d;
 #[allow(missing_docs)]
 pub const EV_EFI_BOOT_SERVICES_APPLICATION: u32 = 0x8000_0003;
 
-/// PCRs the `bolt-art` boot measures by default: firmware and its configuration (0–7) and the
+/// PCRs the `borgchain-art` boot measures by default: firmware and its configuration (0–7) and the
 /// unified kernel image (11).
 pub const DEFAULT_PCRS: u32 = 0x0000_08ff;
 

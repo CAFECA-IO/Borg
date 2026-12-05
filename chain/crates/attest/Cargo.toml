@@ -1,6 +1,6 @@
 [package]
 name = "borgchain-attest"
-description = "Boltchain TEE attestation: Intel TDX quotes and TPM 2.0 measured boot (ADR 0013), with software simulators for tests and development"
+description = "BorgChain TEE attestation: Intel TDX quotes and TPM 2.0 measured boot (ADR 0013), with software simulators for tests and development"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

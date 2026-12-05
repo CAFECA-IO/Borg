@@ -1,12 +1,12 @@
-// Deploys Uniswap v4 to a BorgChain network, then runs a smoke test: a native BOLT / tUSD pool
+// Deploys Uniswap v4 to a BorgChain network, then runs a smoke test: a native nanite / tUSD pool
 // is created, liquidity is added through PositionManager and swaps go through UniversalRouter.
 //
 //   npm install
-//   RPC=http://127.0.0.1:8545 WALLET=~/.boltchain-testnet/wallet.json node deploy.mjs
+//   RPC=http://127.0.0.1:8545 WALLET=~/.borgchain-testnet/wallet.json node deploy.mjs
 //
 // Environment:
 //   RPC          JSON-RPC endpoint (default http://127.0.0.1:8545)
-//   WALLET       `borgchain wallet new` key file (encrypted: BOLT_PASSWORD_FILE or BOLT_PASSWORD), or PRIVATE_KEY=0x...
+//   WALLET       `borgchain wallet new` key file (encrypted: BORGCHAIN_PASSWORD_FILE or BORGCHAIN_PASSWORD), or PRIVATE_KEY=0x...
 //   LIQUIDITY    liquidity of the smoke-test position, in units of 1e18 (default 100)
 //   SKIP_SMOKE   set to skip the pool / liquidity / swap test
 //
@@ -50,7 +50,7 @@ const ART = {
   ),
 };
 
-// WBOLT and the test token are compiled from source (contracts/TestContracts.sol, solmate).
+// WNANITE and the test token are compiled from source (contracts/TestContracts.sol, solmate).
 //
 // Permit2 is deployed from its canonical runtime code (the build shipped with v4-periphery, which
 // is what Ethereum and other chains run). Its only chain-specific parts are two immutables its
@@ -90,7 +90,7 @@ function solcCompile(sources, read, remappings = []) {
 function compileLocal() {
   const cacheFile = path.join(here, "build", "solc-0.8.17.json");
   if (fs.existsSync(cacheFile)) return JSON.parse(fs.readFileSync(cacheFile, "utf8"));
-  log("compiling WBOLT and TestToken with solc", solc.version());
+  log("compiling WNANITE and TestToken with solc", solc.version());
   const fromPermit2 = (p) =>
     fs.existsSync(path.join(PERMIT2_DIR, p))
       ? { contents: fs.readFileSync(path.join(PERMIT2_DIR, p), "utf8") }
@@ -105,7 +105,7 @@ function compileLocal() {
     ["solmate/=lib/solmate/"],
   );
   const res = {
-    WBOLT: local("TestContracts.sol", "WBOLT"),
+    WNANITE: local("TestContracts.sol", "WNANITE"),
     TestToken: local("TestContracts.sol", "TestToken"),
   };
   fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
@@ -166,11 +166,11 @@ async function signer(provider) {
     const text = fs.readFileSync(f, "utf8");
     const json = JSON.parse(text);
     if (json.crypto || json.Crypto) {
-      // Encrypted v3 keystore (`borgchain wallet new`): same password sources as boltchain.
-      const pw = process.env.BOLT_PASSWORD_FILE
-        ? fs.readFileSync(process.env.BOLT_PASSWORD_FILE, "utf8").replace(/[\r\n]+$/, "")
-        : process.env.BOLT_PASSWORD;
-      if (pw === undefined) throw new Error(`${f} is encrypted: set BOLT_PASSWORD_FILE or BOLT_PASSWORD`);
+      // Encrypted v3 keystore (`borgchain wallet new`): same password sources as borgchain.
+      const pw = process.env.BORGCHAIN_PASSWORD_FILE
+        ? fs.readFileSync(process.env.BORGCHAIN_PASSWORD_FILE, "utf8").replace(/[\r\n]+$/, "")
+        : process.env.BORGCHAIN_PASSWORD;
+      if (pw === undefined) throw new Error(`${f} is encrypted: set BORGCHAIN_PASSWORD_FILE or BORGCHAIN_PASSWORD`);
       return (await ethers.Wallet.fromEncryptedJson(text, pw)).connect(provider);
     }
     key = json.privateKey;
@@ -197,7 +197,7 @@ const save = () => {
 };
 
 log(
-  `chain ${chainId}, deployer ${me}, balance ${ethers.formatEther(await provider.getBalance(me))} BOLT`,
+  `chain ${chainId}, deployer ${me}, balance ${ethers.formatEther(await provider.getBalance(me))} nanite`,
 );
 
 async function send(label, txp) {
@@ -253,27 +253,27 @@ async function deployPermit2() {
   return c;
 }
 const permit2 = await deployPermit2();
-const wbolt = await deploy("WBOLT", local.WBOLT);
+const wnanite = await deploy("WNANITE", local.WNANITE);
 const poolManager = await deploy("PoolManager", ART.PoolManager, [me]);
 const pm = await poolManager.getAddress();
 const descriptor = await deploy("PositionDescriptor", ART.PositionDescriptor, [
   pm,
-  await wbolt.getAddress(),
-  ethers.encodeBytes32String("BOLT"),
+  await wnanite.getAddress(),
+  ethers.encodeBytes32String("nanite"),
 ]);
 const posm = await deploy("PositionManager", ART.PositionManager, [
   pm,
   await permit2.getAddress(),
   300_000, // gas limit for unsubscribe notifications (as on Ethereum)
   await descriptor.getAddress(),
-  await wbolt.getAddress(),
+  await wnanite.getAddress(),
 ]);
 const stateView = await deploy("StateView", ART.StateView, [pm]);
 const quoter = await deploy("V4Quoter", ART.V4Quoter, [pm]);
 const router = await deploy("UniversalRouter", ART.UniversalRouter, [
   {
     permit2: await permit2.getAddress(),
-    weth9: await wbolt.getAddress(),
+    weth9: await wnanite.getAddress(),
     v2Factory: ZERO, // no Uniswap v2 / v3 on BorgChain
     v3Factory: ZERO,
     pairInitCodeHash: ethers.ZeroHash,
@@ -295,7 +295,7 @@ save();
 if (process.env.SKIP_SMOKE) process.exit(0);
 
 // ---------------------------------------------------------------------------------------------
-// Smoke test: native BOLT / tUSD, 0.30 % fee, 1 BOLT = 10 tUSD, full-range position, swaps both
+// Smoke test: native nanite / tUSD, 0.30 % fee, 1 nanite = 10 tUSD, full-range position, swaps both
 // ways through UniversalRouter, checked against V4Quoter.
 
 const tusd = await deploy("tUSD", local.TestToken, ["Test USD", "tUSD", 18]);
@@ -305,7 +305,7 @@ const KEY_T =
   "tuple(address currency0,address currency1,uint24 fee,int24 tickSpacing,address hooks)";
 const coder = ethers.AbiCoder.defaultAbiCoder();
 const poolId = ethers.keccak256(coder.encode([KEY_T], [key]));
-const POOL = "BOLT/tUSD 0.3%";
+const POOL = "nanite/tUSD 0.3%";
 book.pools ??= {};
 book.pools[POOL] = { ...book.pools[POOL], poolId, key };
 save();
@@ -318,13 +318,13 @@ const isqrt = (n) => {
   return x;
 };
 const Q96 = 2n ** 96n;
-const sqrtPriceX96 = isqrt(10n * Q96 * Q96); // price = tUSD per BOLT = 10
+const sqrtPriceX96 = isqrt(10n * Q96 * Q96); // price = tUSD per nanite = 10
 
 const MAX160 = 2n ** 160n - 1n;
 const MAX48 = 2n ** 48n - 1n;
 const deadline = () => BigInt(Math.floor(Date.now() / 1000) + 600);
 const bal = async () => ({
-  bolt: ethers.formatEther(await provider.getBalance(me)),
+  nanite: ethers.formatEther(await provider.getBalance(me)),
   tusd: ethers.formatEther(await tusd.balanceOf(me)),
 });
 
@@ -346,7 +346,7 @@ const [slot0Price] = await stateView.getSlot0(poolId);
 if (slot0Price === 0n) await send("initialize pool", poolManager.initialize(key, sqrtPriceX96));
 else log("pool already initialized");
 
-// Add full-range liquidity: MINT_POSITION, SETTLE_PAIR, SWEEP (refund unused native BOLT).
+// Add full-range liquidity: MINT_POSITION, SETTLE_PAIR, SWEEP (refund unused native nanite).
 const A = {
   MINT_POSITION: 0x02,
   SWAP_EXACT_IN_SINGLE: 0x06,
@@ -428,7 +428,7 @@ async function swap(zeroForOne, amountIn) {
   );
   const b0 = await bal();
   await send(
-    `swap ${ethers.formatEther(amountIn)} ${zeroForOne ? "BOLT -> tUSD" : "tUSD -> BOLT"} (quoted ${ethers.formatEther(quoted)})`,
+    `swap ${ethers.formatEther(amountIn)} ${zeroForOne ? "NANITE -> tUSD" : "tUSD -> NANITE"} (quoted ${ethers.formatEther(quoted)})`,
     router["execute(bytes,bytes[],uint256)"]("0x10", [input], deadline(), {
       value: zeroForOne ? amountIn : 0n,
     }),
@@ -442,6 +442,6 @@ await swap(false, out1 / 2n);
 const [sp, tick, , lpFee] = await stateView.getSlot0(poolId);
 const price = Number((sp * sp * 10n ** 6n) / (Q96 * Q96)) / 1e6;
 log(
-  `pool ${poolId}: tick ${tick}, lpFee ${lpFee}, price ${price} tUSD/BOLT, liquidity ${ethers.formatEther(await stateView.getLiquidity(poolId))}`,
+  `pool ${poolId}: tick ${tick}, lpFee ${lpFee}, price ${price} tUSD/nanite, liquidity ${ethers.formatEther(await stateView.getLiquidity(poolId))}`,
 );
 log("done; addresses in", path.relative(process.cwd(), deployFile));

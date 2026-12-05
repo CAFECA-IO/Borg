@@ -1,5 +1,5 @@
 //! Deal index (ADR 0014): the blocks a SwarmStorage deal pays to keep, in order, grouped like the
-//! epoch index. The root also names the application entry point (e.g. a bolt-vault envelope).
+//! epoch index. The root also names the application entry point (e.g. a borgchain-vault envelope).
 
 use crate::{Cid, DAG_CBOR, IpldError, sha256_cid};
 use serde::{Deserialize, Serialize};

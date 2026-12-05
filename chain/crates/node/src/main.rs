@@ -24,7 +24,7 @@ enum Command {
     /// Validator key tools.
     #[command(subcommand)]
     Keys(keys::KeysCmd),
-    /// Account wallet: create a key, check balances, send BOLT, stake, publish a history peer.
+    /// Account wallet: create a key, check balances, send nanite, stake, publish a history peer.
     #[command(subcommand)]
     Wallet(wallet::WalletCmd),
     /// SwarmStorage (ADR 0014): store encrypted files with paid providers, offer storage.
@@ -56,7 +56,7 @@ enum Command {
     #[command(subcommand)]
     Lease(borgchain::tee::LeaseCmd),
     /// Verifier program for `--verifier-cmd`: re-runs a disputed compute job on an
-    /// OpenAI-compatible backend and prints `fault`, `ok` or `abstain` (job from `BOLT_*`).
+    /// OpenAI-compatible backend and prints `fault`, `ok` or `abstain` (job from `BORGCHAIN_*`).
     Judge(compute::JudgeArgs),
     /// Run a single-producer development network with JSON-RPC, announcing blocks over IPFS.
     Devnet(devnet::DevnetArgs),
@@ -64,7 +64,7 @@ enum Command {
     Follow(follow::FollowArgs),
     /// Run a validator: take part in consensus, produce and finalize blocks.
     Validator(validator::ValidatorArgs),
-    /// Mine: follow the chain and seal blocks with RandomBOLT until PoS starts, then keep
+    /// Mine: follow the chain and seal blocks with RandomBORG until PoS starts, then keep
     /// following it (same as `validator --mine` without keys).
     Mine(validator::ValidatorArgs),
     /// Print the peer id of a node key (creating the key if missing).
@@ -119,7 +119,7 @@ enum GenesisCmd {
         /// Number of genesis validators (dev chains only).
         #[arg(long, default_value_t = 7)]
         validators: u32,
-        /// Accounts to fund with 10,000 BOLT each (dev chains only).
+        /// Accounts to fund with 10,000 nanite each (dev chains only).
         #[arg(long)]
         fund: Vec<alloy_primitives::Address>,
         /// Header extra data.
@@ -226,11 +226,11 @@ fn main() -> Result<()> {
                 );
                 let (cp_stakers, cp_stake) = genesis.config.checkpoint_thresholds();
                 println!(
-                    "  checkpoints when  {cp_stakers} stakers and {cp_stake} BOLT staked for {streak} epochs (depth {})",
+                    "  checkpoints when  {cp_stakers} stakers and {cp_stake} nanite staked for {streak} epochs (depth {})",
                     genesis.config.checkpoint_depth()
                 );
                 println!(
-                    "  PoS when          {stakers} stakers and {stake} BOLT staked for {streak} epochs"
+                    "  PoS when          {stakers} stakers and {stake} nanite staked for {streak} epochs"
                 );
             } else {
                 println!(
@@ -248,20 +248,20 @@ fn main() -> Result<()> {
             println!("committee floor   {MIN_COMMITTEE_SIZE}");
             println!("gas limit         {DEFAULT_GAS_LIMIT} (range {GAS_LIMIT_RANGE:?})");
             println!("supply cap        none");
-            println!("min stake         {} BOLT", MIN_STAKE_WEI / WEI_PER_BOLT);
+            println!("min stake         {} nanite", MIN_STAKE_WEI / WEI_PER_NANITE);
             println!(
-                "emission          per block: consensus 31/15/7/3 then {TAIL_CONSENSUS_REWARD_BOLT} BOLT (halving every {} days), storage {STORAGE_BLOCK_REWARD_BOLT} BOLT",
+                "emission          per block: consensus 31/15/7/3 then {TAIL_CONSENSUS_REWARD_NANITE} nanite (halving every {} days), storage {STORAGE_BLOCK_REWARD_NANITE} nanite",
                 HALVING_SECONDS / 86_400
             );
             println!(
-                "mining            RandomBOLT, {POW_BLOCK_SECONDS}s blocks, ASERT half-life {POW_HALF_LIFE_SECONDS}s, reorgs <= {MAX_REORG_DEPTH}"
+                "mining            RandomBORG, {POW_BLOCK_SECONDS}s blocks, ASERT half-life {POW_HALF_LIFE_SECONDS}s, reorgs <= {MAX_REORG_DEPTH}"
             );
             println!(
-                "checkpoints       {CHECKPOINT_MIN_STAKERS} stakers, {CHECKPOINT_MIN_TOTAL_STAKE_BOLT} BOLT, held {POS_STREAK_EPOCHS} epochs; depth {CHECKPOINT_DEPTH}; miners {}%",
+                "checkpoints       {CHECKPOINT_MIN_STAKERS} stakers, {CHECKPOINT_MIN_TOTAL_STAKE_NANITE} nanite, held {POS_STREAK_EPOCHS} epochs; depth {CHECKPOINT_DEPTH}; miners {}%",
                 CHECKPOINT_MINER_BPS / 100
             );
             println!(
-                "PoS starts        {POS_MIN_STAKERS} stakers, {POS_MIN_TOTAL_STAKE_BOLT} BOLT, held {POS_STREAK_EPOCHS} epochs"
+                "PoS starts        {POS_MIN_STAKERS} stakers, {POS_MIN_TOTAL_STAKE_NANITE} nanite, held {POS_STREAK_EPOCHS} epochs"
             );
         }
     }
@@ -292,7 +292,7 @@ fn make_dev_genesis(
                 proof_of_possession: k.proof_of_possession(),
                 owner: addr,
                 fee_recipient: addr,
-                stake_bolt: 1_000,
+                stake_nanite: 1_000,
             }
         })
         .collect();
@@ -302,7 +302,7 @@ fn make_dev_genesis(
             (
                 *a,
                 GenesisAccount {
-                    balance: alloy_primitives::U256::from(10_000u128 * WEI_PER_BOLT),
+                    balance: alloy_primitives::U256::from(10_000u128 * WEI_PER_NANITE),
                     ..Default::default()
                 },
             )

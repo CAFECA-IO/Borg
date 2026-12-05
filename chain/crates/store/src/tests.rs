@@ -15,7 +15,7 @@ fn open() -> (tempfile::TempDir, Store) {
 
 #[test]
 fn genesis_state_root_matches_primitives() {
-    // The genesis root computed by bolt-primitives (pinned against a Python implementation)
+    // The genesis root computed by nanite-primitives (pinned against a Python implementation)
     // must equal the root the store produces from the same alloc.
     let (_d, store) = open();
     let mut alloc = BTreeMap::new();

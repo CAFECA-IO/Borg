@@ -17,7 +17,7 @@ crates/          Rust workspace（19 個 crate，各 crate 的用途見 docs/COM
   borg-llm         Locutus 用戶端：選擇與故障轉移、離線後備、secret 遮蔽、Kernel 計費、付款通道、HTTP 後端
   borg-exec        唯一的行動管線、shell 解析、防禦規則、Landlock 沙箱（borg-sandbox）、出口代理
   borg-organs      原生能力：sys（本機／沙箱）、sense、mem 的最小版本
-  borg-chain       鏈的介面、模擬鏈與 RpcChain（BorgChain節點：手寫 ABI／RLP／EIP-1559 簽章）
+  borg-chain       鏈的介面、模擬鏈與 RpcChain（BorgChain 節點：手寫 ABI／RLP／EIP-1559 簽章）
   borg-kernel      任務迴圈、裁決者、心跳與錨定、無指令停擺、續跑、重播、常駐工作執行緒
   borg-rpc         borg_* JSON-RPC：secp256k1 簽章、防重放、角色
   borg-bin         droned（drone 常駐程式）與 borg（CLI）

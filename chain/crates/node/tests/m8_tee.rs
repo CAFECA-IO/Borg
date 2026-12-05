@@ -3,7 +3,7 @@
 //!
 //! - the simulated Intel collateral is submitted, an image registered with its measurements;
 //! - a TDX operator registers a simulated machine (its quote verified on chain), bonds, and an
-//!   agent lease is activated through the relay (the operator holds no BOLT for it); the renter
+//!   agent lease is activated through the relay (the operator holds no nanite for it); the renter
 //!   verifies the enclave locally and hands it a secret; checkpoints arrive by the relay;
 //! - restarting the runtime from an old state cannot roll the lease back;
 //! - the operator leaves, the lease migrates to another machine and continues its versions;
@@ -111,10 +111,10 @@ fn cli(args: &[&str]) -> String {
     let out =
         std::process::Command::new(env!("CARGO_BIN_EXE_borgchain")).args(args).output().unwrap();
     let stdout = String::from_utf8_lossy(&out.stdout).to_string();
-    eprintln!("$ boltchain {}\n{stdout}{}", args.join(" "), String::from_utf8_lossy(&out.stderr));
+    eprintln!("$ borgchain {}\n{stdout}{}", args.join(" "), String::from_utf8_lossy(&out.stderr));
     assert!(
         out.status.success(),
-        "boltchain {} failed:\n{stdout}\n{}",
+        "borgchain {} failed:\n{stdout}\n{}",
         args.join(" "),
         String::from_utf8_lossy(&out.stderr)
     );
@@ -124,7 +124,7 @@ fn cli(args: &[&str]) -> String {
 fn cli_fails(args: &[&str]) -> String {
     let out =
         std::process::Command::new(env!("CARGO_BIN_EXE_borgchain")).args(args).output().unwrap();
-    assert!(!out.status.success(), "boltchain {} should have failed", args.join(" "));
+    assert!(!out.status.success(), "borgchain {} should have failed", args.join(" "));
     String::from_utf8_lossy(&out.stderr).to_string()
 }
 
@@ -332,8 +332,16 @@ async fn agents_lease_attested_enclaves() {
                 .contains("evaluation 1")
         );
         cli(&[
-            "image", "register", "--wallet", &w_renter, "--name", "bolt-art", "--source",
-            "bafy-src", "--rpc", r,
+            "image",
+            "register",
+            "--wallet",
+            &w_renter,
+            "--name",
+            "borgchain-art",
+            "--source",
+            "bafy-src",
+            "--rpc",
+            r,
         ]);
         cli(&[
             "image",

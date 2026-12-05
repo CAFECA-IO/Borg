@@ -1,6 +1,6 @@
 //! M4.6 acceptance (ADR 0007): the whole path A → B → C.
 //!
-//! Three nodes mine with RandomBOLT; validator keys are spread over two of the miners and a third,
+//! Three nodes mine with RandomBORG; validator keys are spread over two of the miners and a third,
 //! non-mining node; two nodes only follow. Two validators register early: once stake meets the
 //! phase-B thresholds (T1) for the required epochs, their committee starts finalizing mined
 //! checkpoints while mining goes on. Two more register later; when stake meets T2, PoS starts
@@ -43,16 +43,16 @@ fn genesis() -> Genesis {
     g.config.pow.block_seconds = 2;
     g.config.pow.half_life_seconds = 60;
     g.config.checkpoint_min_stakers = Some(2);
-    g.config.checkpoint_min_stake_bolt = Some(128);
+    g.config.checkpoint_min_stake_nanite = Some(128);
     g.config.checkpoint_depth = Some(3);
     g.config.pos_min_stakers = Some(4);
-    g.config.pos_min_stake_bolt = Some(256);
+    g.config.pos_min_stake_nanite = Some(256);
     g.config.pos_streak_epochs = Some(2);
     g.validate().unwrap();
     g
 }
 
-fn bolt(n: u64) -> U256 {
+fn nanite(n: u64) -> U256 {
     U256::from(n) * U256::from(10u64).pow(U256::from(18))
 }
 
@@ -75,7 +75,7 @@ fn register_tx(k: u32) -> TxEnvelope {
         max_fee_per_gas: 5_000_000_000,
         max_priority_fee_per_gas: 1_000_000,
         to: TxKind::Call(STAKING),
-        value: bolt(100),
+        value: nanite(100),
         input: data.into(),
         ..Default::default()
     };

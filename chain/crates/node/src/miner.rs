@@ -1,4 +1,4 @@
-//! Miner: seals blocks with RandomBOLT on the local head until PoS starts (ADR 0007 §1).
+//! Miner: seals blocks with RandomBORG on the local head until PoS starts (ADR 0007 §1).
 //!
 //! Each round builds a template from the pool on the current head, then searches nonces on
 //! `threads` blocking workers. The search restarts when the head changes (a block arrived) or

@@ -6,7 +6,7 @@ use alloy_primitives::{Address, B256, Bytes, U256};
 use alloy_sol_types::SolCall;
 use borgchain_exec::{BlockExecutor, block::BlockError};
 use borgchain_primitives::params::{
-    CHECKPOINT_MINER_BPS, DEAL_AUDIT_TASKS, WEI_PER_BOLT, consensus_reward, emission_era, share,
+    CHECKPOINT_MINER_BPS, DEAL_AUDIT_TASKS, WEI_PER_NANITE, consensus_reward, emission_era, share,
     storage_reward,
 };
 use revm::DatabaseRef;
@@ -48,11 +48,11 @@ impl EpochRules {
             epoch_slots: c.epoch_slots,
             committee_size: c.committee_size,
             checkpoint_min_stakers: cp_stakers as u64,
-            checkpoint_min_stake: U256::from(cp_stake) * U256::from(WEI_PER_BOLT),
+            checkpoint_min_stake: U256::from(cp_stake) * U256::from(WEI_PER_NANITE),
             checkpoint_depth: c.checkpoint_depth(),
             history_recent_epochs: c.history_recent_epochs(),
             pos_min_stakers: stakers as u64,
-            pos_min_stake: U256::from(stake) * U256::from(WEI_PER_BOLT),
+            pos_min_stake: U256::from(stake) * U256::from(WEI_PER_NANITE),
             pos_streak: streak,
             genesis_timestamp,
         }
@@ -209,8 +209,8 @@ where
     // 1. Burn accounting, block reward, participation.
     let burned = U256::from(parent.base_fee_per_gas.unwrap_or(0)) * U256::from(parent.gas_used);
     let mut minted = U256::ZERO;
-    // ADR 0012: each block issues a consensus reward (31, 15, 7, 3, then 1 BOLT, halving every 4
-    // years of chain time) and a 1 BOLT storage reward. Miners get the consensus reward at once
+    // ADR 0012: each block issues a consensus reward (31, 15, 7, 3, then 1 nanite, halving every 4
+    // years of chain time) and a 1 nanite storage reward. Miners get the consensus reward at once
     // (60% of it in phase B); committees and storage are settled per epoch.
     let era = emission_era(rules.genesis_timestamp, exec.params().input.timestamp);
     if producer != Producer::Committee {
@@ -268,7 +268,7 @@ where
         if paid != payout {
             return Err(BlockError::Evm(format!("settle paid {paid}, preview said {payout}")));
         }
-        // Storage reward: 1 BOLT per block of the previous epoch, in equal parts per audit pass
+        // Storage reward: 1 nanite per block of the previous epoch, in equal parts per audit pass
         // (ADR 0009, 0012); nothing is issued when no audit passed.
         let storage = storage_reward() * blocks;
         let payout = view(

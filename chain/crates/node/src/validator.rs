@@ -57,7 +57,7 @@ const EPOCH_RETRY: Duration = Duration::from_secs(5);
 /// Borg patch: a node extension (Borg's inclusion receipts and beacon shares, C1.5). It sees
 /// every transaction this node admits and every consensus-topic message that is not a consensus
 /// message, may publish its own messages on that topic, and may add transactions once per tick.
-/// Without one (upstream `boltchain`) nothing changes.
+/// Without one (upstream `borgchain`) nothing changes.
 pub trait Extension: Send + Sync + std::fmt::Debug {
     /// A transaction entered the pool. Returns messages to publish.
     fn on_tx(&self, chain: &Chain, raw: &[u8]) -> Vec<Vec<u8>>;
@@ -1606,7 +1606,7 @@ pub struct ValidatorArgs {
     /// Borg patch: node extension (receipts, beacon shares).
     #[arg(skip)]
     pub ext: Option<Arc<dyn Extension>>,
-    /// Borg patch: block hosting for `bolt_hostBlocks` / `bolt_getBlocks` (Vinculum objects),
+    /// Borg patch: block hosting for `borgchain_hostBlocks` / `borgchain_getBlocks` (Vinculum objects),
     /// used when `--rpc-storage` does not provide one.
     #[arg(skip)]
     pub host: Option<Arc<dyn borgchain_rpc::BlockHost>>,
@@ -1659,24 +1659,24 @@ pub struct StorageArgs {
     /// to them (ADR 0014).
     #[arg(long = "storage-account", value_name = "ADDRESS")]
     pub storage_accounts: Vec<alloy_primitives::Address>,
-    /// Enable `bolt_hostBlocks` / `bolt_getBlocks` on the JSON-RPC (SwarmStorage deals, ADR 0014):
+    /// Enable `borgchain_hostBlocks` / `borgchain_getBlocks` on the JSON-RPC (SwarmStorage deals, ADR 0014):
     /// `borgchain storage put/get` go through them. Anyone reaching the RPC can then store blocks
     /// on this node, so bind the RPC to localhost when enabling it.
     #[arg(long)]
     pub rpc_storage: bool,
     /// Command line (run by `sh -c`) that judges the compute disputes (ADR 0011) given to this
     /// node's validators on a verifier panel, e.g. `borgchain judge --backend http://127.0.0.1:8080
-    /// --model 1=qwen2.5-7b`: it receives the job in `BOLT_*` environment variables and prints
+    /// --model 1=qwen2.5-7b`: it receives the job in `BORGCHAIN_*` environment variables and prints
     /// `fault` or `ok` (anything else abstains). Needs `--rpc-storage` to read the files. Without
     /// it the validators do not vote on disputes.
     #[arg(long, value_name = "COMMAND")]
     pub verifier_cmd: Option<String>,
-    /// Relay signed actions of accounts without BOLT (`bolt_relay`: compute providers' signed
+    /// Relay signed actions of accounts without nanite (`borgchain_relay`: compute providers' signed
     /// registrations, acceptances and receipts, enclave checkpoints), paying the gas from this
     /// account key file and earning the fees those actions pay.
     #[arg(long, value_name = "FILE")]
     pub relay_wallet: Option<PathBuf>,
-    /// Smallest fee, in BOLT, the relay accepts per action.
+    /// Smallest fee, in nanite, the relay accepts per action.
     #[arg(long, default_value = "0.001")]
     pub relay_min_fee: String,
     /// Directory of TPM vendor root certificates (DER or PEM) this node's validators trust when
@@ -1793,14 +1793,14 @@ pub async fn run(args: ValidatorArgs) -> Result<()> {
     let relay = match &args.storage.relay_wallet {
         Some(f) => {
             let s = crate::wallet::load_wallet(f)?;
-            let min = crate::wallet::parse_bolt(&args.storage.relay_min_fee)?;
+            let min = crate::wallet::parse_nanite(&args.storage.relay_min_fee)?;
             let ip = if args.rpc.ip().is_unspecified() {
                 std::net::IpAddr::from([127, 0, 0, 1])
             } else {
                 args.rpc.ip()
             };
             let r = crate::relay::Relay::new(format!("http://{ip}:{}", args.rpc.port()), s, min);
-            tracing::info!(account = %r.address(), "relaying signed actions (bolt_relay)");
+            tracing::info!(account = %r.address(), "relaying signed actions (borgchain_relay)");
             Some(Arc::new(r) as Arc<dyn borgchain_rpc::CallRelay>)
         }
         None => None,

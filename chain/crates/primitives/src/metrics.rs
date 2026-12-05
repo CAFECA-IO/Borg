@@ -50,7 +50,7 @@ macro_rules! metrics {
     ($($kind:ident $id:ident = $name:literal, $help:literal;)*) => {
         $(
             #[doc = $help]
-            pub static $id: Metric = Metric::$kind(concat!("bolt_", $name), $help);
+            pub static $id: Metric = Metric::$kind(concat!("borgchain_", $name), $help);
         )*
         static ALL: &[&Metric] = &[$(&$id),*];
         /// Every metric, in declaration order.
@@ -61,7 +61,7 @@ macro_rules! metrics {
 }
 
 metrics! {
-    counter HASHES = "hashes_total", "RandomBOLT hashes computed by this node's miner";
+    counter HASHES = "hashes_total", "RandomBORG hashes computed by this node's miner";
     counter BLOCKS_MINED = "blocks_mined_total", "Blocks this node mined that extended its chain";
     counter BLOCKS_IMPORTED = "blocks_imported_total", "Blocks imported from the network";
     counter IMPORT_ERRORS = "import_errors_total", "Announcements that could not be imported";
@@ -99,7 +99,9 @@ pub fn render(extra: &[(&str, &str, f64)]) -> String {
         );
     }
     for (name, help, v) in extra {
-        out += &format!("# HELP bolt_{name} {help}\n# TYPE bolt_{name} gauge\nbolt_{name} {v}\n");
+        out += &format!(
+            "# HELP borgchain_{name} {help}\n# TYPE borgchain_{name} gauge\nborgchain_{name} {v}\n"
+        );
     }
     out
 }
@@ -110,9 +112,9 @@ mod tests {
     fn renders_prometheus_text() {
         super::BLOCKS_PRUNED.add(3);
         let t = super::render(&[("head", "Head block", 7.0)]);
-        assert!(
-            t.contains("# TYPE bolt_blocks_pruned_total counter\nbolt_blocks_pruned_total 3\n")
-        );
-        assert!(t.contains("bolt_head 7\n"));
+        assert!(t.contains(
+            "# TYPE borgchain_blocks_pruned_total counter\nborgchain_blocks_pruned_total 3\n"
+        ));
+        assert!(t.contains("borgchain_head 7\n"));
     }
 }

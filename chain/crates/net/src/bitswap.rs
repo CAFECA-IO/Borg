@@ -521,8 +521,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn prefix_roundtrip_for_boltchain_codecs() {
-        let data = b"hello boltchain".to_vec();
+    fn prefix_roundtrip_for_borgchain_codecs() {
+        let data = b"hello borgchain".to_vec();
         for cid in [
             borgchain_ipld::sha256_cid(borgchain_ipld::RAW, &data),
             borgchain_ipld::sha256_cid(borgchain_ipld::DAG_CBOR, &data),

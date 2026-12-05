@@ -6,7 +6,7 @@
 //!   geth and MetaMask import and export.
 //!
 //! Both use scrypt with n = 2^18, r = 8, p = 1 (about 256 MiB and a second to open). Passwords
-//! come from `BOLT_PASSWORD_FILE` (a file holding the password), `BOLT_PASSWORD`, or a prompt on
+//! come from `BORGCHAIN_PASSWORD_FILE` (a file holding the password), `BORGCHAIN_PASSWORD`, or a prompt on
 //! the terminal, in that order.
 
 use alloy_primitives::{hex, keccak256};
@@ -27,17 +27,17 @@ pub fn password(what: &str, confirm: bool) -> Result<String> {
     if let Some(p) = PRESET.get() {
         return Ok(p.clone());
     }
-    if let Ok(path) = std::env::var("BOLT_PASSWORD_FILE") {
+    if let Ok(path) = std::env::var("BORGCHAIN_PASSWORD_FILE") {
         let s = std::fs::read_to_string(&path).with_context(|| format!("reading {path}"))?;
         return Ok(s.trim_end_matches(['\n', '\r']).to_string());
     }
-    if let Ok(s) = std::env::var("BOLT_PASSWORD") {
+    if let Ok(s) = std::env::var("BORGCHAIN_PASSWORD") {
         return Ok(s);
     }
     use std::io::IsTerminal;
     ensure!(
         std::io::stdin().is_terminal(),
-        "{what} is encrypted: set BOLT_PASSWORD_FILE (or BOLT_PASSWORD) or run in a terminal"
+        "{what} is encrypted: set BORGCHAIN_PASSWORD_FILE (or BORGCHAIN_PASSWORD) or run in a terminal"
     );
     let p = rpassword::prompt_password(format!("Password for {what}: "))?;
     if confirm {

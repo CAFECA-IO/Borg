@@ -2,7 +2,7 @@
   "chainId": 8018,
   "contracts": {
     "Permit2": "0x02B5cC3B42C2646a39634374d8cC35B55b8e158C",
-    "WBOLT": "0x7Eb67a435eA575231FDdaA5056f15580Edc581d4",
+    "WNANITE": "0x7Eb67a435eA575231FDdaA5056f15580Edc581d4",
     "PoolManager": "0x5dFd9A046A4bCcfa831909f809E9bA519f1fF47C",
     "PositionDescriptor": "0xb0f5B41Ba48E8DE03625BCd196C4b691254112C9",
     "PositionManager": "0x4Efa6167f81e046E7A8427a9E197eB875DfcDc59",
@@ -18,7 +18,7 @@
     "permit2": "canonical runtime (v4-periphery lib/permit2), chain-specific immutables"
   },
   "pools": {
-    "BOLT/tUSD 0.3%": {
+    "nanite/tUSD 0.3%": {
       "poolId": "0xe49b160f7a87b3db34381eccae1824a8a9828f87c4b004de412a0e1b1b258398",
       "key": {
         "currency0": "0x0000000000000000000000000000000000000000",

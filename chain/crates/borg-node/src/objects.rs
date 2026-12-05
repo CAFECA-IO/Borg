@@ -1,4 +1,4 @@
-//! Vinculum object storage of a development node (C1.5): `bolt_hostBlocks` / `bolt_getBlocks`
+//! Vinculum object storage of a development node (C1.5): `borgchain_hostBlocks` / `borgchain_getBlocks`
 //! keep raw IPFS blocks in `<datadir>/objects/`, each checked against its CID.
 //!
 //! A git SHA-256 object id is the sha2-256 digest of the object's bytes, so an object's CID is

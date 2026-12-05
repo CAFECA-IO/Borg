@@ -121,7 +121,7 @@ fn revocation_and_outdated_platforms() {
 fn tpm_evidence_appraisal_and_credential_challenge() {
     let ca = SimTpmCa::new(b"vendor");
     let mut t = SoftTpm::new(b"machine-1", &ca);
-    t.boot(b"bolt-art image v1");
+    t.boot(b"borgchain-art image v1");
     let binding = [5u8; 32];
     let ev = t.evidence(DEFAULT_PCRS, &binding);
     let roots = vec![ca.root_der()];
@@ -134,7 +134,7 @@ fn tpm_evidence_appraisal_and_credential_challenge() {
 
     // The same image on another TPM measures the same; another image does not.
     let mut t2 = SoftTpm::new(b"machine-2", &ca);
-    t2.boot(b"bolt-art image v1");
+    t2.boot(b"borgchain-art image v1");
     let a2 = tpm::appraise(&t2.evidence(DEFAULT_PCRS, &binding), &roots, LATER).unwrap();
     assert_eq!(a2.measurement, a.measurement);
     assert_ne!(a2.machine_id, a.machine_id);

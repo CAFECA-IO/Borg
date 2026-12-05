@@ -9,7 +9,7 @@
 
 use crate::{
     relay::through_relay,
-    wallet::{format_bolt, http, load_wallet, parse_bolt, rpc, send_delegated, send_tx},
+    wallet::{format_nanite, http, load_wallet, parse_nanite, rpc, send_delegated, send_tx},
 };
 use alloy_primitives::{Address, B256, Bytes, U256, hex, keccak256};
 use alloy_signer::SignerSync;
@@ -70,7 +70,7 @@ pub const SIM_MRTD: [u8; 48] = [0x5a; 48];
 #[allow(missing_docs)]
 pub const SIM_RTMR: [[u8; 48]; 3] = [[0x01; 48], [0x02; 48], [0x03; 48]];
 #[allow(missing_docs)]
-pub const SIM_TPM_IMAGE: &[u8] = b"bolt-art simulated runtime";
+pub const SIM_TPM_IMAGE: &[u8] = b"borgchain-art simulated runtime";
 
 /// The measurement bytes `ImageRegistry` takes for the simulated runtime of `kind`.
 pub fn sim_measurement(kind: u8) -> Vec<u8> {
@@ -155,7 +155,7 @@ pub enum ImageCmd {
         /// CID (or URL) of the source tree.
         #[arg(long)]
         source: String,
-        /// How to build it, e.g. "nix build .#bolt-art".
+        /// How to build it, e.g. "nix build .#borgchain-art".
         #[arg(long, default_value = "")]
         build: String,
         /// JSON-RPC endpoint.
@@ -600,13 +600,13 @@ pub fn run_collateral(cmd: CollateralCmd) -> Result<()> {
 
 // ===================================================================== enclave (operator)
 
-/// How an action reaches the chain: from a wallet, or through a relay (no BOLT needed).
+/// How an action reaches the chain: from a wallet, or through a relay (no nanite needed).
 #[derive(Debug, Clone, clap::Args)]
 pub struct Submit {
     /// Account key file that pays the gas.
     #[arg(long)]
     pub wallet: Option<PathBuf>,
-    /// Relay endpoint (`bolt_relay`) instead of a wallet.
+    /// Relay endpoint (`borgchain_relay`) instead of a wallet.
     #[arg(long)]
     pub relay: Option<String>,
 }
@@ -644,7 +644,7 @@ pub enum EnclaveCmd {
         /// GPU, if any.
         #[arg(long, default_value = "")]
         gpu: String,
-        /// Hourly price, BOLT (offers the machine right away).
+        /// Hourly price, nanite (offers the machine right away).
         #[arg(long)]
         price: Option<String>,
         /// JSON-RPC endpoint.
@@ -659,7 +659,7 @@ pub enum EnclaveCmd {
         /// Machine id.
         #[arg(long)]
         machine: u64,
-        /// Hourly price, BOLT.
+        /// Hourly price, nanite.
         #[arg(long)]
         price: String,
         /// Stop taking new leases.
@@ -676,7 +676,7 @@ pub enum EnclaveCmd {
         wallet: PathBuf,
         /// deposit, unbond or claim.
         action: String,
-        /// Amount, BOLT (deposit, unbond).
+        /// Amount, nanite (deposit, unbond).
         amount: Option<String>,
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
@@ -715,7 +715,7 @@ pub enum EnclaveCmd {
         rpc: String,
     },
     /// Run an agent runtime. Only `--simulate` exists yet: a simulated TDX or TPM machine for
-    /// development chains (the real `bolt-art` images need the hardware).
+    /// development chains (the real `borgchain-art` images need the hardware).
     Runtime(RuntimeArgs),
     /// Withdraw earnings (and relay fees, refunds) held by EnclaveLease.
     Withdraw {
@@ -756,31 +756,31 @@ pub fn run_enclave(cmd: EnclaveCmd) -> Result<()> {
             if let Some(p) = price {
                 let data = IEnclaveLease::setOfferCall {
                     m,
-                    pricePerHour: parse_bolt(&p)?.to::<u128>(),
+                    pricePerHour: parse_nanite(&p)?.to::<u128>(),
                     available: true,
                 }
                 .abi_encode();
                 send_tx(&url, &s, LEASES, U256::ZERO, data.into())?;
-                println!("offered at {p} BOLT/hour");
+                println!("offered at {p} nanite/hour");
             }
         }
         EnclaveCmd::Offer { wallet, machine, price, unavailable, rpc: url } => {
             let s = load_wallet(&wallet)?;
             let data = IEnclaveLease::setOfferCall {
                 m: machine,
-                pricePerHour: parse_bolt(&price)?.to::<u128>(),
+                pricePerHour: parse_nanite(&price)?.to::<u128>(),
                 available: !unavailable,
             }
             .abi_encode();
             send_tx(&url, &s, LEASES, U256::ZERO, data.into())?;
             println!(
-                "machine {machine}: {price} BOLT/hour, {}",
+                "machine {machine}: {price} nanite/hour, {}",
                 if unavailable { "not taking leases" } else { "available" }
             );
         }
         EnclaveCmd::Bond { wallet, action, amount, rpc: url } => {
             let s = load_wallet(&wallet)?;
-            let amt = || -> Result<U256> { parse_bolt(amount.as_deref().context("amount")?) };
+            let amt = || -> Result<U256> { parse_nanite(amount.as_deref().context("amount")?) };
             let (value, data) = match action.as_str() {
                 "deposit" => (amt()?, IEnclaveLease::depositBondCall {}.abi_encode()),
                 "unbond" => (U256::ZERO, IEnclaveLease::unbondCall { amount: amt()? }.abi_encode()),
@@ -790,9 +790,9 @@ pub fn run_enclave(cmd: EnclaveCmd) -> Result<()> {
             send_tx(&url, &s, LEASES, value, data.into())?;
             let o = call(&url, LEASES, IEnclaveLease::operatorsCall { operator: s.address() })?;
             println!(
-                "bond {} BOLT, unbonding {} BOLT",
-                format_bolt(o.bond),
-                format_bolt(o.unbonding)
+                "bond {} nanite, unbonding {} nanite",
+                format_nanite(o.bond),
+                format_nanite(o.unbonding)
             );
         }
         EnclaveCmd::Activate { lease, runtime, submit, rpc: url } => {
@@ -828,7 +828,7 @@ pub fn run_enclave(cmd: EnclaveCmd) -> Result<()> {
             }
             let data = IEnclaveLease::withdrawCall { to: s.address() }.abi_encode();
             send_tx(&url, &s, LEASES, U256::ZERO, data.into())?;
-            println!("withdrew {} BOLT", format_bolt(b));
+            println!("withdrew {} nanite", format_nanite(b));
         }
     }
     Ok(())
@@ -846,14 +846,14 @@ fn print_machines(url: &str, offers_only: bool) -> Result<()> {
         let o = call(url, LEASES, IEnclaveLease::operatorsCall { operator: mc.operator })?;
         shown += 1;
         println!(
-            "machine {m}: {} — {} cores, {} GiB{} — {} BOLT/hour — operator {} (bond {} BOLT) — {}{}{}",
+            "machine {m}: {} — {} cores, {} GiB{} — {} nanite/hour — operator {} (bond {} nanite) — {}{}{}",
             kind_name(mc.kind),
             mc.cpus,
             mc.memGiB,
             if mc.gpu.is_empty() { String::new() } else { format!(", {}", mc.gpu) },
-            format_bolt(U256::from(mc.pricePerHour)),
+            format_nanite(U256::from(mc.pricePerHour)),
             mc.operator,
-            format_bolt(o.bond),
+            format_nanite(o.bond),
             if mc.verified { "verified" } else { "awaiting the panel" },
             if mc.kind == TDX && mc.verified {
                 format!(", TCB {}", tcb_name(mc.tcbStatus))
@@ -1161,7 +1161,7 @@ impl Runtime {
 fn run_runtime(a: RuntimeArgs) -> Result<()> {
     if !a.simulate {
         bail!(
-            "only the simulated runtime exists yet (`--simulate`); the bolt-art images for TDX and \
+            "only the simulated runtime exists yet (`--simulate`); the borgchain-art images for TDX and \
              TPM machines come after the hardware confirmation (ADR 0013 §10)"
         );
     }
@@ -1293,10 +1293,10 @@ pub enum LeaseCmd {
         /// Worst TDX TCB status accepted: 1 up to date … 5 out of date.
         #[arg(long, default_value_t = 1)]
         min_tcb: u8,
-        /// Operator bond required, BOLT.
+        /// Operator bond required, nanite.
         #[arg(long, default_value = "0")]
         min_bond: String,
-        /// Fee per checkpoint for whoever submits it, BOLT.
+        /// Fee per checkpoint for whoever submits it, nanite.
         #[arg(long, default_value = "0.001")]
         relay_fee: String,
         /// JSON-RPC endpoint.
@@ -1376,7 +1376,7 @@ pub enum LeaseCmd {
         wallet: PathBuf,
         /// Lease id.
         lease: u64,
-        /// Amount, BOLT.
+        /// Amount, nanite.
         amount: String,
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
@@ -1402,10 +1402,10 @@ pub enum LeaseCmd {
         /// Lease id (0 revokes).
         #[arg(long)]
         lease: u64,
-        /// Daily limit, BOLT.
+        /// Daily limit, nanite.
         #[arg(long, default_value = "1")]
         daily: String,
-        /// Per-transaction limit, BOLT.
+        /// Per-transaction limit, nanite.
         #[arg(long, default_value = "0.1")]
         per_tx: String,
         /// Contracts or accounts it may call.
@@ -1434,7 +1434,7 @@ pub fn run_lease(cmd: LeaseCmd) -> Result<()> {
         } => {
             let s = load_wallet(&wallet)?;
             let mc = call(&url, LEASES, IEnclaveLease::machineCall { m: machine })?;
-            let fee = parse_bolt(&relay_fee)?;
+            let fee = parse_nanite(&relay_fee)?;
             let value =
                 U256::from(mc.pricePerHour) * U256::from(hours) + fee * U256::from(hours + 2);
             let data = IEnclaveLease::createLeaseCall {
@@ -1442,7 +1442,7 @@ pub fn run_lease(cmd: LeaseCmd) -> Result<()> {
                 image,
                 agentHash: hash_arg(&agent)?,
                 minTcb: min_tcb,
-                minBond: parse_bolt(&min_bond)?.to::<u128>(),
+                minBond: parse_nanite(&min_bond)?.to::<u128>(),
                 relayFee: fee.to::<u128>(),
             }
             .abi_encode();
@@ -1450,8 +1450,8 @@ pub fn run_lease(cmd: LeaseCmd) -> Result<()> {
             let id =
                 first_topic(&url, hash, "LeaseCreated(uint256,address,uint64,uint64,bytes32)")?;
             println!(
-                "lease {id} created on machine {machine}: {} BOLT escrowed",
-                format_bolt(value)
+                "lease {id} created on machine {machine}: {} nanite escrowed",
+                format_nanite(value)
             );
             println!("the operator starts it with `borgchain enclave activate --lease {id}`");
         }
@@ -1464,11 +1464,11 @@ pub fn run_lease(cmd: LeaseCmd) -> Result<()> {
             );
             println!("  renter {} — machine {} — image {}", l.renter, l.machine, l.image);
             println!(
-                "  {} BOLT/hour — escrow {} BOLT — {} hour(s) paid — relay fee {} BOLT",
-                format_bolt(U256::from(l.pricePerHour)),
-                format_bolt(U256::from(l.escrow)),
+                "  {} nanite/hour — escrow {} nanite — {} hour(s) paid — relay fee {} nanite",
+                format_nanite(U256::from(l.pricePerHour)),
+                format_nanite(U256::from(l.escrow)),
                 l.hoursPaid,
-                format_bolt(U256::from(l.relayFee))
+                format_nanite(U256::from(l.relayFee))
             );
             println!("  agent {}", l.agentHash);
             if l.signer != Address::ZERO {
@@ -1526,8 +1526,8 @@ pub fn run_lease(cmd: LeaseCmd) -> Result<()> {
             send_tx(&url, &s, LEASES, U256::ZERO, data.into())?;
             let b = call(&url, LEASES, IEnclaveLease::balanceOfCall { account: s.address() })?;
             println!(
-                "lease {lease} ended; {} BOLT to withdraw (`borgchain enclave withdraw`)",
-                format_bolt(b)
+                "lease {lease} ended; {} nanite to withdraw (`borgchain enclave withdraw`)",
+                format_nanite(b)
             );
         }
         LeaseCmd::Migrate { wallet, lease, to, rpc: url } => {
@@ -1541,8 +1541,8 @@ pub fn run_lease(cmd: LeaseCmd) -> Result<()> {
         LeaseCmd::TopUp { wallet, lease, amount, rpc: url } => {
             let s = load_wallet(&wallet)?;
             let data = IEnclaveLease::topUpCall { id: U256::from(lease) }.abi_encode();
-            send_tx(&url, &s, LEASES, parse_bolt(&amount)?, data.into())?;
-            println!("added {amount} BOLT to lease {lease}");
+            send_tx(&url, &s, LEASES, parse_nanite(&amount)?, data.into())?;
+            println!("added {amount} nanite to lease {lease}");
         }
         LeaseCmd::Recheck { wallet, lease, rpc: url } => {
             let s = load_wallet(&wallet)?;
@@ -1565,8 +1565,8 @@ pub fn run_lease(cmd: LeaseCmd) -> Result<()> {
             } else {
                 ILimitedWallet::configureCall {
                     lease: U256::from(lease),
-                    dailyLimit: parse_bolt(&daily)?.to::<u128>(),
-                    perTxLimit: parse_bolt(&per_tx)?.to::<u128>(),
+                    dailyLimit: parse_nanite(&daily)?.to::<u128>(),
+                    perTxLimit: parse_nanite(&per_tx)?.to::<u128>(),
                     targets: target,
                 }
                 .abi_encode()
@@ -1576,7 +1576,7 @@ pub fn run_lease(cmd: LeaseCmd) -> Result<()> {
                 println!("{}: the enclave's session key is revoked", s.address());
             } else {
                 println!(
-                    "{}: lease {lease}'s enclave may spend {daily} BOLT a day, {per_tx} per transaction",
+                    "{}: lease {lease}'s enclave may spend {daily} nanite a day, {per_tx} per transaction",
                     s.address()
                 );
             }

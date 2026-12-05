@@ -9,7 +9,7 @@
                 ┌──────────────────────────── 設備（實體機、VM、雲端主機） ───────────────────────────┐
   主人／雇主 ──► │ Borg UI ─► borg-host ─► drone 容器 ×N（droned ＋ 工具沙箱）  共用：鏈節點、離線模型、embedding │
                 └────────────┬──────────────────────┬───────────────────────────────┬─────────────┘
-                             │ borg_* RPC（簽章）     │ /borg/locutus/1（libp2p）       │ eth_*／bolt_*／Vinculum
+                             │ borg_* RPC（簽章）     │ /borg/locutus/1（libp2p）       │ eth_*／borgchain_*／Vinculum
                              ▼                      ▼                               ▼
                          borg CLI             Locutus 節點（推論）           BorgChain（HotStuff 驗證者＋sidecar）
                                                                               │

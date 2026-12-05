@@ -6,7 +6,7 @@
 //!
 //! Local development chains (`"dev": true`) are the exception: they may fund accounts, list
 //! validators staked at genesis (PoS from block 1), lower the PoS thresholds and use a fast
-//! stand-in for RandomBOLT. To keep their transactions from being replayable on BorgChain they
+//! stand-in for RandomBORG. To keep their transactions from being replayable on BorgChain they
 //! must use a chain id other than 8017.
 
 use crate::params::*;
@@ -77,9 +77,9 @@ pub struct ChainConfig {
     /// Dev chains only: stake-finality (phase B) threshold on the number of stakers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checkpoint_min_stakers: Option<u32>,
-    /// Dev chains only: stake-finality threshold on total stake, in whole BOLT.
+    /// Dev chains only: stake-finality threshold on total stake, in whole nanite.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub checkpoint_min_stake_bolt: Option<u64>,
+    pub checkpoint_min_stake_nanite: Option<u64>,
     /// Dev chains only: depth at which mined blocks become checkpoints.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checkpoint_depth: Option<u64>,
@@ -90,9 +90,9 @@ pub struct ChainConfig {
     /// Dev chains only: PoS threshold on the number of stakers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pos_min_stakers: Option<u32>,
-    /// Dev chains only: PoS threshold on total stake, in whole BOLT.
+    /// Dev chains only: PoS threshold on total stake, in whole nanite.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pos_min_stake_bolt: Option<u64>,
+    pub pos_min_stake_nanite: Option<u64>,
     /// Dev chains only: epochs the thresholds must hold (at most 14).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pos_streak_epochs: Option<u64>,
@@ -109,22 +109,22 @@ impl Default for ChainConfig {
             min_base_fee_wei: MIN_BASE_FEE_WEI,
             pow: PowConfig::default(),
             checkpoint_min_stakers: None,
-            checkpoint_min_stake_bolt: None,
+            checkpoint_min_stake_nanite: None,
             checkpoint_depth: None,
             history_recent_epochs: None,
             pos_min_stakers: None,
-            pos_min_stake_bolt: None,
+            pos_min_stake_nanite: None,
             pos_streak_epochs: None,
         }
     }
 }
 
 impl ChainConfig {
-    /// Stake-finality thresholds: (stakers, total stake in whole BOLT).
+    /// Stake-finality thresholds: (stakers, total stake in whole nanite).
     pub fn checkpoint_thresholds(&self) -> (u32, u64) {
         (
             self.checkpoint_min_stakers.unwrap_or(CHECKPOINT_MIN_STAKERS),
-            self.checkpoint_min_stake_bolt.unwrap_or(CHECKPOINT_MIN_TOTAL_STAKE_BOLT),
+            self.checkpoint_min_stake_nanite.unwrap_or(CHECKPOINT_MIN_TOTAL_STAKE_NANITE),
         )
     }
 
@@ -138,11 +138,11 @@ impl ChainConfig {
         self.checkpoint_depth.unwrap_or(CHECKPOINT_DEPTH)
     }
 
-    /// PoS thresholds: (stakers, total stake in whole BOLT, streak in epochs).
+    /// PoS thresholds: (stakers, total stake in whole nanite, streak in epochs).
     pub fn pos_thresholds(&self) -> (u32, u64, u64) {
         (
             self.pos_min_stakers.unwrap_or(POS_MIN_STAKERS),
-            self.pos_min_stake_bolt.unwrap_or(POS_MIN_TOTAL_STAKE_BOLT),
+            self.pos_min_stake_nanite.unwrap_or(POS_MIN_TOTAL_STAKE_NANITE),
             self.pos_streak_epochs.unwrap_or(POS_STREAK_EPOCHS),
         )
     }
@@ -154,7 +154,7 @@ impl ChainConfig {
 pub enum PowAlgorithm {
     /// RandomX with BorgChain parameters (the only one allowed outside dev chains).
     #[default]
-    RandomBolt,
+    RandomBorg,
     /// keccak256: a fast stand-in for tests on dev chains.
     Keccak,
 }
@@ -177,7 +177,7 @@ pub struct PowConfig {
 impl Default for PowConfig {
     fn default() -> Self {
         Self {
-            algorithm: PowAlgorithm::RandomBolt,
+            algorithm: PowAlgorithm::RandomBorg,
             initial_difficulty: U256::from(POW_INITIAL_DIFFICULTY),
             block_seconds: POW_BLOCK_SECONDS,
             half_life_seconds: POW_HALF_LIFE_SECONDS,
@@ -199,8 +199,8 @@ pub struct DevValidator {
     pub owner: Address,
     /// Receives rewards and tips.
     pub fee_recipient: Address,
-    /// Stake, in whole BOLT (at least the minimum stake).
-    pub stake_bolt: u64,
+    /// Stake, in whole nanite (at least the minimum stake).
+    pub stake_nanite: u64,
 }
 
 /// A predeployed account.
@@ -256,7 +256,7 @@ pub enum GenesisError {
     #[error("extra data is {0} bytes, max 32")]
     ExtraData(usize),
     #[error(
-        "mining parameters must be RandomBOLT, {POW_BLOCK_SECONDS}s spacing, {POW_HALF_LIFE_SECONDS}s half-life"
+        "mining parameters must be RandomBORG, {POW_BLOCK_SECONDS}s spacing, {POW_HALF_LIFE_SECONDS}s half-life"
     )]
     Pow,
     #[error("initial difficulty must be positive")]
@@ -319,9 +319,9 @@ impl Genesis {
                 return Err(GenesisError::CommitteeTooSmall(c.committee_size));
             }
             if c.pos_min_stakers.is_some()
-                || c.pos_min_stake_bolt.is_some()
+                || c.pos_min_stake_nanite.is_some()
                 || c.checkpoint_min_stakers.is_some()
-                || c.checkpoint_min_stake_bolt.is_some()
+                || c.checkpoint_min_stake_nanite.is_some()
                 || c.checkpoint_depth.is_some()
                 || c.history_recent_epochs.is_some()
                 || c.pos_streak_epochs.is_some()
@@ -330,7 +330,7 @@ impl Genesis {
             {
                 return Err(GenesisError::DevOnly);
             }
-            if c.pow.algorithm != PowAlgorithm::RandomBolt
+            if c.pow.algorithm != PowAlgorithm::RandomBorg
                 || c.pow.block_seconds != POW_BLOCK_SECONDS
                 || c.pow.half_life_seconds != POW_HALF_LIFE_SECONDS
             {
@@ -363,7 +363,7 @@ impl Genesis {
             if !crate::bls::verify_possession(&v.bls_pubkey, &v.proof_of_possession) {
                 return Err(GenesisError::BadPossession(v.bls_pubkey));
             }
-            if (v.stake_bolt as u128) * WEI_PER_BOLT < MIN_STAKE_WEI {
+            if (v.stake_nanite as u128) * WEI_PER_NANITE < MIN_STAKE_WEI {
                 return Err(GenesisError::ValidatorStake);
             }
         }
@@ -398,7 +398,7 @@ impl Genesis {
     pub fn initial_seed(&self) -> B256 {
         keccak256(
             [
-                b"boltchain/genesis-seed".as_slice(),
+                b"borgchain/genesis-seed".as_slice(),
                 &self.config.chain_id.to_be_bytes(),
                 &self.timestamp.to_be_bytes(),
                 &self.extra_data,
@@ -483,7 +483,7 @@ mod tests {
             proof_of_possession: k.proof_of_possession(),
             owner: Address::repeat_byte(i as u8 + 1),
             fee_recipient: Address::repeat_byte(i as u8 + 1),
-            stake_bolt: 1_000,
+            stake_nanite: 1_000,
         }
     }
 
@@ -514,7 +514,7 @@ mod tests {
 
         let mut g = dev();
         g.dev_validators = vec![dev_validator(0)];
-        g.dev_validators[0].stake_bolt = 63;
+        g.dev_validators[0].stake_nanite = 63;
         assert_eq!(g.validate(), Err(GenesisError::ValidatorStake));
     }
 

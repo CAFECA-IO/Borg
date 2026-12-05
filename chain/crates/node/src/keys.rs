@@ -5,14 +5,14 @@
 //!    in an EIP-2335 keystore encrypted with a password).
 //! 2. `borgchain keys register-tx --key validator.key --fee-recipient <addr>` prints the
 //!    `StakingManager.register` transaction (key, proof of possession); send it from the wallet
-//!    that will own the stake, with at least 64 BOLT.
+//!    that will own the stake, with at least 64 nanite.
 
 use alloy_primitives::{Address, Bytes, hex};
 use alloy_sol_types::SolCall;
 use anyhow::{Context, Result, bail};
 use borgchain_primitives::{
     bls::{self, BlsSecretKey},
-    params::{MIN_STAKE_WEI, WEI_PER_BOLT},
+    params::{MIN_STAKE_WEI, WEI_PER_NANITE},
 };
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -34,7 +34,7 @@ pub enum KeysCmd {
     /// Generate a new random BLS validator key.
     New {
         /// Output file (created with 0600 permissions; refuses to overwrite). An EIP-2335 keystore
-        /// encrypted with a password (asked on the terminal, or `BOLT_PASSWORD_FILE`).
+        /// encrypted with a password (asked on the terminal, or `BORGCHAIN_PASSWORD_FILE`).
         #[arg(long)]
         out: PathBuf,
         /// Write the secret unencrypted instead (test machines only).
@@ -66,7 +66,7 @@ pub enum KeysCmd {
         #[arg(long)]
         key: PathBuf,
     },
-    /// Print the `StakingManager.register` transaction for a key (send it with at least 64 BOLT
+    /// Print the `StakingManager.register` transaction for a key (send it with at least 64 nanite
     /// from the wallet that will own the stake).
     RegisterTx {
         /// Key file.
@@ -221,7 +221,7 @@ pub fn register_tx(key: &BlsSecretKey, fee_recipient: Address) -> Result<serde_j
         "to": borgchain_system::addresses::STAKING,
         "data": hex::encode_prefixed(data),
         "minValueWei": MIN_STAKE_WEI.to_string(),
-        "minValueBolt": (MIN_STAKE_WEI / WEI_PER_BOLT).to_string(),
+        "minValueNanite": (MIN_STAKE_WEI / WEI_PER_NANITE).to_string(),
     }))
 }
 

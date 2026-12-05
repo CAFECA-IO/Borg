@@ -8,7 +8,7 @@ use alloy_signer_local::PrivateKeySigner;
 
 const BASE: u32 = borgchain_primitives::params::STORAGE_ID_BASE;
 
-fn bolt(n: u64) -> U256 {
+fn nanite(n: u64) -> U256 {
     U256::from(n) * U256::from(10u128.pow(18))
 }
 
@@ -32,7 +32,7 @@ fn register(evm: &mut Evm, who: &PrivateKeySigner, peer: &[u8]) -> u32 {
     );
     let sig = Bytes::from(who.sign_hash_sync(&digest).unwrap().as_bytes().to_vec());
     let relayer = Address::repeat_byte(0xa1);
-    evm.fund(relayer, bolt(1));
+    evm.fund(relayer, nanite(1));
     let call = ISwarmStorage::registerStorageForCall {
         account: who.address(),
         peerId: peer,
@@ -60,7 +60,7 @@ fn audit(evm: &mut Evm, epoch: u64, provider: u32, ok: bool) {
 }
 
 #[test]
-fn a_provider_without_bolt_registers_earns_and_builds_a_bond() {
+fn a_provider_without_nanite_registers_earns_and_builds_a_bond() {
     let mut evm = evm();
     let who = PrivateKeySigner::random();
     assert_eq!(evm.balance(who.address()), U256::ZERO);
@@ -73,9 +73,9 @@ fn a_provider_without_bolt_registers_earns_and_builds_a_bond() {
         vec![id]
     );
 
-    // A passed audit earns the epoch's storage reward (here 14,400 BOLT for the only pass).
+    // A passed audit earns the epoch's storage reward (here 14,400 nanite for the only pass).
     audit(&mut evm, 5, id, true);
-    let emission = bolt(14_400);
+    let emission = nanite(14_400);
     let paid = evm.view(REWARDS, IRewardDistributor::previewStorageCall { epoch: 5, emission });
     assert_eq!(paid, emission);
     evm.fund(REWARDS, paid);
@@ -83,12 +83,12 @@ fn a_provider_without_bolt_registers_earns_and_builds_a_bond() {
     evm.system(REWARDS, IRewardDistributor::settleStorageCall { epoch: 5, emission });
     assert_eq!(evm.view(REWARDS, IRewardDistributor::supplyCall {}), supply + emission);
 
-    // Anyone claims for it: 20% goes to the bond, capped at 64 BOLT; the rest to the account.
+    // Anyone claims for it: 20% goes to the bond, capped at 64 nanite; the rest to the account.
     evm.call(Address::repeat_byte(0xa1), REWARDS, U256::ZERO, IRewardDistributor::claimCall { id });
     let p = evm.view(SWARM, ISwarmStorage::storageProviderCall { id });
-    assert_eq!(p.bond, bolt(64));
+    assert_eq!(p.bond, nanite(64));
     assert!(p.active);
-    assert_eq!(evm.balance(who.address()), emission - bolt(64));
+    assert_eq!(evm.balance(who.address()), emission - nanite(64));
 }
 
 #[test]
@@ -97,18 +97,18 @@ fn a_failed_audit_burns_part_of_the_bond_and_deactivates() {
     let who = PrivateKeySigner::random();
     let id = register(&mut evm, &who, b"peer-1");
     audit(&mut evm, 5, id, true);
-    evm.fund(REWARDS, bolt(100));
-    evm.system(REWARDS, IRewardDistributor::settleStorageCall { epoch: 5, emission: bolt(100) });
+    evm.fund(REWARDS, nanite(100));
+    evm.system(REWARDS, IRewardDistributor::settleStorageCall { epoch: 5, emission: nanite(100) });
     evm.call(who.address(), REWARDS, U256::ZERO, IRewardDistributor::claimCall { id });
-    assert_eq!(evm.view(SWARM, ISwarmStorage::storageProviderCall { id }).bond, bolt(20));
+    assert_eq!(evm.view(SWARM, ISwarmStorage::storageProviderCall { id }).bond, nanite(20));
 
     let supply = evm.view(REWARDS, IRewardDistributor::supplyCall {});
     audit(&mut evm, 6, id, false);
     let p = evm.view(SWARM, ISwarmStorage::storageProviderCall { id });
-    assert_eq!(p.bond, bolt(18), "10% burned");
+    assert_eq!(p.bond, nanite(18), "10% burned");
     assert!(!p.active, "no more assignments");
     assert!(evm.view(SWARM, ISwarmStorage::activeStorageProvidersCall {}).is_empty());
-    assert_eq!(evm.view(REWARDS, IRewardDistributor::supplyCall {}), supply - bolt(2));
+    assert_eq!(evm.view(REWARDS, IRewardDistributor::supplyCall {}), supply - nanite(2));
 
     // The rest of the bond comes back after the exit delay.
     let before = evm.balance(who.address());
@@ -120,7 +120,7 @@ fn a_failed_audit_burns_part_of_the_bond_and_deactivates() {
     ));
     evm.timestamp += 14 * 86_400;
     evm.call(who.address(), SWARM, U256::ZERO, ISwarmStorage::releaseStorageBondCall { id });
-    assert_eq!(evm.balance(who.address()) - before, bolt(18));
+    assert_eq!(evm.balance(who.address()) - before, nanite(18));
 }
 
 #[test]
@@ -129,8 +129,8 @@ fn only_the_account_moves_or_exits_its_provider() {
     let who = PrivateKeySigner::random();
     let id = register(&mut evm, &who, b"peer-1");
     let other = Address::repeat_byte(0x77);
-    evm.fund(other, bolt(1));
-    evm.fund(who.address(), bolt(1));
+    evm.fund(other, nanite(1));
+    evm.fund(who.address(), nanite(1));
     let set = ISwarmStorage::setStoragePeerCall { id, peerId: Bytes::from_static(b"peer-2") };
     assert!(!evm.try_call(other, SWARM, U256::ZERO, set.clone()));
     evm.call(who.address(), SWARM, U256::ZERO, set);
@@ -138,5 +138,5 @@ fn only_the_account_moves_or_exits_its_provider() {
     evm.call(who.address(), SWARM, U256::ZERO, ISwarmStorage::exitStorageCall { id });
     assert!(!evm.view(SWARM, ISwarmStorage::storageProviderCall { id }).active);
     // Earnings enter only through RewardDistributor (which keeps the bond accounting honest).
-    assert!(!evm.try_call(other, SWARM, bolt(1), ISwarmStorage::depositEarningsCall { id }));
+    assert!(!evm.try_call(other, SWARM, nanite(1), ISwarmStorage::depositEarningsCall { id }));
 }

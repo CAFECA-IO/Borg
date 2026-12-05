@@ -1,5 +1,5 @@
 //! TEE leasing (ADR 0013): Intel's real collateral accepted under the Intel root; simulated
-//! TDX quotes verified on chain exactly as `bolt-attest` verifies them; a lease from machine
+//! TDX quotes verified on chain exactly as `nanite-attest` verifies them; a lease from machine
 //! registration through activation, hourly checkpoints, rollback refusal, migration,
 //! degradation, equivocation slashing; T2 machines through the verifier panel; the limited
 //! wallet driven by the active enclave key.
@@ -22,7 +22,7 @@ const NOW: u64 = 1_792_022_400;
 /// 2027-01-01.
 const LATER: u64 = 1_798_761_600;
 
-fn bolt(n: u64) -> U256 {
+fn nanite(n: u64) -> U256 {
     U256::from(n) * U256::from(10u64).pow(U256::from(18))
 }
 
@@ -51,7 +51,7 @@ fn intel_collateral_is_accepted_on_chain() {
     let mut evm = Evm::from_genesis(&g);
     evm.timestamp = NOW;
     let anyone = Address::repeat_byte(0x77);
-    evm.fund(anyone, bolt(10));
+    evm.fund(anyone, nanite(10));
     let mut gas = Vec::new();
     let mut run = |evm: &mut Evm, what: &str, data: Vec<u8>| {
         let (ok, out, used) = evm.tx_gas(anyone, COLLATERAL, U256::ZERO, data);
@@ -69,7 +69,7 @@ fn intel_collateral_is_accepted_on_chain() {
     for crl in ["pck-crl-platform.der", "pck-crl-processor.der"] {
         run(&mut evm, crl, ITeeCollateral::setCrlCall { der: fixture(crl) }.abi_encode());
     }
-    // The signer is named by its subject hash, as bolt-attest reports it.
+    // The signer is named by its subject hash, as nanite-attest reports it.
     let mut c = Collateral::intel();
     let signer = c.add_ca(&fixture("tcb-signing.der"), NOW).unwrap();
     run(
@@ -138,7 +138,7 @@ fn tee() -> Tee {
     let (operator, renter, relayer) =
         (Address::repeat_byte(0x01), Address::repeat_byte(0x02), Address::repeat_byte(0x03));
     for a in [operator, renter, relayer] {
-        evm.fund(a, bolt(1000));
+        evm.fund(a, nanite(1000));
     }
     let mut col = Collateral::with_root(sim.root_point());
     let c = sim.collateral();
@@ -184,9 +184,9 @@ fn tee() -> Tee {
         IMAGES,
         U256::ZERO,
         IImageRegistry::registerCall {
-            name: "bolt-art".into(),
+            name: "borgchain-art".into(),
             source: Bytes::from_static(b"bafy-source"),
-            build: "nix build .#bolt-art".into(),
+            build: "nix build .#borgchain-art".into(),
         },
     );
     evm.call(
@@ -235,7 +235,11 @@ impl Tee {
             operator,
             LEASES,
             U256::ZERO,
-            IEnclaveLease::setOfferCall { m, pricePerHour: bolt(1).to::<u128>(), available: true },
+            IEnclaveLease::setOfferCall {
+                m,
+                pricePerHour: nanite(1).to::<u128>(),
+                available: true,
+            },
         );
         m
     }
@@ -251,7 +255,7 @@ impl Tee {
                 agentHash: AGENT,
                 minTcb: 1,
                 minBond: 0,
-                relayFee: (bolt(1) / U256::from(100)).to::<u128>(),
+                relayFee: (nanite(1) / U256::from(100)).to::<u128>(),
             },
         )
     }
@@ -375,7 +379,7 @@ fn a_lease_runs_checkpoints_and_pays_by_the_hour() {
     let machine = t.register(operator, &m1);
     // One machine, one operator.
     let other = Address::repeat_byte(0x09);
-    t.evm.fund(other, bolt(10));
+    t.evm.fund(other, nanite(10));
     let binding = t.evm.view(LEASES, IEnclaveLease::machineBindingCall { operator: other });
     let q = t.quote(&m1, binding, B256::ZERO);
     assert!(!t.evm.try_call(
@@ -392,7 +396,7 @@ fn a_lease_runs_checkpoints_and_pays_by_the_hour() {
         },
     ));
 
-    let id = t.lease(machine, bolt(10));
+    let id = t.lease(machine, nanite(10));
     let enclave = PrivateKeySigner::random();
     // A quote bound to another key, or for another agent package, does not activate it.
     let enc = B256::repeat_byte(0xee);
@@ -411,7 +415,7 @@ fn a_lease_runs_checkpoints_and_pays_by_the_hour() {
     assert!(t.activate(id, &m1, &enclave));
     assert_eq!(t.evm.view(LEASES, IEnclaveLease::activeSignerCall { id }), enclave.address());
     let relayer_after = t.evm.view(LEASES, IEnclaveLease::balanceOfCall { account: t.relayer });
-    assert_eq!(relayer_after - relayer_before, bolt(1) / U256::from(100));
+    assert_eq!(relayer_after - relayer_before, nanite(1) / U256::from(100));
 
     // Within the hour: recorded, not paid. After an hour: one hour paid, 20% into the bond.
     assert!(t.checkpoint(id, &enclave, 1, B256::repeat_byte(1)));
@@ -422,10 +426,10 @@ fn a_lease_runs_checkpoints_and_pays_by_the_hour() {
     assert_eq!(l.hoursPaid, 1);
     assert_eq!(l.version, 2);
     let paid = t.evm.view(LEASES, IEnclaveLease::balanceOfCall { account: operator });
-    assert_eq!(paid, bolt(1) * U256::from(8) / U256::from(10));
+    assert_eq!(paid, nanite(1) * U256::from(8) / U256::from(10));
     assert_eq!(
         t.evm.view(LEASES, IEnclaveLease::operatorsCall { operator }).bond,
-        bolt(1) / U256::from(5)
+        nanite(1) / U256::from(5)
     );
 
     // Rollback: an older or equal version is refused; another key's checkpoint too.
@@ -437,8 +441,8 @@ fn a_lease_runs_checkpoints_and_pays_by_the_hour() {
     let renter = t.renter;
     assert!(t.evm.try_call(renter, LEASES, U256::ZERO, IEnclaveLease::terminateCall { id }));
     let back = t.evm.view(LEASES, IEnclaveLease::balanceOfCall { account: renter });
-    // 10 BOLT - 1 hour - 3 relay fees (activation, two checkpoints).
-    assert_eq!(back, bolt(10) - bolt(1) - bolt(3) / U256::from(100));
+    // 10 nanite - 1 hour - 3 relay fees (activation, two checkpoints).
+    assert_eq!(back, nanite(10) - nanite(1) - nanite(3) / U256::from(100));
     assert_eq!(t.evm.view(LEASES, IEnclaveLease::activeSignerCall { id }), Address::ZERO);
 }
 
@@ -449,9 +453,9 @@ fn migration_replaces_the_enclave_and_keeps_the_version() {
     let operator = t.operator;
     let a = t.register(operator, &m1);
     let op2 = Address::repeat_byte(0x04);
-    t.evm.fund(op2, bolt(10));
+    t.evm.fund(op2, nanite(10));
     let b = t.register(op2, &m2);
-    let id = t.lease(a, bolt(10));
+    let id = t.lease(a, nanite(10));
     let old = PrivateKeySigner::random();
     assert!(t.activate(id, &m1, &old));
     assert!(t.checkpoint(id, &old, 5, B256::repeat_byte(5)));
@@ -479,8 +483,8 @@ fn equivocation_slashes_the_whole_bond_and_blacklists_the_machine() {
     let m1 = t.sim.platform(1);
     let operator = t.operator;
     let machine = t.register(operator, &m1);
-    t.evm.call(operator, LEASES, bolt(64), IEnclaveLease::depositBondCall {});
-    let id = t.lease(machine, bolt(10));
+    t.evm.call(operator, LEASES, nanite(64), IEnclaveLease::depositBondCall {});
+    let id = t.lease(machine, nanite(10));
     let enclave = PrivateKeySigner::random();
     assert!(t.activate(id, &m1, &enclave));
     assert!(t.checkpoint(id, &enclave, 1, B256::repeat_byte(1)));
@@ -488,7 +492,7 @@ fn equivocation_slashes_the_whole_bond_and_blacklists_the_machine() {
     let a = t.signed(id, &enclave, 2, B256::repeat_byte(2));
     let b = t.signed(id, &enclave, 2, B256::repeat_byte(3));
     let reporter = Address::repeat_byte(0x55);
-    t.evm.fund(reporter, bolt(1));
+    t.evm.fund(reporter, nanite(1));
     // The same state twice is no evidence.
     assert!(!t.evm.try_call(
         reporter,
@@ -502,8 +506,8 @@ fn equivocation_slashes_the_whole_bond_and_blacklists_the_machine() {
         U256::ZERO,
         IEnclaveLease::reportEquivocationCall { id, version: 2, a, b },
     );
-    assert_eq!(t.evm.view(LEASES, IEnclaveLease::balanceOfCall { account: reporter }), bolt(32));
-    assert_eq!(t.evm.view(LEASES, IEnclaveLease::burnedCall {}), bolt(32));
+    assert_eq!(t.evm.view(LEASES, IEnclaveLease::balanceOfCall { account: reporter }), nanite(32));
+    assert_eq!(t.evm.view(LEASES, IEnclaveLease::burnedCall {}), nanite(32));
     assert_eq!(t.evm.view(LEASES, IEnclaveLease::operatorsCall { operator }).bond, U256::ZERO);
     assert!(t.evm.view(LEASES, IEnclaveLease::blacklistedCall { machineId: m1.machine_id() }));
     assert_eq!(t.lease_view(id).state, 4);
@@ -531,7 +535,7 @@ fn a_platform_falling_out_of_date_degrades_its_lease() {
     let m1 = t.sim.platform(1);
     let operator = t.operator;
     let machine = t.register(operator, &m1);
-    let id = t.lease(machine, bolt(10));
+    let id = t.lease(machine, nanite(10));
     let enclave = PrivateKeySigner::random();
     assert!(t.activate(id, &m1, &enclave));
     let relayer = t.relayer;
@@ -562,7 +566,7 @@ fn t2_machines_are_verified_by_the_panel() {
     let mut t = tee();
     let ca = SimTpmCa::new(b"vendor");
     let mut soft = SoftTpm::new(b"t2-machine", &ca);
-    soft.boot(b"bolt-art t2");
+    soft.boot(b"borgchain-art t2");
     let operator = t.operator;
     let binding = t.evm.view(LEASES, IEnclaveLease::machineBindingCall { operator });
     let ev = soft.evidence(tpm::DEFAULT_PCRS, binding.as_slice());
@@ -599,7 +603,7 @@ fn t2_machines_are_verified_by_the_panel() {
         operator,
         LEASES,
         U256::ZERO,
-        IEnclaveLease::setOfferCall { m, pricePerHour: bolt(1).to::<u128>(), available: true },
+        IEnclaveLease::setOfferCall { m, pricePerHour: nanite(1).to::<u128>(), available: true },
     );
     // The image registers the T2 measurement.
     let image = t.image;
@@ -619,7 +623,7 @@ fn t2_machines_are_verified_by_the_panel() {
         t.evm.view(IMAGES, IImageRegistry::allowsCall { id: image, kind: 3, m: a.measurement })
     );
 
-    let id = t.lease(m, bolt(10));
+    let id = t.lease(m, nanite(10));
     let enclave = PrivateKeySigner::random();
     let enc = B256::repeat_byte(0xee);
     let b = t.evm.view(
@@ -698,7 +702,7 @@ fn the_limited_wallet_lets_the_enclave_spend_within_limits() {
     let m1 = t.sim.platform(1);
     let operator = t.operator;
     let machine = t.register(operator, &m1);
-    let id = t.lease(machine, bolt(10));
+    let id = t.lease(machine, nanite(10));
     let enclave = PrivateKeySigner::random();
     assert!(t.activate(id, &m1, &enclave));
 
@@ -707,7 +711,7 @@ fn the_limited_wallet_lets_the_enclave_spend_within_limits() {
     let mut code = vec![0xef, 0x01, 0x00];
     code.extend_from_slice(WALLET.as_slice());
     t.evm.deploy_at(owner, &code.into());
-    t.evm.fund(owner, bolt(100));
+    t.evm.fund(owner, nanite(100));
     let shop = Address::repeat_byte(0x5b);
     let elsewhere = Address::repeat_byte(0x5c);
     t.evm.call(
@@ -716,12 +720,13 @@ fn the_limited_wallet_lets_the_enclave_spend_within_limits() {
         U256::ZERO,
         ILimitedWallet::configureCall {
             lease: id,
-            dailyLimit: bolt(3).to::<u128>(),
-            perTxLimit: bolt(2).to::<u128>(),
+            dailyLimit: nanite(3).to::<u128>(),
+            perTxLimit: nanite(2).to::<u128>(),
             targets: vec![shop],
         },
     );
-    let pay = |to: Address, n: u64| ILimitedWallet::Call { to, value: bolt(n), data: Bytes::new() };
+    let pay =
+        |to: Address, n: u64| ILimitedWallet::Call { to, value: nanite(n), data: Bytes::new() };
     let signed = |t: &mut Tee, calls: Vec<ILimitedWallet::Call>, who: &PrivateKeySigner| -> bool {
         let (_, _, _, _, nonce, _) = {
             let c = crate::queries::call(
@@ -755,7 +760,7 @@ fn the_limited_wallet_lets_the_enclave_spend_within_limits() {
         )
     };
     assert!(signed(&mut t, vec![pay(shop, 2)], &enclave));
-    assert_eq!(t.evm.balance(shop), bolt(2));
+    assert_eq!(t.evm.balance(shop), nanite(2));
     // Over the per-transaction limit, over the daily limit, to an unlisted target, by another key.
     assert!(!signed(&mut t, vec![pay(shop, 3)], &enclave));
     assert!(!signed(&mut t, vec![pay(shop, 1), pay(shop, 1)], &enclave));
@@ -781,8 +786,8 @@ fn the_limited_wallet_lets_the_enclave_spend_within_limits() {
         U256::ZERO,
         ILimitedWallet::configureCall {
             lease: id,
-            dailyLimit: bolt(3).to::<u128>(),
-            perTxLimit: bolt(2).to::<u128>(),
+            dailyLimit: nanite(3).to::<u128>(),
+            perTxLimit: nanite(2).to::<u128>(),
             targets: vec![shop],
         },
     );

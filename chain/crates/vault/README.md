@@ -1,4 +1,4 @@
-# bolt-vault
+# borgchain-vault
 
 BorgChain Vault (ADR 0011): files split, encrypted and erasure-coded for IPFS, readable only by their recipients.
 
@@ -12,7 +12,7 @@ BorgChain Vault (ADR 0011): files split, encrypted and erasure-coded for IPFS, r
 
 ```sh
 cargo build -p borgchain-vault --release --target wasm32-unknown-unknown --features wasm
-wasm-bindgen --target web --out-dir pkg target/wasm32-unknown-unknown/release/bolt_vault.wasm   # CLI version = wasm-bindgen in Cargo.lock
+wasm-bindgen --target web --out-dir pkg target/wasm32-unknown-unknown/release/borgchain_vault.wasm   # CLI version = wasm-bindgen in Cargo.lock
 node crates/vault/js/smoke.mjs <pkg built with --target nodejs>
 ```
 

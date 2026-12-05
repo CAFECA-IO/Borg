@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 /// The message an auditor signs.
 pub fn audit_msg(chain_id: u64, epoch: u64, task: u16, passed: bool) -> Vec<u8> {
     [
-        b"boltchain/audit/v1".as_slice(),
+        b"borgchain/audit/v1".as_slice(),
         &chain_id.to_be_bytes(),
         &epoch.to_be_bytes(),
         &task.to_be_bytes(),
@@ -144,7 +144,7 @@ impl AuditCert {
 /// The message a verifier signs for a compute dispute.
 pub fn verdict_msg(chain_id: u64, epoch: u64, job: u64, at_fault: bool) -> Vec<u8> {
     [
-        b"boltchain/verdict/v1".as_slice(),
+        b"borgchain/verdict/v1".as_slice(),
         &chain_id.to_be_bytes(),
         &epoch.to_be_bytes(),
         &job.to_be_bytes(),
@@ -279,7 +279,7 @@ pub fn attest_msg(
     machine: &[u8; 32],
 ) -> Vec<u8> {
     [
-        b"boltchain/attest/v1".as_slice(),
+        b"borgchain/attest/v1".as_slice(),
         &chain_id.to_be_bytes(),
         &epoch.to_be_bytes(),
         &request.to_be_bytes(),

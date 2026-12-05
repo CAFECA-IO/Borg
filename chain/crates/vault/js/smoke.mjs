@@ -1,11 +1,11 @@
 // Smoke test of the WASM build (Node.js 18+):
 //   cargo build -p borgchain-vault --release --target wasm32-unknown-unknown --features wasm
-//   wasm-bindgen --target nodejs --out-dir <pkg> target/wasm32-unknown-unknown/release/bolt_vault.wasm
+//   wasm-bindgen --target nodejs --out-dir <pkg> target/wasm32-unknown-unknown/release/borgchain_vault.wasm
 //   node crates/vault/js/smoke.mjs <pkg>
 import { createRequire } from "node:module";
 import path from "node:path";
 const require = createRequire(import.meta.url);
-const v = require(path.resolve(process.argv[2] ?? "pkg", "bolt_vault.js"));
+const v = require(path.resolve(process.argv[2] ?? "pkg", "borgchain_vault.js"));
 const assert = (c, m) => { if (!c) { throw new Error(m); } };
 
 const requester = v.generateKeyPair();

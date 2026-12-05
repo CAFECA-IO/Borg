@@ -1,4 +1,4 @@
-//! Relay (`bolt_relay`): submits signed actions of accounts that hold no BOLT, paying the gas
+//! Relay (`borgchain_relay`): submits signed actions of accounts that hold no nanite, paying the gas
 //! from the node's relay account. Each accepted action pays the relay a fee out of the work it
 //! enables (ADR 0011: a provider's registration, acceptance and receipt; settling a job past its
 //! dispute window earns the job's relay fee; ADR 0013: an enclave's checkpoints).
@@ -6,7 +6,7 @@
 //! The relay only sends calls it recognises, paying at least `--relay-min-fee`, and only after
 //! `eth_estimateGas` shows they would succeed, so a bad request costs it nothing.
 
-use crate::wallet::{format_bolt, rpc, send_tx_nowait};
+use crate::wallet::{format_nanite, rpc, send_tx_nowait};
 use alloy_primitives::{Address, B256, Bytes, U256, hex};
 use alloy_signer_local::PrivateKeySigner;
 use alloy_sol_types::SolCall;
@@ -59,9 +59,9 @@ impl Relay {
     fn fee_ok(&self, fee: U256, what: &str) -> Result<(), String> {
         if fee < self.min_fee {
             return Err(format!(
-                "{what}: fee {} BOLT is below this relay's minimum of {} BOLT",
-                format_bolt(fee),
-                format_bolt(self.min_fee)
+                "{what}: fee {} nanite is below this relay's minimum of {} nanite",
+                format_nanite(fee),
+                format_nanite(self.min_fee)
             ));
         }
         Ok(())
@@ -141,11 +141,14 @@ impl borgchain_rpc::CallRelay for Relay {
     }
 }
 
-/// Sends `data` to `to` through the relay at `url` (`bolt_relay`); returns the transaction hash
+/// Sends `data` to `to` through the relay at `url` (`borgchain_relay`); returns the transaction hash
 /// and waits for it to be included.
 pub fn through_relay(url: &str, to: Address, data: Vec<u8>) -> anyhow::Result<B256> {
-    let hash: B256 =
-        serde_json::from_value(rpc(url, "bolt_relay", json!([to, hex::encode_prefixed(&data)]))?)?;
+    let hash: B256 = serde_json::from_value(rpc(
+        url,
+        "borgchain_relay",
+        json!([to, hex::encode_prefixed(&data)]),
+    )?)?;
     println!("relayed {hash}; waiting for inclusion…");
     crate::wallet::wait_receipt(url, hash)
 }

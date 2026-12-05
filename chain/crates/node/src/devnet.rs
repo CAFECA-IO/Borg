@@ -49,7 +49,7 @@ pub struct DevnetArgs {
     /// P2P options.
     #[command(flatten)]
     pub p2p: P2pArgs,
-    /// Borg patch: block hosting for `bolt_hostBlocks` / `bolt_getBlocks` (Vinculum objects).
+    /// Borg patch: block hosting for `borgchain_hostBlocks` / `borgchain_getBlocks` (Vinculum objects).
     #[arg(skip)]
     pub host: Option<Arc<dyn borgchain_rpc::BlockHost>>,
 }

@@ -38,15 +38,15 @@ pub struct RpcContext {
     /// When set (on non-producing nodes), `eth_sendRawTransaction` hands transactions to this
     /// forwarder instead of the local pool.
     pub forwarder: Option<Arc<dyn TxForwarder>>,
-    /// Block hosting for SwarmStorage deals (ADR 0014): `bolt_hostBlocks` / `bolt_getBlocks`.
+    /// Block hosting for SwarmStorage deals (ADR 0014): `borgchain_hostBlocks` / `borgchain_getBlocks`.
     /// `None`: the methods answer with an error (the node was started without `--rpc-storage`).
     pub host: Option<Arc<dyn BlockHost>>,
-    /// Submits signed actions of accounts without BOLT (`bolt_relay`, ADR 0011 / 0013): the
+    /// Submits signed actions of accounts without nanite (`borgchain_relay`, ADR 0011 / 0013): the
     /// node pays the gas and the action pays it a fee. `None`: relaying is off.
     pub relay: Option<Arc<dyn CallRelay>>,
 }
 
-/// Sends calls on behalf of others from the node's relay account (`bolt_relay`).
+/// Sends calls on behalf of others from the node's relay account (`borgchain_relay`).
 pub trait CallRelay: Send + Sync + std::fmt::Debug + 'static {
     /// Checks that `data` to `to` is a call this relay accepts (a known action paying at least
     /// its minimum fee) and would succeed, then sends it; returns the transaction hash.
@@ -329,7 +329,7 @@ pub fn module(ctx: RpcContext) -> RpcModule<RpcContext> {
         c.pool.add_raw(&raw, &HeadState(&r)).map_err(|e| err(-32000, e.to_string()))
     });
 
-    method!("bolt_hostBlocks", |p, c| -> RpcResult<bool> {
+    method!("borgchain_hostBlocks", |p, c| -> RpcResult<bool> {
         let (root, blocks): (String, Vec<(String, Bytes)>) = p.parse()?;
         let h =
             c.host.as_ref().ok_or_else(|| err(-32601, "block hosting is off (--rpc-storage)"))?;
@@ -337,7 +337,7 @@ pub fn module(ctx: RpcContext) -> RpcModule<RpcContext> {
             .map_err(|e| err(-32000, e))?;
         Ok(true)
     });
-    method!("bolt_getBlocks", |p, c| -> RpcResult<Vec<Bytes>> {
+    method!("borgchain_getBlocks", |p, c| -> RpcResult<Vec<Bytes>> {
         let mut seq = p.sequence();
         let cids: Vec<String> = seq.next()?;
         let deal: Option<u64> = seq.optional_next()?.flatten();
@@ -351,19 +351,19 @@ pub fn module(ctx: RpcContext) -> RpcModule<RpcContext> {
         Ok(got.into_iter().map(Bytes::from).collect())
     });
 
-    method!("bolt_relay", |p, c| -> RpcResult<B256> {
+    method!("borgchain_relay", |p, c| -> RpcResult<B256> {
         let (to, data): (Address, Bytes) = p.parse()?;
         let r = c.relay.as_ref().ok_or_else(|| err(-32601, "this node does not relay"))?;
         r.relay(to, data.to_vec()).map_err(|e| err(-32000, e))
     });
 
-    method!("bolt_verifierKeys", |p, c| -> RpcResult<Vec<Option<String>>> {
+    method!("borgchain_verifierKeys", |p, c| -> RpcResult<Vec<Option<String>>> {
         let (ids,): (Vec<u32>,) = p.parse()?;
         let h =
             c.host.as_ref().ok_or_else(|| err(-32601, "block hosting is off (--rpc-storage)"))?;
         Ok(h.verifier_keys(ids))
     });
-    method!("bolt_shareDispute", |p, c| -> RpcResult<bool> {
+    method!("borgchain_shareDispute", |p, c| -> RpcResult<bool> {
         let (job, input, output, reason, sig): (U64, String, String, String, Bytes) = p.parse()?;
         let h =
             c.host.as_ref().ok_or_else(|| err(-32601, "block hosting is off (--rpc-storage)"))?;

@@ -1,6 +1,6 @@
 [package]
 name = "borgchain-system"
-description = "Boltchain system contracts: artifacts, genesis deployment, ABI bindings, epoch hooks"
+description = "BorgChain system contracts: artifacts, genesis deployment, ABI bindings, epoch hooks"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

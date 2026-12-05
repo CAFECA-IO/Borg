@@ -53,7 +53,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y cmake
       - run: cargo fmt --all --check
         working-directory: chain
-      - run: cargo clippy -p borg-protocol -p borg-node -p bolt-exec -p bolt-txpool -p bolt-rpc -p bolt-chain --all-targets -- -D warnings
+      - run: cargo clippy -p borg-protocol -p borg-node -p borgchain-exec -p borgchain-txpool -p borgchain-rpc -p borgchain-chain --all-targets -- -D warnings
         working-directory: chain
       - run: cargo test --workspace
         working-directory: chain

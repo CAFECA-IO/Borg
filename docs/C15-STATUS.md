@@ -24,7 +24,7 @@
   - 兩段式提交：`promise(keccak256(單元 ‖ 貢獻者))`、`claim(倉庫, 單元, commit)`；單元屬於最早承諾的貢獻者。
   - drone 的 `createRepo`、`setRefs`、`promise`、`claim` 計入每日免費配額（CHAIN §4.3）。
 - **物件**：git SHA-256 物件就是 IPFS 區塊，CID 為 `CIDv1(raw, sha2-256(物件))`，任何人都能用 commit 檢查區塊。
-  開發節點以 `bolt_hostBlocks`／`bolt_getBlocks` 保存在 `<datadir>/objects/`（`borg-node/src/objects.rs`），每個區塊對照 CID 檢查。
+  開發節點以 `borgchain_hostBlocks`／`borgchain_getBlocks` 保存在 `<datadir>/objects/`（`borg-node/src/objects.rs`），每個區塊對照 CID 檢查。
   對上游的修改只有 `devnet.rs` 的 `DevnetArgs.host`（`PATCHES.md`）。
 - **`git-remote-borg`**（`crates/borg-vinculum`）：`borg://<擁有者>/<名稱>`。
   - SHA-1 ↔ SHA-256：只替換物件內的 id（tree 項目、commit 的 tree／parent、tag 的 object），其餘逐位元組保留，所以 SHA-1 倉庫拿回的 commit id 與推送時相同。宣告 `object-format`，SHA-256 倉庫也能直接用。

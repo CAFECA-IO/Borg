@@ -21,7 +21,7 @@
 R=http://127.0.0.1:8545
 # 0. 附帶資料與映像
 borgchain collateral update --simulated --wallet me.json --rpc $R
-borgchain image register --wallet me.json --name bolt-art --source <原始碼 CID> --build "nix build .#bolt-art"
+borgchain image register --wallet me.json --name borgchain-art --source <原始碼 CID> --build "nix build .#borgchain-art"
 borgchain image measure --wallet me.json --image 1 --kind tdx --simulate
 
 # 1. 執行者：啟動（模擬的）執行環境，登記機器並報價
@@ -33,14 +33,14 @@ borgchain enclave bond --wallet op.json deposit 64
 borgchain lease offers
 borgchain lease create --wallet me.json --machine 1 --image 1 --agent agent.tar --hours 24 --min-bond 32
 
-# 3. 執行者啟用（經中繼代送，執行者不需要 BOLT）
+# 3. 執行者啟用（經中繼代送，執行者不需要 nanite）
 borgchain enclave activate --lease 1 --runtime http://127.0.0.1:9100 --relay $R
 
 # 4. 租用者在本機驗證後交付秘密
 borgchain lease verify 1 --simulated
 borgchain lease deliver 1 --file api-key.txt
 
-# 5. 給 Agent 一個限權錢包：每日 1 BOLT、單筆 0.1 BOLT、只能付給指定合約
+# 5. 給 Agent 一個限權錢包：每日 1 nanite、單筆 0.1 nanite、只能付給指定合約
 borgchain lease wallet --wallet me.json --lease 1 --daily 1 --per-tx 0.1 --target 0x…
 ```
 
@@ -53,15 +53,15 @@ T2（TPM）機器把 `--kind tdx` 換成 `--kind tpm`：登記與啟用都會進
 | 登記機器 | `machineBinding(執行者)` ‖ 0 | `machineBinding(執行者)` |
 | 啟用租約 | `enclaveBinding(租約, S, E)` ‖ Agent 包雜湊 | `keccak256(enclaveBinding ‖ Agent 包雜湊)` |
 
-- `machineBinding = keccak256(abi.encode("boltchain/machine/v1" 的雜湊, chainId, EnclaveLease, 執行者))`
-- `enclaveBinding = keccak256(abi.encode("boltchain/enclave/v1" 的雜湊, chainId, EnclaveLease, 租約, S, E, nonce))`，nonce 每次建立或搬家時重新產生，舊證明不能重播。
+- `machineBinding = keccak256(abi.encode("borgchain/machine/v1" 的雜湊, chainId, EnclaveLease, 執行者))`
+- `enclaveBinding = keccak256(abi.encode("borgchain/enclave/v1" 的雜湊, chainId, EnclaveLease, 租約, S, E, nonce))`，nonce 每次建立或搬家時重新產生，舊證明不能重播。
 - 機器 ID：TDX 是 `keccak256(PPID)`，TPM 是 `keccak256(EK 的 SubjectPublicKeyInfo)`，在鏈上公開，一台機器只能屬於一個執行者。
 - 映像量測值：TDX 是 `keccak256(MRTD ‖ RTMR0 ‖ RTMR1 ‖ RTMR2)`；TPM 是 `keccak256(abi.encode(uint32 PCR 遮罩, bytes32[] PCR 值))`，預設 PCR 0–7 與 11。
 
 ## 檢查點、計費與罰沒
 
 - 檢查點由 enclave 的金鑰 S 簽名（EIP-191），內容是 `(租約, 版本, 狀態根, 狀態 CID 雜湊, 最近看到的 blockhash)`；版本必須遞增，所以舊狀態重啟送不上鏈。
-- 距上次付款滿 1 小時後的第一個檢查點付一小時；收入先扣 20% 累積押金（到 64 BOLT 為止）。每個檢查點與啟用付租約的中繼費給代送者。
+- 距上次付款滿 1 小時後的第一個檢查點付一小時；收入先扣 20% 累積押金（到 64 nanite 為止）。每個檢查點與啟用付租約的中繼費給代送者。
 - 同一把 S 對同一版本簽出兩份不同的狀態（上鏈或中間檢查點都算）：任何人都能把兩份簽名送進 `reportEquivocation`，執行者押金全部罰沒（一半給檢舉人、一半燒掉），機器列入黑名單。
 - 平台降級（Intel 發布新的 TCB 等級、PCK 憑證被撤銷）：任何人都能 `lease recheck`，租約標成降級後不再付款，租用者可以立刻搬家。
 - 搬家：租約還在等待、已降級、執行者宣告退出（24 小時通知期）或被罰沒，或 2 小時沒有檢查點時，租用者可以 `lease migrate` 到另一台機器；版本號延續，舊的 S 立刻失效。
@@ -69,13 +69,13 @@ T2（TPM）機器把 `--kind tdx` 換成 `--kind tpm`：登記與啟用都會進
 ## 驗證小組（T2 與之後的 SNP）
 
 - `EnclaveLease` 有待審的請求時，每一塊都把它們交給當期的驗證小組（從委員會抽出，挖礦階段從質押者抽出；每個 epoch 一組）。
-- 小組成員從機器登記的端點取得證明包（`GET /attest/evidence/<sha256>`，與鏈上的雜湊比對），用 `bolt-attest` 驗證 EK 憑證鏈、AK 屬性、quote 簽章、事件記錄重播出的 PCR，再送 TPM2 MakeCredential 挑戰（`POST /attest/challenge`），只有持有該 EK 的 TPM 能解開。
+- 小組成員從機器登記的端點取得證明包（`GET /attest/evidence/<sha256>`，與鏈上的雜湊比對），用 `nanite-attest` 驗證 EK 憑證鏈、AK 屬性、quote 簽章、事件記錄重播出的 PCR，再送 TPM2 MakeCredential 挑戰（`POST /attest/challenge`），只有持有該 EK 的 TPM 能解開。
 - 結果以 BLS 簽章投票（`AttestVote`），超過三分之二同意的憑證（`AttestCert`）由出塊者放進區塊，鏈驗證後呼叫 `recordAttestation`。
 - 驗證者需要 TPM 廠商的根憑證（`--tpm-roots`）；沒有設定就棄權。開發鏈另外信任模擬的廠商。
 
 ## 已知限制（第一期）
 
-- `bolt-art` 映像（真正的 TDX 機密 VM 與 T2 開機映像）尚未建置，要等三款裝置的實機確認（ADR 0013 第 10 節第零期）。目前只有模擬執行環境。
+- `borgchain-art` 映像（真正的 TDX 機密 VM 與 T2 開機映像）尚未建置，要等三款裝置的實機確認（ADR 0013 第 10 節第零期）。目前只有模擬執行環境。
 - 只支援 RSA EK；ECC EK 的 MakeCredential 尚未實作。
 - TPM 廠商根憑證沒有內建清單，需要驗證者自行提供。
 - 提交一份 Intel TCB Info 約 1,500 萬 gas，接近單筆交易上限 16,777,216（EIP-7825）；Intel 的 TCB 等級再多幾級就會超過，需要再優化 JSON 解析。

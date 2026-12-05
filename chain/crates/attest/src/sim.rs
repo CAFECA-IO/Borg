@@ -4,7 +4,7 @@
 //! extension; root CA → TCB signing certificate for TCB info and QE identity; CRLs) under a
 //! test root generated from a seed. A development chain's genesis installs that root in
 //! `TeeCollateral` instead of Intel's (`devTeeRoot`), so quotes made here verify there. Names
-//! say "Boltchain Simulated", never Intel.
+//! say "BorgChain Simulated", never Intel.
 
 use crate::{
     der::{Point, pem_encode},
@@ -41,7 +41,7 @@ pub const NEXT_UPDATE: &str = "2049-01-01T00:00:00Z";
 fn key(seed: &[u8], label: &str) -> SigningKey {
     let mut ctr = 0u8;
     loop {
-        let k = sha256(&[b"boltchain/attest/sim", seed, label.as_bytes(), &[ctr]]);
+        let k = sha256(&[b"borgchain/attest/sim", seed, label.as_bytes(), &[ctr]]);
         if let Ok(s) = SigningKey::from_slice(&k) {
             return s;
         }
@@ -64,7 +64,7 @@ fn params(cn: &str, serial: u64, ca: Option<u8>) -> CertificateParams {
     let mut p = CertificateParams::default();
     let mut dn = DistinguishedName::new();
     dn.push(DnType::CommonName, cn);
-    dn.push(DnType::OrganizationName, "Boltchain Simulated TEE");
+    dn.push(DnType::OrganizationName, "BorgChain Simulated TEE");
     dn.push(DnType::CountryName, "TW");
     p.distinguished_name = dn;
     p.not_before = date_time_ymd(2020, 1, 1);
@@ -205,15 +205,15 @@ impl SimIntel {
     pub fn new(seed: &[u8]) -> Self {
         let root_key = key(seed, "root");
         let root_kp = keypair(&root_key);
-        let root = params("Boltchain Simulated TEE Root CA", 1, Some(u8::MAX))
+        let root = params("BorgChain Simulated TEE Root CA", 1, Some(u8::MAX))
             .self_signed(&root_kp)
             .expect("root");
         let platform_kp = keypair(&key(seed, "platform"));
-        let platform_ca = params("Boltchain Simulated PCK Platform CA", 2, Some(0))
+        let platform_ca = params("BorgChain Simulated PCK Platform CA", 2, Some(0))
             .signed_by(&platform_kp, &root, &root_kp)
             .expect("platform CA");
         let tcb_key = key(seed, "tcb");
-        let tcb = params("Boltchain Simulated TCB Signing", 3, None)
+        let tcb = params("BorgChain Simulated TCB Signing", 3, None)
             .signed_by(&keypair(&tcb_key), &root, &root_kp)
             .expect("TCB signing");
         Self {
@@ -230,7 +230,7 @@ impl SimIntel {
 
     /// The development PKI every dev chain trusts (`borgchain genesis make-dev`).
     pub fn dev() -> Self {
-        Self::new(b"boltchain-dev")
+        Self::new(b"borgchain-dev")
     }
 
     /// The root public key.
@@ -291,7 +291,7 @@ impl SimIntel {
 
     /// The simulated quoting enclave's MRSIGNER.
     pub fn qe_mrsigner() -> [u8; 32] {
-        sha256(&[b"boltchain simulated quoting enclave"])
+        sha256(&[b"borgchain simulated quoting enclave"])
     }
 
     /// TD_QE identity, with evaluation number `evaluation`.
@@ -347,7 +347,7 @@ impl SimIntel {
         let pck_key = key(&self.seed, &format!("{label}/pck"));
         let ppid: [u8; 16] =
             sha256(&[&self.seed, label.as_bytes(), b"ppid"])[..16].try_into().unwrap();
-        let mut p = params("Boltchain Simulated PCK Certificate", 1000 + id, None);
+        let mut p = params("BorgChain Simulated PCK Certificate", 1000 + id, None);
         p.custom_extensions = vec![CustomExtension::from_oid_content(
             &SGX,
             sgx_extension(&ppid, &COMP_SVN, PCESVN, &FMSPC),

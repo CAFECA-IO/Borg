@@ -1,6 +1,6 @@
 [package]
 name = "borgchain-txpool"
-description = "Transaction pool with Boltchain admission rules"
+description = "Transaction pool with BorgChain admission rules"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

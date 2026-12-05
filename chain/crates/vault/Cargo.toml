@@ -1,6 +1,6 @@
 [package]
 name = "borgchain-vault"
-description = "Boltchain Vault: files split, encrypted and erasure-coded for IPFS, readable only by their recipients (ADR 0011)"
+description = "BorgChain Vault: files split, encrypted and erasure-coded for IPFS, readable only by their recipients (ADR 0011)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

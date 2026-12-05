@@ -23,10 +23,10 @@ use std::{collections::HashMap, sync::Arc};
 const INDEX_HTML: &str = include_str!("explorer/index.html");
 /// Evidence verification library (issue #1), used by the page and as its hashing Worker.
 const VERIFY_JS: &str = include_str!("explorer/verify.js");
-/// bolt-vault for the browser (`scripts/build-vault-wasm.sh`): compute jobs are sealed and
+/// borgchain-vault for the browser (`scripts/build-vault-wasm.sh`): compute jobs are sealed and
 /// opened in the page.
-const VAULT_JS: &str = include_str!("explorer/vault/bolt_vault.js");
-const VAULT_WASM: &[u8] = include_bytes!("explorer/vault/bolt_vault_bg.wasm");
+const VAULT_JS: &str = include_str!("explorer/vault/borgchain_vault.js");
+const VAULT_WASM: &[u8] = include_bytes!("explorer/vault/borgchain_vault_bg.wasm");
 
 /// The page, with the library's URL versioned by its content (`/verify.js?v=<hash>`), so a
 /// cached old library is never used with a new page.
@@ -210,10 +210,10 @@ impl Explorer {
         if path == "/verify.js" {
             return Some((200, "text/javascript; charset=utf-8", VERIFY_JS.as_bytes().to_vec()));
         }
-        if path == "/vault/bolt_vault.js" {
+        if path == "/vault/borgchain_vault.js" {
             return Some((200, "text/javascript; charset=utf-8", VAULT_JS.as_bytes().to_vec()));
         }
-        if path == "/vault/bolt_vault_bg.wasm" {
+        if path == "/vault/borgchain_vault_bg.wasm" {
             return Some((200, "application/wasm", VAULT_WASM.to_vec()));
         }
         let api = path.strip_prefix("/api/")?;
@@ -364,8 +364,8 @@ impl Explorer {
                 "checkpointStreak": phase.checkpoint_streak,
                 "posStreak": phase.streak,
                 "streakRequired": streak,
-                "checkpoint": { "stakers": cp_stakers, "stakeBolt": cp_stake },
-                "pos": { "stakers": pos_stakers, "stakeBolt": pos_stake },
+                "checkpoint": { "stakers": cp_stakers, "stakeNanite": cp_stake },
+                "pos": { "stakers": pos_stakers, "stakeNanite": pos_stake },
             },
             "addressIndexFrom": r.address_index_from().map_err(internal)?,
             "historyBase": r.base().map_err(internal)?,
@@ -1272,7 +1272,7 @@ mod tests {
             assert_eq!((s, ct), (200, "text/html; charset=utf-8"), "{page}");
         }
         let (s, ct, wasm) =
-            ex.respond("GET /vault/bolt_vault_bg.wasm HTTP/1.1\r\n\r\n", &[]).unwrap();
+            ex.respond("GET /vault/borgchain_vault_bg.wasm HTTP/1.1\r\n\r\n", &[]).unwrap();
         assert_eq!((s, ct), (200, "application/wasm"));
         assert!(wasm.starts_with(b"\0asm"));
         let (_, v) = get(&ex, "/api/compute");

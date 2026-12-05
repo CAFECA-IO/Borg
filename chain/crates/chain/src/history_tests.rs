@@ -1,7 +1,7 @@
 //! History (ADR 0009): epoch indexes recorded on chain, audit tasks, panel certificates, storage
 //! rewards and penalties, on a dev chain with genesis validators (keys `dev_key(0..7)`).
 
-use super::epoch_tests::{balance, bolt, cert_for, genesis, produce, view};
+use super::epoch_tests::{balance, cert_for, genesis, nanite, produce, view};
 use super::*;
 use borgchain_consensus::{AuditCert, AuditVote};
 use borgchain_primitives::bls::dev_key;
@@ -93,7 +93,7 @@ fn epoch_indexes_audits_and_storage_rewards() {
     assert!(env2.audits.is_empty());
     drop(r);
 
-    // Block 13 settles epoch 2: the storage reward (1 BOLT per block of the epoch) goes to the pass.
+    // Block 13 settles epoch 2: the storage reward (1 nanite per block of the epoch) goes to the pass.
     let before = view(&chain, REWARDS, IRewardDistributor::rewardsCall { id: pass_provider });
     let supply = view(&chain, REWARDS, IRewardDistributor::supplyCall {});
     while chain.head().unwrap().number < 3 * L + 1 {
@@ -109,7 +109,7 @@ fn epoch_indexes_audits_and_storage_rewards() {
         "storage reward {gained} of {storage}"
     );
     let _ = balance;
-    let _ = bolt;
+    let _ = nanite;
 }
 
 #[test]
@@ -175,7 +175,7 @@ fn a_new_node_starts_from_a_snapshot_and_follows() {
     let mut nonce = 0;
     let mut transfer = |to: u8| {
         nonce += 1;
-        vec![call_tx(&s, nonce - 1, Address::repeat_byte(to), bolt(1), vec![])]
+        vec![call_tx(&s, nonce - 1, Address::repeat_byte(to), nanite(1), vec![])]
     };
     // Epochs 0 and 1 (blocks 1..=8), with transfers so bodies have chunks.
     while a.head().unwrap().number < 2 * L {

@@ -34,7 +34,7 @@ pub struct SeedRng {
 impl SeedRng {
     /// The stream for `seed`.
     pub fn new(seed: &[u8]) -> Self {
-        Self { seed: sha256(&[b"boltchain/attest/rng", seed]), counter: 0, buf: Vec::new() }
+        Self { seed: sha256(&[b"borgchain/attest/rng", seed]), counter: 0, buf: Vec::new() }
     }
 }
 
@@ -70,7 +70,7 @@ fn p256_key(seed: &[u8], label: &str) -> SigningKey {
     let mut ctr = 0u8;
     loop {
         if let Ok(k) =
-            SigningKey::from_slice(&sha256(&[b"boltchain/tpm-sim", seed, label.as_bytes(), &[ctr]]))
+            SigningKey::from_slice(&sha256(&[b"borgchain/tpm-sim", seed, label.as_bytes(), &[ctr]]))
         {
             return k;
         }
@@ -81,7 +81,7 @@ fn p256_key(seed: &[u8], label: &str) -> SigningKey {
 fn name(cn: &str) -> DistinguishedName {
     let mut dn = DistinguishedName::new();
     dn.push(DnType::CommonName, cn);
-    dn.push(DnType::OrganizationName, "Boltchain Simulated TPM");
+    dn.push(DnType::OrganizationName, "BorgChain Simulated TPM");
     dn.push(DnType::CountryName, "TW");
     dn
 }
@@ -104,7 +104,7 @@ impl SimTpmCa {
         let k = p256_key(seed, "vendor-root");
         let key = KeyPair::try_from(k.to_pkcs8_der().expect("pkcs8").as_bytes()).expect("key");
         let mut p = CertificateParams::default();
-        p.distinguished_name = name("Boltchain Simulated TPM Root CA");
+        p.distinguished_name = name("BorgChain Simulated TPM Root CA");
         p.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
         p.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
         p.not_before = date_time_ymd(2020, 1, 1);
@@ -116,7 +116,7 @@ impl SimTpmCa {
 
     /// The CA development chains' verifier panels trust.
     pub fn dev() -> Self {
-        Self::new(b"boltchain-dev")
+        Self::new(b"borgchain-dev")
     }
 
     /// Root certificate (DER).
@@ -150,7 +150,7 @@ impl SoftTpm {
         let ek_kp =
             KeyPair::try_from(ek.to_pkcs8_der().expect("pkcs8").as_bytes()).expect("EK key pair");
         let mut p = CertificateParams::default();
-        p.distinguished_name = name("Boltchain Simulated EK");
+        p.distinguished_name = name("BorgChain Simulated EK");
         p.is_ca = IsCa::ExplicitNoCa;
         p.key_usages = vec![KeyUsagePurpose::KeyEncipherment];
         p.not_before = date_time_ymd(2020, 1, 1);

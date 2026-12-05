@@ -2,7 +2,7 @@
 //! sync (start from a snapshot instead of genesis), pruning with history shards, SwarmStorage
 //! deals (hosting a user's blocks, keeping the deals assigned to this node) and storage audits.
 //!
-//! Messages travel on the `/bolt/<chain>/storage` gossip topic: a tag byte, then the payload
+//! Messages travel on the `/borgchain/<chain>/storage` gossip topic: a tag byte, then the payload
 //! (a dag-cbor [`SnapshotAnnounce`] or [`DealAnnounce`], or an encoded [`AuditVote`]).
 
 use alloy_consensus::Header;
@@ -62,7 +62,7 @@ pub struct VerifierKey {
 
 /// The message a validator signs to publish its verifier key.
 pub fn verifier_key_msg(chain_id: u64, id: u32, key: &[u8]) -> Vec<u8> {
-    [b"boltchain/verifier-key/v1".as_slice(), &chain_id.to_be_bytes(), &id.to_be_bytes(), key]
+    [b"borgchain/verifier-key/v1".as_slice(), &chain_id.to_be_bytes(), &id.to_be_bytes(), key]
         .concat()
 }
 
@@ -70,11 +70,11 @@ pub fn verifier_key_msg(chain_id: u64, id: u32, key: &[u8]) -> Vec<u8> {
 pub fn verifier_vault_key(
     bls: &BlsSecretKey,
 ) -> (borgchain_vault::SecretKey, borgchain_vault::PublicKey) {
-    let ikm = keccak256([b"boltchain/verifier-key/v1".as_slice(), &bls.to_bytes()].concat());
+    let ikm = keccak256([b"borgchain/verifier-key/v1".as_slice(), &bls.to_bytes()].concat());
     borgchain_vault::SecretKey::derive(ikm.as_slice())
 }
 
-/// The disputed job's files re-encrypted for the verifier panel (bolt-vault envelopes that add
+/// The disputed job's files re-encrypted for the verifier panel (borgchain-vault envelopes that add
 /// the panel members as recipients), signed by the job's requester.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DisputeShare {
@@ -99,7 +99,7 @@ impl DisputeShare {
     pub fn digest(chain_id: u64, job: u64, input: &[u8], output: &[u8], reason: &[u8]) -> B256 {
         keccak256(
             [
-                b"boltchain/dispute-share/v1".as_slice(),
+                b"borgchain/dispute-share/v1".as_slice(),
                 &chain_id.to_be_bytes(),
                 &job.to_be_bytes(),
                 keccak256(input).as_slice(),
@@ -297,11 +297,11 @@ pub struct DisputedJob {
     pub provider: alloy_primitives::Address,
     /// Model id.
     pub model: u64,
-    /// Input: bolt-vault envelope CID bytes.
+    /// Input: borgchain-vault envelope CID bytes.
     pub input: Vec<u8>,
-    /// Output: bolt-vault envelope CID bytes.
+    /// Output: borgchain-vault envelope CID bytes.
     pub output: Vec<u8>,
-    /// Requester's statement: bolt-vault envelope CID bytes.
+    /// Requester's statement: borgchain-vault envelope CID bytes.
     pub reason: Vec<u8>,
     /// Token counts the provider claimed.
     pub tokens_in: u64,
@@ -323,11 +323,11 @@ pub trait Judge: Send + Sync + std::fmt::Debug + 'static {
 }
 
 /// A [`Judge`] that runs an external command line (`--verifier-cmd`, run by `sh -c`): the job is
-/// passed in environment variables (`BOLT_JOB_ID`, `BOLT_EPOCH`, `BOLT_REQUESTER`,
-/// `BOLT_PROVIDER`, `BOLT_MODEL`, `BOLT_INPUT`, `BOLT_OUTPUT`, `BOLT_REASON` as CID strings,
-/// `BOLT_SHARED` (1 when those are the requester's re-encryptions for the panel),
-/// `BOLT_TOKENS_IN`, `BOLT_TOKENS_OUT`, `BOLT_VERIFIER_KEY` (hex X25519 secret key that opens the
-/// shared envelopes), `BOLT_RPC` (this node's JSON-RPC, for `bolt_getBlocks`)); its first output
+/// passed in environment variables (`BORGCHAIN_JOB_ID`, `BORGCHAIN_EPOCH`, `BORGCHAIN_REQUESTER`,
+/// `BORGCHAIN_PROVIDER`, `BORGCHAIN_MODEL`, `BORGCHAIN_INPUT`, `BORGCHAIN_OUTPUT`, `BORGCHAIN_REASON` as CID strings,
+/// `BORGCHAIN_SHARED` (1 when those are the requester's re-encryptions for the panel),
+/// `BORGCHAIN_TOKENS_IN`, `BORGCHAIN_TOKENS_OUT`, `BORGCHAIN_VERIFIER_KEY` (hex X25519 secret key that opens the
+/// shared envelopes), `BORGCHAIN_RPC` (this node's JSON-RPC, for `borgchain_getBlocks`)); its first output
 /// line decides: `fault`, `ok`, anything else abstains. `borgchain judge` is such a program.
 #[derive(Debug)]
 pub struct CommandJudge {
@@ -343,19 +343,19 @@ impl Judge for CommandJudge {
         let out = std::process::Command::new("sh")
             .arg("-c")
             .arg(&self.cmd)
-            .env("BOLT_SHARED", if job.shared { "1" } else { "0" })
-            .env("BOLT_VERIFIER_KEY", alloy_primitives::hex::encode(job.verifier_key))
-            .env("BOLT_RPC", &self.rpc)
-            .env("BOLT_JOB_ID", job.id.to_string())
-            .env("BOLT_EPOCH", job.epoch.to_string())
-            .env("BOLT_REQUESTER", job.requester.to_string())
-            .env("BOLT_PROVIDER", job.provider.to_string())
-            .env("BOLT_MODEL", job.model.to_string())
-            .env("BOLT_INPUT", cid(&job.input))
-            .env("BOLT_OUTPUT", cid(&job.output))
-            .env("BOLT_REASON", cid(&job.reason))
-            .env("BOLT_TOKENS_IN", job.tokens_in.to_string())
-            .env("BOLT_TOKENS_OUT", job.tokens_out.to_string())
+            .env("BORGCHAIN_SHARED", if job.shared { "1" } else { "0" })
+            .env("BORGCHAIN_VERIFIER_KEY", alloy_primitives::hex::encode(job.verifier_key))
+            .env("BORGCHAIN_RPC", &self.rpc)
+            .env("BORGCHAIN_JOB_ID", job.id.to_string())
+            .env("BORGCHAIN_EPOCH", job.epoch.to_string())
+            .env("BORGCHAIN_REQUESTER", job.requester.to_string())
+            .env("BORGCHAIN_PROVIDER", job.provider.to_string())
+            .env("BORGCHAIN_MODEL", job.model.to_string())
+            .env("BORGCHAIN_INPUT", cid(&job.input))
+            .env("BORGCHAIN_OUTPUT", cid(&job.output))
+            .env("BORGCHAIN_REASON", cid(&job.reason))
+            .env("BORGCHAIN_TOKENS_IN", job.tokens_in.to_string())
+            .env("BORGCHAIN_TOKENS_OUT", job.tokens_out.to_string())
             .output()
             .map_err(|e| tracing::warn!("verifier command: {e}"))
             .ok()?;

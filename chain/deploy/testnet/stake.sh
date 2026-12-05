@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# On every host: stake each validator key with <amount> BOLT from the host's mining account and
+# On every host: stake each validator key with <amount> nanite from the host's mining account and
 # publish the node as its history peer. Run once the accounts have mined enough.
 #
 #   stake.sh <hosts.txt> <amount-per-key> [ssh-key]
@@ -12,10 +12,10 @@ while read -r name target _rest; do
   echo "== $name"
   pre=""; [[ $target == root@* ]] || pre="sudo"
   ssh "${SSH_OPTS[@]}" "$target" "$pre bash -c '
-    B=/opt/boltchain/boltchain
-    \$B wallet balance --wallet /etc/boltchain/wallet.json
-    for k in /etc/boltchain/keys/v*.json; do
-      \$B wallet stake --wallet /etc/boltchain/wallet.json --key \$k --amount $AMOUNT || true
-      \$B wallet set-peer --wallet /etc/boltchain/wallet.json --key \$k --node-key /var/lib/boltchain/node.key || true
+    B=/opt/borgchain/borgchain
+    \$B wallet balance --wallet /etc/borgchain/wallet.json
+    for k in /etc/borgchain/keys/v*.json; do
+      \$B wallet stake --wallet /etc/borgchain/wallet.json --key \$k --amount $AMOUNT || true
+      \$B wallet set-peer --wallet /etc/borgchain/wallet.json --key \$k --node-key /var/lib/borgchain/node.key || true
     done'"
 done < "$HOSTS"

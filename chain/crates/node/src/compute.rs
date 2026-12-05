@@ -1,8 +1,8 @@
 //! `borgchain provider` and `borgchain job`: the AI compute market from the command line
 //! (ADR 0011).
 //!
-//! Files are bolt-vault envelopes on IPFS, handed to and fetched from the user's own node through
-//! `bolt_hostBlocks` / `bolt_getBlocks` (the node runs with `--rpc-storage`). Every account's
+//! Files are borgchain-vault envelopes on IPFS, handed to and fetched from the user's own node through
+//! `borgchain_hostBlocks` / `borgchain_getBlocks` (the node runs with `--rpc-storage`). Every account's
 //! vault key is derived from its account key (the same key `borgchain storage` uses), and a
 //! provider registers its public half in `ComputeMarket` so requesters can encrypt for it.
 //!
@@ -22,12 +22,12 @@
 //! then the requester's `job watch` (or `post --wait`) adds the provider as a recipient of the
 //! input (`shareInput`, no re-upload).
 //!
-//! A provider without BOLT signs its actions and hands them to a relay (`--relay <URL>`, a node
+//! A provider without nanite signs its actions and hands them to a relay (`--relay <URL>`, a node
 //! started with `--relay-wallet`), which pays the gas and is paid a fee from the job.
 
 use crate::{
     swarm::vault_key,
-    wallet::{format_bolt, load_wallet, parse_bolt, rpc, send_tx},
+    wallet::{format_nanite, load_wallet, parse_nanite, rpc, send_tx},
 };
 use alloy_primitives::{Address, B256, Bytes, U256, hex, keccak256};
 use alloy_signer_local::PrivateKeySigner;
@@ -80,7 +80,7 @@ fn state_name(s: u8) -> &'static str {
 #[derive(Debug, clap::Subcommand)]
 pub enum ProviderCmd {
     /// Register this account as a compute provider (publishes its encryption key). Needs a
-    /// little BOLT for gas.
+    /// little nanite for gas.
     Register {
         /// Account key file (receives the earnings).
         #[arg(long)]
@@ -115,10 +115,10 @@ pub enum ProviderCmd {
         /// `--min-price-in` / `--min-price-out`.
         #[arg(long)]
         open: bool,
-        /// Smallest price, in BOLT per 1,000 input tokens, of an open job to take.
+        /// Smallest price, in nanite per 1,000 input tokens, of an open job to take.
         #[arg(long, default_value = "0")]
         min_price_in: String,
-        /// Smallest price, in BOLT per 1,000 output tokens, of an open job to take.
+        /// Smallest price, in nanite per 1,000 output tokens, of an open job to take.
         #[arg(long, default_value = "0")]
         min_price_out: String,
         /// Top log-probabilities requested per output token and delivered with the answer
@@ -153,10 +153,10 @@ pub enum ProviderCmd {
 #[derive(Debug, Clone, Default, clap::Args)]
 pub struct RelayArgs {
     /// JSON-RPC URL of a relaying node (`--relay-wallet`): your actions are signed here and
-    /// submitted by it, so this account needs no BOLT.
+    /// submitted by it, so this account needs no nanite.
     #[arg(long, value_name = "URL")]
     pub relay: Option<String>,
-    /// Fee, in BOLT, offered to the relay per action (paid from the job when it settles; a
+    /// Fee, in nanite, offered to the relay per action (paid from the job when it settles; a
     /// registration fee is repaid from the first earnings).
     #[arg(long, default_value = "0.001")]
     pub relay_fee: String,
@@ -166,7 +166,7 @@ impl RelayArgs {
     /// `(relay URL, fee in wei)` when a relay is set.
     pub fn resolve(&self) -> Result<Option<(String, U256)>> {
         Ok(match &self.relay {
-            Some(u) => Some((u.clone(), parse_bolt(&self.relay_fee)?)),
+            Some(u) => Some((u.clone(), parse_nanite(&self.relay_fee)?)),
             None => None,
         })
     }
@@ -192,10 +192,10 @@ pub enum JobCmd {
         /// Request JSON file: `{"messages": [...]}` (OpenAI chat format, without `model`).
         #[arg(long)]
         input: Option<PathBuf>,
-        /// Price in BOLT per 1,000 input tokens.
+        /// Price in nanite per 1,000 input tokens.
         #[arg(long)]
         price_in: String,
-        /// Price in BOLT per 1,000 output tokens.
+        /// Price in nanite per 1,000 output tokens.
         #[arg(long)]
         price_out: String,
         /// Largest number of input tokens paid for.
@@ -266,7 +266,7 @@ pub enum JobCmd {
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
-    /// Dispute a delivery within its window (1 BOLT deposit, returned if the provider is found
+    /// Dispute a delivery within its window (1 nanite deposit, returned if the provider is found
     /// at fault).
     Dispute {
         /// Account key file (the requester).
@@ -354,12 +354,12 @@ pub fn seal_and_host(
         .map(|b| json!([to_ipld(&b.cid).to_string(), hex::encode_prefixed(&b.data)]))
         .collect();
     for chunk in blocks.chunks(64) {
-        rpc(url, "bolt_hostBlocks", json!([root.to_string(), chunk]))?;
+        rpc(url, "borgchain_hostBlocks", json!([root.to_string(), chunk]))?;
     }
     Ok(root)
 }
 
-/// Fetches (through the node) and decrypts the bolt-vault file named by envelope CID bytes.
+/// Fetches (through the node) and decrypts the borgchain-vault file named by envelope CID bytes.
 pub fn fetch_and_open(
     url: &str,
     envelope: &[u8],
@@ -370,7 +370,7 @@ pub fn fetch_and_open(
         let mut out = Vec::new();
         for chunk in cids.chunks(64) {
             let names: Vec<String> = chunk.iter().map(|c| c.to_string()).collect();
-            let v = rpc(url, "bolt_getBlocks", json!([names, null, root.to_string()]))?;
+            let v = rpc(url, "borgchain_getBlocks", json!([names, null, root.to_string()]))?;
             let got: Vec<Bytes> = serde_json::from_value(v)?;
             out.extend(got.into_iter().map(|b| b.to_vec()));
         }
@@ -787,7 +787,7 @@ pub fn reshare(
     to: &[borgchain_vault::PublicKey],
 ) -> Result<Cid> {
     let root = Cid::try_from(env).context("envelope CID")?;
-    let v = rpc(url, "bolt_getBlocks", json!([[root.to_string()], null, root.to_string()]))?;
+    let v = rpc(url, "borgchain_getBlocks", json!([[root.to_string()], null, root.to_string()]))?;
     let got: Vec<Bytes> = serde_json::from_value(v)?;
     let mut e = borgchain_vault::parse_envelope(got.first().context("envelope missing")?)?;
     let key = borgchain_vault::open_key(&e, sk)?;
@@ -801,7 +801,7 @@ pub fn reshare(
     let cid = to_ipld(&b.cid);
     rpc(
         url,
-        "bolt_hostBlocks",
+        "borgchain_hostBlocks",
         json!([cid.to_string(), [[cid.to_string(), hex::encode_prefixed(&b.data)]]]),
     )?;
     Ok(cid)
@@ -823,7 +823,7 @@ pub fn share_dispute(url: &str, s: &PrivateKeySigner, id: u64) -> Result<usize> 
     }
     let panel = call(url, IComputeMarket::panelCall { epoch: d.panelEpoch })?;
     let known: Vec<Option<String>> =
-        serde_json::from_value(rpc(url, "bolt_verifierKeys", json!([panel]))?)?;
+        serde_json::from_value(rpc(url, "borgchain_verifierKeys", json!([panel]))?)?;
     let missing = known.iter().filter(|k| k.is_none()).count();
     if missing > 0 {
         // Every member must be able to read the files, or its node abstains (keys are announced
@@ -856,7 +856,7 @@ pub fn share_dispute(url: &str, s: &PrivateKeySigner, id: u64) -> Result<usize> 
     let sig = alloy_signer::SignerSync::sign_hash_sync(s, &digest)?;
     rpc(
         url,
-        "bolt_shareDispute",
+        "borgchain_shareDispute",
         json!([
             format!("0x{id:x}"),
             input.to_string(),
@@ -1043,27 +1043,27 @@ fn count_tokens(backend: &str, text: &str) -> u64 {
     .unwrap_or_else(|| (text.chars().count() as u64).div_ceil(4))
 }
 
-/// Judges the disputed job described by the `BOLT_*` environment (see `CommandJudge`).
+/// Judges the disputed job described by the `BORGCHAIN_*` environment (see `CommandJudge`).
 pub fn judge(args: &JudgeArgs, env: &HashMap<String, String>) -> Result<Verdict> {
     let get = |k: &str| env.get(k).cloned().with_context(|| format!("{k} not set"));
     let abstain = |why: String| Ok(("abstain".to_string(), vec![why]));
-    if get("BOLT_SHARED")? != "1" {
+    if get("BORGCHAIN_SHARED")? != "1" {
         return abstain("the requester has not shared the files with the panel yet".into());
     }
-    let url = get("BOLT_RPC")?;
+    let url = get("BORGCHAIN_RPC")?;
     let backend = args.backend.trim_end_matches('/').to_owned();
     let models = parse_models(&args.models)?;
-    let model_id: u64 = get("BOLT_MODEL")?.parse()?;
+    let model_id: u64 = get("BORGCHAIN_MODEL")?.parse()?;
     let Some(model) = models.get(&model_id) else {
         return abstain(format!("model {model_id} is not served by this verifier"));
     };
-    let sk = borgchain_vault::SecretKey::from_bytes(&hex::decode(get("BOLT_VERIFIER_KEY")?)?)?;
+    let sk = borgchain_vault::SecretKey::from_bytes(&hex::decode(get("BORGCHAIN_VERIFIER_KEY")?)?)?;
     let cid = |k: &str| -> Result<Vec<u8>> { Ok(get(k)?.parse::<Cid>()?.to_bytes()) };
-    let input = match fetch_and_open(&url, &cid("BOLT_INPUT")?, &sk) {
+    let input = match fetch_and_open(&url, &cid("BORGCHAIN_INPUT")?, &sk) {
         Ok(i) => i,
         Err(e) => return abstain(format!("cannot read the input: {e:#}")),
     };
-    let output = match fetch_and_open(&url, &cid("BOLT_OUTPUT")?, &sk) {
+    let output = match fetch_and_open(&url, &cid("BORGCHAIN_OUTPUT")?, &sk) {
         Ok(o) => o,
         Err(e) => return abstain(format!("cannot read the output: {e:#}")),
     };
@@ -1101,7 +1101,7 @@ pub fn judge(args: &JudgeArgs, env: &HashMap<String, String>) -> Result<Verdict>
                 "the delivered log-probabilities do not spell the delivered answer".into(),
             );
         }
-        let claimed_out: u64 = get("BOLT_TOKENS_OUT")?.parse()?;
+        let claimed_out: u64 = get("BORGCHAIN_TOKENS_OUT")?.parse()?;
         if claimed_out > d.len() as u64 {
             return fault(
                 notes,
@@ -1116,7 +1116,7 @@ pub fn judge(args: &JudgeArgs, env: &HashMap<String, String>) -> Result<Verdict>
     let rerun =
         http_post_json(&format!("{backend}/v1/chat/completions"), &req, Duration::from_secs(900))?;
     if let Some(d) = &delivered_lp {
-        let claimed_in: u64 = get("BOLT_TOKENS_IN")?.parse()?;
+        let claimed_in: u64 = get("BORGCHAIN_TOKENS_IN")?.parse()?;
         let slack = |n: u64| (n as f64 * (1.0 + args.token_slack)).ceil() as u64 + 8;
         if let Some(p) = rerun["usage"]["prompt_tokens"].as_u64()
             && claimed_in > slack(p)
@@ -1140,8 +1140,8 @@ pub fn judge(args: &JudgeArgs, env: &HashMap<String, String>) -> Result<Verdict>
         };
     }
     let again = rerun["choices"][0]["message"]["content"].as_str().unwrap_or_default().to_owned();
-    let claimed_in: u64 = get("BOLT_TOKENS_IN")?.parse()?;
-    let claimed_out: u64 = get("BOLT_TOKENS_OUT")?.parse()?;
+    let claimed_in: u64 = get("BORGCHAIN_TOKENS_IN")?.parse()?;
+    let claimed_out: u64 = get("BORGCHAIN_TOKENS_OUT")?.parse()?;
     let slack = |n: u64| (n as f64 * (1.0 + args.token_slack)).ceil() as u64 + 8;
     if let Some(p) = rerun["usage"]["prompt_tokens"].as_u64()
         && claimed_in > slack(p)
@@ -1205,8 +1205,8 @@ pub fn run_provider(cmd: ProviderCmd) -> Result<()> {
             let mut p = Provider::new(s, &url, &backend, models).with_top_logprobs(top_logprobs);
             if open {
                 p = p.with_open(OpenPolicy {
-                    min_price_in: parse_bolt(&min_price_in)?,
-                    min_price_out: parse_bolt(&min_price_out)?,
+                    min_price_in: parse_nanite(&min_price_in)?,
+                    min_price_out: parse_nanite(&min_price_out)?,
                 });
             }
             if let Some((r, fee)) = relay.resolve()? {
@@ -1224,17 +1224,17 @@ pub fn run_provider(cmd: ProviderCmd) -> Result<()> {
             let limit = call(&url, IComputeMarket::jobLimitCall { p: address })?;
             let bal = call(&url, IComputeMarket::balanceOfCall { account: address })?;
             println!(
-                "{address}: {}registered, bond {} BOLT, job limit {} BOLT, {} jobs done, {} faults, balance {} BOLT{}",
+                "{address}: {}registered, bond {} nanite, job limit {} nanite, {} jobs done, {} faults, balance {} nanite{}",
                 if p.registered { "" } else { "not " },
-                format_bolt(p.bond),
-                format_bolt(limit),
+                format_nanite(p.bond),
+                format_nanite(limit),
                 p.jobsDone,
                 p.faults,
-                format_bolt(bal),
+                format_nanite(bal),
                 if p.debt.is_zero() {
                     String::new()
                 } else {
-                    format!(", debt {} BOLT", format_bolt(p.debt))
+                    format!(", debt {} nanite", format_nanite(p.debt))
                 }
             );
         }
@@ -1265,7 +1265,7 @@ pub fn run_provider(cmd: ProviderCmd) -> Result<()> {
                     } else {
                         let data = IComputeMarket::payoutCall { account: s.address() }.abi_encode();
                         submit(&url, &s, relay.as_ref(), data)?;
-                        println!("paid out {} BOLT", format_bolt(b));
+                        println!("paid out {} nanite", format_nanite(b));
                     }
                 }
                 None => withdraw(&url, &s)?,
@@ -1283,7 +1283,7 @@ fn withdraw(url: &str, s: &PrivateKeySigner) -> Result<()> {
     }
     let data = IComputeMarket::withdrawCall { to: s.address() }.abi_encode();
     send_tx(url, s, COMPUTE, U256::ZERO, data.into())?;
-    println!("withdrew {} BOLT", format_bolt(b));
+    println!("withdrew {} nanite", format_nanite(b));
     Ok(())
 }
 
@@ -1344,7 +1344,7 @@ pub fn post_job(url: &str, s: &PrivateKeySigner, job: &NewJob) -> Result<u64> {
         relayFee: 0,
     }
     .abi_encode();
-    println!("escrow {} BOLT", format_bolt(value));
+    println!("escrow {} nanite", format_nanite(value));
     let hash = send_tx(url, s, COMPUTE, value, data.into())?;
     Ok(first_indexed(url, hash, "JobPosted(uint256,address,address,uint64,bytes)")?.to::<u64>())
 }
@@ -1402,7 +1402,7 @@ pub fn watch_job(url: &str, s: &PrivateKeySigner, id: u64, poll: Duration) -> Re
 
 fn fetch_envelope(url: &str, env: &[u8]) -> Result<Vec<u8>> {
     let root = Cid::try_from(env).context("envelope CID")?;
-    let v = rpc(url, "bolt_getBlocks", json!([[root.to_string()], null, root.to_string()]))?;
+    let v = rpc(url, "borgchain_getBlocks", json!([[root.to_string()], null, root.to_string()]))?;
     let got: Vec<Bytes> = serde_json::from_value(v)?;
     Ok(got.into_iter().next().context("envelope missing")?.to_vec())
 }
@@ -1590,8 +1590,8 @@ pub fn run_job(cmd: JobCmd) -> Result<()> {
                 provider: provider.unwrap_or(Address::ZERO),
                 model,
                 request,
-                price_in: parse_bolt(&price_in)?,
-                price_out: parse_bolt(&price_out)?,
+                price_in: parse_nanite(&price_in)?,
+                price_out: parse_nanite(&price_out)?,
                 max_in,
                 max_out,
                 deadline: deadline * 60,
@@ -1624,17 +1624,17 @@ pub fn run_job(cmd: JobCmd) -> Result<()> {
             println!("job {id}: {}", state_name(j.state));
             println!("  requester {}, provider {}, model {}", j.requester, j.provider, j.model);
             println!(
-                "  price {} / {} BOLT per 1K tokens (in / out), escrow {} BOLT",
-                format_bolt(U256::from(j.priceIn)),
-                format_bolt(U256::from(j.priceOut)),
-                format_bolt(U256::from(j.escrow))
+                "  price {} / {} nanite per 1K tokens (in / out), escrow {} nanite",
+                format_nanite(U256::from(j.priceIn)),
+                format_nanite(U256::from(j.priceOut)),
+                format_nanite(U256::from(j.escrow))
             );
             if j.state >= state::DELIVERED {
                 println!(
-                    "  delivered {} input + {} output tokens, cost {} BOLT",
+                    "  delivered {} input + {} output tokens, cost {} nanite",
                     j.tokensIn,
                     j.tokensOut,
-                    format_bolt(cost(j.tokensIn, j.priceIn) + cost(j.tokensOut, j.priceOut))
+                    format_nanite(cost(j.tokensIn, j.priceIn) + cost(j.tokensOut, j.priceOut))
                 );
             }
             if j.state == state::DELIVERED {

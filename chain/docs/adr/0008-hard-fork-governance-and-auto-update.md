@@ -28,7 +28,7 @@
   - `changes`：新規則的程式碼路徑，以及可選的「不規則狀態變更」（在啟用區塊的系統呼叫之前，替換某個系統合約的程式碼或寫入 storage）。修正合約 bug 就是這樣做的。
 - **分叉 ID**（類似 EIP-2124）：`fork_id = crc32(genesis hash ‖ 已啟用的分叉高度…) ‖ 下一個分叉高度`。
   - P2P 握手時交換分叉 ID，規則不相容的節點不互連，避免在分叉點後互相丟無效區塊。
-  - 公告與 Bitswap 都在同一個協定命名空間下（`/bolt/<chain id>/…`），分叉 ID 納入協定版本字串。
+  - 公告與 Bitswap 都在同一個協定命名空間下（`/borgchain/<chain id>/…`），分叉 ID 納入協定版本字串。
 - **啟用前的提醒**：節點讀到網路上出現更新版本的分叉 ID（有 peer 宣告了本機不知道的下一個分叉）時，在日誌與 RPC 中持續提醒營運者升級。
 - **沒有「緊急」路徑。** 任何規則變更都要經過發布、營運者升級、到達啟用高度。發布時間與啟用高度之間的最短間隔是協定慣例（建議 ≥ 14 天），不是鏈上強制。
 
@@ -46,7 +46,7 @@
 + 簽章：發布簽署者的 ed25519 簽章（m-of-n）
 ```
 
-- 清單以 IPFS 發布（CID），透過 gossipsub `/bolt/<chain id>/release/1` 公告。二進位檔透過 Bitswap 取得，另附 HTTPS 鏡像。
+- 清單以 IPFS 發布（CID），透過 gossipsub `/borgchain/<chain id>/release/1` 公告。二進位檔透過 Bitswap 取得，另附 HTTPS 鏡像。
 - **可重現建置**：任何人都能從 `git_commit` 建出相同的 sha256 並自行驗證。CI 會附上建置證明。
 
 ### 節點設定：`--auto-update <off | notify | apply>`
@@ -54,7 +54,7 @@
 | 模式 | 行為 |
 | --- | --- |
 | `off` | 不接收發布公告 |
-| `notify`（**預設**） | 驗證清單並提醒營運者（日誌、RPC `bolt_pendingUpdate`），不下載也不安裝 |
+| `notify`（**預設**） | 驗證清單並提醒營運者（日誌、RPC `borgchain_pendingUpdate`），不下載也不安裝 |
 | `apply` | 驗證後下載、比對 sha256、放到 `datadir/updates/`，在安全時機以新版本重啟 |
 
 `apply` 模式的額外保護：
@@ -99,4 +99,4 @@
 - 系統合約不再經過 proxy，直接部署在 `0xB017…0001`（質押）、`…0002`（共識）、`…0003`（獎勵）、`…0005`（歷史）。ParamRegistry 整個移除，`…0004` 留空。合約沒有任何升級或暫停入口，所有管理函式只接受 system 地址；對應的測試會確認這些地址沒有程式碼、呼叫會失敗。
 - 參數：`committeeSize` 與最低 base fee 取自 genesis；gasLimit 由出塊者投票，每塊變動必須小於 parent 的 1/1024，並在 15M–60M 之內。節點以 `--gas-target` 設定自己要往哪個方向投。
 - 硬分叉表在 `crates/primitives/src/forks.rs`，目前是空的。不規則狀態變更在啟用區塊的系統呼叫之前套用（替換程式碼、寫入 storage），會記在該區塊的狀態變更裡。
-- 分叉 ID 依 EIP-2124 計算（CRC32 + 下一個分叉高度），放在 libp2p identify 的 agent 字串（`boltchain/<版本> fork/<id>`），而不是協定命名空間：這樣分叉啟用時不必換 gossip topic。規則不相容的 peer 會被斷線；peer 宣告了本機不知道的分叉時，節點會在日誌提醒升級。
+- 分叉 ID 依 EIP-2124 計算（CRC32 + 下一個分叉高度），放在 libp2p identify 的 agent 字串（`borgchain/<版本> fork/<id>`），而不是協定命名空間：這樣分叉啟用時不必換 gossip topic。規則不相容的 peer 會被斷線；peer 宣告了本機不知道的分叉時，節點會在日誌提醒升級。

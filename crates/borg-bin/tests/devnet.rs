@@ -32,7 +32,7 @@ fn free_port() -> u16 {
         .port()
 }
 
-/// OpenAI 相容的假 Locutus：先寫 hello.txt，再回報完成。
+/// OpenAI 相容的假 Locutus：還沒寫過就寫 hello.txt，寫過就回報完成。
 fn fake_locutus() -> (String, Arc<AtomicUsize>) {
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/v1", l.local_addr().unwrap());
@@ -54,8 +54,9 @@ fn fake_locutus() -> (String, Arc<AtomicUsize>) {
             }
             let mut body = vec![0; len];
             let _ = r.read_exact(&mut body);
-            let i = n2.fetch_add(1, Ordering::SeqCst);
-            let content = if i == 0 {
+            n2.fetch_add(1, Ordering::SeqCst);
+            // 依對話內容回覆，不依呼叫順序：drone 也會為自己的議程、財務反思呼叫模型。
+            let content = if !String::from_utf8_lossy(&body).contains("hi from the chain") {
                 r#"{"action":"write","path":"hello.txt","content":"hi from the chain"}"#
             } else {
                 r#"{"action":"done","summary":"wrote hello.txt"}"#

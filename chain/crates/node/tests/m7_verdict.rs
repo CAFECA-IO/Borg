@@ -214,7 +214,7 @@ async fn a_dispute_is_decided_by_the_verifier_panel() {
     let c0 = nodes[0].chain.clone();
 
     // A provider (validator 0's owner account, funded at genesis) registers; the requester posts
-    // a 2 BOLT job for it; the provider accepts and delivers.
+    // a 2 nanite job for it; the provider accepts and delivers.
     let provider = owner(0);
     let requester = funded();
     let reg = IComputeMarket::registerCall {
@@ -235,7 +235,7 @@ async fn a_dispute_is_decided_by_the_verifier_panel() {
         window: 3600,
         relayFee: 0,
     };
-    let bolt = U256::from(10u128.pow(18));
+    let nanite = U256::from(10u128.pow(18));
     let model = IModelRegistry::registerCall {
         name: "m".into(),
         weights: Bytes::from_static(b"w"),
@@ -245,7 +245,7 @@ async fn a_dispute_is_decided_by_the_verifier_panel() {
         vramMiB: 1,
     };
     submit(&nodes, &tx_to(&requester, 0, MODELS, U256::ZERO, model.abi_encode()));
-    submit(&nodes, &tx(&requester, 1, bolt * U256::from(2), post.abi_encode()));
+    submit(&nodes, &tx(&requester, 1, nanite * U256::from(2), post.abi_encode()));
     wait_until("job posted", 60, || {
         view(&c0, COMPUTE, IComputeMarket::jobCountCall {}) == U256::from(1)
     })
@@ -266,7 +266,7 @@ async fn a_dispute_is_decided_by_the_verifier_panel() {
 
     // The requester disputes; the next epoch's first block assigns a verifier panel.
     let dispute = IComputeMarket::disputeCall { id, reason: Bytes::from_static(b"reason-cid") };
-    submit(&nodes, &tx(&requester, 2, bolt, dispute.abi_encode()));
+    submit(&nodes, &tx(&requester, 2, nanite, dispute.abi_encode()));
     wait_until("panel assigned", 60, || {
         view(&c0, COMPUTE, IComputeMarket::disputesCall { id }).panelEpoch != 0
     })
@@ -282,8 +282,8 @@ async fn a_dispute_is_decided_by_the_verifier_panel() {
     })
     .await;
     let back = view(&c0, COMPUTE, IComputeMarket::balanceOfCall { account: requester.address() });
-    // Escrow (2 BOLT) and deposit (1 BOLT) come back; the provider had no bond to slash yet.
-    assert_eq!(back, bolt * U256::from(3));
+    // Escrow (2 nanite) and deposit (1 nanite) come back; the provider had no bond to slash yet.
+    assert_eq!(back, nanite * U256::from(3));
     // Every node reached the same state.
     let target = head(&nodes[0]) + 1;
     wait_until("nodes agree", 30, || nodes.iter().all(|n| head(n) >= target)).await;

@@ -7,13 +7,13 @@
     "gasLimit": 30000000,
     "minBaseFeeWei": 10000000,
     "pow": {
-      "algorithm": "randombolt",
+      "algorithm": "randomborg",
       "initialDifficulty": "0x40000",
       "blockSeconds": 12,
       "halfLifeSeconds": 3600
     }
   },
   "timestamp": 0,
-  "extraData": "0x426f6c74636861696e206465766e6574",
+  "extraData": "0x426f7267436861696e206465766e6574",
   "alloc": {}
 }

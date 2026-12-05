@@ -4,7 +4,7 @@
 //! write transaction is the final commit of each block (state, tries, block, history pruning).
 //!
 //! Blocks come in two kinds (ADR 0007): *mined* blocks until the epoch PoS starts in
-//! (`ConsensusRegistry.posEpoch`), sealed with RandomBOLT at the ASERT difficulty and chosen by
+//! (`ConsensusRegistry.posEpoch`), sealed with RandomBORG at the ASERT difficulty and chosen by
 //! total difficulty ([`pow`]); and blocks of the PoS committee afterwards, final once certified.
 
 use alloy_consensus::{Header, Transaction as _, TxEnvelope, transaction::SignerRecoverable};
@@ -174,8 +174,8 @@ impl Chain {
         }
         let pc = &genesis.config.pow;
         let algorithm = match pc.algorithm {
-            borgchain_primitives::genesis::PowAlgorithm::RandomBolt => {
-                borgchain_pow::Algorithm::RandomBolt
+            borgchain_primitives::genesis::PowAlgorithm::RandomBorg => {
+                borgchain_pow::Algorithm::RandomBorg
             }
             borgchain_primitives::genesis::PowAlgorithm::Keccak => borgchain_pow::Algorithm::Keccak,
         };
@@ -873,7 +873,7 @@ impl Chain {
         Ok(())
     }
 
-    /// Whether `header` is sealed under the RandomBOLT key of seed block `seed`.
+    /// Whether `header` is sealed under the RandomBORG key of seed block `seed`.
     fn check_seal(&self, header: &Header, seed: &B256) -> Result<()> {
         let key = borgchain_pow::key_for(seed);
         match self.pow.verify(&key, header) {

@@ -335,17 +335,20 @@ fn object_blocks_round_trip() {
     let cid = borgchain_ipld::sha256_cid(borgchain_ipld::RAW, &obj);
     assert!(
         n.rpc(
-            "bolt_hostBlocks",
+            "borgchain_hostBlocks",
             json!([cid.to_string(), [[cid.to_string(), Bytes::from(obj.clone())]]])
         )
         .is_ok()
     );
-    let got = n.rpc("bolt_getBlocks", json!([[cid.to_string()]])).unwrap();
+    let got = n.rpc("borgchain_getBlocks", json!([[cid.to_string()]])).unwrap();
     let b: Bytes = got[0].as_str().unwrap().parse().unwrap();
     assert_eq!(b.to_vec(), obj);
     let wrong = borgchain_ipld::sha256_cid(borgchain_ipld::RAW, b"other");
     let e = n
-        .rpc("bolt_hostBlocks", json!([wrong.to_string(), [[wrong.to_string(), Bytes::from(obj)]]]))
+        .rpc(
+            "borgchain_hostBlocks",
+            json!([wrong.to_string(), [[wrong.to_string(), Bytes::from(obj)]]]),
+        )
         .unwrap_err();
     assert!(e.contains("does not match"), "{e}");
     let _ = Address::ZERO;

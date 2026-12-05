@@ -1,19 +1,19 @@
 //! BorgChain proof of work (ADR 0007 §1).
 //!
-//! * **RandomBOLT**: RandomX with BorgChain's Argon2 salt (`third_party/randomx`), so Monero
+//! * **RandomBORG**: RandomX with BorgChain's Argon2 salt (`third_party/randomx`), so Monero
 //!   hashrate cannot be reused. Nodes verify in light mode (256 MiB cache, ~30 ms per hash on a
 //!   desktop CPU); miners may use fast mode (2 GiB dataset).
-//! * **Seal**: `pow = RandomBOLT(key, seal_hash ‖ nonce)` where `seal_hash` is the header hash
+//! * **Seal**: `pow = RandomBORG(key, seal_hash ‖ nonce)` where `seal_hash` is the header hash
 //!   with the nonce zeroed; valid if `pow ≤ 2²⁵⁶ / difficulty`.
 //! * **Key rotation**: the RandomX key of block `h` is the hash of block
 //!   [`seed_height`]`(h)`, which changes every [`SEED_EPOCH`] blocks with a [`SEED_LAG`] delay.
 //! * **Difficulty**: relative ASERT, see [`next_difficulty`].
 
 mod asert;
-mod randombolt;
+mod randomborg;
 
 pub use asert::{AsertParams, next_difficulty};
-pub use randombolt::{Hasher, Mode, PowError};
+pub use randomborg::{Hasher, Mode, PowError};
 
 use alloy_consensus::Header;
 use alloy_primitives::{B64, B256, U256, keccak256};
@@ -23,7 +23,7 @@ pub const SEED_EPOCH: u64 = 2048;
 /// Delay before a new key takes effect (so miners can prepare the dataset in advance).
 pub const SEED_LAG: u64 = 64;
 
-/// Height of the block whose hash keys RandomBOLT for block `height` (0 = genesis).
+/// Height of the block whose hash keys RandomBORG for block `height` (0 = genesis).
 pub fn seed_height(height: u64) -> u64 {
     if height <= SEED_EPOCH + SEED_LAG {
         0
@@ -39,7 +39,7 @@ pub fn seal_hash(header: &Header) -> B256 {
     h.hash_slow()
 }
 
-/// RandomBOLT input: `seal_hash ‖ nonce` (40 bytes).
+/// RandomBORG input: `seal_hash ‖ nonce` (40 bytes).
 pub fn pow_input(seal: &B256, nonce: u64) -> [u8; 40] {
     let mut buf = [0u8; 40];
     buf[..32].copy_from_slice(seal.as_slice());
@@ -64,8 +64,8 @@ pub fn work(difficulty: U256) -> U256 {
 /// Proof-of-work function of a chain.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Algorithm {
-    /// RandomBOLT (every public network).
-    RandomBolt,
+    /// RandomBORG (every public network).
+    RandomBorg,
     /// keccak256(key ‖ input): a fast stand-in for tests on dev chains.
     Keccak,
 }
@@ -78,22 +78,22 @@ pub struct Pow {
 }
 
 impl Pow {
-    /// Verification: RandomBOLT in light mode, one hasher shared by the whole process (each
+    /// Verification: RandomBORG in light mode, one hasher shared by the whole process (each
     /// cached key costs 256 MiB).
     pub fn light(algorithm: Algorithm) -> Self {
         static LIGHT: std::sync::OnceLock<std::sync::Arc<Hasher>> = std::sync::OnceLock::new();
-        let hasher = (algorithm == Algorithm::RandomBolt)
+        let hasher = (algorithm == Algorithm::RandomBorg)
             .then(|| LIGHT.get_or_init(|| std::sync::Arc::new(Hasher::new(Mode::Light))).clone());
         Self { algorithm, hasher }
     }
 
-    /// Mining: RandomBOLT in `mode` with its own hasher (fast mode allocates 2 GiB per key).
+    /// Mining: RandomBORG in `mode` with its own hasher (fast mode allocates 2 GiB per key).
     pub fn with_mode(algorithm: Algorithm, mode: Mode) -> Self {
         if mode == Mode::Light {
             return Self::light(algorithm);
         }
         let hasher =
-            (algorithm == Algorithm::RandomBolt).then(|| std::sync::Arc::new(Hasher::new(mode)));
+            (algorithm == Algorithm::RandomBorg).then(|| std::sync::Arc::new(Hasher::new(mode)));
         Self { algorithm, hasher }
     }
 
@@ -159,7 +159,7 @@ impl Pow {
 
 /// Keccak of the RandomX key material for `seed_block` (domain-separated).
 pub fn key_for(seed_block: &B256) -> B256 {
-    keccak256([b"boltchain/pow-key/v1".as_slice(), seed_block.as_slice()].concat())
+    keccak256([b"borgchain/pow-key/v1".as_slice(), seed_block.as_slice()].concat())
 }
 
 #[cfg(test)]

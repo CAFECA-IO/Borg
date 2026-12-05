@@ -5,7 +5,7 @@
 //!
 //! - a **stateful precompile** at [`ProtocolHooks::address`], available to transactions,
 //!   contracts, `eth_call` and `eth_estimateGas` (every EVM this crate and the RPC build uses
-//!   [`BoltPrecompiles`]);
+//!   [`BorgPrecompiles`]);
 //! - a **pre-EVM validation** of every transaction ([`ProtocolHooks::validate_tx`]), run by the
 //!   pool at admission and by the block executor before the EVM, which may also mark a
 //!   transaction as *free* (no gas price; the protocol's system-transaction quota);
@@ -185,18 +185,18 @@ pub fn installed() -> Option<&'static dyn ProtocolHooks> {
 
 /// Precompiles of every EVM this chain builds: Ethereum's, plus the protocol's when installed.
 #[derive(Debug, Clone)]
-pub struct BoltPrecompiles {
+pub struct BorgPrecompiles {
     inner: EthPrecompiles,
     warm: AddressSet,
 }
 
-impl Default for BoltPrecompiles {
+impl Default for BorgPrecompiles {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl BoltPrecompiles {
+impl BorgPrecompiles {
     /// Precompiles for [`crate::SPEC`].
     pub fn new() -> Self {
         let inner = EthPrecompiles::new(crate::SPEC);
@@ -213,7 +213,7 @@ impl BoltPrecompiles {
     }
 }
 
-impl<CTX> PrecompileProvider<CTX> for BoltPrecompiles
+impl<CTX> PrecompileProvider<CTX> for BorgPrecompiles
 where
     CTX: ContextTr<Cfg: Cfg<Spec = SpecId>>,
 {

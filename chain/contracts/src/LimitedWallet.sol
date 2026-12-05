@@ -17,8 +17,8 @@ interface ILeaseSigner {
 /// limited) and can revoke at any time. Storage is namespaced so it does not collide with other
 /// code the account may delegate to later.
 contract LimitedWallet {
-    /// keccak256("boltchain.limited-wallet.v1") - 1
-    bytes32 internal constant SLOT = 0x09d79b1c56cf8a94ff3e68a29cbe0e8216fc618d951fb1c06e33cdca68340d95;
+    /// keccak256("borgchain.limited-wallet.v1") - 1
+    bytes32 internal constant SLOT = 0x8811f2c9f4f7ef613c51cba6159d98e8185591ab0c35bc6371a88409420b1cae;
 
     struct Config {
         uint256 lease;
@@ -88,7 +88,7 @@ contract LimitedWallet {
 
     /// Digest the enclave key signs (EIP-191) for `executeSigned`.
     function executeDigest(Call[] calldata calls, uint64 nonce, uint256 deadline) public view returns (bytes32) {
-        bytes32 h = keccak256(abi.encode(keccak256("boltchain/wallet/v1"), block.chainid, address(this), calls, nonce, deadline));
+        bytes32 h = keccak256(abi.encode(keccak256("borgchain/wallet/v1"), block.chainid, address(this), calls, nonce, deadline));
         return keccak256(abi.encodePacked("\x19Ethereum Signed Message:\n32", h));
     }
 

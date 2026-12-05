@@ -4,14 +4,14 @@
 #
 # Usage: scripts/statetest.sh [fixtures-dir]
 #   FIXTURES_URL  override the fixtures tarball (default: EEST v5.4.0, the release M0 passed with)
-#   (default fixtures dir: ~/.cache/boltchain/eest-v5.4.0, outside target/ so build caches that
+#   (default fixtures dir: ~/.cache/borgchain/eest-v5.4.0, outside target/ so build caches that
 #   prune target/ cannot leave a hollow copy behind)
 #   REVME_VERSION revme version to install (must match the workspace revm major version)
 set -euo pipefail
 
 REVME_VERSION="${REVME_VERSION:-43.0.3}"
 FIXTURES_URL="${FIXTURES_URL:-https://github.com/ethereum/execution-spec-tests/releases/download/v5.4.0/fixtures_stable.tar.gz}"
-WORK="${1:-$HOME/.cache/boltchain/eest-v5.4.0}"
+WORK="${1:-$HOME/.cache/borgchain/eest-v5.4.0}"
 
 # revme has no --version flag: ask cargo which version is installed.
 if ! command -v revme >/dev/null || ! cargo install --list | grep -q "^revme v$REVME_VERSION:"; then

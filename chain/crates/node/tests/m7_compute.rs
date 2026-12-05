@@ -1,6 +1,6 @@
 //! ADR 0011 from the command-line side: on a dev PoS chain (7 genesis validators on 3 nodes),
-//! a model is registered and a provider without any BOLT registers through a relay (a node with
-//! `bolt_relay`) and serves jobs with an OpenAI-compatible backend (a mock here). A requester
+//! a model is registered and a provider without any nanite registers through a relay (a node with
+//! `borgchain_relay`) and serves jobs with an OpenAI-compatible backend (a mock here). A requester
 //! posts an encrypted prompt open to any provider; the provider takes it through the relay, the
 //! requester's watcher adds it as a recipient of the input, the provider runs it and delivers an
 //! encrypted result with per-token log-probabilities, and the requester reads it back and pays.
@@ -300,7 +300,7 @@ async fn a_prompt_is_served_by_a_provider_and_paid() {
     wait_until("block 1", 60, || nodes.iter().all(|n| head(n) >= 1)).await;
 
     let backend = mock_backend(|last| format!("echo: {last}"));
-    // A provider with no BOLT at all.
+    // A provider with no nanite at all.
     let provider = PrivateKeySigner::random();
     let requester = funded();
     let relayer = owner(0).address();
@@ -318,7 +318,7 @@ async fn a_prompt_is_served_by_a_provider_and_paid() {
             vramMiB: 1,
         };
         borgchain::wallet::send_tx(&req_rpc, &r2, MODELS, U256::ZERO, reg.abi_encode().into())?;
-        // The provider registers through the relay (0.001 BOLT, repaid from its first earnings).
+        // The provider registers through the relay (0.001 nanite, repaid from its first earnings).
         let relay = (relay_rpc.clone(), milli);
         register_provider(&prov_rpc, &p2, b"provider", Some(&relay))?;
         // The requester posts a prompt open to any provider, through its own node.
@@ -367,7 +367,7 @@ async fn a_prompt_is_served_by_a_provider_and_paid() {
     assert_eq!((j.state, j.tokensIn, j.tokensOut, j.provider), (5, 12, 3, provider.address()));
     let r = view(&c0, COMPUTE, IComputeMarket::relaysCall { id: U256::from(id) });
     assert_eq!((r.acceptRelayer, r.deliverRelayer), (relayer, relayer));
-    // Cost 12 × 1 / 1000 + 3 × 2 / 1000 = 0.018 BOLT: 0.002 to the relay for the acceptance and
+    // Cost 12 × 1 / 1000 + 3 × 2 / 1000 = 0.018 nanite: 0.002 to the relay for the acceptance and
     // the receipt, 0.001 repays the registration, 20% of the remaining 0.015 builds the bond.
     let cost = U256::from(18) * milli;
     let earned = cost - U256::from(3) * milli;
@@ -386,7 +386,7 @@ async fn a_prompt_is_served_by_a_provider_and_paid() {
     );
     assert!(
         nodes[0].chain.store().reader().unwrap().account(&provider.address()).unwrap().is_none(),
-        "the provider never held BOLT"
+        "the provider never held nanite"
     );
 
     // A second job, disputed by the requester.
@@ -414,7 +414,7 @@ async fn a_prompt_is_served_by_a_provider_and_paid() {
             }
             std::thread::sleep(std::time::Duration::from_secs(1));
         }
-        // The dispute: 1 BOLT deposit, reason encrypted for the requester only.
+        // The dispute: 1 nanite deposit, reason encrypted for the requester only.
         let (_, mine) = borgchain::swarm::vault_key(&r2);
         let reason =
             borgchain::compute::seal_and_host(&req_rpc, br#"{"reason": "wrong"}"#, "dispute.json", &[mine])?;

@@ -67,6 +67,10 @@ droned init --root ~/drone-t --owner 0xOWNER --chain devnet --chain-url http://1
 
 目前的 drone（2026-11-20）：`0xeb8f5df7…134c`（主人 `0x257f…9a44`），在 .147 的 `/home/borgeval/drone-t`（borgeval）；Locutus 用 L1（libp2p，`operator`）與 Strata 的 HTTP（`judge_only`）。平台指令 v1 已發布。不常駐：需要時 `bin/droned run --config droned.toml`，用完停掉。
 
+## 換創世（待做）
+
+CHAIN 0.42 改了網域標籤、p2p 主題、RPC 方法與合約（BorgChain 完整改名），新執行檔無法接續現在的網路。依主人決定，先讓測試網的 drone 照設計餓死（約 12-11），之後三台換新執行檔與新創世、重新設定信標委員會、託管金鑰、平台指令、Collective 模型與 Locutus（`docs/decisions/2026-12-05-borgchain.md`）。在那之前測試網照舊執行 CHAIN 0.40。
+
 ## 升級紀錄
 
 | 日期 | 版本 | 方式 |

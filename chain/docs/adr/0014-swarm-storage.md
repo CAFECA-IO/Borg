@@ -1,7 +1,7 @@
 # ADR 0014：SwarmStorage：付費保存使用者資料，抽查與歷史共用
 
 - 狀態：已採納並實作（2026-09-26）
-- 相關：ADR 0009（儲存層與抽查）、ADR 0011（bolt-vault）、ADR 0012（未質押存儲提供者）、ADR 0013（TEE Agent 的檢查點）
+- 相關：ADR 0009（儲存層與抽查）、ADR 0011（borgchain-vault）、ADR 0012（未質押存儲提供者）、ADR 0013（TEE Agent 的檢查點）
 
 ## 背景
 
@@ -13,17 +13,17 @@ ADR 0009 的儲存層只保存**鏈的歷史**：舊 epoch 由 16 位驗證者�
 
 新的系統合約 **`SwarmStorage`** 取代 `HistoryRegistry`，地址不變（`0xB017…0005`）：
 
-- 鏈的歷史是其中一種保存對象，由發行量付費（每塊 1 BOLT，ADR 0012，規則不變）。
+- 鏈的歷史是其中一種保存對象，由發行量付費（每塊 1 nanite，ADR 0012，規則不變）。
 - 使用者的**保存委託**（deal）是另一種，由使用者付費。
 - 兩者共用提供者名冊、抽查任務、驗證小組、認證與罰則。
 
-名稱沿用 CAFECA 的 SwarmStorage 專案：`bolt-vault` 已經取代它的 `file_operator.ts`，鏈上合約接手它的保存與付費。
+名稱沿用 CAFECA 的 SwarmStorage 專案：`borgchain-vault` 已經取代它的 `file_operator.ts`，鏈上合約接手它的保存與付費。
 
 ### 1. 提供者
 
 - 沿用 ADR 0012 的名冊：質押的驗證者（id < 2^31）與未質押的存儲提供者（id ≥ 2^31）。
 - 要承接使用者資料的提供者另外**開放報價**：`offerStorage(id, 容量 MiB, 最低單價)`，單價以「wei / GiB / epoch」計。可以隨時更改或關閉（`closeOffer`）；關閉只影響新的委託。
-- **接單上限**：未質押提供者承接的未付款項總額不得超過 `5 BOLT + 10 × 押金`（和 `ComputeMarket` 相同）；驗證者以質押擔保，不設上限。未質押提供者可以用 `depositBond` 自行增加押金。
+- **接單上限**：未質押提供者承接的未付款項總額不得超過 `5 nanite + 10 × 押金`（和 `ComputeMarket` 相同）；驗證者以質押擔保，不設上限。未質押提供者可以用 `depositBond` 自行增加押金。
 
 ### 2. 保存委託
 
@@ -50,7 +50,7 @@ ADR 0009 的儲存層只保存**鏈的歷史**：舊 epoch 由 16 位驗證者�
 
 - 每個副本（slot）記錄 `since`（開始的 epoch）與 `paidThrough`（已付到哪個 epoch，不含）。
 - 任何人都能呼叫 `claim(dealId, slot)`：付款到目前 epoch 為止（只付完整的 epoch），而且到委託結束為止。
-- 未質押提供者的收入先扣 20% 進押金（上限 64 BOLT），和歷史存儲獎勵相同；驗證者的收入直接給 owner。
+- 未質押提供者的收入先扣 20% 進押金（上限 64 nanite），和歷史存儲獎勵相同；驗證者的收入直接給 owner。
 - 委託結束後，任何人都能呼叫 `closeDeal`：替每個還在的副本付清款項，退回剩餘託管款，釋放提供者的容量。
 
 **委託者可以**：
@@ -76,7 +76,7 @@ ADR 0009 的儲存層只保存**鏈的歷史**：舊 epoch 由 16 位驗證者�
 
 dag-cbor，格式與 epoch 索引相同的分組方式：
 
-- 根節點 `{v: 1, size, count, groups, root}`：`size` 為總位元組、`count` 為區塊數、`groups` 為分組 CID、`root` 為應用層的入口（例如 `bolt-vault` 的 envelope CID）。
+- 根節點 `{v: 1, size, count, groups, root}`：`size` 為總位元組、`count` 為區塊數、`groups` 為分組 CID、`root` 為應用層的入口（例如 `borgchain-vault` 的 envelope CID）。
 - 每個分組是最多 1024 個區塊 CID 的清單。
 - 提供者要保存根節點、所有分組與所有區塊。抽查也會要根節點與分組，所以提供者不能只存資料區塊。
 
@@ -89,8 +89,8 @@ dag-cbor，格式與 epoch 索引相同的分組方式：
 ### 5. 節點
 
 - **託管使用者的區塊**：節點加上 `--rpc-storage` 後開放兩個 JSON-RPC 方法（任何連得到 RPC 的人都能往節點塞資料，所以 RPC 要綁在 localhost）：
-  - `bolt_hostBlocks(root, [[cid, data], …])`：逐一核對 CID 後存入本機，並把委託索引 `root` 記在 `<datadir>/hosted-deals.txt`。
-  - `bolt_getBlocks([cid, …], dealId?)`：從本機讀取，缺的向網路要（先問該委託的保存者）。
+  - `borgchain_hostBlocks(root, [[cid, data], …])`：逐一核對 CID 後存入本機，並把委託索引 `root` 記在 `<datadir>/hosted-deals.txt`。
+  - `borgchain_getBlocks([cid, …], dealId?)`：從本機讀取，缺的向網路要（先問該委託的保存者）。
 - **資料來源公告**：節點每 20 秒在 storage topic 上公告自己能提供的委託索引與自己的位址（`DealAnnounce`）：
   - 替使用者託管的委託，公告 3 天。
   - 自己保存、而且有副本還在寬限期的委託（新副本或替補副本需要取資料）。
@@ -98,9 +98,9 @@ dag-cbor，格式與 epoch 索引相同的分組方式：
 - **保存者**：每 2 秒巡檢自己（驗證者金鑰與 `--storage-account`）承接的副本，缺的區塊就先連上公告的來源，再向來源與其他副本要。
 - **審計者**：依任務種類探測（`taskKinds`）。
 - **CLI**（`borgchain storage`）：
-  - `put --wallet <帳戶> <檔案> --replicas N --epochs E --price <BOLT/GiB/epoch>`：以 `bolt-vault` 加密（收件人是由帳戶私鑰衍生的加密金鑰）、建立索引、交給本機節點並送出委託。節點要保持上線，直到保存者取完資料（約一個 epoch）。
+  - `put --wallet <帳戶> <檔案> --replicas N --epochs E --price <nanite/GiB/epoch>`：以 `borgchain-vault` 加密（收件人是由帳戶私鑰衍生的加密金鑰）、建立索引、交給本機節點並送出委託。節點要保持上線，直到保存者取完資料（約一個 epoch）。
   - `get --wallet <帳戶> <dealId> --out <檔案>`：取回並解密。
-  - `offer --wallet <帳戶> --id <提供者 id> --capacity <MiB> --price <BOLT/GiB/epoch>`（`--close` 關閉）、`deal <dealId>`、`settle`（領款或結束後結算）、`extend`、`cancel`、`withdraw`。
+  - `offer --wallet <帳戶> --id <提供者 id> --capacity <MiB> --price <nanite/GiB/epoch>`（`--close` 關閉）、`deal <dealId>`、`settle`（領款或結束後結算）、`extend`、`cancel`、`withdraw`。
 - **瀏覽器**：抽查任務顯示種類；委託任務的對象是委託編號、位置是委託內的區塊序號。
 
 ### 6. 升級方式
@@ -114,7 +114,7 @@ dag-cbor，格式與 epoch 索引相同的分組方式：
 - ADR 0013 的 Agent 檢查點、ADR 0011 的輸入輸出檔都有了付費保存的地方。
 - 抽查負載增加一倍（每個 epoch 32 個任務）；每個任務只探測一個區塊，負擔仍小。
 - 每個委託每個 epoch 被抽查的機率是 16 ÷ 委託數。委託很多時，單一副本很久才會被抽到一次；罰則（失去未付款項、押金與質押）要夠重才有嚇阻力。之後可以依委託金額加權抽查。
-- 單價由市場決定，協定不設價；BOLT 價格變動時，提供者自行調整報價，已成立的委託維持原價。
+- 單價由市場決定，協定不設價；nanite 價格變動時，提供者自行調整報價，已成立的委託維持原價。
 
 ## 已知限制與後續
 

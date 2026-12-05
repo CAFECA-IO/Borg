@@ -2,9 +2,9 @@
 // proof schemes and the verification steps behind the explorer's /verify page.
 //
 // Runs in three places, with no dependencies and no build step:
-//   - the page (`<script src="/verify.js">`, exposes `BoltVerify`),
+//   - the page (`<script src="/verify.js">`, exposes `BorgChainVerify`),
 //   - a Worker (`new Worker("/verify.js")`), which hashes files off the main thread,
-//   - Node, for tests (`require` or `import` it; it also sets `globalThis.BoltVerify`).
+//   - Node, for tests (`require` or `import` it; it also sets `globalThis.BorgChainVerify`).
 //
 // Nothing here uploads anything: files are hashed locally and only their hashes are used.
 // Every chain value the verdict depends on is checked against block hashes where the chain
@@ -974,7 +974,7 @@
     // decisive = false are shown but do not decide the result.
     const check = (id, ok, detail, trust, decisive = true) => { checks.push({ id, ok: !!ok, detail, trust: trust || "verified", decisive }); return ok; };
     const report = {
-      format: "boltchain-evidence-report/1",
+      format: "borgchain-evidence-report/1",
       generatedAt: (now || new Date()).toISOString(),
       explorer: { origin: origin || null },
       proof,
@@ -1208,7 +1208,7 @@
   /// The manifest kept in the storage deal: hashes and sizes (and the blocks, when public); no
   /// names. The certificate's salt makes it unique, so the same files can be certified again
   /// (a deal index backs only one certificate).
-  const certManifest = (files, chunks, salt) => utf8(canonicalJson({ v: 1, type: "boltchain-certificate", salt, files: files.map((f, i) => ({ keccak256: f.keccak256, sha256: f.sha256, size: f.size, ...(chunks ? { chunks: chunks[i] } : {}) })) }));
+  const certManifest = (files, chunks, salt) => utf8(canonicalJson({ v: 1, type: "borgchain-certificate", salt, files: files.map((f, i) => ({ keccak256: f.keccak256, sha256: f.sha256, size: f.size, ...(chunks ? { chunks: chunks[i] } : {}) })) }));
   /// Call data of Certificates.issue.
   function issueCalldata(o) {
     const sig = parseSignature(CERT_ISSUE);
@@ -1249,6 +1249,6 @@
         .then((result) => G.postMessage({ result }), (err) => G.postMessage({ error: String(err && err.message || err) }));
     };
   }
-  G.BoltVerify = api;
+  G.BorgChainVerify = api;
   if (typeof module === "object" && module.exports) module.exports = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

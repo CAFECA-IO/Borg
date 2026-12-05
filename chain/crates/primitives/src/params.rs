@@ -66,22 +66,22 @@ pub const MAX_IPLD_BLOCK_BYTES: usize = 1 << 20;
 /// Bodies smaller than this are inlined into the gossipsub announcement.
 pub const INLINE_BODY_BYTES: usize = 64 * 1024;
 
-/// One BOLT in wei.
-pub const WEI_PER_BOLT: u128 = 1_000_000_000_000_000_000;
+/// One nanite in wei.
+pub const WEI_PER_NANITE: u128 = 1_000_000_000_000_000_000;
 
-/// Minimum stake: 64 BOLT, in wei.
-pub const MIN_STAKE_WEI: u128 = 64 * WEI_PER_BOLT;
+/// Minimum stake: 64 nanite, in wei.
+pub const MIN_STAKE_WEI: u128 = 64 * WEI_PER_NANITE;
 
-/// Whole emission of a block in the first era, in whole BOLT (ADR 0012): the consensus reward
+/// Whole emission of a block in the first era, in whole nanite (ADR 0012): the consensus reward
 /// plus the storage reward. There is no supply cap.
-pub const INITIAL_BLOCK_REWARD_BOLT: u64 = 32;
+pub const INITIAL_BLOCK_REWARD_NANITE: u64 = 32;
 
-/// Storage reward of every block, in whole BOLT, forever: paid per epoch to the history audits
+/// Storage reward of every block, in whole nanite, forever: paid per epoch to the history audits
 /// passed in it (ADR 0009, 0012).
-pub const STORAGE_BLOCK_REWARD_BOLT: u64 = 1;
+pub const STORAGE_BLOCK_REWARD_NANITE: u64 = 1;
 
-/// Lowest consensus reward of a block, in whole BOLT, reached after four halvings and paid forever.
-pub const TAIL_CONSENSUS_REWARD_BOLT: u64 = 1;
+/// Lowest consensus reward of a block, in whole nanite, reached after four halvings and paid forever.
+pub const TAIL_CONSENSUS_REWARD_NANITE: u64 = 1;
 
 /// Length of an emission era: the block reward halves every 4 years of 365 days of chain time
 /// (block timestamps since genesis), whatever the block spacing (12 s mined, 6 s PoS slots).
@@ -90,8 +90,8 @@ pub const HALVING_SECONDS: u64 = 4 * 365 * 86_400;
 /// Stake finality start (phase B, ADR 0007 §4): minimum number of stakers.
 pub const CHECKPOINT_MIN_STAKERS: u32 = 32;
 
-/// Stake finality start: minimum total stake, in whole BOLT.
-pub const CHECKPOINT_MIN_TOTAL_STAKE_BOLT: u64 = 1_000_000;
+/// Stake finality start: minimum total stake, in whole nanite.
+pub const CHECKPOINT_MIN_TOTAL_STAKE_NANITE: u64 = 1_000_000;
 
 /// Phase B: a mined block is proposed as a checkpoint once this many blocks bury it.
 pub const CHECKPOINT_DEPTH: u64 = 32;
@@ -103,8 +103,8 @@ pub const CHECKPOINT_MINER_BPS: u32 = 6_000;
 /// PoS start (phase C, ADR 0007): minimum number of stakers with at least the minimum stake.
 pub const POS_MIN_STAKERS: u32 = 128;
 
-/// PoS start: minimum total stake, in whole BOLT.
-pub const POS_MIN_TOTAL_STAKE_BOLT: u64 = 10_000_000;
+/// PoS start: minimum total stake, in whole nanite.
+pub const POS_MIN_TOTAL_STAKE_NANITE: u64 = 10_000_000;
 
 /// PoS start: consecutive epochs the thresholds must hold; also the minimum age of the stake the
 /// first PoS committee is drawn from.
@@ -116,7 +116,7 @@ pub const POW_BLOCK_SECONDS: u64 = 12;
 /// ASERT half-life, in seconds.
 pub const POW_HALF_LIFE_SECONDS: u64 = 3_600;
 
-/// Difficulty of the first mined blocks (about 22,000 RandomBOLT hashes per second at 12 s).
+/// Difficulty of the first mined blocks (about 22,000 RandomBORG hashes per second at 12 s).
 pub const POW_INITIAL_DIFFICULTY: u64 = 1 << 18;
 
 /// Deepest reorganisation a node follows automatically (equals the retained state history).
@@ -132,17 +132,18 @@ pub fn emission_era(genesis_timestamp: u64, timestamp: u64) -> u64 {
     timestamp.saturating_sub(genesis_timestamp) / HALVING_SECONDS
 }
 
-/// Consensus reward of one block in era `era`, in wei: 31, 15, 7, 3, then 1 BOLT forever (the
-/// block's 32, 16, 8, 4, 2 BOLT minus the storage reward, never below the tail).
+/// Consensus reward of one block in era `era`, in wei: 31, 15, 7, 3, then 1 nanite forever (the
+/// block's 32, 16, 8, 4, 2 nanite minus the storage reward, never below the tail).
 pub fn consensus_reward(era: u64) -> U256 {
-    let total = INITIAL_BLOCK_REWARD_BOLT.checked_shr(era.min(63) as u32).unwrap_or(0);
-    let bolt = total.saturating_sub(STORAGE_BLOCK_REWARD_BOLT).max(TAIL_CONSENSUS_REWARD_BOLT);
-    U256::from(bolt) * U256::from(WEI_PER_BOLT)
+    let total = INITIAL_BLOCK_REWARD_NANITE.checked_shr(era.min(63) as u32).unwrap_or(0);
+    let nanite =
+        total.saturating_sub(STORAGE_BLOCK_REWARD_NANITE).max(TAIL_CONSENSUS_REWARD_NANITE);
+    U256::from(nanite) * U256::from(WEI_PER_NANITE)
 }
 
-/// Storage reward of one block, in wei (1 BOLT in every era).
+/// Storage reward of one block, in wei (1 nanite in every era).
 pub fn storage_reward() -> U256 {
-    U256::from(STORAGE_BLOCK_REWARD_BOLT) * U256::from(WEI_PER_BOLT)
+    U256::from(STORAGE_BLOCK_REWARD_NANITE) * U256::from(WEI_PER_NANITE)
 }
 
 /// `bps` basis points of `amount`.
@@ -156,13 +157,13 @@ mod tests {
 
     #[test]
     fn block_reward_halves_every_four_years_down_to_the_tail() {
-        let bolt = |w: U256| (w / U256::from(WEI_PER_BOLT)).to::<u64>();
-        let consensus: Vec<u64> = (0..8).map(|e| bolt(consensus_reward(e))).collect();
+        let nanite = |w: U256| (w / U256::from(WEI_PER_NANITE)).to::<u64>();
+        let consensus: Vec<u64> = (0..8).map(|e| nanite(consensus_reward(e))).collect();
         assert_eq!(consensus, [31, 15, 7, 3, 1, 1, 1, 1]);
         let total: Vec<u64> =
-            (0..8).map(|e| bolt(consensus_reward(e) + storage_reward())).collect();
+            (0..8).map(|e| nanite(consensus_reward(e) + storage_reward())).collect();
         assert_eq!(total, [32, 16, 8, 4, 2, 2, 2, 2]);
-        assert_eq!(bolt(consensus_reward(u64::MAX)), 1, "the tail is paid forever");
+        assert_eq!(nanite(consensus_reward(u64::MAX)), 1, "the tail is paid forever");
     }
 
     #[test]

@@ -1,8 +1,8 @@
 //! `borgchain storage`: SwarmStorage deals from the command line (ADR 0014). Files are encrypted
-//! with bolt-vault for the wallet's own vault key (derived from the account key), listed in a
+//! with borgchain-vault for the wallet's own vault key (derived from the account key), listed in a
 //! deal index, handed to a node started with `--rpc-storage`, and paid for with `createDeal`.
 
-use crate::wallet::{format_bolt, load_wallet, parse_bolt, rpc, send_tx};
+use crate::wallet::{format_nanite, load_wallet, parse_nanite, rpc, send_tx};
 use alloy_primitives::{Address, B256, Bytes, U256, hex, keccak256};
 use alloy_signer_local::PrivateKeySigner;
 use alloy_sol_types::SolCall;
@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use std::path::PathBuf;
 
 const RPC: &str = "http://127.0.0.1:8545";
-/// Bytes of blocks per `bolt_hostBlocks` call.
+/// Bytes of blocks per `borgchain_hostBlocks` call.
 const HOST_BATCH: usize = 4 << 20;
 
 /// Storage commands.
@@ -34,7 +34,7 @@ pub enum StorageCmd {
         /// Epochs to keep it (from the current one).
         #[arg(long)]
         epochs: u64,
-        /// Price in BOLT per GiB per epoch (providers with a higher minimum are not chosen).
+        /// Price in nanite per GiB per epoch (providers with a higher minimum are not chosen).
         #[arg(long)]
         price: String,
         /// JSON-RPC endpoint of your node.
@@ -67,7 +67,7 @@ pub enum StorageCmd {
         /// Capacity in MiB.
         #[arg(long)]
         capacity: u64,
-        /// Minimum price in BOLT per GiB per epoch.
+        /// Minimum price in nanite per GiB per epoch.
         #[arg(long)]
         price: String,
         /// Stop taking new deals instead.
@@ -135,7 +135,7 @@ pub enum StorageCmd {
 
 /// The account's vault key pair (X25519), derived from its private key.
 pub fn vault_key(s: &PrivateKeySigner) -> (borgchain_vault::SecretKey, borgchain_vault::PublicKey) {
-    let ikm = keccak256([b"boltchain/vault-key/v1".as_slice(), s.to_bytes().as_slice()].concat());
+    let ikm = keccak256([b"borgchain/vault-key/v1".as_slice(), s.to_bytes().as_slice()].concat());
     borgchain_vault::SecretKey::derive(ikm.as_slice())
 }
 
@@ -195,13 +195,13 @@ pub fn run(cmd: StorageCmd) -> Result<()> {
                 bytes += b.len();
                 batch.push(json!([c.to_string(), hex::encode_prefixed(b)]));
                 if bytes >= HOST_BATCH || i + 1 == n {
-                    rpc(&url, "bolt_hostBlocks", json!([root.to_string(), batch]))?;
+                    rpc(&url, "borgchain_hostBlocks", json!([root.to_string(), batch]))?;
                     batch = Vec::new();
                     bytes = 0;
                 }
             }
             println!("file sealed: {} blocks, {size} bytes, deal index {root}", idx.count);
-            let price = parse_bolt(&price)?;
+            let price = parse_nanite(&price)?;
             let value = per_epoch(price, size) * U256::from(replicas) * U256::from(epochs);
             let data = ISwarmStorage::createDealCall {
                 root: Bytes::from(root.to_bytes()),
@@ -212,12 +212,12 @@ pub fn run(cmd: StorageCmd) -> Result<()> {
                 price: price.to::<u128>(),
             }
             .abi_encode();
-            println!("escrow {} BOLT", format_bolt(value));
+            println!("escrow {} nanite", format_nanite(value));
             let hash = send_tx(&url, &s, SWARM, value, data.into())?;
             let id = deal_id(&url, hash)?;
             println!("deal {id} created; keep this node online until the providers fetch it");
             println!(
-                "read it back with: boltchain storage get --wallet <wallet> {id} --out <file>"
+                "read it back with: borgchain storage get --wallet <wallet> {id} --out <file>"
             );
         }
         StorageCmd::Get { wallet, deal, out, rpc: url } => {
@@ -229,7 +229,7 @@ pub fn run(cmd: StorageCmd) -> Result<()> {
                 let mut out = Vec::new();
                 for chunk in cids.chunks(64) {
                     let names: Vec<String> = chunk.iter().map(|c| c.to_string()).collect();
-                    let v = rpc(&url, "bolt_getBlocks", json!([names, deal]))?;
+                    let v = rpc(&url, "borgchain_getBlocks", json!([names, deal]))?;
                     let got: Vec<Bytes> = serde_json::from_value(v)?;
                     out.extend(got.into_iter().map(|b| b.to_vec()));
                 }
@@ -253,17 +253,17 @@ pub fn run(cmd: StorageCmd) -> Result<()> {
             let data = if close {
                 ISwarmStorage::closeOfferCall { id }.abi_encode()
             } else {
-                let min_price = parse_bolt(&price)?.to::<u128>();
+                let min_price = parse_nanite(&price)?.to::<u128>();
                 ISwarmStorage::offerStorageCall { id, capacityMiB: capacity, minPrice: min_price }
                     .abi_encode()
             };
             send_tx(&url, &s, SWARM, U256::ZERO, data.into())?;
             let o = call(&url, ISwarmStorage::offerCall { id })?;
             println!(
-                "provider {id}: {} MiB ({} used), minimum {} BOLT/GiB/epoch, {}",
+                "provider {id}: {} MiB ({} used), minimum {} nanite/GiB/epoch, {}",
                 o.capacityMiB,
                 o.usedMiB,
-                format_bolt(U256::from(o.minPrice)),
+                format_nanite(U256::from(o.minPrice)),
                 if o.open { "open" } else { "closed" }
             );
         }
@@ -275,14 +275,14 @@ pub fn run(cmd: StorageCmd) -> Result<()> {
             let root = Cid::try_from(d.root.as_ref()).map(|c| c.to_string()).unwrap_or_default();
             println!("deal {deal}: owner {}, index {root}", d.owner);
             println!(
-                "  {} blocks, {} bytes, {} copies, epochs {}..{}, {} BOLT/copy/epoch, escrow {} BOLT{}",
+                "  {} blocks, {} bytes, {} copies, epochs {}..{}, {} nanite/copy/epoch, escrow {} nanite{}",
                 d.blocks,
                 d.size,
                 d.replicas,
                 d.startEpoch,
                 d.endEpoch,
-                format_bolt(U256::from(d.perEpoch)),
-                format_bolt(d.escrow),
+                format_nanite(U256::from(d.perEpoch)),
+                format_nanite(d.escrow),
                 if d.closed { ", closed" } else { "" }
             );
             let sl = call(&url, ISwarmStorage::dealSlotsCall { id: U256::from(deal) })?;
@@ -342,7 +342,7 @@ pub fn run(cmd: StorageCmd) -> Result<()> {
             }
             let data = ISwarmStorage::withdrawCall { to: s.address() }.abi_encode();
             send_tx(&url, &s, SWARM, U256::ZERO, data.into())?;
-            println!("withdrew {} BOLT", format_bolt(b));
+            println!("withdrew {} nanite", format_nanite(b));
         }
     }
     Ok(())
@@ -369,14 +369,14 @@ mod tests {
 
     #[test]
     fn deal_costs_round_up() {
-        let bolt = U256::from(10u128.pow(18));
-        // 3 MiB at 1 BOLT/GiB: 3/1024 BOLT, rounded up to the wei.
+        let nanite = U256::from(10u128.pow(18));
+        // 3 MiB at 1 nanite/GiB: 3/1024 nanite, rounded up to the wei.
         assert_eq!(
-            per_epoch(bolt, 3 << 20),
-            (bolt * U256::from(3) + U256::from(1023)) / U256::from(1024)
+            per_epoch(nanite, 3 << 20),
+            (nanite * U256::from(3) + U256::from(1023)) / U256::from(1024)
         );
         // 1 byte bills as 1 MiB.
-        assert_eq!(per_epoch(bolt, 1), per_epoch(bolt, 1 << 20));
+        assert_eq!(per_epoch(nanite, 1), per_epoch(nanite, 1 << 20));
     }
 
     #[test]

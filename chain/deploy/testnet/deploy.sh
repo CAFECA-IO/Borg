@@ -3,7 +3,7 @@
 #
 #   deploy.sh <hosts.txt> <dist-dir> [ssh-key]
 #
-# dist-dir holds boltchain-linux-x86_64 and/or boltchain-linux-aarch64 and testnet.json.
+# dist-dir holds borgchain-linux-x86_64 and/or borgchain-linux-aarch64 and testnet.json.
 # The first run starts every node, collects peer ids and then restarts all nodes with the full
 # bootnode list; later runs upgrade binaries in place (keys and data are kept).
 set -euo pipefail
@@ -21,12 +21,12 @@ multiaddrs=()
 while read -r name target public threads keys rpc fast; do
   [[ -z ${name:-} || $name == \#* ]] && continue
   arch=$(ssh_ "$target" uname -m)
-  case $arch in x86_64) bin=boltchain-linux-x86_64 ;; aarch64|arm64) bin=boltchain-linux-aarch64 ;; *) echo "$name: unsupported $arch"; exit 1 ;; esac
+  case $arch in x86_64) bin=borgchain-linux-x86_64 ;; aarch64|arm64) bin=borgchain-linux-aarch64 ;; *) echo "$name: unsupported $arch"; exit 1 ;; esac
   echo "== $name ($target, $arch)"
-  ssh_ "$target" "mkdir -p /tmp/boltchain-deploy"
-  scp_ "$DIST/$bin" "$target:/tmp/boltchain-deploy/boltchain"
-  scp_ "$DIST/testnet.json" "$HERE/install.sh" "$HERE/boltchain.service" "$target:/tmp/boltchain-deploy/"
-  out=$(sudo_ "$target" bash /tmp/boltchain-deploy/install.sh "$threads" "$keys" "$rpc" "$fast")
+  ssh_ "$target" "mkdir -p /tmp/borgchain-deploy"
+  scp_ "$DIST/$bin" "$target:/tmp/borgchain-deploy/borgchain"
+  scp_ "$DIST/testnet.json" "$HERE/install.sh" "$HERE/borgchain.service" "$target:/tmp/borgchain-deploy/"
+  out=$(sudo_ "$target" bash /tmp/borgchain-deploy/install.sh "$threads" "$keys" "$rpc" "$fast")
   echo "   $out"
   peer=$(echo "$out" | awk '/^peer/{print $2}')
   if [[ $public =~ ^[0-9.]+$ ]]; then proto=ip4; else proto=dns4; fi
@@ -38,9 +38,9 @@ echo "== bootnodes (saved to bootnodes.txt)"
 cat "$HERE/bootnodes.txt"
 while read -r name target public threads keys rpc fast; do
   [[ -z ${name:-} || $name == \#* ]] && continue
-  own=$(sudo_ "$target" cat /etc/boltchain/peer-id 2>/dev/null || true)
-  grep -v "${own:-none}" "$HERE/bootnodes.txt" | ssh_ "$target" "cat > /tmp/boltchain-deploy/bootnodes"
-  sudo_ "$target" "install -m 644 -o boltchain /tmp/boltchain-deploy/bootnodes /etc/boltchain/bootnodes"
-  sudo_ "$target" bash /tmp/boltchain-deploy/install.sh "$threads" "$keys" "$rpc" "$fast" >/dev/null
+  own=$(sudo_ "$target" cat /etc/borgchain/peer-id 2>/dev/null || true)
+  grep -v "${own:-none}" "$HERE/bootnodes.txt" | ssh_ "$target" "cat > /tmp/borgchain-deploy/bootnodes"
+  sudo_ "$target" "install -m 644 -o borgchain /tmp/borgchain-deploy/bootnodes /etc/borgchain/bootnodes"
+  sudo_ "$target" bash /tmp/borgchain-deploy/install.sh "$threads" "$keys" "$rpc" "$fast" >/dev/null
   echo "restarted $name with $(grep -vc "${own:-none}" "$HERE/bootnodes.txt") bootnodes"
 done < "$HOSTS"

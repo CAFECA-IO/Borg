@@ -2,7 +2,7 @@
 
 把 Uniswap v4 部署到 BorgChain，接著跑一次冒煙測試：
 
-1. 建立原生 BOLT / tUSD 池（手續費 0.30%，初始價格 1 BOLT = 10 tUSD）
+1. 建立原生 nanite / tUSD 池（手續費 0.30%，初始價格 1 nanite = 10 tUSD）
 2. 經由 PositionManager 加入全區間流動性
 3. 經由 UniversalRouter 雙向兌換，並與 V4Quoter 的報價比對
 
@@ -14,7 +14,7 @@
 | PositionManager、PositionDescriptor、StateView、V4Quoter | `@uniswap/v4-periphery` 1.0.3 發布的 build |
 | UniversalRouter | `@uniswap/universal-router` 2.1.0 發布的 build（沒有 v2 與 v3，相關參數填 0） |
 | Permit2 | 標準的 runtime bytecode（其他鏈上跑的就是這份），只填入本鏈的 chain id 與 EIP-712 domain separator |
-| WBOLT | `contracts/TestContracts.sol`，相容 WETH9 |
+| WNANITE | `contracts/TestContracts.sol`，相容 WETH9 |
 | tUSD | `contracts/TestContracts.sol`，任何人都能 mint 的測試代幣（每次最多 100 萬），只供測試網使用 |
 
 Permit2 沒辦法用原本的 CREATE2 部署器放到標準位址 `0x000000000022D473…`：那個部署器需要不帶 chain id 的交易，而 BorgChain 只收 EIP-155 交易。
@@ -27,11 +27,11 @@ Permit2 沒辦法用原本的 CREATE2 部署器放到標準位址 `0x00000000002
 ```sh
 cd scripts/uniswap-v4
 npm install
-RPC=http://127.0.0.1:8545 WALLET=~/.boltchain-testnet/wallet.json node deploy.mjs
+RPC=http://127.0.0.1:8545 WALLET=~/.borgchain-testnet/wallet.json node deploy.mjs
 ```
 
 - `WALLET`：`borgchain wallet new` 產生的金鑰檔；也可以改用 `PRIVATE_KEY=0x...`
-- `LIQUIDITY`：冒煙測試的流動性，以 1e18 為單位，預設 100（約需 32 BOLT 與 320 tUSD）
+- `LIQUIDITY`：冒煙測試的流動性，以 1e18 為單位，預設 100（約需 32 nanite 與 320 tUSD）
 - `SKIP_SMOKE=1`：只部署合約，不跑冒煙測試
 
 地址寫在 `deployments/<chainId>.json`。中途失敗時重跑即可，已經有程式碼的合約會沿用。

@@ -4,7 +4,7 @@
 set -e
 cd "$(dirname "$0")/.."
 cargo build -p borgchain-vault --release --target wasm32-unknown-unknown --features wasm
-# --out-name keeps the file names the explorer serves (bolt_vault.js, bolt_vault_bg.wasm).
-wasm-bindgen --target web --no-typescript --out-name bolt_vault --out-dir crates/node/src/explorer/vault \
+# --out-name keeps the file names the explorer serves (borgchain_vault.js, borgchain_vault_bg.wasm).
+wasm-bindgen --target web --no-typescript --out-name borgchain_vault --out-dir crates/node/src/explorer/vault \
   target/wasm32-unknown-unknown/release/borgchain_vault.wasm
 ls -l crates/node/src/explorer/vault

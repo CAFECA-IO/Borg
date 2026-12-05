@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#0b0f17">
 <style>
 :root {
-  /* BorgChain brand: deep navy, electric blue bolt, teal network mesh. Dark by default. */
+  /* BorgChain brand: deep navy, electric blue lightning bolt, teal network mesh. Dark by default. */
   --bg: #0b0f17; --panel: #111823; --panel2: #0e141e; --text: #e7edf5; --muted: #8b9ab0; --line: #1e2938;
   --accent: #3b82e0; --accent2: #63b3ff; --accent-soft: rgba(59,130,224,.14); --teal: #6cc3bb;
   --ok: #4fc38a; --ok-soft: rgba(79,195,138,.13); --bad: #ff6b6b; --bad-soft: rgba(255,107,107,.13);
@@ -307,7 +307,7 @@ details.adv-card[open] summary { border-bottom: 1px solid var(--line); }
 <body>
 <header class="top">
   <div class="wrap bar">
-    <a class="brand" href="/"><img src="data:image/png;base64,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" alt="BOLTCHAIN"><small id="net">…</small></a>
+    <a class="brand" href="/"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAUkAAABICAYAAAB7oQe5AAAseElEQVR42u19eZhdR3Xn79R9vWhvWbtk2ZIl21osW5Y3jA224zAQMhAySWvIZGECAwlmMfswQ5hWZ0KCISTkS8gXwvfBQCYhqBOHJTA22MiOd2x5k2wsy5KsfVdLLfX6XtWZP+6v9E5fd0tva0uxbn3fc1vS61u3qk79zjm/c+oUcKaaqgDAV57Vy7+yQZfyLwV5y1ve8nYWtcKrj40qIqJrn0PT4Y260pfwOufwUPpvgOQwmbe85e0sau7VBkgA6FB1e4ulG4pD+KAPYQYCdgIAcoDMW97ydq6CpKrKGkBERNvW4xr18sGg/kaB23zbSjnQoeoEovmS5C1veTv3QFJVurrgOkXCnz2my6H+kwDepqonSgHbAGB5bkfmLW95Owvb2HOSqqKAyGrxX35SL/al0v9y4t6hIQxA8IQWB/YCQDsQ8uXIW97ydm6BZAqQEJFwxyMDFwdf+kOB/LoqnA96TMQ9UjjauhPpd3JXO295y9s55G4TIAHgi48OLEsk+Uzw2h5UNSigwGFosuH2t8rg2rWa5EuRt7zl7dyxJCNACvCnDw0tV5d8QDX8qog4DQEQHRTBM76EgwDw3HPIrci85S1v544lubYLTkT084/gwqD4fYTQDrjJGtSLSwSKw8GHp5uKOAwAnWtykMxb3vJ2joDk2rWarF4t/guPnZgNP3C7Qn9TxU0LwWsAoBCEgCOAPv2Rm3FMVQU5H5m3vOXtXHC3VdWJiO9Yp22loYFPCeQDCmlS7wMgDlAAghB0t2sOm0REO1QdkFuSectb3l7jINnRoU5EQse67rZWN/QJwH0oqCaiGiDiAATAFYaGBnsF7mdSGn8MADpzgMxb3vL2WgdJnscOf/yTY9M8mj/kgQ9L0ERVg4okUAWgwbkmBx9eChLuW3gD+pC72nnLW97O8lY3JxkLVnzunuOzfFPTBwC8D5BJIWhQSKKaFq5Ii1c4qOqu3qGhZ1aL+I78lE3e8pa317IlGV3sP3ng6NRiKXk3grxXEjfH+5IXRAuSYAoV7wNUZeuW7ruPRuszX4K85S1vr0mQbF+rSedq8Xd8Vyf1D/bfBie3OZfM9b7kocgkh2sQ5xI/NLRPgJ91rV7t13TkAZu85S1vr1F3u0PVda0W37FOC33j+94Vgn4acHNLxWLQgEQVCKonPz5ogCTw0I2DJdwPAFhz9k2GqsqpPmfynV7tsedb48zIXSO+18j3OlN779Xe5421JFWlUyR8/G6dUBrqfWci7n8KMNGXSkEAp6/8fmouioOqPPe5t4zf2b5Wk04Rf7YJayXnxzmhAkAbfd48LpZ9rv3/seg7cspjeXY+9vHvAaxQ5smz7zsma16p3FXzvUbJ31jL3hkYm4hIGK0v+53aQZLR6Nv/pbttvPb9FgSfChpmi0IhkgKkarZjFZFCsb+/VwvJRgCY2g0HwJ9lG6QAoMVsEM1Y3AGAF5GhOKxGbf6scKpqAiChUEZrPwAYigvYqL5FRDn2VvYVnzkkIoON2gCa5sM2mefHOZaMR3O6McXfSwAUG8FrZxSFnqLfsZA7R7mLFFXJrrP5XhPnL4K4BzA4hvJX4DspgJKIFOMcNFrpcQ6a2aewnzi+hq0v960DMM7sLzvnxZHWuXKQ7FAHkfDJBw9Oaj7R1B5Ub3Muma+BieKjYDMABFUF5Gmn+hwAdE89u8qiESSuBHCNEcD4SbiA/QAOquoOAC8DON4oAY0goqrNAGYAuARAG4GrhYt4HMBe9t8NYLARwso+rwVwBTdhbE+p6qONAEpVnQLgcgBzAAwaMC5RBls416UKHhcADPH3ngWwo9Z5sJYDgaGFG2gygEkG1E8AOEIZGOK7agPmvgXAMgArAYxnf7sA/BuAA0Y22vidiygTALAFwCMAeuoFKKN4JwNYBGAu5a+F69WjqrsB7ABwjGDSyL13BT/jua5FADs5voP1yjnnsJljWgpgMde3mWt5HMA+Vf05gN0cs8Z5KVQ4EgGgHTdra/F4z69p0PeLk6W+VAqpBamj/R4gIoB6KB4bGBi/EarSJWdd7cgFAN4J4B3ULiWzIR3naYjgdJgg+RNVvUdEeutZRC5gE4A3AngDhfQCABO5IRL2PQjgKICDBIc7ReTFBmjXpQDeB+BGY6ENAvga+6kLjFV1EoC3AvgtAOcDGDBa3M5vVEqV8FGe8/BX3LioEyAvBHA9gOWc+8mc+wiSfQSjwwCeAnCPiOy2AFMjME0F8C4Av0yZmwTgMQAbARwwVtWlAD5ARZNwzv4FwBP1WHYxw0RVz6P83UTQnkZl4fhefZS9AwCeVNXvA9haj5ts5mAagN/hHKgxSNYB2MR1rtcAmQxgNYCbAcynIRLX13N/HSVAPgPgByKyvmJLsqND3RpqzdJdx39FffIxSWRFCCHgNIEfBdRBRAP6Fdj4xXfI8Y51WuiElM4WdKT5vRLAW6ipR3O1spv3zQC+COBvaxFUQxZP4QK+j9q0UEHf/xHAFar6FyLyaK3uFcH5Fo59humrj4DQW+tGMJtgPEHyP6AxhxfiO94PYG+dNEBQ1RsA/DcqiQUVvOM2AKtU9esi8kydVs4cgvNiY1WPN9ZhExXWpQSRcUaxDABp7YN61kdVZwH4KIBfp/zLaWTvV/g+d4jItloVBV3fBMASzsEi018PZa+nnn3N8Z0P4PcA/C6AeaPQJ3GM11BWl6rqZ0XkRVUVd2qA7HCxQs+nf3Tirb6kn1HBCu99UE2DNKo68icoNKiEENRr2ALVnQBk+cGzI+3HgFQBwAoKSORCRiLto2Xp6Q4sBvC7qrqwWiE1gt0M4L8A+ByAq9iPH6VvGJd0Ii3fd6vq9Mx4qiHKmyigMzLu7h4AT4nIEJVIPQpoKcd2OvDxmc+or86f3yVIuRrfC6r6OgB/DuC/cj0drYqRgDm+10IAHwLw+6p6YY1rH1R1AimeyQYcegE8acDBc10vJkBGzuw4gMdEpFSL4uEzIxd9O4CPEaRCZu4lQ3MUae3+JoBfUtXWyM/XKP9TANxA8FIzvl0A7gGwvxYlYMY3BcBvAPgE+7Cco5iP3VtNAP4T9/b4U1uSjGK3L1+TfHpiz1tDSb7sRC7StCCkOx2VraoqzkkIoQ+QR4qDxc0AdHX7WedqzyQH2MIRxSDNU+R9msnRXMjvJsYNmkEA2FYHgPxnANO5gHE9esjJdPPPs+gmtBqiOeE7zQdwqFojiu8/l1ZBXM3IB62j61FTwMIAwRQAq/jMvabvknGzmwBM4Dxby2WAYODNJo10wC4gvYYYgCNYVGthzAbwB7QeYh8xYLEXwDH+XRtdwiYDlgLgFwA8DODvapz7aZybmfy7hC7sowCKnMOSql5EJQ7OWUIaZJuZl1rblQSRJq5RdD9fIgcbgWwuwTz210Tva66IbK0hZSfOwSQAV9OijmsLzsOLXKda8qmj/F0H4LcN512g7O2jfPdyfZdQBpXjS+hZTBORnaOAJK9+XavNx5u73xKKSadLkouC9wFCV60CW9opRL0OqMPTEzdM3X02ndU2EddVtA4sR7YPQCfBIiEYvhvAx1GOgAsnvblGnmQqXaglBhyEvM+3AawlGJToEn+YgJyY/l0t/Rsr4k3kCa1mPQTgXwEcrjVfzWj+QI7nK7R+E46nn/9/Hsd/k7EmhAD5GIB7CVYRvOOG2QjgeWMBVOvmOW7Oa40iiNzvBgD/l3yYArgMQDvKQb047xMATKjB0hEDvlfy5xDXcTct+EFSIUX2e5WRzSEq8D21gGRG/n4dwGxjHCiAnwPoIBArOcrfA/BLmfeP2Qo1OhnqaJxcahRnEznI9UiDZTUpaQLkOAL5AgPKQnn8KoD7yEOeT9rs1oyVOTkaLYURgzRrIO/7WyQn5vW+Cd59XFWu8N57qDpAKtw4osynOKDqN3d2Sql9uSZdZ0Hqj9n8TdwoFqiUFsKTDMo4EelR1fvoZrWYyTxB7q4WLTqDgZoZZpOWADwA4G9F5Hnzvk9Su15uQBK18jbcJFMo+NMyG20nxx7q4Jti6wPwODe148e61DMY0PmFTKDsEIAuAP+EcjTcur49wjzbanlgjn0mgXlSRkE9B+ALAH7CuVUAT9PaW4XhKVK9qC3DIX5/Hr0AZ4BnK4DdBJA476u4kQcpez0AfgbgSI3rE+VvDuWv1VhPuwD8I4C7RKSPc3aQAY+3mN/39HKO1xFMmc7nzsx8ZQ/S6H53ra42f+dizl2zAfUBAD8A0CUix/j9bircN5jvBiqsgRFAUqW9C66rU/z4O4/+YijKR5zI9aoBqnAiItk8yFFdbXFJKJUGFfJUCMleAOg6e1ztaI63EiCnGBe2B8BdAA6RWBZVVeOKIAMom2rQokIOdEFGi+7hBt3GjRLdg0lII6GFjDbfbSyKajfJQgaKYDbJEDmxI9HirHOS/UggbjZKC4FiurFm4kZ5QkT2jwQEdeSoxjFdQHeq1QCzJ6DfRaWYiIhX1ePcLCEDErsB7K+RhphE5TzJKOvDHLOy7xKjsoszj9kF4AXjCdVqxS0kXROtcUcr8ocA+mnJelrM4zLPCEgzPA7V4G3EuZ5JPnxKhmbZDOBpESnW6GrH5y+htxDTfBIALwC4T0SOcXxxPafze3EfHCPt0T0cJJUAuVr87Xceux6qn4LqTSpSUAWlurK3DIAmIqIBhwX6UNt5k3e+ggY+w8Ykf17CTWo30WEAjzBoUTDCGrWumo2yGcDOSgUlY8lcSwGx77OTbuZAFF5uqkXkpQpmwQ/Tdeip1KIyrvYE9j81M/bdAO42/Tfacs8K8vnkZQuGE+uh9XYwpulkf7+OnEjr5i02c+8AbOd8DkRLjr+zhC6npTWiy/t8xnqpFKQvpDxNQjmq/SwtRCsPSw0d0kSa4lmU02JqsrKY8rOCFAiMhbzVcJ3evMNiw9ULlcPWGNir0duYR2uvyfCFPZT/Y9FtrmWN+cdlVATWCFgPYAu/F6gE52TotoR87N0iMqCqrgCYNJ/V4m//bu914ov/G6I3q0qiISj9s2reNyjEKUKvU2zovEVOdKi6zrOg6k8m/eVWlNN+4iS9YIIWsZ2PNDWg1QjKXpLLPlodVWi5uXQxp5mAiXLTvWSshGjtLqdrahf8Z0gjnFqNVWVA+s20EoJRX9sAPNogV/tUoOZpTb0ew9MyQFf7YQB7+Xu+ke+gqguoICaaDRU4nw8iPcWjJrjWQ+vqRc77AEHybhHZU6VFm7CvCFIJlQO49pvMuhdoCS02snOEG/1gLSBi2hxynRMM1bObXG9/hndcQV42/rlEi3tntUDNuYpr/wbysVamXwCwjt+pSf4ou3PpJTljJSvSvNL98c/EgpszvHzcB5vj3xXSKLYLa9YE+UjX0atDsfRHEPwCmIMPEanW4FUNDqJQjx0Bbg/Orha1zQQGRKYb6+wI0tSD/uhq83cupLDamXge6YmAqslzAvNlGB5V3E0upi9DCVxGgc66Hk8B+HmNwZULGAywQtRHK+VoI1ztU2yUqFBmIc2dnJdxt3bT3epvJFAbMLscaeJ0i3G1iwSIn1ulw743mw1TiQKoxJK9mEAZwWEQwPP0WsZx7OMI5ueZwE4356a3xrmJ6z2fQY3EyP5z/HhjMIynnM4xdFQvlcn2Gqz62P+lAN7O51sl/SyAZ+qQv/j861HOCIjKaR+AjZzjAoF4Ao2feWYtuulqx5NmoQARbV+7Nvnwdw5fA+c+AZE3aoBCVKFwGGZCVvTuQSCJLxaPw8mD/RoOAkDnGY5qW43PjTCXbpfVZDsB/DjyIfzZSmFtMYBSolbaUKWr7enq3EgBQRZ0TdpDfO7l7N8ZrX8cwDN0dyqyYjOnD65GOT8vLuwLBP3Sq1SMIqYfNZkNOEBXe2+j195YhpcQpMSMfQeB0GfXk38eifvTakGKG3QOvYjEWGLPEKRhLMsLkeYuWoroZWPBSTVjJ+h7WqgXkxOMZ9U90qj+BmPFqapeavZI7PM4udPjNQB1fOcV9I6si9sLYD3nqKnGo482KXyBAWBFGs3envn+bKQZBs4YKzuQHlToi/PmOlTdrHDr69S5j2rAm1XRpKpQD6cBGP5RPfn/MW/8Fd8BIE5VsUe9f/Cr7VN7Ojo6zmjtSAMQCYACI7u3Gk4uTu4+pNHFZgAtDCzchDQKbKPKL3FBh2jxVTK2+PsX04JtyVhQTwLYasj4QErgCrolavizh2hJ1uLyLgbwOoK0fe8X6GqXxrJUlXG3rjXuVlyD7XS1e+p0J0cb/zxyjM3G+vfs87lYISZbhUlE/AifUIncmTP54yl/Kzl2MUG7bbTgmwEkqhozH+bwUc2kIdajHFEOlco9ed0WytNypFHfJiOXgwSHE7SuWlR1ItJE7wuMlQYGd2rNofUc23XGio3z8HgdnllUgJ7vvcw8P0a1fwyTOUBlsYKUl207qCxOBsYKh75zdCVU3q1ef8UlhRYNJYVy44oIIIAGhXPiJBFVD9WggsRBBBpKCojEra5AyblCiwa/xw8Wn+WNiILOzjMFkJF/iGkcM+nqvRPlFJAIYG1Ic8diUGs6Ae1yQy73AvieWdBqBeUSCmoUhgLB+VED5MEkw95g+ong9VMCqlQqUEbrX8JNmhh3s4+c276xBEhj9S6gNdWW2RQ7ybMONLjSTOTUryNIFcx8FrlBX4qy0uDCJeOpaOezr1toJdqUs2l0+15P1zpyxnPM97aTNz1WiZtrrOcCx3wF+7+KPFyzUU4lyvhvZoJov0xrK8rJcYJNdx3zsYLrkLX+HgPwfDUyPQrffi1B0u7NvfS8QrRSmYJ0LcpJ8jFw9AIyGRkFXyz1uqTw/1TDs158EWlRn+ASIJS8AxJAENRr4jHUlMAVVSSohgTp0cQhEYh6CODhEjdUGuwfH0Q2/82W2YfoaoczBJBi3Nf3Ij0jPYFW1JwM+MRCAp9B+TRIW8Yt3grgOwD+TzWkPRfec8Ncg1emE603lqGdq7dS20W3IQrqs9F1quS0ieHDxnGMszKW6Sa6W36MXW0xgYMrMDxHD3R591TD7VTqbvJ5dgNF62g/0pSawXqOYJ4iOHgz0mNxi/gOU7j+cU0TunxLDGC10stpNoC1n9ZusVI3l6BxGdKTRVfyWVOo/C2ItAJ4G70rGMNhOv8tyuphcvZ91SixjOK9jGsQgTceoHiWYytUc4JqhPaLRgkV2M9GvLJQRpuhvbyh2zZSUZ30ZAp/89szNqH6XL+KWrtqguWarD1NfqRkyDH+RxsAkNEyez+ATxmtYcHRZuO3ZVzACFpbkabGfA/AwzUQ5xGsr0E5cRqGZ3wIaSqRMxG6SQSSZi5aLHbwAMppGhXPEediGS0GZ6bbk199UsawELJRFK3csFMz1vTLSE84DTX6/iNT6Wd5ZtMHclWbDc+ojelSgqouR3p65ZpRggzRgpk22rShfMjg5UotOHP0cjmA/4G0KAVOIfvNeGVS90jK7SUAW4wrWm0K0izKnwX/IdIdG+txtc2eWYVy1a5memn3oZzTGcviLSX1ZWMS2wA8TrA+qQQKqiqru+Cmdq8fpkXnXHKV7n1xfcb1ugrAev4bZNMe6P2do6N+VzwVUYWJMQYbcxXS86meLstkflym+xN0paNmnZwBko0A/o0WR1IloERhupGLE4yQ7iIHEjnIkqlMNM+8gyA9RvU9ANtjIKgKC05RPorXlOFrNpCvkUpcuRqbo/W7GOlxyCYzN/Fky/21bsBT9cux3sy5t3/fT+W3q1E0Q6aAxY1cw2jFTCIXbaufH0f5mKbnvEw2lICjjDwdgzqnUiDGa5hB6/A6AoVHOWlaMrLRS8rFnmGfYtbI0Yq8DyydV4OCbiF1dGVmy/dT8W+qQzmq4XsvyPzbQQAPMGMgHhCYi1emQBW5D17OPrxgctF8Fa8kuEX049/aO+HSbx26ygnEQ72oOIUkqUrW4BJo8OlkOIWiAOiATwpNruiaCr445JskgYagqvBJAQUEhKGSlA7Pb56zt3O1DNVD1HPixtFFTgh+b6BbkRiw2kYB2ErhnExOaAkF5FIAn6Ul9PdIU4QqdrX5LrPoZjij5UrUotGS9/zuOPJTizICdQxpGsMguaZqXO0J1OLzMPz0yEvGjRvLaxbEBK5WZThRQZp+c6DRaT+0HJoJkhdkrKiooHwj+2WbQm7rKwSb88lHLjLu3UGkOZibKad9pFfejjSPMyqyraRkKuJqKUOT+PyvU97GkYe/BMOjvk9QBo8Y6+5iAL+K4adVdgC4l8HKqj06lItiLMnw60cM3VGRTI+yv+KBj1kG6D33djZbYiFlcLxRAluRpkAVs4ZCTfX92rvgugDfo03XQ/ClUlARiFfAKXwBECAgBMXJIJACQYsQTcQVA0oYKAUICigBqggiiZQUDuJ2JWjuern36J1c3Jq5KQr/k9QQJbo1k7lhogUTSEb/BYVKCKZFpAncM/mduUij3HeLyI5KLY+Yd0cNujzjavVRi27NpP1MQhqBnmKEdAhpHtm+Gl3ty1BOClbDf60zrs5Yu9qxoMhUlNN+YmL+M2PgVIg5sXSVcV1jutF9qPJoYYVzHc+f/9BwydcRICI3GYt/fIPr2kyL7jeQ5o9OzAS0XqjEyjabezeA76KcsjaHltwlGF5I5C8B/Mh4TE3k7t+WkbPtSCPbqJZq4jPaaGxYDtDTQNhXq6ttnj+Z1uFU4z7vRprz2Jv5nYswPE/UcQ02j/QONV0E1gWEd3Vsa1XVN7pC8+UaygWlJXubrAz/35F2gKhCXIJSaajoFOsRsKFv4u6+RlQNEpETZrNewGhdYlyZPka+XjDfayaZPDjCfIUqwCEKUxMXMKtFDwLYZPLXPK3fZSiftIgLvgdp/taBqAAqBKd4rO9qbhAbyBikK3JgDCypkcBjOcHfAvUQweqJasG/QjesFWny+LwR6JUfIq125BrNgXJch/kSiQnGWPf1UYJfLLbQSvlsMfJWpLVbVXI9r90YNBNxtbGyYAImj4nIEcPrzSCYWVe0h4ZGfw2udrTkVyLNarBrfJRW7Mv1rD3f6UKU81+LVDq7KFc9JvVnIvfWVLOXlePbxPeVui1JiGjyzQNLQ8DVYWgwKOAFIqiB11FBEMCh5IuayDd9qfCFb7ynbetJt74xOyVaaZfTjW0ym/RFlM9zRhdwHF2zKQZMB6j1+mrgIi8iSMb7agrkoh6EOd6VOTJ4fuZZ2wloJ2rc1Ndwk2T50Bfx6rXrCdY27SoQLLaNxQkb0gxvpiVjq+nvQDlLIBkjC9oZK2cVN3J8h4NgSk/koqnEbkC5AnmC9JDB43WAR5T9t1FJBww/XhhPWMVgx0LOl+Wtt0RvrJaqSxz/rezf7ov95Plrqmhk+N8ZVL4zMqbZVlJJgXxkUNWl9OicsfIPkcY6NpKlXnvV6ZJbFBRXK8QhaEEVBYUk1XyCqkClSQO8F/yDV//Fb7ynLc3/a1DtyYzmi0Vq40JFQXkp3qbGhWohyT/ZcCQnSJ6fqJS7M5v09SifXFDDxcSKP1YZzET5XGswwjvSmfKK3E0Mr9unhhe9G3UU160SrFoonG0YfpfNHrDAaj3yeIp2IXk+ZwDiMNI816PZsWfuY3aqmqhqU521NdvoHUxE+UTNUfKwQwxqKa3Iy1Cu/gRSIRvqsGo96ZuVKBdIiVbkv1IOhQHDhLIyB8NvDH0RadQ3VDkPcT0ncg0mG1e7RA5wewPWeCbprCnG+OshPXA0A5xXoBy8jKD8tLVms3u7pitlb+pYV1DVRao6XUWDKKoqgJHuVA0i4oKiqEHvVI87/u59s7Z0qLr0tHjjAgjmGGKs5hIMJ/cs0uim1SCXYnh1IFDbPM6jgFIBONg7Xq7k82w5sOhqD8YEciOk0YqMHNF2y61UetrDWDO/jPIdIrH1APh+rVq8yrmPN+Itw/Bsr0GkScRbzXgb2W8k88/L/PMOpOXwjhtr5BX3j3PuJpLLHkCVZenMLYxLUI66FgwX153h4hagXAQ3WrfrReRwDRkVtl1mZCqObxfSY7DeVLtaiHIer/WgnkNtGQBx/CsM3RHppwN0tY/WoaRj5sIsKuAWA8IbaAAVM6k/cX+pMZQeRflwBurjJClA889ftiCEcDmcE3gNKpBqxqiq6T3digEg3CVF96ffum3Gi+1rNekEwhgApJC4X4rhUdVDBKqiAarxJM5nZkBtA3h9aZWvMJ39jjeudh/BYW/G1Z5Fl3TyCK72E+Slqqn4E3gd6S+ifI9NfP8tKEfVx7qIXSvdoWWZvnqR5oi+3MjIugH9OXTz2jJruZPgE11tb07HxKsa4r3TRZSvm6jagqYVd6VxBSO//AjKN1EWeab/SpRTf2JRhp9nAKFaC3480tzcmWbPD3Ltj5gtKQSQ6zH8KpOX+d1QpasdOc7plL9sHmYEyWO1utooZy4sRRpYhQHJ57lniuZdFhle3lZ6f+ZUxkLVnGRHhxa2hANXqIQVog5B1UnF1cqjBemcqvZD9a4i8KffuW36k+hQ19WOgMZeem4v+1mB4TeyxTO72zNAMRFpfput0nIIaRR40LiwlXAlLeTgFoygxe9FOX8u9j2PbtHEjDWx2XCX1RnsKUl9sek/FhW9z2jxMbEijdA1o1xNxgau4mmXoQhWDX6Fi4yrHRVUN72HHrsmPM9/My3PAsqnrp4gkHfXOP+T+A4zzQbegzSlp98EZy4jQKkBxPUoX5nra+x/OnnOCQYYdtB6yvLriw1vGPscNaBRgZUXqKCuGUFRbeZztR4qg4cErkS5MHCUo5dE5JDBAJD2WmHmx2F4WbRTcgYVgGOHA4AtE/e1BOjVGuTS4EuK0W5LHOET0qQg0aBD6vUeAf5syZ6Zj5YdsMbn6HGTTuDitxlX+wTSI1bxpEsUgPNRTtOI77MNwE8ib1lF97NoyczO/P1BpBHLIbqiwneIVVcKhjTfTkDrqTI3M9aivG4Ed3MPg0bR1c9ycSN+asNJdQaonQGKfqRFPfY0khM1Y59JBZUtYvIS3bDBDCVxBdKTWe9FennUbyHNK1xG5eirnAMxfNlylKsdxfn/eUbZXp6hIyIVsaVSimWUub8Y5Xxbbyzph2yCNd/zUhM0AsrVrjbX4mrz5xIGg+zaH+DeO15HArkzFMUqvnd8/qZReNzX8/vRoyrSWDllbcyKQXLNmjUKAG5isQ0aLoIkzUERAoCgFXyCpjipQAjhPnHy+Yv2/PXDnWugWANB55ie776UBH7W1XtMRAYIkEUGWd6J8tlm65pW42rH702jZTjBLCAYhNlLIY63/c0koNriukogeShWc6ly3LNpHU3B8Lp9RxnNK7KijVbyqdHdnIg0BWfxCO7WumgpjQEnOo/Al612tJHgE4/jJez7GnoQkwms8bqMeE1DtSAeT1CtNErSpvT0EqCKVJRLM0DajzQy219t9N3M/Xko5w5audxuLNToca1AuRBwtLL28B36UHm1K+tqtyEt7pFV0psB3MN5r5fqWYJyUDLK0KMop5TFk17TaIDYCuvdSE+wdcfycHVxkiKi7Ws1KXXvX6peZ3vx6WKonJqPjOc9AE2S5iSUig8EuM5/eP+sh3kr45gAZCZH8GYML2ygFJTo7jar6jykt+L9LoaX0tpH9yyg+sT2ZpRL5Ns2A8AcEXlJVYsMKr0PaZqGJc3j5VR7atS4E6g5bXFd0LL4pKpGCiHW0xvpvvH4e8cYuKq0zl/scypd2LmZ5x8kL9g7RoGjqfQKmjIKIokbJ1pWqnoLgHdwvkpmnR9EWp0pWlzVgkQseWarTW0hSGetvYVm3pTf213nHJxPkJqC4RXIN2D4FR1CMF+ZcbUfRQ11AgwQLUBapKU5swZbUM7qqPXKYk++8zJakdaIeEpEDlK5xOevxPBjvuBcbD7dfUEVgqQKIIrurRN9adx1UCwSJ9AAOZ0eSCtQCgRwvlh8SCGd3/kgAbJjjaCzcywTmOPVkjdy01igmAbgo7zoaQqF9HqUK5XHDfUk0uNYpRqvDx3phMT1AD6rqi9yE88nuR1vLoypP1vZt9bI2ZUwPCHeuoC3Ic2H6zU8TmmEd4/H0GINy0qPL9q0q4WGF7TnZPc30tUeQbbtJoljv4lzvx7lk1RvRrl8Vxx3L9Kb9Z6p8px81pO4CuUTXE1gOo2Rz1Z+J1raTSinm+2vkTO2F54tz3CyG2llDZpbGdtoZbWZINUA13x7DRV/4vtegeEV/SO//3CV156MpoCvpKutGet3U4Z2aKYBstAoi16kJ576TyeDFYFkRweksxOa9E9oDQVdBZE5GkJav/w0M4YUIVVVH/Ti1vzzB2ff275WkzRI0zmWLnYUlPnU1JrZMIuRXhEbJ9dlomPRirwPwNNVcjKxnx4GaRZieFGD85AeP4vvGANEwazLCQBfA/BIHTX2jnFDZIta2CR3zbzbSGM5gfRqCV/pRiEATEYa1T7PPEvIAf2U7zdWbT8tlpUYntFwIYD3kFaJ1nYhYzUL0ujzAyLSV0fxi/kYfl4cDFbsMyXBEoLJAgJpAeU8zr3Ri6uBk51M93mKkbFoxT1n7jGK1aEWY/iZ/l5SMn3VFhwxVvT1BtCirD9FWWpEW4nhR21LlKtN5VcRpat9PYZXH9rD73afju6piJPsXJNOUFF1gaouEjiX3jKb5keO+EmrVkBViwj6mMJ98Z8+MOun6FDX9RwUY1i30BR1aKK7MxvlKLe95KiFE1cwQJkw6vcygG8D+EGVFcht2wlgLa0muwETlNNMmvgeBaPxd7PvLh4vq6pvEzE8yOc8xDHZUwYjyYAz3xGjdY8QbIsVblpnONFbaZ0HDC+C+mjcgI0sqmHGvhlpLuRLGB5VjVxk5B2bM+sygDSq/BWUK9PUctlVvPZjsvEMjuGVaVeTCFBNBkyOoFzIpNbTQMso++NN/yeLypo9kmB4elb8PIty5kct67OCXLRk6KNnALyYuVu8hi2u41CuSVoygZh1KOc9e5OnGeMM3hhAj5j0P9RhSaYJ5O/q2Nba68K1IeA8qIcGdaNn/qT4CKiKyhNe5PPTW2bdJWsoGJ1jX4TXJBNfYwjxYCbUGS7OWkg91HTf48891QYWzF06x1X1Hyn076Q2s+k99qbEwL7XIz0J8SOU8wdruTVOKSRPAPjvSCO2t5KXacXwEygjWZJihOplpEf4tErQmEVS3ebdBQLXmJ70IQB/n32+mxtl3Agyr6QUAq2KHwH4agxs1fEKs+nB9BOIB7m2zxuPJVqbU81anCAP3V3n/Mzlx4JULPZi73pqpks+zSjybiqYg3WMfxHB32eU/wbjatdagTxekDcXw4s2HwZPb5kK5G3EgPEoF6/pQyZPtBLu5BSutrrOTgntX9g2u9TS8iUJ4dcgaD5VbqRCSy5pLgRffA6Kjyfz5t7T1Y7wKkSxs1DdSg7q4kz0CwYc+inARWr6blo6OxtVhJb5knMJUFMpkPNpRfRSGA9Su+0FsIcRxUbOxQwS+VPISU7g+Jv4cUaYgwHxEgXqEWYCVNPnKqTXYUw0z+6htr9/LAtqmGTqVtIdi8zGvQDlI3K7yf1u4c+tIrLPPqPGfqOLdz435iAB6ikR6Y0BngwXrpSDJwG8XO18Z95jAbn42ZTteArlMRHpyRwXfTPKOcQB5UTvnTXecR6rPb0B5Wj5IJXt4yKytwHruxLAWyjLESS3AfiOiOw1wbPxDMpdGYN2HN9D9GYGKyWYR203dawr3N95S+kdf7nrEiniuy5pWhpCMQDiRnl77wrNSSgVN6uET3cfPf/793dKCaoOZ/AahxEspEruCak76jraRqO7MA5A30iboVEnUCotpBuzARoJXBTQ8UZBeW6WQXkVZCE7h0y1ieXyYl7dYQDHRKTffC9BDbchVisDBlCii97wep6nG0uWb220zNnxNXhczRh+d/pJgyc7VnqULZS9qPiHKn2n07rb9+PmAAAyJMsVOtuHEsCDiCNLg0t8cWhjCNr5/U/Ov7N9rSY8831GADLDUw0zrUcAz/gJvDkvNLBvZwM13JT95j2y/66NGrvpw15jqhmX8ySlYKyMujYQreG+s2DdTwblRGQ/RqghaSpFaaM3dGYNkLmNMWTe9yR3Wo8MmLPoPh4GGIkuyfZh17zW/kcbXyMr3zNOcKTC7/bU09epQbJDHTolvP2Og5O89r8R6lolFrLQDK2TltfVEMJGOP3j739y/j+jQ13X6saexa5XUE8lV2Pctz+NMPpXYfylauaqkVZFo62VWuc+c0wNBpDCWSCDDUuqHw0IK6lqfibHPxayVa8MnjK63cGfITkxD5AbIBinGlR1eFSbJ28kqG4B5M9benruLBcFOvMAeTa2Wk+y/Hse59kwXr5DyHxyGX0Ny1a9MlhRnmQYShZoQZcIoGniT9lzVRXvnCQadDdEvnReb/Hb31yzvLjmVQ7S5C1vecvbmIDxKYxZAYA3fXHf+KbS4EchskYiZydpxUeFeucKSQil3Q7y2Wn9/tvf7Fw4eKY5yLzlLW95a1Qb3d1OWSmVUv9iiLsFcEkAkCaIA0HVixSS4P0BJ8kfjetv6fpm58KB9rVnLoqdt7zlLW+Nbqd1t50vXBREV4k7ecpQVEMQlyS+VNoHCXccxbi/f3jN9N725WuTrtXi82nNW97y9hoHyTTFp71Dm3t0x1JAJ6nXAEAiKRmC36XQv25rTb5618emD0AEXWMcoc1b3vKWt7MEJNN0vUPJjosLCFeISqJQDwAi4jSE3SLyNSklX+36gwv60VPXOcy85S1veTtr22icpN7UgaTgsAwBSxWCkJbcdSHoIQW+UXL+qz/uvOBIB3Mp86nMW97ydm6ApKoAKuOObE6890sD5BLvvYciCSGcUMVXtK//yz/9zKL94LnufBrzlre8nWOWpGjvZJkZVBep+maIS1TRo8H/pYTw9Xs/v+wwcgsyb3nL2zkJkiLa3q6JuMJlErBI4ST40KPef82h+Ff3dC7akQNk3vKWt3OlZQI36TUNRy/Y1+qg14SAFaI6EBD+TlzLl9d1Lt6Djo4cIPOWt7ydoyDZAUEn9PjEYktzKaxSwDnBt5qc/7N7O+fvyk/S5C1veTu33W1e09BUGlwSVKYq9J8wNPQn93ZeuhUd6pAXAshb3vJ2jjXJuto3deyf6IsnfgeKNhfwg3+7Y9GGnIPMW97ylrvbbCcGTiTNLuyRJLn3wT+5aFMKkMgtyLzlLW/nZPv/GE0MJzMy47kAAAAASUVORK5CYII=" alt="BORGCHAIN"><small id="net">…</small></a>
     <nav class="links">
       <a href="/" data-nav="home" data-i18n-label="nav.home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h5v-6h4v6h5V9.5"/></svg><span class="tip" data-i18n="nav.home"></span></a>
       <a href="/blocks" data-nav="blocks" data-i18n-label="nav.blocks"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8 20.5 7.5v9L12 21.2 3.5 16.5v-9z"/><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9.2"/></svg><span class="tip" data-i18n="nav.blocks"></span></a>
@@ -368,7 +368,7 @@ const T = {
     "role.from": "發出", "role.to": "接收", "role.created": "建立", "role.token": "代幣", "role.tokenContract": "代幣合約",
     "v.list": "驗證者", "v.id": "編號", "v.owner": "擁有者", "v.stake": "質押", "v.status": "狀態", "v.rewards": "累積獎勵",
     "v.seats": "本週期席位", "v.peer": "歷史資料節點", "v.committees": "委員會席位（近 10 個週期）",
-    "v.audits": "儲存抽查", "v.none": "尚無驗證者。質押至少 64 BOLT 即可註冊。", "v.fee": "收款地址", "v.pubkey": "BLS 公鑰",
+    "v.audits": "儲存抽查", "v.none": "尚無驗證者。質押至少 64 nanite 即可註冊。", "v.fee": "收款地址", "v.pubkey": "BLS 公鑰",
     "st.active": "運作中", "st.exiting": "退出中", "st.slashed": "已罰扣", "st.withdrawn": "已提領", "st.none": "—",
     "au.pending": "待定", "au.passed": "通過", "au.failed": "失敗",
     "e.range": "區塊範圍", "e.mode": "模式", "e.committee": "委員會", "e.index": "週期索引", "e.audits": "儲存抽查任務",
@@ -385,8 +385,8 @@ const T = {
     "cv.find": "查詢證書", "cv.find.ph": "輸入 16 碼證書代碼，例如 7K3M-9XQ2-P4TA-1HVB", "cv.find.go": "查詢", "cv.find.bad": "證書代碼是 16 個英文字母與數字",
     "cv.new": "建立證書", "cv.drop": "拖入檔案，或", "cv.pick": "選擇檔案", "cv.files": "{n} 個檔案 · {size}",
     "cv.public": "公開原始檔案，任何人都能從證書頁下載", "cv.public.h": "不公開時只保存證據（雜湊），費用較低。",
-    "cv.fee": "費用 {fee} BOLT，由 {n} 位儲存提供者各保存一份到 {until}", "cv.fee.none": "目前沒有儲存提供者開放空間，暫時無法建立證書",
-    "cv.pay": "以 CAFECA 付款並建立", "cv.confirm": "確認付款 {fee} BOLT", "cv.https": "建立證書需要安全連線（HTTPS），請改用 {url}。查詢與驗證不受影響。",
+    "cv.fee": "費用 {fee} nanite，由 {n} 位儲存提供者各保存一份到 {until}", "cv.fee.none": "目前沒有儲存提供者開放空間，暫時無法建立證書",
+    "cv.pay": "以 CAFECA 付款並建立", "cv.confirm": "確認付款 {fee} nanite", "cv.https": "建立證書需要安全連線（HTTPS），請改用 {url}。查詢與驗證不受影響。",
     "cv.s.hash": "計算檔案指紋…", "cv.s.signin": "請在 CAFECA 視窗中登入…", "cv.s.upload": "上傳公開檔案… {p}%", "cv.s.prepare": "準備保存委託…",
     "cv.s.ready": "已連接 CAFECA：{acct}。按下方按鈕付款。", "cv.s.pay": "請在 CAFECA 視窗中確認付款…", "cv.s.wait": "等待上鏈…", "cv.s.fail": "付款沒有完成：{e}",
     "cv.adv": "以證明檔進階驗證", "cv.back": "回到存證",
@@ -471,7 +471,7 @@ const T = {
     "role.from": "Sent", "role.to": "Received", "role.created": "Created", "role.token": "Token", "role.tokenContract": "Token contract",
     "v.list": "Validators", "v.id": "ID", "v.owner": "Owner", "v.stake": "Stake", "v.status": "Status", "v.rewards": "Rewards",
     "v.seats": "Seats this epoch", "v.peer": "History peer", "v.committees": "Committee seats (last 10 epochs)",
-    "v.audits": "Storage audits", "v.none": "No validators yet. Stake at least 64 BOLT to register.", "v.fee": "Fee recipient", "v.pubkey": "BLS public key",
+    "v.audits": "Storage audits", "v.none": "No validators yet. Stake at least 64 nanite to register.", "v.fee": "Fee recipient", "v.pubkey": "BLS public key",
     "st.active": "Active", "st.exiting": "Exiting", "st.slashed": "Slashed", "st.withdrawn": "Withdrawn", "st.none": "—",
     "au.pending": "Pending", "au.passed": "Passed", "au.failed": "Failed",
     "e.range": "Blocks", "e.mode": "Mode", "e.committee": "Committee", "e.index": "Epoch index", "e.audits": "Storage audit tasks",
@@ -488,8 +488,8 @@ const T = {
     "cv.find": "Find a certificate", "cv.find.ph": "16-character code, e.g. 7K3M-9XQ2-P4TA-1HVB", "cv.find.go": "Find", "cv.find.bad": "A code is 16 letters and digits",
     "cv.new": "Create a certificate", "cv.drop": "Drop files here, or", "cv.pick": "choose files", "cv.files": "{n} file(s) · {size}",
     "cv.public": "Make the files public: anyone can download them from the certificate", "cv.public.h": "Otherwise only the evidence (hashes) is kept, for a lower fee.",
-    "cv.fee": "Fee {fee} BOLT; {n} storage providers each keep a copy until {until}", "cv.fee.none": "No storage provider offers space right now, so certificates cannot be created",
-    "cv.pay": "Pay with CAFECA and create", "cv.confirm": "Confirm payment of {fee} BOLT", "cv.https": "Creating a certificate needs a secure (HTTPS) connection: use {url}. Finding and checking work here.",
+    "cv.fee": "Fee {fee} nanite; {n} storage providers each keep a copy until {until}", "cv.fee.none": "No storage provider offers space right now, so certificates cannot be created",
+    "cv.pay": "Pay with CAFECA and create", "cv.confirm": "Confirm payment of {fee} nanite", "cv.https": "Creating a certificate needs a secure (HTTPS) connection: use {url}. Finding and checking work here.",
     "cv.s.hash": "Hashing files…", "cv.s.signin": "Sign in in the CAFECA window…", "cv.s.upload": "Uploading public files… {p}%", "cv.s.prepare": "Preparing the storage deal…",
     "cv.s.ready": "Connected to CAFECA: {acct}. Press the button below to pay.", "cv.s.pay": "Confirm the payment in the CAFECA window…", "cv.s.wait": "Waiting for the block…", "cv.s.fail": "The payment did not go through: {e}",
     "cv.adv": "Advanced: verify with a proof file", "cv.back": "Back to records",
@@ -586,14 +586,14 @@ async function api(path) {
   return j;
 }
 const WEI = 10n ** 18n;
-function bolt(w, digits = 4) {
+function nanite(w, digits = 4) {
   if (w === null || w === undefined) return "—";
   const v = BigInt(w);
   const neg = v < 0n; const a = neg ? -v : v;
   const i = a / WEI; const f = a % WEI;
   let fs = f.toString().padStart(18, "0").slice(0, digits).replace(/0+$/, "");
   const is = i.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  return (neg ? "-" : "") + is + (fs ? "." + fs : "") + " BOLT";
+  return (neg ? "-" : "") + is + (fs ? "." + fs : "") + " nanite";
 }
 function gwei(w) {
   const v = Number(BigInt(w)) / 1e9;
@@ -643,18 +643,18 @@ function meter(label, cur, need, fmt = num) {
 function phaseCard(s) {
   const p = s.phase;
   const stakers = Number(s.stakers);
-  const stakeBolt = Number(BigInt(s.totalStake) / WEI);
+  const stakeNanite = Number(BigInt(s.totalStake) / WEI);
   const stage = s.stage;
   const cls = (st) => (st === stage ? "cur" : (stage === "pos" || (stage === "checkpoints" && st === "mining")) ? "done" : "");
   const tag = (st, sched) => st === stage ? `<span class="badge acc">${t("phase.now")}</span>` : cls(st) === "done" ? `<span class="badge ok">${t("phase.done")}</span>` : sched != null ? `<span class="badge warn">${t("phase.sched", { e: sched })}</span>` : "";
-  const bolts = (v) => num(v) + " BOLT";
+  const nanite = (v) => num(v) + " nanite";
   const skipB = p.posEpoch != null && (p.checkpointEpoch == null || p.checkpointEpoch >= p.posEpoch);
   return `<div class="card phase"><h2>${t("phase.title")}</h2><div class="steps">
     <div class="step ${cls("mining")}"><h3>${t("phase.a")} ${tag("mining")}</h3><p>${t("phase.a.d")}</p></div>
     <div class="step ${cls("checkpoints")}"><h3>${t("phase.b")} ${tag("checkpoints", p.checkpointEpoch)}</h3><p>${t("phase.b.d")}</p>
-      ${stage === "mining" && !skipB ? meter(t("phase.stakers"), stakers, p.checkpoint.stakers) + meter(t("phase.stake"), stakeBolt, p.checkpoint.stakeBolt, bolts) + meter(t("phase.streak"), p.checkpointStreak, p.streakRequired) : ""}</div>
+      ${stage === "mining" && !skipB ? meter(t("phase.stakers"), stakers, p.checkpoint.stakers) + meter(t("phase.stake"), stakeNanite, p.checkpoint.stakeNanite, nanite) + meter(t("phase.streak"), p.checkpointStreak, p.streakRequired) : ""}</div>
     <div class="step ${cls("pos")}"><h3>${t("phase.c")} ${tag("pos", p.posEpoch)}</h3><p>${t("phase.c.d")}</p>
-      ${stage !== "pos" ? meter(t("phase.stakers"), stakers, p.pos.stakers) + meter(t("phase.stake"), stakeBolt, p.pos.stakeBolt, bolts) + meter(t("phase.streak"), p.posStreak, p.streakRequired) : ""}</div>
+      ${stage !== "pos" ? meter(t("phase.stakers"), stakers, p.pos.stakers) + meter(t("phase.stake"), stakeNanite, p.pos.stakeNanite, nanite) + meter(t("phase.streak"), p.posStreak, p.streakRequired) : ""}</div>
   </div></div>`;
 }
 function blockRow(b) {
@@ -665,7 +665,7 @@ function blockRow(b) {
 function txRow(x) {
   return `<div class="row"><div class="ic">Tx</div><div class="main"><div>${txLink(x.hash)} <span class="muted">· ${ago(x.timestamp)}</span></div>
     <div class="muted">${aLink(x.from)} → ${x.create ? `<span class="badge">${t("create")}</span>` : aLink(x.to, x.toLabel)}${x.method ? ` <span class="badge">${esc(x.method)}</span>` : ""}</div></div>
-    <div class="side mono">${bolt(x.value, 3)}</div></div>`;
+    <div class="side mono">${nanite(x.value, 3)}</div></div>`;
 }
 async function pageHome() {
   const draw = async () => {
@@ -675,11 +675,11 @@ async function pageHome() {
       [t("stat.height"), num(s.head.number), `${t("stat.finalized")} ${num(s.finalized)}`],
       [t("stat.stage"), t("stage." + s.stage), `${t("epoch")} ${num(s.epoch)}`],
       [t("stat.blocktime"), s.blockTime ? s.blockTime.toFixed(1) + " " + t("s") : "—", `${t("stat.target")} ${s.targetBlockTime} ${t("s")}`],
-      s.stage === "pos" ? [t("stat.validators"), num(s.validators), bolt(s.totalStake, 0) + " " + t("stat.staked")]
+      s.stage === "pos" ? [t("stat.validators"), num(s.validators), nanite(s.totalStake, 0) + " " + t("stat.staked")]
         : [t("stat.hashrate"), hashrate(s.hashrate), `${t("k.difficulty")} ${num(s.difficulty)}`],
-      [t("stat.supply"), bolt(s.supply, 0), `${t("k.basefee")} ${gwei(s.baseFee)}`],
+      [t("stat.supply"), nanite(s.supply, 0), `${t("k.basefee")} ${gwei(s.baseFee)}`],
       s.stage === "pos" ? (nd && nd.enabled ? null : [t("peers"), num(s.peers), `${num(s.pending)} ${t("pendingtx")}`])
-        : [t("stat.validators"), num(s.validators), bolt(s.totalStake, 0) + " " + t("stat.staked")],
+        : [t("stat.validators"), num(s.validators), nanite(s.totalStake, 0) + " " + t("stat.staked")],
       nd && nd.enabled && [`<a href="/network">${tr("網路節點", "Nodes online")} ›</a>`, num(nd.total), `${num(nd.countries.filter((c) => c.country).length)} ${tr("個國家 / 地區", "countries")} · ${num(s.peers)} ${t("peers")}`],
     ].filter(Boolean);
     const keep = document.getElementById("hq");
@@ -726,7 +726,7 @@ async function pageBlock(id) {
       b.mined && [t("k.difficulty"), num(b.difficulty)],
       [t("k.gas"), `${num(b.gasUsed)} / ${num(b.gasLimit)} <span class="muted">(${(100 * b.gasUsed / b.gasLimit).toFixed(2)}%)</span>`],
       [t("k.basefee"), gwei(b.baseFee)],
-      [t("k.burned"), bolt(b.burned, 8)],
+      [t("k.burned"), nanite(b.burned, 8)],
       [t("k.parent"), `<a class="mono break" href="/block/${b.parentHash}">${b.parentHash}</a>`],
       [t("k.stateroot"), `<span class="mono break">${b.stateRoot}</span>`],
       [t("k.size"), num(b.size) + " bytes"],
@@ -752,10 +752,10 @@ async function pageTx(h) {
       [t("k.from"), aLink(x.from, x.from) + copyBtn(x.from)],
       [t("k.to"), x.to ? aLink(x.to, x.toLabel ? `${x.toLabel} (${short(x.to)})` : x.to) + copyBtn(x.to) : `<span class="badge">${t("create")}</span>`],
       x.created && [t("k.created"), aLink(x.created, x.created)],
-      [t("k.value"), bolt(x.value, 18)],
+      [t("k.value"), nanite(x.value, 18)],
       call && [t("k.method"), call],
       transfers.length && [t("k.transfers"), transfers.map((tr) => `<div>${aLink(tr.from, tr.fromLabel)} → ${aLink(tr.to, tr.toLabel)} · <span class="mono">${tr.amount ?? "#" + tr.tokenId}</span> <span class="muted">(${aLink(tr.token, tr.tokenLabel)})</span></div>`).join("")],
-      x.fee && [t("k.fee"), `${bolt(x.fee, 8)} <span class="muted">(${t("k.burned")} ${bolt(x.burned, 8)})</span>`],
+      x.fee && [t("k.fee"), `${nanite(x.fee, 8)} <span class="muted">(${t("k.burned")} ${nanite(x.burned, 8)})</span>`],
       x.gasPrice && [t("k.gasprice"), gwei(x.gasPrice)],
       [t("k.gas"), x.gasUsed != null ? `${num(x.gasUsed)} / ${num(x.gasLimit)}` : num(x.gasLimit)],
       [t("k.nonce"), num(x.nonce)],
@@ -779,15 +779,15 @@ async function pageAddress(a, q) {
   $app.innerHTML = `<h1>${d.contract ? t("contract") : t("address")} ${d.label ? `<span class="badge acc">${t("sys")} · ${esc(d.label)}</span>` : ""}</h1>
     <div class="card">${kv([
       [t("address"), `<span class="mono break">${d.address}</span>${copyBtn(d.address)}`],
-      [t("k.balance"), `<b>${bolt(d.balance, 18)}</b>`],
+      [t("k.balance"), `<b>${nanite(d.balance, 18)}</b>`],
       [t("k.txcount"), num(d.nonce)],
       d.contract && [t("k.code"), num(d.codeSize) + " bytes"],
-      d.validators.length && [t("addr.validators"), d.validators.map((v) => `<div><a href="/validator/${v.id}">#${v.id}</a> ${statusBadge(v.status)} <span class="muted">${bolt(v.stake, 0)}</span></div>`).join("")],
+      d.validators.length && [t("addr.validators"), d.validators.map((v) => `<div><a href="/validator/${v.id}">#${v.id}</a> ${statusBadge(v.status)} <span class="muted">${nanite(v.stake, 0)}</span></div>`).join("")],
     ])}</div>
     <div class="card" style="margin-top:16px"><div class="card-h"><h2>${t("addr.txs")}</h2></div>${idx ? `<div style="padding:12px 16px 0">${idx}</div>` : ""}
     ${d.txs.length ? `<div class="scroll"><table class="tbl"><thead><tr><th>${t("tx")}</th><th>${t("k.block")}</th><th>${t("k.time")}</th><th></th><th>${t("k.from")} / ${t("k.to")}</th><th>${t("k.method")}</th><th class="r">${t("k.value")}</th><th></th></tr></thead><tbody>
       ${d.txs.map((x) => `<tr><td>${txLink(x.hash)}</td><td>${bLink(x.block)}</td><td class="muted">${ago(x.timestamp)}</td><td>${roleBadges(x.roles)}</td>
-        <td>${x.from === d.address ? aLink(x.to, x.toLabel) : aLink(x.from)}</td><td>${x.method ? `<span class="badge">${esc(x.method)}</span>` : ""}</td><td class="r mono">${bolt(x.value, 4)}</td><td>${x.success === false ? `<span class="badge bad">${t("fail")}</span>` : ""}</td></tr>`).join("")}
+        <td>${x.from === d.address ? aLink(x.to, x.toLabel) : aLink(x.from)}</td><td>${x.method ? `<span class="badge">${esc(x.method)}</span>` : ""}</td><td class="r mono">${nanite(x.value, 4)}</td><td>${x.success === false ? `<span class="badge bad">${t("fail")}</span>` : ""}</td></tr>`).join("")}
       </tbody></table></div>` : `<div class="empty">${t("addr.none")}</div>`}
     <div class="pager">${before ? `<button class="btn" onclick="history.back()">‹ ${t("prev")}</button>` : ""}${d.next ? `<button class="btn" onclick="nav('/address/${d.address}?before=${d.next}'">${t("next")} ›</button>` : ""}</div></div>`;
 }
@@ -797,7 +797,7 @@ async function pageValidators() {
   ((nd && nd.nodes) || []).forEach((n) => (ver[n.peer] = n.version));
   $app.innerHTML = `<h1>${t("v.list")} <span class="badge">${num(d.validators.length)}</span> <span class="muted" style="font-size:14px;font-weight:400">${t("epoch")} ${num(d.epoch)}</span></h1>
     <div class="card scroll">${d.validators.length ? `<table class="tbl"><thead><tr><th>${t("v.id")}</th><th>${t("v.status")}</th><th>${t("v.owner")}</th><th class="r">${t("v.stake")}</th><th class="r">${t("v.seats")}</th><th class="r">${t("v.rewards")}</th><th>${t("v.peer")}</th><th>${tr("節點版本", "Node version")}</th></tr></thead><tbody>
-      ${d.validators.map((v) => `<tr><td><a href="/validator/${v.id}">#${v.id}</a></td><td>${statusBadge(v.status)}</td><td>${aLink(v.owner)}</td><td class="r mono">${bolt(v.stake, 2)}</td><td class="r">${v.seats || "—"}</td><td class="r mono">${bolt(v.rewards, 2)}</td><td>${v.historyPeer ? "✓" : `<span class="badge warn">—</span>`}</td><td>${v.peer && ver[v.peer] ? `<span class="badge mono">${esc(shortVer(ver[v.peer]))}</span>` : `<span class="muted">—</span>`}</td></tr>`).join("")}
+      ${d.validators.map((v) => `<tr><td><a href="/validator/${v.id}">#${v.id}</a></td><td>${statusBadge(v.status)}</td><td>${aLink(v.owner)}</td><td class="r mono">${nanite(v.stake, 2)}</td><td class="r">${v.seats || "—"}</td><td class="r mono">${nanite(v.rewards, 2)}</td><td>${v.historyPeer ? "✓" : `<span class="badge warn">—</span>`}</td><td>${v.peer && ver[v.peer] ? `<span class="badge mono">${esc(shortVer(ver[v.peer]))}</span>` : `<span class="muted">—</span>`}</td></tr>`).join("")}
       </tbody></table>` : `<div class="empty">${t("v.none")}</div>`}</div>`;
 }
 async function pageValidator(id) {
@@ -806,8 +806,8 @@ async function pageValidator(id) {
     <div class="card">${kv([
       [t("v.owner"), aLink(v.owner, v.owner)],
       [t("v.fee"), aLink(v.feeRecipient, v.feeRecipient)],
-      [t("v.stake"), `<b>${bolt(v.stake, 6)}</b>`],
-      [t("v.rewards"), bolt(v.rewards, 6)],
+      [t("v.stake"), `<b>${nanite(v.stake, 6)}</b>`],
+      [t("v.rewards"), nanite(v.rewards, 6)],
       [t("v.peer"), v.historyPeer ? `<span class="mono break">${esc(v.historyPeer)}</span>` : `<span class="badge warn">—</span>`],
       [t("v.pubkey"), `<span class="mono break">${esc(v.pubkey)}</span>`],
       [t("v.committees"), v.committees.length ? `<div class="chips">${v.committees.map((c) => `<a class="badge" href="/epoch/${c.epoch}">${t("epoch")} ${c.epoch} · ${c.seats}</a>`).join("")}</div>` : "—"],
@@ -923,7 +923,7 @@ async function verifyBlock(b) {
 }
 
 // ---------- evidence verification (issue #1) ----------
-const V = window.BoltVerify;
+const V = window.BorgChainVerify;
 // Versioned like the <script> above, so caches never mix an old library with a new page.
 const VERIFY_URL = "/verify.js?v=__VERIFY_VERSION__";
 const vstate = { tab: "proof", proofText: null, proofName: null, file: null, hashes: null, report: null, anchorType: "log" };
@@ -1131,7 +1131,7 @@ function showReport(r) {
     const blob = new Blob([JSON.stringify(r, null, 2) + "\n"], { type: "application/json" });
     const u = URL.createObjectURL(blob);
     const el = document.createElement("a");
-    el.href = u; el.download = `boltchain-evidence-${r.reportHash.slice(2, 14)}.json`;
+    el.href = u; el.download = `borgchain-evidence-${r.reportHash.slice(2, 14)}.json`;
     document.body.appendChild(el); el.click(); el.remove();
     setTimeout(() => URL.revokeObjectURL(u), 1000);
   };
@@ -1141,7 +1141,7 @@ function showReport(r) {
 // ---------- evidence certificates (ADR 0016) ----------
 const cstate = { files: [], public: false, quote: null, status: "", busy: false, channel: null, prepared: null, sdk: null };
 const bytesFmt = (n) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${(n / 1024).toFixed(1)} KB` : n < 1 << 30 ? `${(n / 1048576).toFixed(1)} MB` : `${(n / 1073741824).toFixed(2)} GB`);
-const boltFmt = (w) => bolt(w, 4).replace(" BOLT", "");
+const naniteFmt = (w) => nanite(w, 4).replace(" nanite", "");
 const dayOf = (ts) => new Date(ts * 1000).toLocaleDateString(lang === "zh" ? "zh-TW" : "en-US", { year: "numeric", month: "long", day: "numeric" });
 let certInfo = null; // status.certificates: { contract, wallet }
 async function certConfig() {
@@ -1181,7 +1181,7 @@ function seal(code, date, ok) {
     <circle cx="100" cy="100" r="85" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="1.4"/>
     <circle cx="100" cy="100" r="58" fill="#fff" fill-opacity=".13" stroke="#fff" stroke-opacity=".8" stroke-width="1.2"/>
     <g fill="#fff" font-weight="700" font-family="-apple-system,'Segoe UI','PingFang TC','Noto Sans TC',sans-serif" dominant-baseline="middle">
-      <text font-size="13" letter-spacing="3"><textPath href="#${id}t" startOffset="50%" text-anchor="middle">BOLTCHAIN</textPath></text>
+      <text font-size="13" letter-spacing="3"><textPath href="#${id}t" startOffset="50%" text-anchor="middle">BORGCHAIN</textPath></text>
       <text font-size="${cjk ? 13 : 10.5}" letter-spacing="${cjk ? 5 : 1.5}"><textPath href="#${id}b" startOffset="50%" text-anchor="middle">${esc(bottom)}</textPath></text>
       <circle cx="28" cy="100" r="2.6"/>${ok === null ? `<circle cx="172" cy="100" r="2.6"/>` : ""}
     </g>
@@ -1223,13 +1223,13 @@ function renderNew(cfg) {
   const q = cstate.quote;
   const secure = window.isSecureContext;
   const ready = cstate.files.length && cstate.files.every((f) => f.hashes) && q && !q.error;
-  const payLabel = cstate.prepared ? t("cv.confirm", { fee: boltFmt(cstate.prepared.quote.cost) }) : t("cv.pay");
+  const payLabel = cstate.prepared ? t("cv.confirm", { fee: naniteFmt(cstate.prepared.quote.cost) }) : t("cv.pay");
   box.innerHTML = `
     <label class="bigdrop" id="cdrop"><input type="file" id="cfiles" multiple>${t("cv.drop")} <b>${t("cv.pick")}</b></label>
     ${cstate.files.length ? `<div class="flist">${cstate.files.map((f, i) => `<div class="f"><span>${esc(f.file.name)}</span><span class="muted">${bytesFmt(f.file.size)} ${f.hashes ? "" : "…"}</span><button data-rm="${i}" title="✕" ${cstate.busy ? "disabled" : ""}>✕</button></div>`).join("")}<div class="hint">${t("cv.files", { n: cstate.files.length, size: bytesFmt(total) })}</div></div>` : ""}
     <label class="switch"><span class="tg"><input type="checkbox" role="switch" id="cpub" ${cstate.public ? "checked" : ""} ${cstate.busy ? "disabled" : ""}><i></i></span><span>${t("cv.public")}<br><span class="hint">${t("cv.public.h")}</span></span></label>
-    ${q ? `<div class="hint">${q.error ? esc(q.error) : t("cv.fee", { fee: `<b>${boltFmt(q.cost)}</b>`, n: q.replicas, until: dayOf(q.until) })}</div>` : ""}
-    ${secure ? "" : `<div class="note">${t("cv.https", { url: `<a href="https://boltchain.cafeca.io/verify">https://boltchain.cafeca.io</a>` })}</div>`}
+    ${q ? `<div class="hint">${q.error ? esc(q.error) : t("cv.fee", { fee: `<b>${naniteFmt(q.cost)}</b>`, n: q.replicas, until: dayOf(q.until) })}</div>` : ""}
+    ${secure ? "" : `<div class="note">${t("cv.https", { url: `<a href="https://borgchain.cafeca.io/verify">https://borgchain.cafeca.io</a>` })}</div>`}
     <div><button class="btn acc lg" id="cpay" ${ready && secure && !(cstate.busy && !cstate.prepared) ? "" : "disabled"}>${payLabel}</button></div>
     <div class="cv-status" id="cst">${esc(cstate.status)}</div>`;
   const inp = document.getElementById("cfiles"), drop = document.getElementById("cdrop");
@@ -1341,7 +1341,7 @@ function pay(cfg) {
   cstate.busy = true;
   const p = cstate.prepared;
   setStatus(t("cv.s.pay"));
-  const desc = { title: lang === "zh" ? "建立 BorgChain 存證證書" : "Create a BorgChain certificate", detail: `${p.count} ${lang === "zh" ? "個檔案" : "file(s)"} · ${V.formatCode(V.encodeCode(p.code))} · ${boltFmt(p.quote.cost)} BOLT${cstate.public ? (lang === "zh" ? " · 公開原始檔案" : " · public files") : ""}` };
+  const desc = { title: lang === "zh" ? "建立 BorgChain 存證證書" : "Create a BorgChain certificate", detail: `${p.count} ${lang === "zh" ? "個檔案" : "file(s)"} · ${V.formatCode(V.encodeCode(p.code))} · ${naniteFmt(p.quote.cost)} nanite${cstate.public ? (lang === "zh" ? " · 公開原始檔案" : " · public files") : ""}` };
   cstate.channel.sendCalls([{ to: cfg.contract, value: p.quote.cost, data: p.data }], desc)
     .then(async (r) => {
       if (r && r.success === false) throw new Error("reverted");
@@ -1493,12 +1493,12 @@ const tcbName = (s) => ["—", "UpToDate", "SWHardeningNeeded", "ConfigurationNe
 const jobBadge = (s) => `<span class="badge ${{ settled: "ok", delivered: "ok", disputed: "bad", refunded: "warn", open: "warn" }[s] || ""}">${esc({ open: tr("待承接", "open"), accepted: tr("執行中", "accepted"), delivered: tr("已交付", "delivered"), disputed: tr("爭議中", "disputed"), settled: tr("已結算", "settled"), refunded: tr("已退款", "refunded") }[s] || s)}</span>`;
 const leaseBadge = (l) => l.degraded ? `<span class="badge bad">${tr("已降級", "degraded")}</span>` : `<span class="badge ${{ active: "ok", pending: "warn", verifying: "warn" }[l.state] || ""}">${esc({ pending: tr("等待證明", "pending"), verifying: tr("驗證小組審核中", "verifying"), active: tr("運行中", "active"), ended: tr("已結束", "ended") }[l.state] || l.state)}</span>`;
 const kindName = (k) => (k === "tdx" ? "Intel TDX (T1)" : "TPM 2.0 (T2)");
-const perK = (w) => bolt(w, 6) + tr(" / 千 token", " / 1k tokens");
+const perK = (w) => nanite(w, 6) + tr(" / 千 token", " / 1k tokens");
 
 // The requester's encryption key lives in this browser (per account): results are sealed to it.
 let vaultMod = null;
 async function vault() {
-  if (!vaultMod) { vaultMod = await import("/vault/bolt_vault.js"); await vaultMod.default(); }
+  if (!vaultMod) { vaultMod = await import("/vault/borgchain_vault.js"); await vaultMod.default(); }
   return vaultMod;
 }
 const keyStore = {
@@ -1507,9 +1507,9 @@ const keyStore = {
   accounts() { const out = []; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith("compute.key.")) out.push(k.slice(12)); } } catch (_) {} return out; },
 };
 const ZERO_ADDR = "0x0000000000000000000000000000000000000000";
-const WEI_BOLT = 10n ** 18n;
-const toWei = (s) => { const [i, f = ""] = String(s || "0").trim().split("."); if (!/^\d*$/.test(i) || !/^\d*$/.test(f)) throw new Error(tr("價格格式不正確", "bad price")); return BigInt(i || "0") * WEI_BOLT + BigInt((f + "0".repeat(18)).slice(0, 18)); };
-const fromWei = (w) => { const v = BigInt(w); const i = v / WEI_BOLT, f = (v % WEI_BOLT).toString().padStart(18, "0").replace(/0+$/, ""); return i.toString() + (f ? "." + f : ""); };
+const WEI_NANITE = 10n ** 18n;
+const toWei = (s) => { const [i, f = ""] = String(s || "0").trim().split("."); if (!/^\d*$/.test(i) || !/^\d*$/.test(f)) throw new Error(tr("價格格式不正確", "bad price")); return BigInt(i || "0") * WEI_NANITE + BigInt((f + "0".repeat(18)).slice(0, 18)); };
+const fromWei = (w) => { const v = BigInt(w); const i = v / WEI_NANITE, f = (v % WEI_NANITE).toString().padStart(18, "0").replace(/0+$/, ""); return i.toString() + (f ? "." + f : ""); };
 const calldata = (sig, args) => { const s = V.parseSignature(sig); return V.toHex(V.concat(V.fromHex(s.selector), V.abiEncode(s.params.map((p) => p.type), args))); };
 const DEFAULT_PRICE = { in: "0.01", out: "0.03" };
 const cstore = { // remembered per browser: last model and advanced settings
@@ -1562,7 +1562,7 @@ async function pageCompute() {
     <div class="grid two" style="margin-top:16px">
       <div class="card"><div class="card-h"><h2>${tr("模型", "Models")}</h2></div>${d.models.length ? `<div class="list">${d.models.map((m) => `<div class="row"><div class="ic">#${m.id}</div><div class="main"><div><b>${esc(m.name)}</b></div><div class="muted" style="font-size:12px">${(m.parameters / 1e9).toFixed(1)}B · ${num(m.vramMiB)} MiB · ${esc(m.runtime)}</div></div><span class="badge ${m.providers ? "ok" : ""}">${m.providers} ${tr("位執行者", m.providers === 1 ? "provider" : "providers")}</span></div>`).join("")}</div>` : `<div class="empty">${tr("尚無模型", "No models yet")}</div>`}</div>
       <div class="card"><div class="card-h"><h2>${tr("執行者", "Providers")}</h2></div>${ready.length ? `<div class="scroll"><table class="tbl"><thead><tr><th>${tr("地址", "Address")}</th><th class="r">${tr("完成", "Done")}</th><th class="r">${tr("過失", "Faults")}</th><th class="r">${tr("押金", "Bond")}</th></tr></thead><tbody>
-        ${ready.map((p) => `<tr><td>${aLink(p.address)}</td><td class="r">${num(p.jobsDone)}</td><td class="r">${p.faults ? `<span style="color:var(--bad)">${p.faults}</span>` : 0}</td><td class="r mono">${bolt(p.bond, 2)}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">${tr("尚無執行者", "No providers yet")}</div>`}</div>
+        ${ready.map((p) => `<tr><td>${aLink(p.address)}</td><td class="r">${num(p.jobsDone)}</td><td class="r">${p.faults ? `<span style="color:var(--bad)">${p.faults}</span>` : 0}</td><td class="r mono">${nanite(p.bond, 2)}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">${tr("尚無執行者", "No providers yet")}</div>`}</div>
     </div>
     <div class="card" style="margin-top:16px"><div class="card-h"><h2>${tr("最近的工作", "Recent jobs")}</h2></div>${jobsTable(d.jobs)}</div>`;
   renderAsk(cfg, d);
@@ -1571,7 +1571,7 @@ async function pageCompute() {
 function jobsTable(jobs, compact) {
   if (!jobs.length) return `<div class="empty">${tr("尚無工作", "No jobs yet")}</div>`;
   return `<div class="scroll"><table class="tbl"><thead><tr><th>#</th><th>${tr("狀態", "State")}</th><th>${tr("模型", "Model")}</th>${compact ? "" : `<th>${tr("發出者", "Requester")}</th>`}<th>${tr("執行者", "Provider")}</th><th class="r">Tokens</th><th class="r">${tr("託管", "Escrow")}</th></tr></thead><tbody>
-    ${jobs.map((j) => `<tr><td><a href="/job/${j.id}">${j.id}</a></td><td>${jobBadge(j.state)}</td><td>${j.model}</td>${compact ? "" : `<td>${aLink(j.requester)}</td>`}<td>${j.provider === ZERO_ADDR ? `<span class="muted">${tr("開放承接", "open")}</span>` : aLink(j.provider)}</td><td class="r">${j.tokensIn || j.tokensOut ? `${num(j.tokensIn)} / ${num(j.tokensOut)}` : "—"}</td><td class="r mono">${bolt(j.escrow, 4)}</td></tr>`).join("")}
+    ${jobs.map((j) => `<tr><td><a href="/job/${j.id}">${j.id}</a></td><td>${jobBadge(j.state)}</td><td>${j.model}</td>${compact ? "" : `<td>${aLink(j.requester)}</td>`}<td>${j.provider === ZERO_ADDR ? `<span class="muted">${tr("開放承接", "open")}</span>` : aLink(j.provider)}</td><td class="r">${j.tokensIn || j.tokensOut ? `${num(j.tokensIn)} / ${num(j.tokensOut)}` : "—"}</td><td class="r mono">${nanite(j.escrow, 4)}</td></tr>`).join("")}
     </tbody></table></div>`;
 }
 
@@ -1587,7 +1587,7 @@ function renderAsk(cfg, d) {
     const cmd = (c) => `<div class="cmd"><code>${esc(c)}</code>${copyBtn(c)}</div>`;
     box.innerHTML = `<div class="card-h"><h2>${tr("發出推論工作", "Ask a model")}</h2></div>
       <div class="ask-empty"><div class="ask-empty-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9.5 9.5h5v5h-5zM9 2.5V6M15 2.5V6M9 18v3.5M15 18v3.5M2.5 9H6M2.5 15H6M18 9h3.5M18 15h3.5"/></svg></div>
-        <div><h3>${esc(why)}</h3><p class="muted">${!cfg ? tr("可以用命令列發出工作：", "You can post jobs from the command line:") : tr("有 GPU 的機器可以成為執行者，不需要先持有 BOLT：", "A machine with a GPU can become a provider, no BOLT needed:")}</p>
+        <div><h3>${esc(why)}</h3><p class="muted">${!cfg ? tr("可以用命令列發出工作：", "You can post jobs from the command line:") : tr("有 GPU 的機器可以成為執行者，不需要先持有 nanite：", "A machine with a GPU can become a provider, no nanite needed:")}</p>
         ${!cfg ? cmd("borgchain job post --wallet me.json --model <id> --prompt \"…\" --price-in 0.01 --price-out 0.03 --wait")
           : (!d.models.length ? cmd("borgchain model register --wallet me.json --name \"Qwen2.5-7B-Instruct Q4_K_M\" --weights <CID> --runtime \"llama.cpp\" --parameters 7.6e9 --vram 6144") : "")
             + cmd("borgchain provider register --wallet me.json --node-key data/node.key --relay https://<中繼節點>")
@@ -1616,8 +1616,8 @@ function renderAsk(cfg, d) {
         <details class="adv" ${saved.open ? "open" : ""}><summary>${tr("進階設定", "Advanced")}<span class="muted" id="advsum"></span></summary>
           <div class="adv-grid">
             <label class="jf"><span>${tr("執行者", "Provider")}</span><select id="jprov"><option value="">${tr("自動選擇（經驗最多）", "Automatic (most experienced)")}</option>${provs.map((p) => `<option value="${p.address}" ${adv.provider === p.address ? "selected" : ""}>${short(p.address, 8, 6)} · ${p.jobsDone} ${tr("件完成", "done")}</option>`).join("")}</select></label>
-            <label class="jf"><span>${tr("每千 token 價格（輸入，BOLT）", "Price / 1k input tokens (BOLT)")}</span><input id="jpin" inputmode="decimal" value="${esc(priceIn)}"></label>
-            <label class="jf"><span>${tr("每千 token 價格（輸出，BOLT）", "Price / 1k output tokens (BOLT)")}</span><input id="jpout" inputmode="decimal" value="${esc(priceOut)}"></label>
+            <label class="jf"><span>${tr("每千 token 價格（輸入，nanite）", "Price / 1k input tokens (nanite)")}</span><input id="jpin" inputmode="decimal" value="${esc(priceIn)}"></label>
+            <label class="jf"><span>${tr("每千 token 價格（輸出，nanite）", "Price / 1k output tokens (nanite)")}</span><input id="jpout" inputmode="decimal" value="${esc(priceOut)}"></label>
             <label class="jf"><span>${tr("回覆長度上限（token）", "Answer length limit (tokens)")}</span><input id="jmout" inputmode="numeric" value="${esc(adv.maxOut || "1000")}"></label>
           </div>
           <div class="hint" style="margin-top:8px">${model.priceIn ? tr("價格預設為這個模型最近成交的中位數。", "Prices default to this model's recent median.") : tr("這個模型還沒有成交紀錄，價格為預設值。", "No deals for this model yet; prices are defaults.")}</div>
@@ -1641,11 +1641,11 @@ function renderAsk(cfg, d) {
       const maxIn = BigInt(Math.max(256, promptLen() * 2 + 64));
       const value = (maxIn * pin) / 1000n + (maxOut * pout) / 1000n;
       jstate.cost = { pin, pout, maxIn, maxOut, value };
-      text = `${tr("最多", "Up to")} <b>${boltFmt(value.toString())} BOLT</b> <span class="muted">· ${tr("依實際 token 數結算，未用完的退回", "you pay for tokens used; the rest comes back")}</span>`;
+      text = `${tr("最多", "Up to")} <b>${naniteFmt(value.toString())} nanite</b> <span class="muted">· ${tr("依實際 token 數結算，未用完的退回", "you pay for tokens used; the rest comes back")}</span>`;
     } catch (e) { jstate.cost = null; text = `<span style="color:var(--bad)">${esc(e.message)}</span>`; }
     $("jcost").innerHTML = text;
     const pv = $("jprov").value;
-    $("advsum").textContent = ` · ${pv ? short(pv, 6, 4) : tr("自動", "auto")} · ${$("jpin").value} / ${$("jpout").value} BOLT`;
+    $("advsum").textContent = ` · ${pv ? short(pv, 6, 4) : tr("自動", "auto")} · ${$("jpin").value} / ${$("jpout").value} nanite`;
     $("jgo").disabled = jstate.busy || !jstate.cost || !$("jprompt").value.trim();
   };
   const remember = () => {
@@ -1703,7 +1703,7 @@ async function postJob(cfg, d, model, provs, provider) {
     const now = BigInt(Math.floor(Date.now() / 1000));
     calls.push({ to: d.contract, value: value.toString(), data: calldata("post(address,uint64,bytes,uint128,uint128,uint64,uint64,uint64,uint64,uint128)", [provider, BigInt(model.id), V.toHex(V.cidBytes(sealed.envelope.cid)), pin, pout, maxIn, maxOut, now + 3600n, 1800n, 0n]) });
     setAsk(2, t("cv.s.pay"));
-    const r = await ch.sendCalls(calls, { title: tr("發出 AI 推論工作", "Post an AI inference job"), detail: `${model.name} · ${tr("最多", "up to")} ${boltFmt(value.toString())} BOLT` });
+    const r = await ch.sendCalls(calls, { title: tr("發出 AI 推論工作", "Post an AI inference job"), detail: `${model.name} · ${tr("最多", "up to")} ${naniteFmt(value.toString())} nanite` });
     if (r && r.success === false) throw new Error("reverted");
     setAsk(2, tr("已付款，等待上鏈…", "Paid; waiting for the block…"));
     for (let i = 0; i < 60; i++) {
@@ -1723,7 +1723,7 @@ async function postJob(cfg, d, model, provs, provider) {
   }
 }
 
-/// Fetches and opens a bolt-vault file named by `cid` with this browser's key for `acct`.
+/// Fetches and opens a borgchain-vault file named by `cid` with this browser's key for `acct`.
 async function openSealed(cid, acct) {
   const sk = keyStore.get(acct);
   if (!sk) throw new Error(tr("此瀏覽器沒有這個帳戶的解密金鑰", "This browser holds no decryption key for this account"));
@@ -1759,7 +1759,7 @@ async function pageJob(id) {
     if (mine && cfg && j.state === "delivered") actions.push(`<button class="btn acc" data-act="settle">${tr("確認並付款", "Approve and pay")}</button>`);
     if (mine && cfg && late) actions.push(`<button class="btn acc" data-act="refund">${tr("取回託管款", "Get the escrow back")}</button>`);
     else if (mine && cfg && j.state === "open") actions.push(`<button class="btn" data-act="refund">${tr("取消工作並退款", "Cancel and refund")}</button>`);
-    if (mine && cfg && bal > 0n && !actions.length) actions.push(`<button class="btn acc" data-act="withdraw">${tr("提領", "Withdraw")} ${boltFmt(bal.toString())} BOLT</button>`);
+    if (mine && cfg && bal > 0n && !actions.length) actions.push(`<button class="btn acc" data-act="withdraw">${tr("提領", "Withdraw")} ${naniteFmt(bal.toString())} nanite</button>`);
     $app.innerHTML = `<h1>${tr("推論工作", "Inference job")} #${j.id} ${jobBadge(j.state)}</h1>
       <div class="card"><ol class="flow">${flow.map(([k, l], i) => `<li class="${i < at || (i === at && (j.state === "settled" || j.state === "refunded")) ? "done" : i === at ? "cur" : ""}"><span class="n">${i < at || (i === at && at === 3) ? "✓" : i + 1}</span>${i === 3 && end ? end : i === 2 && j.state === "disputed" ? end : l}</li>`).join("")}</ol>
         <div class="flow-note muted">${
@@ -1773,7 +1773,7 @@ async function pageJob(id) {
       </div>
       <div class="grid two" style="margin-top:16px">
         <div class="card"><div class="card-h"><h2>${tr("提示", "Prompt")}</h2></div><div class="msg" id="jin">${mine ? `<span class="muted">${t("loading")}</span>` : `<span class="muted">${tr("已加密，只有發出者與執行者讀得到。", "Encrypted: only the requester and the provider can read it.")}</span>`}</div></div>
-        <div class="card"><div class="card-h"><h2>${tr("回覆", "Answer")}</h2>${paid !== null ? `<span class="hint">${num(j.tokensIn)} + ${num(j.tokensOut)} tokens · ${boltFmt(paid.toString())} BOLT</span>` : ""}</div><div class="msg" id="jout">${
+        <div class="card"><div class="card-h"><h2>${tr("回覆", "Answer")}</h2>${paid !== null ? `<span class="hint">${num(j.tokensIn)} + ${num(j.tokensOut)} tokens · ${naniteFmt(paid.toString())} nanite</span>` : ""}</div><div class="msg" id="jout">${
           !j.output ? `<span class="muted">${j.state === "refunded" ? "—" : tr("等待執行者交付…", "Waiting for the provider…")}</span>`
           : mine ? `<span class="muted">${t("loading")}</span>` : `<span class="muted">${tr("已加密，只有發出者讀得到。", "Encrypted: only the requester can read it.")}</span>`}</div></div>
       </div>
@@ -1783,12 +1783,12 @@ async function pageJob(id) {
         [tr("執行者", "Provider"), j.provider === ZERO_ADDR ? tr("開放承接", "open to any provider") : aLink(j.provider, j.provider)],
         [tr("價格", "Price"), `${perK(j.priceIn)} ${tr("輸入", "in")} · ${perK(j.priceOut)} ${tr("輸出", "out")}`],
         [tr("Token（實際 / 上限）", "Tokens (used / max)"), `${num(j.tokensIn)} / ${num(j.maxIn)} ${tr("輸入", "in")} · ${num(j.tokensOut)} / ${num(j.maxOut)} ${tr("輸出", "out")}`],
-        [tr("託管", "Escrow"), bolt(j.escrow, 6)],
+        [tr("託管", "Escrow"), nanite(j.escrow, 6)],
         [tr("期限", "Deadline"), dateOf(j.deadline)],
         [tr("加密輸入", "Encrypted input"), `<span class="mono break">${esc(j.input)}</span>`],
         j.output && [tr("加密結果", "Encrypted result"), `<span class="mono break">${esc(j.output)}</span>`],
-        j.relays.acceptRelayer !== ZERO_ADDR && [tr("承接中繼", "Acceptance relayed by"), `${aLink(j.relays.acceptRelayer)} · ${bolt(j.relays.acceptFee, 6)}`],
-        j.relays.deliverRelayer !== ZERO_ADDR && [tr("交付中繼", "Receipt relayed by"), `${aLink(j.relays.deliverRelayer)} · ${bolt(j.relays.deliverFee, 6)}`],
+        j.relays.acceptRelayer !== ZERO_ADDR && [tr("承接中繼", "Acceptance relayed by"), `${aLink(j.relays.acceptRelayer)} · ${nanite(j.relays.acceptFee, 6)}`],
+        j.relays.deliverRelayer !== ZERO_ADDR && [tr("交付中繼", "Receipt relayed by"), `${aLink(j.relays.deliverRelayer)} · ${nanite(j.relays.deliverFee, 6)}`],
         j.dispute && [tr("爭議", "Dispute"), `${dateOf(j.dispute.openedAt)} · ${j.dispute.panelEpoch ? tr("驗證小組週期 ", "panel of epoch ") + j.dispute.panelEpoch : tr("等待指派驗證小組", "waiting for a panel")}`],
       ])}${mine && j.state === "delivered" ? `<div class="hint" style="padding:12px 16px">${tr("要提出爭議請用命令列：", "To dispute, use the command line: ")}<code>borgchain job dispute ${j.id}</code></div>` : ""}</details>`;
     const show = (elId, p) => p.then((txt) => { const el = document.getElementById(elId); if (el) el.innerHTML = `<div class="msg-text">${esc(txt)}</div>`; })
@@ -1830,11 +1830,11 @@ async function pageTee() {
     <div class="card" style="margin-bottom:16px">${kv([
       [tr("信任根", "Trust anchor"), sim ? `<span class="badge warn">${tr("模擬 PKI（開發鏈）", "simulated PKI (development chain)")}</span>` : "Intel SGX Root CA"],
       [tr("TD 報價飛地身分", "TD quoting enclave identity"), d.collateral.qeEvaluation ? `${tr("評估編號", "evaluation")} ${d.collateral.qeEvaluation} · ${tr("下次更新", "next update")} ${dateOf(d.collateral.qeNextUpdate)}` : `<span class="badge warn">${tr("尚未提交", "not submitted")}</span>`],
-      Number(d.burned) > 0 && [tr("已罰沒銷毀", "Slashed and burned"), bolt(d.burned, 4)],
+      Number(d.burned) > 0 && [tr("已罰沒銷毀", "Slashed and burned"), nanite(d.burned, 4)],
     ])}</div>
     <div class="card" style="margin-bottom:16px"><div class="card-h"><h2>${tr("機器", "Machines")}</h2></div>
       ${d.machines.length ? `<div class="scroll"><table class="tbl"><thead><tr><th>#</th><th>${tr("類型", "Kind")}</th><th>${tr("規格", "Spec")}</th><th class="r">${tr("每小時", "Per hour")}</th><th class="r">${tr("押金", "Bond")}</th><th>${tr("狀態", "Status")}</th></tr></thead><tbody>
-      ${d.machines.map((m) => `<tr><td><a href="/machine/${m.id}">${m.id}</a></td><td>${kindName(m.kind)}</td><td>${m.cpus} ${tr("核", "cores")} · ${m.memGiB} GiB${m.gpu ? " · " + esc(m.gpu) : ""}</td><td class="r mono">${m.pricePerHour !== "0" ? bolt(m.pricePerHour, 3) : "—"}</td><td class="r mono">${bolt(m.bond, 2)}</td><td>${machineBadge(m)}</td></tr>`).join("")}
+      ${d.machines.map((m) => `<tr><td><a href="/machine/${m.id}">${m.id}</a></td><td>${kindName(m.kind)}</td><td>${m.cpus} ${tr("核", "cores")} · ${m.memGiB} GiB${m.gpu ? " · " + esc(m.gpu) : ""}</td><td class="r mono">${m.pricePerHour !== "0" ? nanite(m.pricePerHour, 3) : "—"}</td><td class="r mono">${nanite(m.bond, 2)}</td><td>${machineBadge(m)}</td></tr>`).join("")}
       </tbody></table></div>` : `<div class="empty">${tr("尚無機器", "No machines yet")}</div>`}</div>
     <div class="card" style="margin-bottom:16px"><div class="card-h"><h2>${tr("最近的租約", "Recent leases")}</h2></div>${leasesTable(d.leases)}</div>
     <div class="card"><div class="card-h"><h2>${tr("Runtime 映像", "Runtime images")}</h2></div>
@@ -1849,7 +1849,7 @@ function machineBadge(m) {
 }
 function leasesTable(ls) {
   return ls.length ? `<div class="scroll"><table class="tbl"><thead><tr><th>#</th><th>${tr("狀態", "State")}</th><th>${tr("機器", "Machine")}</th><th>${tr("租用者", "Renter")}</th><th class="r">${tr("檢查點版本", "Checkpoint")}</th><th class="r">${tr("已付時數", "Hours paid")}</th><th class="r">${tr("託管餘額", "Escrow left")}</th></tr></thead><tbody>
-    ${ls.map((l) => `<tr><td><a href="/lease/${l.id}">${l.id}</a></td><td>${leaseBadge(l)}</td><td><a href="/machine/${l.machine}">${l.machine}</a></td><td>${aLink(l.renter)}</td><td class="r">${l.version}</td><td class="r">${l.hoursPaid}</td><td class="r mono">${bolt(l.escrow, 3)}</td></tr>`).join("")}
+    ${ls.map((l) => `<tr><td><a href="/lease/${l.id}">${l.id}</a></td><td>${leaseBadge(l)}</td><td><a href="/machine/${l.machine}">${l.machine}</a></td><td>${aLink(l.renter)}</td><td class="r">${l.version}</td><td class="r">${l.hoursPaid}</td><td class="r mono">${nanite(l.escrow, 3)}</td></tr>`).join("")}
     </tbody></table></div>` : `<div class="empty">${tr("尚無租約", "No leases yet")}</div>`;
 }
 async function pageLease(id) {
@@ -1860,8 +1860,8 @@ async function pageLease(id) {
       [tr("機器", "Machine"), `<a href="/machine/${l.machine}">#${l.machine}</a> · ${kindName(l.machineInfo.kind)} · ${aLink(l.machineInfo.operator)}`],
       [tr("租用者", "Renter"), aLink(l.renter, l.renter)],
       [tr("映像 / Agent 包", "Image / agent package"), `#${l.image} · <span class="mono">${esc(short(l.agentHash, 12, 8))}</span>`],
-      [tr("價格", "Price"), `${bolt(l.pricePerHour, 4)} / ${tr("小時", "hour")} · ${tr("已付", "paid")} ${l.hoursPaid} h · ${tr("託管餘額", "escrow left")} ${bolt(l.escrow, 4)}`],
-      [tr("要求", "Requires"), `TCB ≤ ${tcbName(l.minTcb)} · ${tr("押金", "bond")} ≥ ${bolt(l.minBond, 2)}`],
+      [tr("價格", "Price"), `${nanite(l.pricePerHour, 4)} / ${tr("小時", "hour")} · ${tr("已付", "paid")} ${l.hoursPaid} h · ${tr("託管餘額", "escrow left")} ${nanite(l.escrow, 4)}`],
+      [tr("要求", "Requires"), `TCB ≤ ${tcbName(l.minTcb)} · ${tr("押金", "bond")} ≥ ${nanite(l.minBond, 2)}`],
       l.signer !== zero && [tr("現役 enclave 金鑰", "Active enclave key"), `<span class="mono break">${esc(l.signer)}</span>`],
       l.signer !== zero && [tr("加密金鑰", "Encryption key"), `<span class="mono break">${esc(l.encKey)}</span>`],
       l.activatedAt && [tr("啟用時間", "Activated"), dateOf(l.activatedAt)],
@@ -1877,9 +1877,9 @@ async function pageMachine(id) {
     <div class="card">${kv([
       [tr("類型", "Kind"), kindName(m.kind)],
       [tr("機器 ID（公開）", "Machine ID (public)"), `<span class="mono break">${esc(m.machineId)}</span>`],
-      [tr("執行者", "Operator"), `${aLink(m.operator, m.operator)} · ${tr("押金", "bond")} ${bolt(m.bond, 4)}${m.slashedAt ? ` <span class="badge bad">${tr("已罰沒", "slashed")}</span>` : ""}`],
+      [tr("執行者", "Operator"), `${aLink(m.operator, m.operator)} · ${tr("押金", "bond")} ${nanite(m.bond, 4)}${m.slashedAt ? ` <span class="badge bad">${tr("已罰沒", "slashed")}</span>` : ""}`],
       [tr("規格", "Spec"), `${m.cpus} ${tr("核", "cores")} · ${m.memGiB} GiB${m.gpu ? " · " + esc(m.gpu) : ""}`],
-      [tr("每小時價格", "Price per hour"), m.pricePerHour !== "0" ? bolt(m.pricePerHour, 4) : "—"],
+      [tr("每小時價格", "Price per hour"), m.pricePerHour !== "0" ? nanite(m.pricePerHour, 4) : "—"],
       [tr("端點", "Endpoint"), `<span class="mono">${esc(m.endpoint)}</span>`],
       [tr("登記時間", "Registered"), dateOf(m.registeredAt)],
     ])}</div>
@@ -1898,7 +1898,7 @@ function countryName(code) {
   try { regionNames[l] = regionNames[l] || new Intl.DisplayNames([l], { type: "region" }); return (regionNames[l].of(code) || code).replace(/^台灣$/, "臺灣"); } catch (_) { return code; }
 }
 const flag = (code) => (code && /^[A-Z]{2}$/.test(code) ? String.fromCodePoint(...[...code].map((c) => 0x1f1a5 + c.charCodeAt(0))) : "🌐");
-const shortVer = (v) => String(v || "?").replace(/^boltchain\//, "");
+const shortVer = (v) => String(v || "?").replace(/^borgchain\//, "");
 let nodesCache = null;
 async function nodesCensus() {
   if (nodesCache && Date.now() - nodesCache.at < 20000) return nodesCache.d;

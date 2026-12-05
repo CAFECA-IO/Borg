@@ -6,7 +6,7 @@
 //! * Peers this node is connected to: the version from identify, the address from the
 //!   connection itself (or the peer's public listen addresses when we reach it over a private
 //!   network or a relay).
-//! * Heartbeats: every node gossips a small signed [`NodeInfo`] on `/bolt/<chain id>/nodes`
+//! * Heartbeats: every node gossips a small signed [`NodeInfo`] on `/borgchain/<chain id>/nodes`
 //!   every [`HEARTBEAT`]: its version and its public addresses (confirmed external addresses and
 //!   the ones peers observe it at). Gossipsub signs messages with the author's key, so a node can
 //!   only speak for itself; the addresses are its own claim.

@@ -1,6 +1,6 @@
 [package]
 name = "borgchain-ipld"
-description = "IPLD encoding for Boltchain blocks: eth-block headers whose CID is the block hash, raw body chunks, dag-cbor envelopes, CAR files"
+description = "IPLD encoding for BorgChain blocks: eth-block headers whose CID is the block hash, raw body chunks, dag-cbor envelopes, CAR files"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

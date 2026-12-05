@@ -78,7 +78,7 @@ contract StakingManager is SystemContract {
 
     // ---------------------------------------------------------------- validators
 
-    /// Registers a new validator with at least 64 BOLT.
+    /// Registers a new validator with at least 64 nanite.
     /// @param pubkey compressed BLS public key (48 bytes)
     /// @param pubkeyPoint the same key as an EIP-2537 G1 point (128 bytes)
     /// @param pop proof of possession as an EIP-2537 G2 point (256 bytes)

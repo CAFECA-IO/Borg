@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.30;
 
-/// @title Fixed addresses and protocol constants shared by the Boltchain system contracts.
+/// @title Fixed addresses and protocol constants shared by the BorgChain system contracts.
 /// @notice There is no governance (ADR 0008): the contracts are deployed at genesis, cannot be
 /// upgraded or paused, and change only through a hard fork of the node software.
 library Sys {

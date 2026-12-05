@@ -28,7 +28,7 @@ interface IStakingHistory {
 /// paying its unclaimed epochs and assigns a replacement.
 ///
 /// Storage providers without stake (ADR 0012) register for free (ids from 2^31 up); their
-/// earnings build a bond first (20% of each payment, up to 64 BOLT).
+/// earnings build a bond first (20% of each payment, up to 64 nanite).
 contract SwarmStorage is SystemContract {
     enum State {
         Pending,
@@ -194,7 +194,7 @@ contract SwarmStorage is SystemContract {
         return _registerStorage(msg.sender, peerId);
     }
 
-    /// Registers `account` from its signature, submitted by anyone (it needs no BOLT).
+    /// Registers `account` from its signature, submitted by anyone (it needs no nanite).
     function registerStorageFor(address account, bytes calldata peerId, uint256 deadline, bytes calldata sig)
         external
         returns (uint32)
@@ -303,7 +303,7 @@ contract SwarmStorage is SystemContract {
     }
 
     /// RewardDistributor forwards a storage provider's claimed rewards: 20% goes to the bond until
-    /// it reaches 64 BOLT, the rest to the account.
+    /// it reaches 64 nanite, the rest to the account.
     function depositEarnings(uint32 id) external payable {
         if (msg.sender != Sys.REWARDS) revert Unauthorized();
         StorageProvider storage p = storageProviders[id];
