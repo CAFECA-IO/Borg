@@ -56,6 +56,39 @@ pub enum TaskOutcome {
     Cancelled,
 }
 
+/// `EventBody` 以 `type` 標記（internally tagged），serde 先把欄位緩衝成 `Content` 再交給欄位，而 `Content`
+/// 不支援 `deserialize_i128`：i128 欄位直接解析會失敗（「i128 is not supported」）。2026-12-07 Caloud 的 drone
+/// 重啟時讀不回自己寫的 `Survival` 事件而無法啟動。改以 `deserialize_any` 接受 JSON 的整數。
+fn de_i128<'de, D: serde::Deserializer<'de>>(d: D) -> Result<i128, D::Error> {
+    struct V;
+    impl serde::de::Visitor<'_> for V {
+        type Value = i128;
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            f.write_str("an integer")
+        }
+        fn visit_i64<E: serde::de::Error>(self, v: i64) -> Result<i128, E> {
+            Ok(v.into())
+        }
+        fn visit_u64<E: serde::de::Error>(self, v: u64) -> Result<i128, E> {
+            Ok(v.into())
+        }
+        fn visit_i128<E: serde::de::Error>(self, v: i128) -> Result<i128, E> {
+            Ok(v)
+        }
+        fn visit_u128<E: serde::de::Error>(self, v: u128) -> Result<i128, E> {
+            i128::try_from(v).map_err(E::custom)
+        }
+        fn visit_f64<E: serde::de::Error>(self, v: f64) -> Result<i128, E> {
+            if v.fract() == 0.0 && v.abs() < 1e30 {
+                Ok(v as i128)
+            } else {
+                Err(E::custom("not an integer"))
+            }
+        }
+    }
+    d.deserialize_any(V)
+}
+
 /// 事件內容。只記 id 與雜湊，不複製大段原文。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -259,12 +292,13 @@ pub enum EventBody {
         runway_days: f64,
         reasons: Vec<String>,
         hibernate: bool,
+        #[serde(deserialize_with = "de_i128")]
         balance: i128,
         epoch: u64,
         /// 主人累計的撥款與提領（micro-nanite）：淨變化扣掉這些才是 drone 自己的盈虧。
-        #[serde(default)]
+        #[serde(default, deserialize_with = "de_i128")]
         funded: i128,
-        #[serde(default)]
+        #[serde(default, deserialize_with = "de_i128")]
         withdrawn: i128,
     },
     /// 財務反思（PLAN §7.4）：睡眠時由 Kernel 對帳。`report` 是報告全文（blob）；`net` 是當時的餘額 − 負債，
@@ -273,9 +307,13 @@ pub enum EventBody {
     Finance {
         report: Hash32,
         epoch: u64,
+        #[serde(deserialize_with = "de_i128")]
         net: i128,
+        #[serde(deserialize_with = "de_i128")]
         funded: i128,
+        #[serde(deserialize_with = "de_i128")]
         withdrawn: i128,
+        #[serde(deserialize_with = "de_i128")]
         own_net: i128,
         spent: MicroNanite,
         tighten: bool,
@@ -620,6 +658,55 @@ mod tests {
         drop(log);
         assert_eq!(EventLog::open(&p).unwrap().len(), 3);
         std::fs::remove_file(&p).unwrap();
+    }
+
+    /// i128 欄位在 `type` 標記的事件裡要讀得回來（2026-12-07：drone 重啟時讀不回 `Survival` 而無法啟動）。
+    #[test]
+    fn events_with_i128_fields_survive_reopen() {
+        let p = tmp("i128");
+        {
+            let mut log = EventLog::open(&p).unwrap();
+            log.append(
+                1,
+                None,
+                EventBody::Survival {
+                    level: "green".into(),
+                    runway_days: 30.0,
+                    reasons: vec![],
+                    hibernate: false,
+                    balance: -200_000_000,
+                    epoch: 3,
+                    funded: 200_000_000,
+                    withdrawn: 0,
+                },
+            )
+            .unwrap();
+            log.append(
+                2,
+                None,
+                EventBody::Finance {
+                    report: crate::Hash32([0; 32]),
+                    epoch: 3,
+                    net: 1 << 70,
+                    funded: 5,
+                    withdrawn: 0,
+                    own_net: -5,
+                    spent: 7,
+                    tighten: false,
+                },
+            )
+            .unwrap();
+        }
+        let log = EventLog::open(&p).unwrap();
+        assert_eq!(log.len(), 2);
+        assert!(matches!(
+            &log.events()[0].body,
+            EventBody::Survival {
+                balance: -200_000_000,
+                funded: 200_000_000,
+                ..
+            }
+        ));
     }
 
     #[test]
