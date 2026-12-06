@@ -14,7 +14,8 @@
 - Caloud App `borg-testnet` 有兩個 service：`node`（跟隨節點，沒有 BLS 金鑰、只主動連出 bootnodes，不需要對外的 p2p 埠）與 `drone`（無主；容器就是邊界，`exec.sandbox = false`）。
 - 創世檔與 bootnodes 以 App 的環境變數（`GENESIS_GZ_B64`、`BOOTNODES`）給，換創世或換驗證者時更新環境變數即可，不必重建映像。
 - drone 第一次啟動時產生金鑰並等待；平台在 .147 以發行者金鑰簽憑證（隨機 nullifier）、撥款 200 nanite 後，把 `CREDENTIAL`、`NULLIFIER` 放進環境變數重新部署，drone 在鏈上登記並啟用。drone 金鑰是 volume 裡的明文檔（測試網適用 PLAN §11.5 的開發鏈例外）。
-- 公開的 RPC 沒有帳戶或管理方法（交易要自己簽好再送）；但 `borgchain_hostBlocks` 對外開著（見「還沒做」）。
+- 公開的 RPC 沒有帳戶或管理方法（交易要自己簽好再送）。
+- **公開網址前面加過濾**（主人決定）：RPC 的 `borgchain_hostBlocks` 與瀏覽器的 `POST /api/compute/host` 不需認證就能把資料塊存進節點，任何人都能塞滿磁碟。App 加上 `rpc-filter`（JSON-RPC 方法白名單：`eth_*`、`net_*`、`web3_*`、`borgchain_getBlocks`、`borgchain_verifierKeys`）與 `explorer-filter`（只轉送 GET），兩個網址綁在過濾上；drone 在 App 內直接用節點。
 
 ## 補充：拿掉公開的開發帳戶（同日）
 
@@ -22,7 +23,7 @@
 
 ## 還沒做
 
-- 公開 RPC 的 `borgchain_hostBlocks` 不需認證就能把區塊存進節點（Vinculum 物件用），任何人都能塞滿 Caloud 節點的磁碟；可以在 RPC 前面加方法白名單，或讓節點對外的 RPC 不開物件保存。
+- 節點對外的 RPC 本身不開物件保存（目前以公開網址前面的過濾處理，見下）。
 
 - .146、.149 的視覺 Locutus 隨重灌消失，尚未重建。
 - L1 改成付費模式（通道兌付）後拿掉白名單。

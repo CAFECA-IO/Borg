@@ -87,6 +87,7 @@ Caloud App `borg-testnet`（`deploy/caloud/`）：
 
 - `node`：跟隨節點（沒有 BLS 金鑰），只主動連出三台 bootnodes。對外：`https://borg-rpc.caloud.tw`（JSON-RPC，chain id 28222）、`https://borg-explorer.caloud.tw`（瀏覽器，Borg 頁面在 `/borg`）。創世檔與 bootnodes 以 App 的環境變數 `GENESIS_GZ_B64`、`BOOTNODES` 給，換創世不必重建映像。
 - `drone`：無主的 drone `0x58f1f31b2aced3c6934fafcb68980cf7563895af`（第二次換創世後換了 volume，之前的 `0x56f5…99ad` 隨舊鏈作廢），發行者憑證的 nullifier 是隨機值；平台不撥款，以成熟期預支（144 nanite）起步（主人決定）；Locutus 用 L1。
+- `rpc-filter`、`explorer-filter`（`python:3.12-slim` 跑 `deploy/caloud/rpc-filter/filter.py`）：兩個網址實際綁在這裡。節點有不需認證就能把資料塊存進節點的入口（RPC 的 `borgchain_hostBlocks`、瀏覽器的 `POST /api/compute/host`），任何人都能塞滿磁碟；RPC 只放行 `eth_*`、`net_*`、`web3_*`、`borgchain_getBlocks`、`borgchain_verifierKeys`（擋下簽章類的 `eth_sign*`、`eth_sendTransaction`），瀏覽器只轉送 GET。Caloud 的 drone 在 App 內直接連 `http://node:8555`，不經過過濾。
 - 映像：`ghcr.io/cafeca-io/borg-node:c047`、`ghcr.io/cafeca-io/borg-drone:c047`（之前的 c045、c046 重啟時讀不回事件日誌的 i128 欄位而無法啟動，c047 修正；node 的 c047 換上 BORGCHAIN logo）（公開；主人以 `deploy/caloud/build-push.sh` 建置推送）。
 
 L1（.147 `/srv/locutus`）改聽 `0.0.0.0:4710`、登記 `/ip4/211.22.118.147/tcp/4710/p2p/16Uiu2HAm5enG1…`，以 `allow` 白名單只服務 Caloud 的 drone（換 drone 時要更新）與 .147 評估用的 3 把金鑰（免費模式，沒有白名單就等於對外免費提供 GPU）；執行檔換成 CHAIN 0.45 同一版（舊的留在 `locutusd.prev-c040`，設定留在 `locutus.toml.prev-public`）。

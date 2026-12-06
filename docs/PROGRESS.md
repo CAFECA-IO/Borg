@@ -43,7 +43,8 @@
 
 | 日期 | 內容 | commit |
 |---|---|---|
-| 2026-12-07 | 測試網再換一次創世：拿掉範本裡私鑰公開的 3 個開發帳戶、平台初始 10,000 nanite（`borg-chain genesis --no-dev-accounts --platform-nanite`）；Caloud 的 drone 重新登記、不撥款；README 與 chain/README 加上運作方式與組成的 SVG 圖、瀏覽器與 RPC 位址 | 本次 |
+| 2026-12-07 | 公開網址前面加過濾：RPC 只放行讀取與送出已簽交易的方法，瀏覽器只轉送 GET（擋下不需認證就能把資料塊存進節點的 `borgchain_hostBlocks`、`POST /api/compute/host`） | 本次 |
+| 2026-12-07 | 測試網再換一次創世：拿掉範本裡私鑰公開的 3 個開發帳戶、平台初始 10,000 nanite（`borg-chain genesis --no-dev-accounts --platform-nanite`）；Caloud 的 drone 重新登記、不撥款；README 與 chain/README 加上運作方式與組成的 SVG 圖、瀏覽器與 RPC 位址 | de7495b |
 | 2026-12-07 | 修正：`Survival`、`Finance` 事件的 i128 欄位在 `type` 標記的事件裡讀不回來（serde 的 `Content` 不支援 i128），drone 重啟就無法開啟自己的事件日誌（Caloud 的 drone 換版時發現）；瀏覽器 logo 改成 BORGCHAIN（8d66572） | 4f7ac86 |
 | 2026-12-07 | M6 真模型評估：陪審 68/75（91%）、誤判惡意 0%；可行性判斷原本幾乎都回 p = 0（core Brier 0.920），問法改為說明 drone 本來能做的事、評估工具附上委託方提供的檔案、Kernel 以承接紀錄校準，core Brier 0.049、做不到的仍給 0；`borg-eval feasibility`、`eval/tasks-infeasible/`（`docs/eval/2026-12-07-m6-real-model.md`） | e7be78a |
 | 2026-12-07 | 測試網換創世（CHAIN 0.45；.146、.149 重灌後重建驗證者金鑰、信標重新發牌）；drone 改用 Caloud（`deploy/caloud/`，App `borg-testnet`）；公開瀏覽器 `https://borg-explorer.caloud.tw/borg` 與 RPC `https://borg-rpc.caloud.tw`；L1 對外開放加白名單（`docs/decisions/2026-12-07-caloud-testnet.md`） | 6f0a494 |
@@ -113,7 +114,7 @@
 ## 4. 阻礙與待主人處理
 
 
-- 測試網：公開 RPC（`borg-rpc.caloud.tw`）的 `borgchain_hostBlocks` 不需認證就能寫入區塊（Caloud 的 drone 存 Vinculum 物件要用），有塞滿節點磁碟的風險，待主人決定處理方式；.146、.149 的視覺 Locutus 隨重灌消失，尚未重建；L1 是免費模式加白名單，改成付費模式後拿掉。
+- 測試網：.146、.149 的視覺 Locutus 隨重灌消失，尚未重建；L1 是免費模式加白名單，改成付費模式後拿掉。
 - nanite 的尺度：再生費約為推論成本的 260 倍（2026-11-06 留下），待主人決定；思考津貼已確定維持 0.25。
 - 法務：Qwen3.8 授權能否用於商業服務；第三方 Locutus 營運者的隱私、分潤與稽核。
 - 實機：8 GB 參考設備、離線後備模型的 4／8 GB 測試。

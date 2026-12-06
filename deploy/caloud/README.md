@@ -4,7 +4,8 @@
 
 | 服務 | 映像 | 容器內 | 對外 |
 |---|---|---|---|
-| `node` | `ghcr.io/cafeca-io/borg-node:<標籤>` | RPC 8555、瀏覽器 8556 | `https://borg-rpc.caloud.tw` → 8555、`https://borg-explorer.caloud.tw` → 8556 |
+| `node` | `ghcr.io/cafeca-io/borg-node:<標籤>` | RPC 8555、瀏覽器 8556 | 只在 App 內（對外經過下面的過濾） |
+| `rpc-filter`、`explorer-filter` | `python:3.12-slim`＋`rpc-filter/filter.py` | 8560、8561 | 兩個網址綁在這裡：RPC 方法白名單、瀏覽器只轉送 GET（擋下會把資料塊存進節點的入口） |
 | `drone` | `ghcr.io/cafeca-io/borg-drone:<標籤>` | 經 `http://node:8555` 用鏈 | 無 |
 
 - 節點沒有 BLS 金鑰，只跟隨三台驗證者（`deploy/testnet/bootnodes.txt`），主動連出 p2p，不需要對外的埠。
