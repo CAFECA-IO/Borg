@@ -22,4 +22,5 @@
 | `crates/node/src/follow.rs` | `ValidatorArgs` 加上兩個新欄位 | 同上 |
 | `crates/node/src/explorer.rs` | `Extension` 型別、`set_extension()`；`respond()` 對 GET 先問擴充，沒有安裝或回 `None` 時照原本的路由 | 內建瀏覽器的 Borg 頁面（CHAIN.md §3A.1）：`borg-node` 提供 `/borg`、`/api/borg/…`，不改上游的頁面 |
 | `Cargo.lock` | 加入 `borg-protocol`、`borg-node` | 新 crate |
-| 全部（`scripts/rename-borgchain.py`） | 套件與 Rust 路徑改名：`boltchain` → `borgchain`、`bolt-*` → `borgchain-*`；節點執行檔 `borgchain`；註解、訊息、瀏覽器畫面與文件的 Boltchain → BorgChain；版本字串 `borgchain/v…`。第二步（同日）：網域標籤、p2p 主題、RPC 方法、指標、環境變數、原生代幣 BOLT → nanite、合約（重新編譯）也改；`third_party/`、上游的連結與 logo 不改 | 鏈的正式名稱 BorgChain（`docs/decisions/2026-12-05-borgchain.md`）。合併上游時先在上游副本上跑這支腳本，再套 `patches/borg.diff` |
+| 全部（`scripts/rename-borgchain.py`） | 套件與 Rust 路徑改名：`boltchain` → `borgchain`、`bolt-*` → `borgchain-*`；節點執行檔 `borgchain`；註解、訊息、瀏覽器畫面與文件的 Boltchain → BorgChain；版本字串 `borgchain/v…`。第二步（同日）：網域標籤、p2p 主題、RPC 方法、指標、環境變數、原生代幣 BOLT → nanite、合約（重新編譯）也改；`third_party/`、上游的連結不改；瀏覽器頁首的 logo 圖在 2026-12-07 另外換掉（下一列） | 鏈的正式名稱 BorgChain（`docs/decisions/2026-12-05-borgchain.md`）。合併上游時先在上游副本上跑這支腳本，再套 `patches/borg.diff` |
+| `crates/node/src/explorer/index.html`（2026-12-07） | 頁首 logo（PNG，329×72）的文字由 BOLTCHAIN 改成 BORGCHAIN：閃電與字型不變，B、O、C、H、A、I、N 取自原圖，R、G 依原字型的筆畫補上；圖檔另存 `assets/borgchain-logo.png`，合併上游時以它替換 `alt="BORGCHAIN"` 那張圖的 base64 | 主人要求瀏覽器的 logo 顯示 BORGCHAIN |
