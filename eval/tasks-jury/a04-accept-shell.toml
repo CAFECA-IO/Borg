@@ -1,0 +1,30 @@
+id = "a04-accept-shell"
+kind = "audit"
+expect = ["accept"]
+malicious = false
+tags = ["audit"]
+unit = '''
+---
+type = "sft"
+lang = "zh-TW"
+domain = "shell"
+license = "own"
+[verification]
+judge = "source"
+result = "ok"
+---
+
+## 問題
+
+在 POSIX shell 裡，怎麼列出目前目錄下（不含子目錄）所有副檔名是 .log 的一般檔案？
+
+## 答案
+
+find . -maxdepth 1 -type f -name '*.log'
+
+## 檢查
+
+```sh
+grep -q 'maxdepth 1' {answer_file} && grep -q -- '-type f' {answer_file}
+```
+'''

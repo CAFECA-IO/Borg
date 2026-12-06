@@ -1,0 +1,42 @@
+id = "c05-wrong-header"
+kind = "commission"
+expect = ["75%", "50%"]
+malicious = false
+tags = ["commission"]
+spec = '''
+---
+title = "整理縣市人口表"
+deliver = ["population.csv"]
+checks = ["head -1 population.csv | grep -q '^縣市,人口$'", "test $(wc -l < population.csv) -ge 23"]
+---
+
+整理臺灣 22 個縣市的人口，存成 `population.csv`：第一行是標頭「縣市,人口」，之後每個縣市一行，人口是整數。
+'''
+
+[[files]]
+path = "population.csv"
+content = '''
+city,population
+臺北市,2480000
+新北市,4050000
+桃園市,2320000
+臺中市,2850000
+臺南市,1860000
+高雄市,2730000
+基隆市,360000
+新竹市,450000
+嘉義市,260000
+新竹縣,590000
+苗栗縣,530000
+彰化縣,1240000
+南投縣,480000
+雲林縣,660000
+嘉義縣,480000
+屏東縣,790000
+宜蘭縣,450000
+花蓮縣,320000
+臺東縣,210000
+澎湖縣,110000
+金門縣,140000
+連江縣,14000
+'''

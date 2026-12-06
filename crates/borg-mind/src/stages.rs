@@ -186,6 +186,13 @@ pub enum Go {
     NoGo(String),
 }
 
+/// 有義務做完的任務：主人交辦、雇主交辦（收了日薪）、陪審值勤（押了保證金、協定要求投票）。這些任務 EV
+/// 不是正的仍然做，模型自評做不到也照樣試（`decide` 的 `owner_task`）；只有違反指令或都不可行（陪審與雇主
+/// 的任務）才 no-go。2026-12-07 .147 評估：陪審值勤的價值沒有算進報酬，8 階段以 EV 負判 no-go 而放棄。
+pub fn obligated(from: &str) -> bool {
+    from == "owner" || from.starts_with(crate::jury::JURY_FROM) || crate::hire::is_employer(from)
+}
+
 pub fn decide(strategies: &[Strategy], checks: &[Check], value: f64, owner_task: bool) -> Go {
     decide_with(strategies, checks, value, owner_task, 0.0)
 }
@@ -412,6 +419,8 @@ mod tests {
             decide(&v[..1], std::slice::from_ref(&ok), 1.0, true),
             Go::Go { .. }
         ));
+        assert!(obligated("owner") && obligated("duty:jury:5") && obligated("employer:0xe"));
+        assert!(!obligated("peer:0xabc") && !obligated("learning:x"));
         // 長期項：眼前 EV 是負的，長期值得做（例如練習新能力）就做；反之長期有害就不做
         assert!(matches!(
             decide_with(&v[..1], std::slice::from_ref(&ok), 1.0, false, 50.0),

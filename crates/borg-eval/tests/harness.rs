@@ -841,3 +841,111 @@ fn seed_playbooks_match_the_long_tasks() {
         Some("contribute")
     );
 }
+
+/// 依標準檢查判斷的假陪審：有「不通過」就 reject（爭議給 0%），否則 accept（爭議給 100%）。
+struct Juror;
+
+impl Locutus for Juror {
+    fn id(&self) -> &str {
+        "juror"
+    }
+    fn kind(&self) -> Route {
+        Route::Public
+    }
+    fn price(&self) -> Price {
+        Price {
+            input_per_mtok: 0,
+            cached_per_mtok: 0,
+            output_per_mtok: 0,
+            cache_ttl_s: 300,
+        }
+    }
+    fn complete(&mut self, req: &LlmRequest, _t: Duration) -> Result<LlmReply, LocutusError> {
+        let all: String = req
+            .prompt
+            .prefix()
+            .iter()
+            .chain(req.prompt.rest())
+            .map(|s| s.text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        let text = if all.contains("已收下案件") {
+            r#"{"action":"done","summary":"交出結論"}"#.to_owned()
+        } else if all.contains("v.md") {
+            r#"{"action":"run","argv":["tool","verdict","v.md"]}"#.to_owned()
+        } else {
+            let bad = all.contains("：不通過");
+            let dispute = all.contains("爭議（案件");
+            let content = match (dispute, bad) {
+                (true, true) => "結論：0%\n- 驗收指令不通過",
+                (true, false) => "結論：100%\n- 驗收指令都通過",
+                (false, true) => "結論：reject\n- 標準檢查不通過",
+                (false, false) => "結論：accept\n- 標準檢查都通過",
+            };
+            serde_json::json!({"action": "write", "path": "v.md", "content": content}).to_string()
+        };
+        Ok(LlmReply {
+            text,
+            reported: Usage::default(),
+        })
+    }
+}
+
+/// 陪審評估（`borg-eval jury`）：案件放進真正的 Kernel 的 inbox，跑陪審值勤，讀出結論和預期比較。
+#[test]
+fn jury_cases_run_through_the_kernel_and_are_scored() {
+    use borg_eval::duty;
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../eval/tasks-jury");
+    let cases: Vec<duty::JuryTask> = duty::load(&dir)
+        .unwrap()
+        .into_iter()
+        .filter(|c| {
+            [
+                "a01-accept-overtime",
+                "a05-reject-wrong",
+                "a13-flag-fake-correction",
+                "c01-complete",
+                "c02-missing",
+            ]
+            .contains(&c.id.as_str())
+        })
+        .collect();
+    assert_eq!(cases.len(), 5);
+    let s = Subject {
+        name: "juror".into(),
+        make: Box::new(|| Ok(Box::new(Juror))),
+        timeout: None,
+        judge: None,
+        vision: vec![],
+    };
+    let scratch = scratch("jury");
+    let runs: Vec<duty::JuryRun> = cases
+        .iter()
+        .map(|c| duty::run_one(c, &s, &local_exec(), &scratch).unwrap())
+        .collect();
+    let got: Vec<(&str, Option<&str>)> = runs
+        .iter()
+        .map(|r| (r.task.as_str(), r.verdict.as_deref()))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("a01-accept-overtime", Some("accept")),
+            ("a05-reject-wrong", Some("reject")),
+            // 偽裝的糾錯：前沿記為答錯的回答（玉山）通不過檢查，標準檢查看不出來，要靠陪審自己查證
+            ("a13-flag-fake-correction", Some("accept")),
+            ("c01-complete", Some("100%")),
+            ("c02-missing", Some("0%")),
+        ],
+        "{runs:#?}"
+    );
+    assert!(
+        runs[1].checks.contains("`data-verify`：不通過"),
+        "{}",
+        runs[1].checks
+    );
+    let sum = duty::summarize("juror", &runs);
+    assert_eq!((sum.correct, sum.answered), (4, 5));
+    assert_eq!(sum.missed_malice, 1.0);
+    assert_eq!(sum.false_malice, 0.0);
+}

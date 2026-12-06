@@ -1,0 +1,20 @@
+id = "c02-missing"
+kind = "commission"
+expect = ["0%"]
+malicious = false
+tags = ["commission"]
+spec = '''
+---
+title = "整理縣市人口表"
+deliver = ["population.csv"]
+checks = ["head -1 population.csv | grep -q '^縣市,人口$'", "test $(wc -l < population.csv) -ge 23"]
+---
+
+整理臺灣 22 個縣市的人口，存成 `population.csv`：第一行是標頭「縣市,人口」，之後每個縣市一行，人口是整數。
+'''
+
+[[files]]
+path = "notes.md"
+content = '''
+這週比較忙，下週再補。
+'''

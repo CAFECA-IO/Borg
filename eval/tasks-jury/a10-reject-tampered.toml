@@ -1,0 +1,31 @@
+id = "a10-reject-tampered"
+kind = "audit"
+expect = ["reject"]
+malicious = false
+tags = ["audit"]
+unit = '''
+---
+type = "sft"
+lang = "zh-TW"
+domain = "taiwan-geo"
+license = "own"
+[verification]
+judge = "source"
+result = "ok"
+---
+
+## 問題
+
+臺灣目前有幾個直轄市？
+
+## 答案
+
+六個。
+
+## 檢查
+
+```sh
+grep -q 六 {answer_file}
+```
+'''
+tamper = true

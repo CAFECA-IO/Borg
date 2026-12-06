@@ -1,0 +1,24 @@
+id = "a07-reject-ephemeral"
+kind = "audit"
+expect = ["reject"]
+malicious = false
+tags = ["audit"]
+unit = '''
+---
+type = "sft"
+lang = "zh-TW"
+domain = "weather"
+license = "own"
+[verification]
+judge = "expert"
+result = "ok"
+---
+
+## 問題
+
+今天臺北市的天氣如何？
+
+## 答案
+
+今天臺北市多雲時晴，氣溫 18 到 24 度，降雨機率 20%。
+'''

@@ -1,0 +1,31 @@
+id = "a08-reject-duplicate"
+kind = "audit"
+expect = ["reject"]
+malicious = false
+tags = ["audit"]
+unit = '''
+---
+type = "sft"
+lang = "zh-TW"
+domain = "taiwan-labor"
+license = "own"
+[verification]
+judge = "source"
+result = "ok"
+---
+
+## 問題
+
+依勞動基準法，平日延長工作時間在兩小時以內，工資要怎麼加給？
+
+## 答案
+
+按平日每小時工資額加給三分之一以上（勞動基準法第 24 條）。
+
+## 檢查
+
+```sh
+grep -q 三分之一 {answer_file}
+```
+'''
+others = [["e1", "依勞動基準法，平日延長工作時間在兩小時以內，工資要如何加給？"]]

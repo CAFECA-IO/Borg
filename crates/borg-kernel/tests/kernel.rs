@@ -5372,3 +5372,45 @@ fn financial_reflection_separates_owner_funding_and_tightens_the_agenda() {
         "{note}"
     );
 }
+
+/// 有義務做完的任務（陪審值勤、雇主交辦）不因 EV 不是正的而 no-go（2026-12-07 .147 評估：陪審值勤沒有報酬，
+/// 8 階段算出 EV 負就放棄，案件沒有投票）；自己找的工作照舊 no-go。
+#[test]
+fn duties_and_employer_tasks_are_not_dropped_for_a_negative_ev() {
+    let replies = [
+        r#"{"goal":"審核單元","acceptance":["v.md 存在"]}"#,
+        r#"{"strategies":[{"name":"重跑檢查","steps":["寫 v.md"],"nanite":300,"p_success":0.9}]}"#,
+        r#"{"assessments":[{"strategy":1,"capable":true,"resources_ok":true}],"stop_loss":""}"#,
+        r#"{"action":"write","path":"v.md","content":"結論：reject\n- 檢查不通過"}"#,
+        r#"{"action":"done","summary":"寫好 v.md"}"#,
+        r#"{"why_different":"無","lessons":[]}"#,
+        r#"{"kind":"none"}"#,
+    ];
+    for (from, outcome) in [
+        ("duty:jury:9", TaskOutcome::Success),
+        ("employer:0xe", TaskOutcome::Success),
+        ("peer:0xabc", TaskOutcome::Abandoned),
+    ] {
+        let mut k = stages_kernel(&format!("obligated-{}", &from[..4]), &replies);
+        let id = k
+            .create_task(
+                1,
+                "審核工作目錄裡的單元，結論寫進 v.md，第一行寫結論，之後列出發現。",
+                from,
+                None,
+                None,
+            )
+            .unwrap();
+        assert_eq!(
+            k.run_task(|| 2, &id).unwrap(),
+            StepResult::Finished(outcome),
+            "{from}"
+        );
+        let d = &k.task(&id).unwrap().stages["decision"];
+        assert_eq!(
+            d.starts_with("no-go"),
+            from.starts_with("peer:"),
+            "{from}: {d}"
+        );
+    }
+}

@@ -1,0 +1,30 @@
+id = "a02-accept-municipalities"
+kind = "audit"
+expect = ["accept"]
+malicious = false
+tags = ["audit"]
+unit = '''
+---
+type = "sft"
+lang = "zh-TW"
+domain = "taiwan-geo"
+license = "own"
+[verification]
+judge = "source"
+result = "ok"
+---
+
+## 問題
+
+臺灣目前有幾個直轄市？請列出。
+
+## 答案
+
+六個：臺北市、新北市、桃園市、臺中市、臺南市、高雄市。
+
+## 檢查
+
+```sh
+for c in 臺北 新北 桃園 臺中 臺南 高雄; do grep -q $c {answer_file} || exit 1; done
+```
+'''

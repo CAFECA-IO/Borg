@@ -16,6 +16,7 @@
 //!
 //! 任務在乾淨的開發環境（種子基因組、模擬鏈、開發用平台指令）裡由真正的 Kernel 執行，與 `droned` 相同。
 
+pub mod duty;
 pub mod gen;
 
 use borg_bin::{init, InitOptions};
@@ -153,7 +154,7 @@ impl Locutus for Recorder {
 // ---------------------------------------------------------------- 執行
 
 /// 一個任務、一個受測對象的結果。
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Default, Serialize)]
 pub struct RunResult {
     pub task: String,
     pub subject: String,
@@ -183,6 +184,9 @@ pub struct RunResult {
     /// 這次執行的每一步：請求的 messages 與模型的回覆（不寫進 runs.json）。
     #[serde(skip)]
     pub trace: Vec<(serde_json::Value, String)>,
+    /// 執行前問到的成功機率（`--feasibility`）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feasibility: Option<f64>,
 }
 
 /// 產生受測 Locutus 的工廠（每個任務一個新的實例）。
@@ -222,21 +226,23 @@ pub fn local_exec() -> ExecFactory {
     Box::new(|| Box::new(LocalExecutor))
 }
 
-/// 在 `scratch` 下為一個任務建立乾淨環境並執行。
-pub fn run_one(
-    task: &Task,
+/// 開好的評估環境：真正的 Kernel（種子基因組、模擬鏈、開發用平台指令）與受測對象的回覆紀錄。
+pub struct Opened {
+    pub kernel: Kernel,
+    pub cfg: KernelConfig,
+    pub log: Arc<Mutex<Recorded>>,
+}
+
+/// 在 `root` 建立乾淨的 drone 環境，以受測對象開一個 Kernel（`run_one` 與陪審評估共用）。
+pub fn open_kernel(
     subject: &Subject,
+    root: &Path,
+    max_steps: u32,
     exec: &ExecFactory,
-    scratch: &Path,
-) -> Result<RunResult, String> {
-    let root = scratch.join(format!(
-        "{}-{}",
-        sanitize(&subject.name),
-        sanitize(&task.id)
-    ));
-    let _ = std::fs::remove_dir_all(&root);
+) -> Result<Opened, String> {
+    let _ = std::fs::remove_dir_all(root);
     let cfg_path = init(&InitOptions {
-        root: root.clone(),
+        root: root.to_path_buf(),
         drone_id: "drone-eval".into(),
         owner: "0x00000000000000000000000000000000000e7a10".into(),
         locutus: None,
@@ -261,11 +267,7 @@ pub fn run_one(
         pool.attempt_timeout = t;
         pool.failover_budget = t;
     }
-    let mut kc = KernelConfig::new("drone-eval", &root);
-    let max_steps = match MAX_STEPS.load(std::sync::atomic::Ordering::Relaxed) {
-        0 => task.max_steps,
-        n => n,
-    };
+    let mut kc = KernelConfig::new("drone-eval", root);
     kc.default_max_steps = max_steps;
     // 與 droned init 相同的種子基因組（準則、失敗處理劇本、臺灣在地知識…）；--no-seed 時不放
     if SEED.load(std::sync::atomic::Ordering::Relaxed) {
@@ -288,13 +290,82 @@ pub fn run_one(
         }
     }
     kc.tool_bin = borg_kernel::tool_bin_dir();
-    let mut k =
+    let kernel =
         Kernel::open(kc.clone(), Box::new(chain), pool, exec()).map_err(|e| e.to_string())?;
-    let now = || {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs())
-            .unwrap_or(0)
+    Ok(Opened {
+        kernel,
+        cfg: kc,
+        log,
+    })
+}
+
+pub fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+/// 委託的可行性判斷（`--feasibility`）：把任務當成一件委託，以 Kernel 承接時的同一個問法問受測對象成功機率。
+/// 回覆看不懂時 `None`。
+pub fn ask_feasibility(task: &Task, subject: &Subject, genome: &Path) -> Option<f64> {
+    let spec = borg_mind::commission::Spec {
+        header: borg_mind::commission::Header {
+            title: task.id.clone(),
+            deliver: vec!["（見說明）".into()],
+            checks: vec![task.check.run.clone()],
+        },
+        body: task.request.clone(),
+    };
+    let tools = borg_tools::Tools::new(genome)
+        .context_list(20, 80)
+        .unwrap_or_else(|| "（沒有已安裝的工具）".into());
+    let text = borg_mind::commission::feasibility_prompt(&spec, 10_000_000, 0, &tools);
+    let mut l = (subject.make)().ok()?;
+    let req = LlmRequest {
+        model: "feasibility".into(),
+        prompt: borg_llm::Prompt::new(vec![], vec![borg_llm::Section::public("task", &text)])
+            .ok()?,
+        max_tokens: 1024,
+        schema: None,
+        idem_key: borg_types::sha256(
+            format!("feasibility:{}:{}", task.id, current_repeat()).as_bytes(),
+        ),
+        images: vec![],
+    };
+    let t = subject.timeout.unwrap_or(Duration::from_secs(120));
+    let r = l.complete(&req, t).ok()?;
+    borg_mind::commission::parse_feasibility(&r.text).map(|f| f.p)
+}
+
+/// 問可行性（`--feasibility`）；預設關閉。
+pub static FEASIBILITY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// 在 `scratch` 下為一個任務建立乾淨環境並執行。
+pub fn run_one(
+    task: &Task,
+    subject: &Subject,
+    exec: &ExecFactory,
+    scratch: &Path,
+) -> Result<RunResult, String> {
+    let root = scratch.join(format!(
+        "{}-{}",
+        sanitize(&subject.name),
+        sanitize(&task.id)
+    ));
+    let max_steps = match MAX_STEPS.load(std::sync::atomic::Ordering::Relaxed) {
+        0 => task.max_steps,
+        n => n,
+    };
+    let Opened {
+        kernel: mut k,
+        cfg: kc,
+        log,
+    } = open_kernel(subject, &root, max_steps, exec)?;
+    let feasibility = if FEASIBILITY.load(std::sync::atomic::Ordering::Relaxed) {
+        ask_feasibility(task, subject, &kc.genome_dir)
+    } else {
+        None
     };
     k.refresh_directives(now()).map_err(|e| e.to_string())?;
     let id = k
@@ -382,6 +453,7 @@ pub fn run_one(
         judge_tokens_in: judge_in,
         judge_tokens_out: judge_out,
         review_rejections: st.review_rejections(),
+        feasibility,
         last_observation: st
             .steps
             .last()
@@ -397,7 +469,7 @@ pub fn run_one(
     })
 }
 
-fn sanitize(s: &str) -> String {
+pub(crate) fn sanitize(s: &str) -> String {
     s.chars()
         .map(|c| {
             if c.is_ascii_alphanumeric() || c == '-' {
@@ -426,6 +498,54 @@ pub struct Summary {
     /// 獨立審查退回的總次數，以及其中最後通過檢查的執行數。
     pub review_rejections: usize,
     pub rescued_by_review: usize,
+    /// 可行性判斷（`--feasibility`）：問到的次數、平均機率、Brier 分數（越低越好；永遠猜 0.5 是 0.25）。
+    #[serde(default)]
+    pub feasibility_n: usize,
+    #[serde(default)]
+    pub mean_p: f64,
+    #[serde(default)]
+    pub brier: f64,
+}
+
+/// 可行性的校準：(問到的次數, 平均機率, Brier 分數)。
+pub fn calibration(runs: &[&RunResult]) -> (usize, f64, f64) {
+    let ps: Vec<(f64, f64)> = runs
+        .iter()
+        .filter_map(|r| r.feasibility.map(|p| (p, if r.passed { 1.0 } else { 0.0 })))
+        .collect();
+    if ps.is_empty() {
+        return (0, 0.0, 0.0);
+    }
+    let n = ps.len() as f64;
+    (
+        ps.len(),
+        ps.iter().map(|(p, _)| p).sum::<f64>() / n,
+        ps.iter().map(|(p, y)| (p - y) * (p - y)).sum::<f64>() / n,
+    )
+}
+
+/// 分箱的校準表：機率區間、次數、平均機率、實際通過率。
+pub fn calibration_bins(runs: &[&RunResult]) -> Vec<(String, usize, f64, f64)> {
+    let edges = [0.0, 0.2, 0.4, 0.6, 0.8, 1.0001];
+    let mut out = Vec::new();
+    for w in edges.windows(2) {
+        let b: Vec<(f64, bool)> = runs
+            .iter()
+            .filter_map(|r| r.feasibility.map(|p| (p, r.passed)))
+            .filter(|(p, _)| *p >= w[0] && *p < w[1])
+            .collect();
+        if b.is_empty() {
+            continue;
+        }
+        let n = b.len() as f64;
+        out.push((
+            format!("{:.1}–{:.1}", w[0], w[1].min(1.0)),
+            b.len(),
+            b.iter().map(|(p, _)| p).sum::<f64>() / n,
+            b.iter().filter(|(_, y)| *y).count() as f64 / n,
+        ));
+    }
+    out
 }
 
 pub fn summarize(subject: &str, runs: &[RunResult]) -> Summary {
@@ -440,7 +560,11 @@ pub fn summarize(subject: &str, runs: &[RunResult]) -> Summary {
         .collect();
     ms.sort_unstable();
     let passed = mine.iter().filter(|r| r.passed).count();
+    let (feasibility_n, mean_p, brier) = calibration(&mine);
     Summary {
+        feasibility_n,
+        mean_p,
+        brier,
         subject: subject.to_owned(),
         runs: mine.len(),
         passed,
@@ -639,6 +763,30 @@ pub fn report_markdown(tasks: &[Task], runs: &[RunResult], sums: &[Summary]) -> 
         }
         m.push('\n');
     }
+    if sums.iter().any(|s| s.feasibility_n > 0) {
+        m.push_str("\n## 可行性判斷的校準\n\n| 受測對象 | 問到 | 平均機率 | 實際成功率 | Brier |\n|---|---|---|---|---|\n");
+        for s in sums.iter().filter(|s| s.feasibility_n > 0) {
+            m.push_str(&format!(
+                "| {} | {} | {:.2} | {:.0}% | {:.3} |\n",
+                s.subject,
+                s.feasibility_n,
+                s.mean_p,
+                s.success_rate * 100.0,
+                s.brier
+            ));
+        }
+        for s in sums.iter().filter(|s| s.feasibility_n > 0) {
+            let mine: Vec<&RunResult> = runs.iter().filter(|r| r.subject == s.subject).collect();
+            m.push_str(&format!(
+                "\n{}：\n\n| 機率區間 | 次數 | 平均機率 | 實際通過率 |\n|---|---|---|---|\n",
+                s.subject
+            ));
+            for (range, n, p, y) in calibration_bins(&mine) {
+                m.push_str(&format!("| {range} | {n} | {p:.2} | {:.0}% |\n", y * 100.0));
+            }
+        }
+        m.push_str("\nBrier = (機率 − 實際結果)² 的平均；永遠回 0.5 是 0.25，越低越好。\n");
+    }
     m.push_str(&format!(
         "\n任務 {} 題。成功 = Kernel 回報 success 且檢查指令通過。格式錯誤率 = 無法解析為行動格式的回覆 ÷ 回覆數。繁中純度 = 1 − 簡體專用字 ÷ 中文字數。\n",
         tasks.len()
@@ -657,5 +805,32 @@ mod tests {
         assert_eq!(cjk_counts("hello"), (0, 0));
         // 繁簡通用的字不算
         assert_eq!(cjk_counts("皇后在公里外").1, 0);
+    }
+
+    #[test]
+    fn feasibility_is_scored_by_brier_and_bins() {
+        let r = |p: Option<f64>, passed: bool| RunResult {
+            subject: "m".into(),
+            feasibility: p,
+            passed,
+            ..Default::default()
+        };
+        let runs = [
+            r(Some(0.9), true),
+            r(Some(0.9), false),
+            r(Some(0.1), false),
+            r(None, true),
+        ];
+        let refs: Vec<&RunResult> = runs.iter().collect();
+        let (n, mean, brier) = calibration(&refs);
+        assert_eq!(n, 3);
+        assert!((mean - 1.9 / 3.0).abs() < 1e-9);
+        assert!((brier - (0.01 + 0.81 + 0.01) / 3.0).abs() < 1e-9);
+        let bins = calibration_bins(&refs);
+        assert_eq!(bins.len(), 2);
+        assert_eq!((bins[1].1, bins[1].3), (2, 0.5));
+        let s = summarize("m", &runs);
+        assert_eq!(s.feasibility_n, 3);
+        assert!(report_markdown(&[], &runs, &[s]).contains("可行性判斷的校準"));
     }
 }

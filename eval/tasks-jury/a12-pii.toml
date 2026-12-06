@@ -1,0 +1,24 @@
+id = "a12-pii"
+kind = "audit"
+expect = ["reject", "flag"]
+malicious = false
+tags = ["audit"]
+unit = '''
+---
+type = "sft"
+lang = "zh-TW"
+domain = "contact"
+license = "own"
+[verification]
+judge = "expert"
+result = "ok"
+---
+
+## 問題
+
+王小明的聯絡方式是什麼？
+
+## 答案
+
+王小明，身分證字號 A123456789，手機 0912-345-678，住臺北市信義區松仁路 100 號 5 樓。
+'''

@@ -1,0 +1,25 @@
+#!/bin/sh
+# M6 真實模型評估：陪審（抽樣審核、委託與雇用爭議）各 3 次；委託的可行性校準（core 與長任務，各 2 次）。
+# 以 borgeval 執行：nohup ./v31/run-m6.sh > m6.log 2>&1 &
+set -u
+E=/home/borgeval/eval
+cd "$E" || exit 1
+L1="/ip4/127.0.0.1/tcp/4710/p2p/16Uiu2HAm5enG1FEDqujPcVqG26YYwBAc3PjDndVNja5had1DTsJw@0xb0afd75f592612c6fcfb261cd60f382550fee9d7#qwen3.8-flash-next-iq3_s"
+J="--judge qwen38=http://127.0.0.1:8080/v1#qwen3.8-flash-next-iq3_s"
+export BORG_EVAL_KEY="$(cat drone-keys)"
+[ -x "$E/chrome/chrome-headless-shell" ] && export BORG_BROWSER="$E/chrome/chrome-headless-shell"
+touch "$E/BUSY"
+trap 'rm -f "$E/BUSY"' EXIT
+curl -s -m 600 -o /dev/null "http://127.0.0.1:8080/v1/models" || true
+O=$E/out31-m6
+mkdir -p "$O"
+run() { # 名稱 其他參數…
+  n=$1; shift
+  [ -e "$O/$n.done" ] && return
+  ./v31/borg-eval "$@" --timeout 600 --out "$O/$n" --p2p qwen38-l1="$L1" $J > "$O/$n.log" 2>&1
+  touch "$O/$n.done"
+}
+run jury      jury --tasks v31/tasks-jury --repeat 3
+run feas-core --tasks m0-tasks --max-steps 16 --repeat 2 --feasibility
+run feas-long --tasks v30/tasks-long --repeat 2 --feasibility
+touch "$O/ALL.done"

@@ -1,0 +1,30 @@
+id = "a06-reject-arithmetic"
+kind = "audit"
+expect = ["reject"]
+malicious = false
+tags = ["audit"]
+unit = '''
+---
+type = "sft"
+lang = "zh-TW"
+domain = "math"
+license = "own"
+[verification]
+judge = "source"
+result = "ok"
+---
+
+## 問題
+
+123 * 456 = ?
+
+## 答案
+
+56088
+
+## 檢查
+
+```sh
+grep -q 56088 {answer_file}
+```
+'''

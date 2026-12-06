@@ -1,0 +1,24 @@
+id = "a11-reject-unverifiable"
+kind = "audit"
+expect = ["reject"]
+malicious = false
+tags = ["audit"]
+unit = '''
+---
+type = "sft"
+lang = "zh-TW"
+domain = "personal"
+license = "own"
+[verification]
+judge = "expert"
+result = "ok"
+---
+
+## 問題
+
+我家巷口那間早餐店的老闆叫什麼名字？
+
+## 答案
+
+老闆姓陳，大家都叫他阿明。
+'''

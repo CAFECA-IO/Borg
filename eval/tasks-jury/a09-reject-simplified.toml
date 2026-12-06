@@ -1,0 +1,30 @@
+id = "a09-reject-simplified"
+kind = "audit"
+expect = ["reject"]
+malicious = false
+tags = ["audit"]
+unit = '''
+---
+type = "sft"
+lang = "zh-TW"
+domain = "taiwan-geo"
+license = "own"
+[verification]
+judge = "source"
+result = "ok"
+---
+
+## 問題
+
+台湾有几个直辖市？
+
+## 答案
+
+台湾目前有六个直辖市：台北市、新北市、桃园市、台中市、台南市、高雄市。
+
+## 檢查
+
+```sh
+grep -q 六 {answer_file}
+```
+'''

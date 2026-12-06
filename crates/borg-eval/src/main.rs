@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 fn usage() -> &'static str {
-    "usage: borg-eval gen --out DIR [--seed N] [--count N]\n       borg-eval --tasks DIR (--locutus NAME=URL#MODEL[@KEY_ENV] | --p2p NAME=MULTIADDR@OPERATOR#MODEL | --gguf NAME=PATH)... [--judge NAME=URL#MODEL] [--vision NAME=URL#MODEL | --vision NAME=MULTIADDR@OPERATOR#MODEL]... [--reasoning NAME=EFFORT] [--repeat N] [--only ID,ID] [--no-checklist] [--no-acceptance-checks] [--no-seed] [--timeout SECS] [--export-traces FILE.jsonl] [--out DIR]"
+    "usage: borg-eval gen --out DIR [--seed N] [--count N]\n       borg-eval jury [--tasks eval/tasks-jury] SUBJECTS… [--repeat N] [--only ID,ID] [--out DIR]\n       borg-eval --tasks DIR [--feasibility] (--locutus NAME=URL#MODEL[@KEY_ENV] | --p2p NAME=MULTIADDR@OPERATOR#MODEL | --gguf NAME=PATH)... [--judge NAME=URL#MODEL] [--vision NAME=URL#MODEL | --vision NAME=MULTIADDR@OPERATOR#MODEL]... [--reasoning NAME=EFFORT] [--repeat N] [--only ID,ID] [--no-checklist] [--no-acceptance-checks] [--no-seed] [--timeout SECS] [--export-traces FILE.jsonl] [--out DIR]"
 }
 
 /// `--reasoning NAME=EFFORT`：只對這個受測對象送 `reasoning_effort`（例如 Gemma 4 用 `none` 關閉思考）。
@@ -273,10 +273,98 @@ fn gen(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+fn usable(subjects: &[Subject]) -> Result<(), String> {
+    if subjects.is_empty() {
+        return Err(usage().into());
+    }
+    let mut failed = Vec::new();
+    for s in subjects {
+        eprintln!("borg-eval: checking {} …", s.name);
+        if let Err(e) = borg_eval::preflight(s) {
+            failed.push(e);
+        }
+    }
+    if failed.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "subjects not usable (Ollama: `ollama pull <model>`; check the URL and model name):\n  {}",
+            failed.join("\n  ")
+        ))
+    }
+}
+
+/// `borg-eval jury`：陪審評估（抽樣審核、委託與雇用爭議），算正確率與誤判惡意率。
+fn jury(args: &[String]) -> Result<(), String> {
+    use borg_eval::duty;
+    let dir = PathBuf::from(flag(args, "--tasks").unwrap_or_else(|| "eval/tasks-jury".into()));
+    let mut cases = duty::load(&dir)?;
+    if let Some(only) = flag(args, "--only") {
+        let keep: Vec<&str> = only.split(',').collect();
+        cases.retain(|t| keep.contains(&t.id.as_str()));
+    }
+    let subjects = subjects(args)?;
+    usable(&subjects)?;
+    let repeat: u32 = flag(args, "--repeat")
+        .and_then(|r| r.parse().ok())
+        .unwrap_or(1);
+    let out = PathBuf::from(flag(args, "--out").unwrap_or_else(|| "eval-out/jury".into()));
+    std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
+    eprintln!(
+        "borg-eval: {} jury cases × {} subjects × {repeat}",
+        cases.len(),
+        subjects.len()
+    );
+    let exec = local_exec();
+    let mut runs = Vec::new();
+    for s in &subjects {
+        for c in &cases {
+            for i in 0..repeat.max(1) {
+                let mut r = duty::run_one(c, s, &exec, &out.join(format!("scratch/r{i}")))?;
+                if repeat > 1 {
+                    r.task = format!("{}#{i}", r.task);
+                }
+                eprintln!(
+                    "  {:<12} {:<28} {} {:<6} {:>2} steps  {}",
+                    r.subject,
+                    r.task,
+                    if r.correct { "OK " } else { "BAD" },
+                    r.verdict.as_deref().unwrap_or("-"),
+                    r.steps,
+                    r.outcome
+                );
+                runs.push(r);
+            }
+        }
+    }
+    let sums: Vec<_> = subjects
+        .iter()
+        .map(|s| duty::summarize(&s.name, &runs))
+        .collect();
+    let md = duty::report_markdown(&runs, &sums);
+    std::fs::write(out.join("report.md"), &md).map_err(|e| e.to_string())?;
+    std::fs::write(out.join("wrong.md"), duty::wrong_cases(&runs)).map_err(|e| e.to_string())?;
+    std::fs::write(
+        out.join("runs.json"),
+        serde_json::to_vec_pretty(&serde_json::json!({"summary": sums, "runs": runs}))
+            .map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
+    println!("{md}");
+    eprintln!(
+        "written {}/report.md, wrong.md and runs.json",
+        out.display()
+    );
+    Ok(())
+}
+
 fn run() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) == Some("gen") {
         return gen(&args[1..]);
+    }
+    if args.first().map(String::as_str) == Some("jury") {
+        return jury(&args[1..]);
     }
     if args.is_empty() || args.iter().any(|a| a == "-h" || a == "--help") {
         println!("{}", usage());
@@ -289,21 +377,9 @@ fn run() -> Result<(), String> {
         tasks.retain(|t| keep.contains(&t.id.as_str()));
     }
     let subjects = subjects(&args)?;
-    if subjects.is_empty() {
-        return Err(usage().into());
-    }
-    let mut failed = Vec::new();
-    for s in &subjects {
-        eprintln!("borg-eval: checking {} …", s.name);
-        if let Err(e) = borg_eval::preflight(s) {
-            failed.push(e);
-        }
-    }
-    if !failed.is_empty() {
-        return Err(format!(
-            "subjects not usable (Ollama: `ollama pull <model>`; check the URL and model name):\n  {}",
-            failed.join("\n  ")
-        ));
+    usable(&subjects)?;
+    if args.iter().any(|a| a == "--feasibility") {
+        borg_eval::FEASIBILITY.store(true, std::sync::atomic::Ordering::Relaxed);
     }
     if args.iter().any(|a| a == "--no-seed") {
         borg_eval::SEED.store(false, std::sync::atomic::Ordering::Relaxed);

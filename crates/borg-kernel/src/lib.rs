@@ -1523,7 +1523,8 @@ impl Kernel {
         else {
             return Ok(());
         };
-        let owner_task = state.from == "owner";
+        // 有義務做完的任務（主人、雇主、陪審值勤）不因 EV 放棄；價值照主人任務的設定
+        let owner_task = borg_mind::stages::obligated(&state.from);
         let value = if !owner_task && state.budget > 0 {
             state.budget
         } else {

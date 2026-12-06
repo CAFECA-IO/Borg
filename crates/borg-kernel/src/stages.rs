@@ -362,7 +362,8 @@ impl Kernel {
         }
         // 4. 指令檢驗：選定做法中寫出的指令，違反指令的做法換掉
         let value = self.task_value_nanite(state);
-        let owner_task = state.from == "owner";
+        // 主人、雇主交辦與陪審值勤：有義務做完，EV 不是正的也做
+        let owner_task = sg::obligated(&state.from);
         let workdir = self.workdir(id);
         std::fs::create_dir_all(&workdir)?;
         let mut notes = Vec::new();

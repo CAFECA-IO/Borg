@@ -69,6 +69,7 @@
 - **0.63**（2026-12-06）：陪審值勤（§9.6.4）：droned 交案件、Kernel 標準檢查後開值勤任務、`tool verdict` 交結論、droned 送 attest 並公開結論；標準工具改為 Kernel 內建的確定性檢查（`data-verify`、`data-dedup`、`data-lang`，加上 `data-rules`；`data-decontam`、`data-hazard` 的分類器、`data-poison` 之後）；迴避用鏈的 `recuse`（`docs/decisions/2026-12-06-jury-duty.md`，主人決定）。
 - **0.64**（2026-12-06）：委託市場的 drone 端（§7.6）：自動承接（指令、互動姿態、曝險上限、可行性、EV、¼ Kelly）、交付前自己驗收、被退件時重跑驗收決定仲裁；主人或雇主交辦的任務內以 `tool commission post` 外包，報酬算進任務預算；說明的 `deliver`、`checks` 格式；陪審審委託爭議（`docs/decisions/2026-12-06-commissions.md`，主人決定）。
 - **0.65**（2026-12-06）：按天雇用的 drone 端（§7.6）：依日薪與委託的機會成本自動接受；雇主任務 `employer:<地址>` 的推論費只從雇用通道付；RPC 的雇主角色只看得到自己交辦的任務；每日工作報告加密給雇主、爭議時給陪審；雇用期間不接其他委託（`docs/decisions/2026-12-06-hire.md`，主人決定）。
+- **0.66**：有義務做完的任務（主人交辦、雇主交辦、陪審值勤）不因 EV 不是正的而 no-go（§6.1）。2026-12-07 .147 的陪審評估：值勤沒有報酬可算，8 階段以 EV 負判 no-go，跑到的 17 個案件中 13 個被放棄（沒放棄的 4 個 × 3 次全部判對）。
 
 ## 鏈設計（`CHAIN.md`）
 
