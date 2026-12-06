@@ -1,0 +1,28 @@
+services:
+  node:
+    image: ghcr.io/cafeca-io/borg-node:c045
+    restart: unless-stopped
+    # c045 的映像還沒有 GENESIS_GZ_B64、BOOTNODES：先在這裡寫入再交給 node.sh（重建映像後可以拿掉這兩行）
+    entrypoint: ["/bin/sh", "-c"]
+    command: ['echo "$$GENESIS_GZ_B64" | base64 -d | gunzip > /opt/borg/genesis.json && echo "$$BOOTNODES" | tr "," "\n" > /opt/borg/bootnodes.txt && exec /opt/borg/node.sh']
+    environment:
+      GENESIS_GZ_B64: ${GENESIS_GZ_B64}
+      BOOTNODES: ${BOOTNODES}
+    volumes:
+      - chain:/data
+  drone:
+    image: ghcr.io/cafeca-io/borg-drone:c045
+    restart: unless-stopped
+    depends_on:
+      - node
+    environment:
+      CHAIN_URL: http://node:8555
+      CREDENTIAL: ${CREDENTIAL:-}
+      NULLIFIER: ${NULLIFIER:-}
+      LOCUTUS_URL: ${LOCUTUS_URL:-}
+      LOCUTUS_OPERATOR: ${LOCUTUS_OPERATOR:-}
+    volumes:
+      - drone:/data
+volumes:
+  chain:
+  drone:

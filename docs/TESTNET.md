@@ -12,11 +12,13 @@
 | RPC | 各機器 `127.0.0.1:8555`（只聽本機） |
 | 平台 | `0x333aC7C4cf17f67AD6fd1bE6F8CACc15f9abC62b`（金鑰只在 .147 `~/borgnet/keys`） |
 | 發行者 | `0x876B21bc5Ee17d2c1ec9d27761363D8Ac9d2C566`（同上） |
-| 驗證者帳戶 | .146 `0x9C785a…92d4`、.147 `0x049D21…BD18`（兩席共用）、.149 `0x857C0B…719c`；也是收錄驗證者與手續費收款人 |
-| 隨機信標 | 3 個成員、門檻 2；分片 .146＝1、.147＝2、.149＝3（`keys/beacon-share`），驗證者自動送出 |
+| 驗證者帳戶 | .146 `0xcDbb5D…676E`、.147 `0x049D21…BD18`（兩席共用）、.149 `0xf739F7…C13F`；也是收錄驗證者與手續費收款人（.146、.149 在 2026-12-07 重灌後重新產生） |
+| 隨機信標 | 3 個成員、門檻 2；分片 .146＝1、.147＝2、.149＝3（`keys/beacon.json`），驗證者自動送出。2026-12-07 重新發牌（.147 `regen/deal.json` 只有公開部分） |
 | 金鑰託管 | 平台與 3 個驗證者帳戶的公鑰（`admin escrow-keys`） |
 
-瀏覽器：.147 `127.0.0.1:8556`（只聽本機；`~/borgnet/extra-args`：`--explorer --gateway 127.0.0.1:8556`，8080 是 Strata）。Borg 的頁面在 `/borg`、`/borg/drone/<地址>`；從自己的電腦看：`ssh -L 8556:127.0.0.1:8556 borg@211.22.118.147` 後開 `http://127.0.0.1:8556/borg`。
+公開的瀏覽器與 RPC（2026-12-07 起，Caloud 上的跟隨節點，見下面「Caloud」）：`https://borg-explorer.caloud.tw/borg`、`https://borg-rpc.caloud.tw`。
+
+.147 本機的瀏覽器：`127.0.0.1:8556`（只聽本機；`~/borgnet/extra-args`：`--explorer --gateway 127.0.0.1:8556`，8080 是 Strata）。Borg 的頁面在 `/borg`、`/borg/drone/<地址>`；從自己的電腦看：`ssh -L 8556:127.0.0.1:8556 borg@211.22.118.147` 後開 `http://127.0.0.1:8556/borg`。
 
 埠選 4720／8555 是為了避開同機的其他鏈：.146 的 isuncoin（30303／8545）、.149 的 twaicloud boltchain（8545）。
 
@@ -67,14 +69,32 @@ droned init --root ~/drone-t --owner 0xOWNER --chain devnet --chain-url http://1
 
 目前的 drone（2026-11-20）：`0xeb8f5df7…134c`（主人 `0x257f…9a44`），在 .147 的 `/home/borgeval/drone-t`（borgeval）；Locutus 用 L1（libp2p，`operator`）與 Strata 的 HTTP（`judge_only`）。平台指令 v1 已發布。不常駐：需要時 `bin/droned run --config droned.toml`，用完停掉。
 
-## 換創世（待做）
+## 換創世（2026-12-07，CHAIN 0.45）
 
-CHAIN 0.42 改了網域標籤、p2p 主題、RPC 方法與合約（BorgChain 完整改名），新執行檔無法接續現在的網路。依主人決定，先讓測試網的 drone 照設計餓死（約 12-11），之後三台換新執行檔（當時最新的版本，目前是 CHAIN 0.45）與新創世、重新設定信標委員會、託管金鑰、平台指令、Collective 模型與 Locutus（`docs/decisions/2026-12-05-borgchain.md`）。在那之前測試網照舊執行 CHAIN 0.40。
+主人決定提前換創世（不等舊 drone 餓死），同時把 drone 改到 Caloud、公開瀏覽器與 RPC（`docs/decisions/2026-12-07-caloud-testnet.md`）。換的時候 .146、.149 已經重灌（Ubuntu 26.04，SSH 主機金鑰改變，主人確認指紋），`~/borgnet` 與 TPM 封存的金鑰都不在了，舊網路只剩 .147 的 2 席而停在 391,772：
+
+1. .146、.149：安裝 `tpm-udev`、`borg` 加入 `tss`，重新產生 `password.seal`、BLS 金鑰、帳戶金鑰與 `node.key`（新的 peer id 寫進 `bootnodes.txt`），明文以 `migrate-keys.sh --remove-plain` 刪除。
+2. 信標：舊的分片 1、3 隨重灌消失，平台在 .147 重新發牌（3 個成員、門檻 2），分片經 SSH 直接送到各機器加密成 keystore，明文與完整的發牌檔 `shred`。
+3. `genesis.sh` 換上新的 n146、n149；三台的 `genesis.json` sha256 `c4b583a8…`，創世區塊 `0x5146fd9d…`。.147 的舊資料留在 `data.c040`、舊執行檔 `bin/borg-chain.c040`、舊分片 `keys/beacon.c040.json`。
+4. 平台：`beacon-committee`、`escrow-keys`（平台、.146、.147、.149 的帳戶公鑰）、`collective-model qwen3.8-flash-next-iq3_s`、平台指令 v1（`new/platform.toml` 以新執行檔重新簽，`regen/platform-v1.toml`）、撥 10 nanite 給 L1 並重新登記。
+
+.146、.149 的視覺 Locutus（gemma4-12b、gemma4-31b）隨重灌消失，尚未重建；鏈上目前只有 L1 一個 Locutus。
+
+## Caloud（2026-12-07 起）
+
+Caloud App `borg-testnet`（`deploy/caloud/`）：
+
+- `node`：跟隨節點（沒有 BLS 金鑰），只主動連出三台 bootnodes。對外：`https://borg-rpc.caloud.tw`（JSON-RPC，chain id 28222）、`https://borg-explorer.caloud.tw`（瀏覽器，Borg 頁面在 `/borg`）。創世檔與 bootnodes 以 App 的環境變數 `GENESIS_GZ_B64`、`BOOTNODES` 給，換創世不必重建映像。
+- `drone`：無主的 drone `0x56f5a2791116ef073ed46f9b01740f4eeec399ad`，平台撥 200 nanite，發行者憑證的 nullifier 是隨機值；Locutus 用 L1。
+- 映像：`ghcr.io/cafeca-io/borg-node:c045`、`ghcr.io/cafeca-io/borg-drone:c045`（公開；主人以 `deploy/caloud/build-push.sh` 建置推送）。
+
+L1（.147 `/srv/locutus`）改聽 `0.0.0.0:4710`、登記 `/ip4/211.22.118.147/tcp/4710/p2p/16Uiu2HAm5enG1…`，以 `allow` 白名單只服務 Caloud 的 drone 與 .147 評估用的 3 把金鑰（免費模式，沒有白名單就等於對外免費提供 GPU）；執行檔換成 CHAIN 0.45 同一版（舊的留在 `locutusd.prev-c040`，設定留在 `locutus.toml.prev-public`）。
 
 ## 升級紀錄
 
 | 日期 | 版本 | 方式 |
 |---|---|---|
+| 2026-12-07 | CHAIN 0.45：換創世（BorgChain 改名後無法接續），執行檔 sha256 `5fd5f63e…`（`cargo zigbuild`，GLIBC 2.31） | 見「換創世」；.146、.149 重灌後重建金鑰 |
 | 2026-12-05 | CHAIN 0.40：`openChannel` 免費配額、`fundingOf`（主人撥款與提領）、內建瀏覽器的 Borg 頁面；執行檔 sha256 `5800308b…`（`cargo zigbuild`，GLIBC 2.30） | 原地輪流重啟：.149（12-04，區塊約 370,519）→ .146（12-04，Mac 斷線中途完成）→ .147（12-05，約 383,008，以機器上的 `upgrade.sh` 執行，不受連線中斷影響）；三台在 383,024 的區塊雜湊相同。`fundingOf` 從升級後開始累計，之前的撥款（例如測試網 drone 的 200）不在裡面。.147 的 `extra-args` 開啟瀏覽器 |
 | 2026-11-19 | 11-14 之後的鏈修改與 M5（雇用爭議修正、主人驗證期限、引導 Locutus 上限、仲裁費、前沿檢查、`redeemSplit`、`admin collective-model`），執行檔 sha256 `2506ea6c…` | 原地輪流重啟：.149（區塊約 153,109）→ .146、.147（主人同意，約 154,269–154,276）；第 10 期、下一次結算之前換完，三台在 154,279 的區塊雜湊相同。舊執行檔留在 `bin/borg-chain.prev`。之後平台以 `admin collective-model qwen3.8-flash-next-iq3_s` 指定 Collective 模型（主人同意；`collectiveModel()` 已確認） |
 | 2026-11-09 | C2（`a082f35` 之後：結算、陪審、委託、推論通道、設備、雇用、主人登錄） | 原地輪流重啟（.149 → .146 → .147），區塊約 8,660；舊執行檔留在 `bin/borg-chain.prev`。當時還在第 0 期（每期 14,400 個區塊），還沒有任何結算，舊區塊在新規則下的結果相同，所以不換創世；Locutus 登記、信標委員會與託管金鑰都保留 |
@@ -99,7 +119,7 @@ CHAIN 0.42 改了網域標籤、p2p 主題、RPC 方法與合約（BorgChain 完
 | .149 | `0x11d1…6c2f` | `/ip4/211.22.118.149/tcp/4711/p2p/16Uiu2HAmGev5…` | gemma4-31b | ✅ |
 | .147 | `0xb0af…e9d7` | `/ip4/211.22.118.147/tcp/4710/p2p/16Uiu2HAm5enG1…` | qwen3.8-flash-next-iq3_s | — |
 
-.147 的 `locutusd` 目前只聽 `127.0.0.1:4710`（給同機的 sinobee.ai 平台連線用），登記的公開位址外面連不到；要對外供應需改聽 `0.0.0.0` 並開防火牆。
+上表是 2026-12-07 換創世前的紀錄；換創世後只有 .147 的 L1 重新登記（對外開放、白名單，見「Caloud」）。
 
 ## 建置備忘
 
