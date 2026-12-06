@@ -7,6 +7,7 @@
 //! tool save <目錄>        檢查格式、通過自我測試後存入基因組（舊版保留）
 //! tool rollback <名稱>    回到上一個版本
 //! tool import-skill <技能目錄> <新目錄>   把 SinoBee 技能轉成工具
+//! tool verdict|contribute|commission …   由 Kernel 處理（單獨一個 run 指令）；串在其他指令裡時說明正確的用法
 //! tool shot <頁面> <截圖.png> [寬x高] [等待毫秒]   以 headless Chromium 截圖（驗收檢查）
 //! ```
 
@@ -20,13 +21,21 @@ fn main() -> ExitCode {
         .map(PathBuf::from)
         .unwrap_or_else(|_| PathBuf::from("."));
     let t = Tools::new(&genome);
-    // 在 Kernel 底下，基因組的 tool/ 由 Kernel 代為寫入：save／rollback 必須是單獨的一個指令，Kernel 才認得出來
-    if std::env::var_os("BORG_TOOL_KERNEL").is_some()
-        && matches!(args.first().map(String::as_str), Some("save" | "rollback"))
+    // 在 Kernel 底下，基因組的 tool/ 由 Kernel 代為寫入：save／rollback 必須是單獨的一個指令，Kernel 才認得出來。
+    // contribute、verdict、commission 只由 Kernel 處理（沒有獨立的實作）：跑到這裡就是被串在其他指令裡了
+    // （2026-12-07 .147 陪審評估：模型以 `… && tool verdict v.md` 送出，收到「no tool verdict」後以為沒有這個指令而放棄）
+    let kernel_only = matches!(
+        args.first().map(String::as_str),
+        Some("contribute" | "verdict" | "commission")
+    );
+    if kernel_only
+        || (std::env::var_os("BORG_TOOL_KERNEL").is_some()
+            && matches!(args.first().map(String::as_str), Some("save" | "rollback")))
     {
         eprintln!(
-            "tool: 請把 `tool {} <…>` 單獨當作一個 run 指令執行（不要和其他指令以 &&、||、; 串接），由 Kernel 執行自我測試後存入。",
-            args[0]
+            "tool: `tool {} <…>` 由 Kernel 處理，必須單獨當作一個 run 指令執行（例如 {{\"action\":\"run\",\"argv\":[\"tool\",\"{}\",\"<檔案>\"]}}；\
+不要和其他指令以 &&、||、; 或管線串接，也不要加轉向）。這個指令存在，請照這個方式再執行一次。",
+            args[0], args[0]
         );
         return ExitCode::from(2);
     }
