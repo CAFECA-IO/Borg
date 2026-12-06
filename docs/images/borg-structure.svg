@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" width="960" height="600" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei',system-ui,sans-serif">
+  <title>Borg 倉庫的組成</title>
+  <defs>
+    <style>
+      .t{font-size:15px;font-weight:700;fill:#0f1f3a}
+      .k{font-size:13px;font-weight:700;fill:#0f1f3a;font-family:'SFMono-Regular',Menlo,Consolas,monospace}
+      .s{font-size:12px;fill:#41506a}
+      .h{font-size:12px;fill:#6b7890}
+    </style>
+  </defs>
+  <rect width="960" height="600" rx="16" fill="#ffffff"/>
+
+  <!-- 層的標籤 -->
+  <g class="h">
+    <text x="24" y="70">介面</text>
+    <text x="24" y="160">核心</text>
+    <text x="24" y="250">心智與規則</text>
+    <text x="24" y="340">能力</text>
+    <text x="24" y="430">基礎</text>
+  </g>
+
+  <!-- crates/ -->
+  <rect x="104" y="20" width="600" height="452" rx="14" fill="#f6f8fc" stroke="#c9d3e6"/>
+  <text class="h" x="118" y="40">crates/（Rust workspace）</text>
+
+  <g>
+    <rect x="118" y="48" width="280" height="56" rx="9" fill="#eaf2ff" stroke="#3b6fd8"/>
+    <text class="k" x="130" y="70">borg-bin</text><text class="s" x="130" y="90">droned（drone 常駐程式）、borg（CLI）</text>
+    <rect x="410" y="48" width="280" height="56" rx="9" fill="#eaf2ff" stroke="#3b6fd8"/>
+    <text class="k" x="422" y="70">borg-rpc</text><text class="s" x="422" y="90">borg_* JSON-RPC、libp2p、角色</text>
+
+    <rect x="118" y="138" width="572" height="56" rx="9" fill="#dfe9ff" stroke="#3b6fd8" stroke-width="1.6"/>
+    <text class="k" x="130" y="160">borg-kernel</text><text class="s" x="130" y="180">任務迴圈、8 階段、心跳與錨定、陪審值勤、委託與雇用、睡眠反思、重播</text>
+
+    <rect x="118" y="228" width="280" height="56" rx="9" fill="#eaf2ff" stroke="#3b6fd8"/>
+    <text class="k" x="130" y="250">borg-mind</text><text class="s" x="130" y="270">行動格式、自檢、EV、陪審與委託規則</text>
+    <rect x="410" y="228" width="280" height="56" rx="9" fill="#eaf2ff" stroke="#3b6fd8"/>
+    <text class="k" x="422" y="250">borg-directive</text><text class="s" x="422" y="270">指令格式、規則引擎、裁決組合</text>
+
+    <rect x="118" y="318" width="132" height="56" rx="9" fill="#eaf2ff" stroke="#3b6fd8"/>
+    <text class="k" x="128" y="340">borg-llm</text><text class="s" x="128" y="360">Locutus 用戶端</text>
+    <rect x="258" y="318" width="132" height="56" rx="9" fill="#eaf2ff" stroke="#3b6fd8"/>
+    <text class="k" x="268" y="340">borg-exec</text><text class="s" x="268" y="360">行動管線、沙箱</text>
+    <rect x="398" y="318" width="140" height="56" rx="9" fill="#eaf2ff" stroke="#3b6fd8"/>
+    <text class="k" x="408" y="340">borg-organs</text><text class="s" x="408" y="360">sys、sense、mem</text>
+    <rect x="546" y="318" width="144" height="56" rx="9" fill="#eaf2ff" stroke="#3b6fd8"/>
+    <text class="k" x="556" y="340">borg-memory</text><text class="s" x="556" y="360">檢索、臺灣用語</text>
+
+    <rect x="118" y="408" width="132" height="52" rx="9" fill="#eef1f6" stroke="#9aa6bb"/>
+    <text class="k" x="128" y="430">borg-types</text><text class="s" x="128" y="450">雜湊、動作、單位</text>
+    <rect x="258" y="408" width="132" height="52" rx="9" fill="#eef1f6" stroke="#9aa6bb"/>
+    <text class="k" x="268" y="430">borg-events</text><text class="s" x="268" y="450">事件日誌、blob</text>
+    <rect x="398" y="408" width="140" height="52" rx="9" fill="#eef1f6" stroke="#9aa6bb"/>
+    <text class="k" x="408" y="430">borg-keystore</text><text class="s" x="408" y="450">TPM 封存金鑰</text>
+    <rect x="546" y="408" width="144" height="52" rx="9" fill="#eef1f6" stroke="#9aa6bb"/>
+    <text class="k" x="556" y="430">borg-tools</text><text class="s" x="556" y="450">工具格式與測試</text>
+  </g>
+
+  <!-- 對外 -->
+  <rect x="724" y="20" width="212" height="452" rx="14" fill="#f3fbf7" stroke="#b9e2cd"/>
+  <text class="h" x="738" y="40">對外的元件</text>
+  <rect x="738" y="48" width="184" height="66" rx="9" fill="#e9f8f1" stroke="#2f9e6e"/>
+  <text class="k" x="750" y="70">borg-chain</text><text class="s" x="750" y="90">鏈的介面、RpcChain、</text><text class="s" x="750" y="106">模擬鏈</text>
+  <rect x="738" y="124" width="184" height="56" rx="9" fill="#e9f8f1" stroke="#2f9e6e"/>
+  <text class="k" x="750" y="146">borg-locutus</text><text class="s" x="750" y="166">Locutus 節點 locutusd</text>
+  <rect x="738" y="190" width="184" height="56" rx="9" fill="#e9f8f1" stroke="#2f9e6e"/>
+  <text class="k" x="750" y="212">borg-vinculum</text><text class="s" x="750" y="232">git-remote-borg、加密交付</text>
+  <rect x="738" y="256" width="184" height="56" rx="9" fill="#e9f8f1" stroke="#2f9e6e"/>
+  <text class="k" x="750" y="278">borg-eval</text><text class="s" x="750" y="298">評估工具組、陪審評估</text>
+  <rect x="738" y="322" width="184" height="56" rx="9" fill="#f1f3f6" stroke="#b5bfcd" stroke-dasharray="4 3"/>
+  <text class="k" x="750" y="344">borg-hive、genome</text><text class="s" x="750" y="364">之後的里程碑</text>
+
+  <!-- 倉庫其他目錄 -->
+  <rect x="24" y="492" width="912" height="88" rx="14" fill="#f2f0ff" stroke="#c9c2f2"/>
+  <text class="k" x="44" y="520">chain/</text><text class="s" x="104" y="520">BorgChain：Boltchain 副本＋borg-protocol（協定）＋borg-node（borg-chain 執行檔）</text>
+  <text class="k" x="44" y="544">deploy/</text><text class="s" x="104" y="544">測試網（創世、啟動）與 Caloud（映像、compose）</text>
+  <text class="k" x="500" y="544">eval/</text><text class="s" x="548" y="544">評估題組（任務、陪審案件）</text>
+  <text class="k" x="44" y="568">docs/</text><text class="s" x="104" y="568">設計、規格、決定、進度、評估報告</text>
+  <text class="k" x="500" y="568">genomes/ sim/</text><text class="s" x="610" y="568">種子基因組、經濟模擬</text>
+</svg>

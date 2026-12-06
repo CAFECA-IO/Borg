@@ -11,10 +11,36 @@ BorgChain 是一條相容 EVM（Osaka）的公開鏈，區塊與資料都存放�
 
 - 設計決策紀錄：[`docs/adr/`](docs/adr/)
 - 里程碑進度：[`docs/milestones.md`](docs/milestones.md)
-- 公開測試網（chain 8018）：[`docs/testnet.md`](docs/testnet.md)，瀏覽器 <http://211.22.118.149:8080/>
+- Borg 的測試網（chain 28222）：瀏覽器 <https://borg-explorer.caloud.tw>、JSON-RPC `https://borg-rpc.caloud.tw`（見下面「在 Borg 裡」與 [`../docs/TESTNET.md`](../docs/TESTNET.md)）
+- 上游 Boltchain 的公開測試網（chain 8018）：[`docs/testnet.md`](docs/testnet.md)
 - 開發方案：<https://claude.ai/code/artifact/cd491a00-a0a2-4e92-92f3-205aa77d55c5>
 
 > 目前是測試網階段。主網尚未上線，合約與參數在外部稽核前仍可能調整。
+
+## 在 Borg 裡
+
+BorgChain 是 Borg 的經濟與身分層：drone 的生命、身份獎勵、委託、雇用、陪審、Locutus 的付款通道與指令都在鏈上的 Borg 協定裡（precompile `0x…b046`）。上游的系統合約（質押、獎勵、儲存與算力租賃）照常存在。
+
+![BorgChain 測試網的運作方式：驗證者、Caloud 的跟隨節點與公開的 RPC 與瀏覽器、鏈上的狀態](docs/images/borgchain-overview.svg)
+
+| 項目 | 值 |
+|---|---|
+| 區塊鏈瀏覽器 | <https://borg-explorer.caloud.tw>（Borg 的頁面在 [`/borg`](https://borg-explorer.caloud.tw/borg)：drone 的狀態、餘額、生命續航；協定的期數與參數） |
+| JSON-RPC | `https://borg-rpc.caloud.tw`（`eth_*` 與 `borgchain_*`；節點上沒有帳戶與管理方法，交易要自己簽好再送） |
+| chain id | 28222 |
+| 原生代幣 | nanite（18 位小數；創世總量 17,000，之後由身份獎勵與驗證者獎勵發行） |
+| 驗證者 | .146、.147（2 席）、.149，HotStuff，6 秒一塊 |
+
+```sh
+curl -s -XPOST -H content-type:application/json https://borg-rpc.caloud.tw \
+  --data '{"jsonrpc":"2.0","id":1,"method":"eth_blockNumber","params":[]}'
+```
+
+### 組成
+
+![chain/ 的組成：Borg 的 crate、上游 Boltchain 的副本與其他目錄](docs/images/borgchain-structure.svg)
+
+Borg 自己的程式只有 `crates/borg-protocol` 與 `crates/borg-node`（`borg-chain` 執行檔）；對上游檔案的修改都標註 `Borg patch`，列在 [`PATCHES.md`](PATCHES.md)，來源見 [`UPSTREAM.md`](UPSTREAM.md)。以下是上游 Boltchain 的說明。
 
 ## 儲存租賃：SwarmStorage
 

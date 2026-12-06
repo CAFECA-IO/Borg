@@ -76,6 +76,7 @@ droned init --root ~/drone-t --owner 0xOWNER --chain devnet --chain-url http://1
 1. .146、.149：安裝 `tpm-udev`、`borg` 加入 `tss`，重新產生 `password.seal`、BLS 金鑰、帳戶金鑰與 `node.key`（新的 peer id 寫進 `bootnodes.txt`），明文以 `migrate-keys.sh --remove-plain` 刪除。
 2. 信標：舊的分片 1、3 隨重灌消失，平台在 .147 重新發牌（3 個成員、門檻 2），分片經 SSH 直接送到各機器加密成 keystore，明文與完整的發牌檔 `shred`。
 3. `genesis.sh` 換上新的 n146、n149；三台的 `genesis.json` sha256 `c4b583a8…`，創世區塊 `0x5146fd9d…`。.147 的舊資料留在 `data.c040`、舊執行檔 `bin/borg-chain.c040`、舊分片 `keys/beacon.c040.json`。
+   同日再換一次（主人決定）：創世範本內建 3 個私鑰公開的開發帳戶（`0xf39F…`、`0x7099…`、`0x3C44…`，各 10,000 nanite），RPC 公開後任何人都能動用；`genesis` 加上 `--no-dev-accounts` 與 `--platform-nanite`，平台初始改為 10,000 nanite（原本是開發預設的 10 億）。新的 `genesis.json` sha256 `7b4b608b…`；創世總量 17,000 nanite（平台 10,000、3 個驗證者帳戶各 1,000、4 個席位的質押各 1,000）。第一次換創世的資料留在 `data.c045-a`。
 4. 平台：`beacon-committee`、`escrow-keys`（平台、.146、.147、.149 的帳戶公鑰）、`collective-model qwen3.8-flash-next-iq3_s`、平台指令 v1（`new/platform.toml` 以新執行檔重新簽，`regen/platform-v1.toml`）、撥 10 nanite 給 L1 並重新登記。
 
 .146、.149 的視覺 Locutus（gemma4-12b、gemma4-31b）隨重灌消失，尚未重建；鏈上目前只有 L1 一個 Locutus。
@@ -85,10 +86,10 @@ droned init --root ~/drone-t --owner 0xOWNER --chain devnet --chain-url http://1
 Caloud App `borg-testnet`（`deploy/caloud/`）：
 
 - `node`：跟隨節點（沒有 BLS 金鑰），只主動連出三台 bootnodes。對外：`https://borg-rpc.caloud.tw`（JSON-RPC，chain id 28222）、`https://borg-explorer.caloud.tw`（瀏覽器，Borg 頁面在 `/borg`）。創世檔與 bootnodes 以 App 的環境變數 `GENESIS_GZ_B64`、`BOOTNODES` 給，換創世不必重建映像。
-- `drone`：無主的 drone `0x56f5a2791116ef073ed46f9b01740f4eeec399ad`，平台撥 200 nanite，發行者憑證的 nullifier 是隨機值；Locutus 用 L1。
+- `drone`：無主的 drone `0x58f1f31b2aced3c6934fafcb68980cf7563895af`（第二次換創世後換了 volume，之前的 `0x56f5…99ad` 隨舊鏈作廢），發行者憑證的 nullifier 是隨機值；平台不撥款，以成熟期預支（144 nanite）起步（主人決定）；Locutus 用 L1。
 - 映像：`ghcr.io/cafeca-io/borg-node:c047`、`ghcr.io/cafeca-io/borg-drone:c047`（之前的 c045、c046 重啟時讀不回事件日誌的 i128 欄位而無法啟動，c047 修正；node 的 c047 換上 BORGCHAIN logo）（公開；主人以 `deploy/caloud/build-push.sh` 建置推送）。
 
-L1（.147 `/srv/locutus`）改聽 `0.0.0.0:4710`、登記 `/ip4/211.22.118.147/tcp/4710/p2p/16Uiu2HAm5enG1…`，以 `allow` 白名單只服務 Caloud 的 drone 與 .147 評估用的 3 把金鑰（免費模式，沒有白名單就等於對外免費提供 GPU）；執行檔換成 CHAIN 0.45 同一版（舊的留在 `locutusd.prev-c040`，設定留在 `locutus.toml.prev-public`）。
+L1（.147 `/srv/locutus`）改聽 `0.0.0.0:4710`、登記 `/ip4/211.22.118.147/tcp/4710/p2p/16Uiu2HAm5enG1…`，以 `allow` 白名單只服務 Caloud 的 drone（換 drone 時要更新）與 .147 評估用的 3 把金鑰（免費模式，沒有白名單就等於對外免費提供 GPU）；執行檔換成 CHAIN 0.45 同一版（舊的留在 `locutusd.prev-c040`，設定留在 `locutus.toml.prev-public`）。
 
 ## 升級紀錄
 

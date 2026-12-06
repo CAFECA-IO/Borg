@@ -14,9 +14,15 @@
 - Caloud App `borg-testnet` 有兩個 service：`node`（跟隨節點，沒有 BLS 金鑰、只主動連出 bootnodes，不需要對外的 p2p 埠）與 `drone`（無主；容器就是邊界，`exec.sandbox = false`）。
 - 創世檔與 bootnodes 以 App 的環境變數（`GENESIS_GZ_B64`、`BOOTNODES`）給，換創世或換驗證者時更新環境變數即可，不必重建映像。
 - drone 第一次啟動時產生金鑰並等待；平台在 .147 以發行者金鑰簽憑證（隨機 nullifier）、撥款 200 nanite 後，把 `CREDENTIAL`、`NULLIFIER` 放進環境變數重新部署，drone 在鏈上登記並啟用。drone 金鑰是 volume 裡的明文檔（測試網適用 PLAN §11.5 的開發鏈例外）。
-- 公開的 RPC 只有讀取與 `eth_sendRawTransaction` 等公開方法，沒有帳戶或管理方法。
+- 公開的 RPC 沒有帳戶或管理方法（交易要自己簽好再送）；但 `borgchain_hostBlocks` 對外開著（見「還沒做」）。
+
+## 補充：拿掉公開的開發帳戶（同日）
+
+瀏覽器顯示已發行 1,000,036,999 nanite：平台的 10 億、創世範本內建的 3 個開發帳戶（Hardhat 預設的測試金鑰，私鑰公開）各 10,000、驗證者帳戶與質押。RPC 公開後，任何人都能用那 3 個帳戶的 30,000 nanite 送交易。主人決定再換一次創世：`borg-chain genesis` 加上 `--no-dev-accounts`（不放範本的開發帳戶）與 `--platform-nanite`；平台初始 10,000 nanite。評估：平台的管理交易每筆約 0.0000016 nanite，引導 Locutus 每個撥 10，drone 的登記與啟動是免費的系統交易、成熟期預支 144 足以開始推論，所以不撥款給 drone；平台沒有收入，用完只能再換創世。
 
 ## 還沒做
+
+- 公開 RPC 的 `borgchain_hostBlocks` 不需認證就能把區塊存進節點（Vinculum 物件用），任何人都能塞滿 Caloud 節點的磁碟；可以在 RPC 前面加方法白名單，或讓節點對外的 RPC 不開物件保存。
 
 - .146、.149 的視覺 Locutus 隨重灌消失，尚未重建。
 - L1 改成付費模式（通道兌付）後拿掉白名單。

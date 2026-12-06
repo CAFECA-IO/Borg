@@ -63,6 +63,13 @@ pub struct GenesisArgs {
     /// funded with 1,000 nanite.
     #[arg(long = "validator", value_name = "NAME,BLS,POP,ACCOUNT")]
     pub real_validators: Vec<String>,
+    /// The platform's genesis balance in nanite (default 1,000,000,000 for development chains).
+    #[arg(long)]
+    pub platform_nanite: Option<u64>,
+    /// Leave out the template's development accounts (the well-known test keys whose private keys
+    /// are public): any chain reachable by others, e.g. the testnet with a public RPC.
+    #[arg(long)]
+    pub no_dev_accounts: bool,
 }
 
 /// Development account key of validator `i` (insecure, public): signs inclusion receipts and pays
@@ -164,13 +171,16 @@ pub fn genesis(a: &GenesisArgs) -> Result<serde_json::Value> {
 
     let nanite = U256::from(borg_protocol::NANITE);
     let alloc = g["alloc"].as_object_mut().context("template alloc")?;
+    if a.no_dev_accounts {
+        alloc.clear();
+    }
     let mut put = |addr: Address, nanite_amount: U256| {
         alloc.insert(
             format!("{addr:#x}"),
             serde_json::json!({ "nonce": 0, "balance": hex_u256(nanite_amount * nanite), "code": "0x", "storage": {} }),
         );
     };
-    put(platform, U256::from(1_000_000_000u64));
+    put(platform, U256::from(a.platform_nanite.unwrap_or(1_000_000_000)));
     for v in &accounts {
         put(*v, U256::from(1_000u64));
     }
@@ -207,6 +217,8 @@ impl GenesisArgs {
             no_free_locutus: false,
             validators: None,
             real_validators: Vec::new(),
+            platform_nanite: None,
+            no_dev_accounts: false,
         }
     }
 }
@@ -215,4 +227,38 @@ impl GenesisArgs {
 pub fn genesis_typed(a: &GenesisArgs) -> Result<borgchain_primitives::Genesis> {
     let json = serde_json::to_string_pretty(&genesis(a)?)?;
     borgchain_primitives::Genesis::from_json(&json).context("generated genesis is invalid")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 對外開放的網路不放範本的開發帳戶（私鑰公開的測試金鑰），平台的初始額度可以指定（2026-12-07）。
+    #[test]
+    fn public_genesis_has_no_dev_accounts() {
+        let v = "n146,0x8b21444457291a7f6a282410707fd6ec9698f8078c4beb24416dbd6fb4dec8fc3064cdd64971289ef68136209da1f742,0xb587ad8c31434cb758a7f5453a75cae7a9476bf352cfe02fa143f28dab3a8db94706cee2a8fbe702e009ba6e02cff3f80732f18484f41822ad87fbbcfce78b47e780f576ed51b8379a321f4ee093e697842abc3a480f6294e6f197bedf3c723d,0xcDbb5DEd6e754Ff5Be201213fD92a07f027d676E";
+        let platform: Address = "0x333aC7C4cf17f67AD6fd1bE6F8CACc15f9abC62b".parse().unwrap();
+        let a = GenesisArgs {
+            platform: Some(platform),
+            real_validators: vec![v.into()],
+            platform_nanite: Some(10_000),
+            no_dev_accounts: true,
+            ..GenesisArgs::dev(14_400)
+        };
+        let g = genesis(&a).unwrap();
+        let alloc = g["alloc"].as_object().unwrap();
+        let mut keys: Vec<&String> = alloc.keys().collect();
+        keys.sort();
+        assert_eq!(keys.len(), 3, "{keys:?}");
+        let bal = |k: &str| alloc[k]["balance"].as_str().unwrap().to_owned();
+        assert_eq!(
+            bal("0x333ac7c4cf17f67ad6fd1be6f8cacc15f9abc62b"),
+            hex_u256(U256::from(10_000u64) * U256::from(borg_protocol::NANITE))
+        );
+        assert!(alloc.contains_key("0xcdbb5ded6e754ff5be201213fd92a07f027d676e"));
+        // 開發鏈照舊：開發帳戶與 10 億
+        let d = genesis(&GenesisArgs::dev(32)).unwrap();
+        assert!(d["alloc"].as_object().unwrap().len() > 3);
+        assert!(genesis_typed(&a).is_ok());
+    }
 }

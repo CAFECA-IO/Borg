@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" width="960" height="520" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei',system-ui,sans-serif">
+  <title>chain/ 的組成</title>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#4b5b75"/>
+    </marker>
+    <style>
+      .t{font-size:15px;font-weight:700;fill:#0f1f3a}
+      .k{font-size:12.5px;font-weight:700;fill:#0f1f3a;font-family:'SFMono-Regular',Menlo,Consolas,monospace}
+      .s{font-size:12px;fill:#41506a}
+      .h{font-size:12px;fill:#6b7890}
+      .ln{stroke:#4b5b75;stroke-width:1.6;fill:none;marker-end:url(#a)}
+    </style>
+  </defs>
+  <rect width="960" height="520" rx="16" fill="#ffffff"/>
+
+  <!-- Borg 的部分 -->
+  <rect x="24" y="20" width="912" height="132" rx="14" fill="#f2f0ff" stroke="#6b5bd6" stroke-width="1.6"/>
+  <text class="t" x="44" y="46">Borg 的部分</text>
+  <text class="s" x="140" y="46">BorgChain 專屬的功能都在這兩個 crate；上游的程式只加掛鉤（PATCHES.md）</text>
+  <rect x="44" y="60" width="432" height="76" rx="10" fill="#fff" stroke="#b3aaf0"/>
+  <text class="k" x="58" y="82">crates/borg-protocol</text>
+  <text class="s" x="58" y="104">協定（precompile 0x…b046）：生命、經濟、陪審、委託、雇用、</text>
+  <text class="s" x="58" y="122">Locutus、前沿檢查、信標、託管、設備、Vinculum</text>
+  <rect x="488" y="60" width="428" height="76" rx="10" fill="#fff" stroke="#b3aaf0"/>
+  <text class="k" x="502" y="82">crates/borg-node → borg-chain 執行檔</text>
+  <text class="s" x="502" y="104">genesis、validator、devnet、admin、credential、</text>
+  <text class="s" x="502" y="122">金鑰（TPM 封存）、瀏覽器的 /borg 頁、Vinculum 物件</text>
+
+  <path class="ln" d="M260 152 V178"/><text class="s" x="270" y="172">ProtocolHooks（validate_tx、after_tx、begin_block）</text>
+
+  <!-- 上游 -->
+  <rect x="24" y="182" width="912" height="214" rx="14" fill="#f6f8fc" stroke="#c9d3e6"/>
+  <text class="t" x="44" y="208">上游 Boltchain 的副本</text>
+  <text class="s" x="208" y="208">UPSTREAM.md 記錄來源的 commit；套件已改名 borgchain-*</text>
+  <g>
+    <rect x="44" y="222" width="212" height="76" rx="10" fill="#fff" stroke="#b5bfcd"/>
+    <text class="k" x="58" y="244">node</text><text class="s" x="58" y="264">驗證者、同步、JSON-RPC、</text><text class="s" x="58" y="282">瀏覽器、閘道、命令列</text>
+    <rect x="268" y="222" width="212" height="76" rx="10" fill="#fff" stroke="#b5bfcd"/>
+    <text class="k" x="282" y="244">consensus</text><text class="s" x="282" y="264">HotStuff（Jolteon）</text><text class="s" x="282" y="282">委員會與最終性</text>
+    <rect x="492" y="222" width="212" height="76" rx="10" fill="#fff" stroke="#b5bfcd"/>
+    <text class="k" x="506" y="244">exec、chain</text><text class="s" x="506" y="264">EVM（revm、Osaka）、區塊執行、</text><text class="s" x="506" y="282">系統呼叫與每期結算</text>
+    <rect x="716" y="222" width="200" height="76" rx="10" fill="#fff" stroke="#b5bfcd"/>
+    <text class="k" x="730" y="244">rpc、txpool</text><text class="s" x="730" y="264">eth_* 與 borgchain_*</text><text class="s" x="730" y="282">交易池</text>
+    <rect x="44" y="306" width="212" height="76" rx="10" fill="#fff" stroke="#b5bfcd"/>
+    <text class="k" x="58" y="328">net、sync、ipld</text><text class="s" x="58" y="348">libp2p、Bitswap、</text><text class="s" x="58" y="366">區塊以 IPFS 區塊保存</text>
+    <rect x="268" y="306" width="212" height="76" rx="10" fill="#fff" stroke="#b5bfcd"/>
+    <text class="k" x="282" y="328">store</text><text class="s" x="282" y="348">MDBX、快照、修剪</text><text class="s" x="282" y="366">歷史抽查</text>
+    <rect x="492" y="306" width="212" height="76" rx="10" fill="#fff" stroke="#b5bfcd"/>
+    <text class="k" x="506" y="328">system、pow</text><text class="s" x="506" y="348">系統合約的位址與查詢、</text><text class="s" x="506" y="366">RandomBORG 挖礦</text>
+    <rect x="716" y="306" width="200" height="76" rx="10" fill="#fff" stroke="#b5bfcd"/>
+    <text class="k" x="730" y="328">vault、attest</text><text class="s" x="730" y="348">加密分片、TEE 證明</text><text class="s" x="730" y="366">primitives、sim</text>
+  </g>
+
+  <!-- 其他目錄 -->
+  <rect x="24" y="414" width="912" height="88" rx="14" fill="#fbfbfd" stroke="#dde2ec"/>
+  <text class="k" x="44" y="442">contracts/</text><text class="s" x="140" y="442">系統合約（Solidity，產物在 contracts/out）</text>
+  <text class="k" x="500" y="442">genesis/</text><text class="s" x="580" y="442">開發鏈範本、上游測試網</text>
+  <text class="k" x="44" y="466">patches/</text><text class="s" x="140" y="466">borg.diff：對上游的完整差異</text>
+  <text class="k" x="500" y="466">scripts/</text><text class="s" x="580" y="466">改名腳本與工具</text>
+  <text class="k" x="44" y="490">docs/</text><text class="s" x="140" y="490">ADR、上游的測試網與 devnet 說明</text>
+  <text class="k" x="500" y="490">assets/</text><text class="s" x="580" y="490">瀏覽器的 BORGCHAIN logo</text>
+</svg>

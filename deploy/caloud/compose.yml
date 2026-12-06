@@ -6,7 +6,7 @@ services:
       GENESIS_GZ_B64: ${GENESIS_GZ_B64}
       BOOTNODES: ${BOOTNODES}
     volumes:
-      - chain:/data
+      - chain2:/data
   drone:
     image: ghcr.io/cafeca-io/borg-drone:c047
     restart: unless-stopped
@@ -19,7 +19,7 @@ services:
       LOCUTUS_URL: ${LOCUTUS_URL:-}
       LOCUTUS_OPERATOR: ${LOCUTUS_OPERATOR:-}
     volumes:
-      - drone:/data
+      - drone2:/data
 volumes:
-  chain:
-  drone:
+  chain2:
+  drone2:

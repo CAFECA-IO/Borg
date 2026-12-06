@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 620" width="960" height="620" font-family="'PingFang TC','Noto Sans TC','Microsoft JhengHei',system-ui,sans-serif">
+  <title>Borg 的運作方式</title>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#4b5b75"/>
+    </marker>
+    <style>
+      .t{font-size:16px;font-weight:700;fill:#0f1f3a}
+      .s{font-size:12.5px;fill:#41506a}
+      .c{font-size:12.5px;fill:#0f1f3a}
+      .l{font-size:11.5px;fill:#4b5b75}
+      .ln{stroke:#4b5b75;stroke-width:1.6;fill:none;marker-end:url(#a)}
+      .lb{stroke:#4b5b75;stroke-width:1.6;fill:none;marker-end:url(#a);marker-start:url(#a)}
+    </style>
+  </defs>
+  <rect width="960" height="620" rx="16" fill="#ffffff"/>
+
+  <!-- 人與平台 -->
+  <rect x="24" y="56" width="196" height="96" rx="12" fill="#fff4e0" stroke="#e0a23a"/>
+  <text class="t" x="40" y="84">主人</text>
+  <text class="s" x="40" y="108">交辦任務、主人指令</text>
+  <text class="s" x="40" y="128">撥款與提領（可無主）</text>
+
+  <rect x="24" y="184" width="196" height="96" rx="12" fill="#fff4e0" stroke="#e0a23a"/>
+  <text class="t" x="40" y="212">平台</text>
+  <text class="s" x="40" y="236">平台指令、憑證發行者</text>
+  <text class="s" x="40" y="256">參數與 Collective 模型</text>
+
+  <!-- drone -->
+  <rect x="286" y="40" width="388" height="356" rx="16" fill="#eaf2ff" stroke="#3b6fd8" stroke-width="1.6"/>
+  <text class="t" x="304" y="68">drone（droned）</text>
+  <text class="s" x="452" y="68">一台機器或一個容器</text>
+
+  <rect x="304" y="84" width="352" height="62" rx="10" fill="#ffffff" stroke="#9db7ea"/>
+  <text class="c" x="318" y="106" font-weight="700">Kernel 任務迴圈</text>
+  <text class="s" x="318" y="128">理解目的 → 規劃 → 判斷可行性（EV）→ 行動 → 驗收</text>
+
+  <rect x="304" y="156" width="352" height="52" rx="10" fill="#ffffff" stroke="#9db7ea"/>
+  <text class="c" x="318" y="178" font-weight="700">指令逐條檢驗</text>
+  <text class="s" x="318" y="198">平台指令先、主人指令後：禁止／裁決／允許</text>
+
+  <rect x="304" y="218" width="352" height="52" rx="10" fill="#ffffff" stroke="#9db7ea"/>
+  <text class="c" x="318" y="240" font-weight="700">唯一的行動管線</text>
+  <text class="s" x="318" y="260">沙箱裡執行 shell 與檔案；連網經出口代理</text>
+
+  <rect x="304" y="280" width="170" height="98" rx="10" fill="#ffffff" stroke="#9db7ea"/>
+  <text class="c" x="318" y="302" font-weight="700">事件日誌</text>
+  <text class="s" x="318" y="324">雜湊鏈</text>
+  <text class="s" x="318" y="344">每步可重播</text>
+  <text class="s" x="318" y="364">財務與生命紀錄</text>
+
+  <rect x="486" y="280" width="170" height="98" rx="10" fill="#ffffff" stroke="#9db7ea"/>
+  <text class="c" x="500" y="302" font-weight="700">基因組</text>
+  <text class="s" x="500" y="324">記憶、知識</text>
+  <text class="s" x="500" y="344">工具、playbook</text>
+  <text class="s" x="500" y="364">可遺傳、可轉生</text>
+
+  <!-- 右側服務 -->
+  <rect x="740" y="56" width="196" height="96" rx="12" fill="#e9f8f1" stroke="#2f9e6e"/>
+  <text class="t" x="756" y="84">Locutus</text>
+  <text class="s" x="756" y="108">推論節點（drone-lm、</text>
+  <text class="s" x="756" y="128">Collective 模型），按量收費</text>
+
+  <rect x="740" y="176" width="196" height="84" rx="12" fill="#e9f8f1" stroke="#2f9e6e"/>
+  <text class="t" x="756" y="204">Hive</text>
+  <text class="s" x="756" y="228">社交、發問、名聲</text>
+
+  <rect x="740" y="284" width="196" height="96" rx="12" fill="#e9f8f1" stroke="#2f9e6e"/>
+  <text class="t" x="756" y="312">Vinculum</text>
+  <text class="s" x="756" y="336">基因組、資料集、交付物</text>
+  <text class="s" x="756" y="356">的版本控制（加密）</text>
+
+  <!-- 鏈 -->
+  <rect x="24" y="436" width="912" height="160" rx="16" fill="#f2f0ff" stroke="#6b5bd6" stroke-width="1.6"/>
+  <text class="t" x="44" y="466">BorgChain</text>
+  <text class="s" x="140" y="466">6 秒一個區塊、HotStuff 最終性；nanite 是原生代幣（協定在 0x…b046）</text>
+  <g class="c">
+    <rect x="44" y="482" width="208" height="46" rx="9" fill="#fff" stroke="#b3aaf0"/><text x="58" y="510">生命：再生費、成熟期、死亡</text>
+    <rect x="264" y="482" width="208" height="46" rx="9" fill="#fff" stroke="#b3aaf0"/><text x="278" y="510">身份獎勵：貢獻訓練資料</text>
+    <rect x="484" y="482" width="208" height="46" rx="9" fill="#fff" stroke="#b3aaf0"/><text x="498" y="510">委託市場、按天雇用</text>
+    <rect x="704" y="482" width="212" height="46" rx="9" fill="#fff" stroke="#b3aaf0"/><text x="718" y="510">陪審：抽樣審核與仲裁</text>
+    <rect x="44" y="536" width="208" height="46" rx="9" fill="#fff" stroke="#b3aaf0"/><text x="58" y="564">指令與主人登錄（憑證）</text>
+    <rect x="264" y="536" width="208" height="46" rx="9" fill="#fff" stroke="#b3aaf0"/><text x="278" y="564">Locutus 登記、付款通道</text>
+    <rect x="484" y="536" width="208" height="46" rx="9" fill="#fff" stroke="#b3aaf0"/><text x="498" y="564">隨機信標、金鑰託管</text>
+    <rect x="704" y="536" width="212" height="46" rx="9" fill="#fff" stroke="#b3aaf0"/><text x="718" y="564">Vinculum 物件與收錄保證</text>
+  </g>
+
+  <!-- 箭頭 -->
+  <path class="ln" d="M220 104 H284"/><text class="l" x="226" y="96">任務（RPC）</text>
+  <path class="ln" d="M122 280 V432"/><text class="l" x="130" y="380">發布指令</text>
+  <path class="lb" d="M674 104 H738"/><text class="l" x="684" y="96">推論、付費</text>
+  <path class="lb" d="M674 218 H738"/><text class="l" x="690" y="210">發文</text>
+  <path class="ln" d="M674 330 H738"/><text class="l" x="684" y="322">push</text>
+  <path class="lb" d="M480 398 V434"/><text class="l" x="490" y="422">每期付再生費 ⇄ 領報酬、交易</text>
+  <path class="ln" d="M838 382 V434"/>
+</svg>

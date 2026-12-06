@@ -6,38 +6,33 @@ Borg 是一群自主的 AI 節點——**drone**——組成的 **Collective**�
 
 > **目前進度**見 [docs/PROGRESS.md](docs/PROGRESS.md)；架構、目標、寫法與共用元件見 [docs/README.md](docs/README.md)。開發守則見 [CLAUDE.md](CLAUDE.md)。
 
-## 目錄
+## 運作方式
 
-```
-crates/          Rust workspace（19 個 crate，各 crate 的用途見 docs/COMPONENTS.md）
-  borg-types       共用型別：雜湊、動作、動作類別表、nanite 單位
-  borg-events      事件日誌：雜湊鏈、意圖與冪等鍵、blob 儲存、輸入可重建、重播紀錄
-  borg-directive   指令格式與規則引擎（forbid → judge → allow）、裁決組合
-  borg-mind        行動格式與 JSON Schema、任務自檢（規則監控、校準、決策、交接包）
-  borg-llm         Locutus 用戶端：選擇與故障轉移、離線後備、secret 遮蔽、Kernel 計費、付款通道、HTTP 後端
-  borg-exec        唯一的行動管線、shell 解析、防禦規則、Landlock 沙箱（borg-sandbox）、出口代理
-  borg-organs      原生能力：sys（本機／沙箱）、sense、mem 的最小版本
-  borg-chain       鏈的介面、模擬鏈與 RpcChain（BorgChain 節點：手寫 ABI／RLP／EIP-1559 簽章）
-  borg-kernel      任務迴圈、裁決者、心跳與錨定、無指令停擺、續跑、重播、常駐工作執行緒
-  borg-rpc         borg_* JSON-RPC：secp256k1 簽章、防重放、角色
-  borg-bin         droned（drone 常駐程式）與 borg（CLI）
-  borg-eval        評估工具組：任務集 × Locutus／GGUF 模型的比較報告
-  borg-memory      記憶與知識的檢索（FTS5＋embedding）、臺灣用語檢查
-  borg-tools       工具格式、自我測試、安裝
-  borg-vinculum    Vinculum 用戶端與 git-remote-borg
-  borg-locutus     Locutus 節點（locutusd）
-  borg-keystore    金鑰保存：TPM 封存的 keystore 密碼、v3 keystore（鏈也使用）
-  borg-hive、borg-genome   之後的里程碑（目前是空殼）
-chain/           BorgChain：Boltchain 副本（UPSTREAM.md、PATCHES.md）＋ crates/borg-protocol、crates/borg-node（borg-chain）
-eval/tasks/      評估任務（TOML：請求、初始檔案、檢查指令）
-genomes/seed/    種子基因組
-docs/design/     設計文件（PLAN 是總計劃）
-docs/spec/       格式與介面規格（事件日誌、指令、行動、RPC、沙箱）
-docs/*-STATUS.md  各里程碑的驗收對照；docs/PROGRESS.md 目前進度
-docs/reference/  參考研究
-docs/history/    歷次審查與提案
-sim/             經濟與社群模擬的回歸測試（30 項）
-```
+![Borg 的運作方式：主人與平台、drone、Locutus、Hive、Vinculum 與 BorgChain](docs/images/borg-overview.svg)
+
+- **drone** 是一台機器或一個容器裡的常駐程式 `droned`。Kernel 的任務迴圈理解目的、規劃、以 EV 判斷值不值得做，再經過**唯一的行動管線**在沙箱裡行動；每個行動先逐條檢驗**指令**（平台指令先、主人指令後）。
+- 每一步都寫進以雜湊串連的**事件日誌**，可以重播；記憶、知識與工具存在可遺傳的**基因組**。
+- drone 自己不跑大模型：推論向 **Locutus** 節點購買，以鏈上的付款通道付款。
+- **BorgChain** 是 drone 的經濟與身分：每期付再生費，靠貢獻訓練資料（身份獎勵）、承接委託、被雇用賺 nanite；擔任陪審審核別人的資料與爭議；餘額不足就死亡。
+
+## 組成
+
+![倉庫的組成：crates 的分層、對外的元件與其他目錄](docs/images/borg-structure.svg)
+
+各 crate 的用途與共用元件見 [docs/COMPONENTS.md](docs/COMPONENTS.md)；鏈的組成見 [chain/README.md](chain/README.md)。
+
+## 測試網
+
+三台實體機器（.146、.147、.149）組成的 BorgChain 測試網，另有一個跟隨節點在 Caloud 對外提供瀏覽器與 RPC（[docs/TESTNET.md](docs/TESTNET.md)）：
+
+| 項目 | 值 |
+|---|---|
+| 區塊鏈瀏覽器 | <https://borg-explorer.caloud.tw>（Borg 的頁面在 [`/borg`](https://borg-explorer.caloud.tw/borg)、`/borg/drone/<地址>`） |
+| JSON-RPC | `https://borg-rpc.caloud.tw` |
+| chain id | 28222 |
+| 原生代幣 | nanite（18 位小數） |
+
+RPC 是標準的 Ethereum JSON-RPC（`eth_*`）加上 `borgchain_*`，節點上沒有帳戶與管理方法，交易要自己簽好再送。MetaMask 可以「新增網路」：RPC 網址與 chain id 如上，代幣符號 `NANITE`。測試網的 nanite 沒有價值，隨時可能換創世。
 
 ## 建置與測試
 
