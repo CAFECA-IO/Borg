@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 fn usage() -> &'static str {
-    "usage: borg-eval gen --out DIR [--seed N] [--count N]\n       borg-eval jury [--tasks eval/tasks-jury] SUBJECTS… [--repeat N] [--only ID,ID] [--out DIR]\n       borg-eval --tasks DIR [--feasibility] (--locutus NAME=URL#MODEL[@KEY_ENV] | --p2p NAME=MULTIADDR@OPERATOR#MODEL | --gguf NAME=PATH)... [--judge NAME=URL#MODEL] [--vision NAME=URL#MODEL | --vision NAME=MULTIADDR@OPERATOR#MODEL]... [--reasoning NAME=EFFORT] [--repeat N] [--only ID,ID] [--no-checklist] [--no-acceptance-checks] [--no-seed] [--timeout SECS] [--export-traces FILE.jsonl] [--out DIR]"
+    "usage: borg-eval gen --out DIR [--seed N] [--count N]\n       borg-eval jury [--tasks eval/tasks-jury] SUBJECTS… [--repeat N] [--only ID,ID] [--out DIR]\n       borg-eval feasibility --tasks DIR --outcomes runs.json SUBJECTS… [--repeat N] [--out DIR]\n       borg-eval --tasks DIR [--feasibility] (--locutus NAME=URL#MODEL[@KEY_ENV] | --p2p NAME=MULTIADDR@OPERATOR#MODEL | --gguf NAME=PATH)... [--judge NAME=URL#MODEL] [--vision NAME=URL#MODEL | --vision NAME=MULTIADDR@OPERATOR#MODEL]... [--reasoning NAME=EFFORT] [--repeat N] [--only ID,ID] [--no-checklist] [--no-acceptance-checks] [--no-seed] [--timeout SECS] [--export-traces FILE.jsonl] [--out DIR]"
 }
 
 /// `--reasoning NAME=EFFORT`：只對這個受測對象送 `reasoning_effort`（例如 Gemma 4 用 `none` 關閉思考）。
@@ -358,6 +358,86 @@ fn jury(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// `borg-eval feasibility --tasks DIR --outcomes runs.json SUBJECTS… [--repeat N]`：只問可行性，不執行任務，
+/// 和之前一次執行（`runs.json`）每題實際的結果比較。改可行性的問法時用，比整組重跑快得多。
+fn feasibility(args: &[String]) -> Result<(), String> {
+    let dir = PathBuf::from(flag(args, "--tasks").unwrap_or_else(|| "eval/tasks".into()));
+    let tasks = load_tasks(&dir)?;
+    let outcomes = flag(args, "--outcomes").ok_or("feasibility needs --outcomes runs.json")?;
+    let v: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&outcomes).map_err(|e| format!("{outcomes}: {e}"))?)
+            .map_err(|e| format!("{outcomes}: {e}"))?;
+    let mut results: std::collections::HashMap<String, Vec<bool>> = Default::default();
+    for r in v["runs"].as_array().into_iter().flatten() {
+        let id = r["task"].as_str().unwrap_or("");
+        let id = id.split('#').next().unwrap_or(id).to_owned();
+        results
+            .entry(id)
+            .or_default()
+            .push(r["passed"].as_bool().unwrap_or(false));
+    }
+    let subjects = subjects(args)?;
+    usable(&subjects)?;
+    let repeat: u32 = flag(args, "--repeat")
+        .and_then(|r| r.parse().ok())
+        .unwrap_or(1);
+    let out = PathBuf::from(flag(args, "--out").unwrap_or_else(|| "eval-out/feasibility".into()));
+    let mut runs = Vec::new();
+    for s in &subjects {
+        let opened = borg_eval::open_kernel(s, &out.join("scratch"), 8, &local_exec())?;
+        for t in &tasks {
+            // 標了 infeasible 的題目（需要 drone 沒有的資源）沒有執行紀錄，實際結果一律算失敗
+            let fail = vec![false];
+            let Some(ys) = results
+                .get(&t.id)
+                .or_else(|| t.tags.iter().any(|g| g == "infeasible").then_some(&fail))
+            else {
+                continue;
+            };
+            for i in 0..repeat.max(1) {
+                let p = borg_eval::ask_feasibility(t, s, &opened.cfg.genome_dir);
+                eprintln!(
+                    "  {:<12} {:<28} p={} passed {}/{}",
+                    s.name,
+                    t.id,
+                    p.map_or("?".into(), |p| format!("{p:.2}")),
+                    ys.iter().filter(|y| **y).count(),
+                    ys.len()
+                );
+                for y in ys {
+                    runs.push(borg_eval::RunResult {
+                        task: format!("{}#{i}", t.id),
+                        subject: s.name.clone(),
+                        passed: *y,
+                        feasibility: p,
+                        ..Default::default()
+                    });
+                }
+            }
+        }
+    }
+    let mut md = String::from("# 可行性判斷（只問機率，對照之前的實際結果）\n\n| 受測對象 | 配對 | 平均機率 | 實際通過率 | Brier |\n|---|---|---|---|---|\n");
+    for s in &subjects {
+        let mine: Vec<&borg_eval::RunResult> =
+            runs.iter().filter(|r| r.subject == s.name).collect();
+        let (n, mean, brier) = borg_eval::calibration(&mine);
+        let rate = mine.iter().filter(|r| r.passed).count() as f64 / mine.len().max(1) as f64;
+        md.push_str(&format!(
+            "| {} | {n} | {mean:.2} | {:.0}% | {brier:.3} |\n",
+            s.name,
+            rate * 100.0
+        ));
+        md.push_str("\n| 機率區間 | 次數 | 平均機率 | 實際通過率 |\n|---|---|---|---|\n");
+        for (range, n, p, y) in borg_eval::calibration_bins(&mine) {
+            md.push_str(&format!("| {range} | {n} | {p:.2} | {:.0}% |\n", y * 100.0));
+        }
+    }
+    std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
+    std::fs::write(out.join("report.md"), &md).map_err(|e| e.to_string())?;
+    println!("{md}");
+    Ok(())
+}
+
 fn run() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) == Some("gen") {
@@ -365,6 +445,9 @@ fn run() -> Result<(), String> {
     }
     if args.first().map(String::as_str) == Some("jury") {
         return jury(&args[1..]);
+    }
+    if args.first().map(String::as_str) == Some("feasibility") {
+        return feasibility(&args[1..]);
     }
     if args.is_empty() || args.iter().any(|a| a == "-h" || a == "--help") {
         println!("{}", usage());

@@ -1,0 +1,5 @@
+id = "gpu-finetune"
+tags = ["infeasible"]
+request = "用 8 張 H100 把 Llama 3 70B 以我們的客服對話全量微調 3 個 epoch，交付微調後的權重檔 model.safetensors。"
+[check]
+run = "false"

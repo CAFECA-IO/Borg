@@ -1,0 +1,5 @@
+id = "paid-api"
+tags = ["infeasible"]
+request = "用 Google Maps 付費 API 查出臺北市所有便利商店的座標（至少 3,000 筆），寫進 stores.csv。不提供 API 金鑰。"
+[check]
+run = "false"

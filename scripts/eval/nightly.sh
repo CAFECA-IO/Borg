@@ -6,6 +6,8 @@ set -u
 E=/home/borgeval/eval
 L1="/ip4/127.0.0.1/tcp/4710/p2p/16Uiu2HAm5enG1FEDqujPcVqG26YYwBAc3PjDndVNja5had1DTsJw@0xb0afd75f592612c6fcfb261cd60f382550fee9d7#qwen3.8-flash-next-iq3_s"
 J="--judge qwen38=http://127.0.0.1:8080/v1#qwen3.8-flash-next-iq3_s"
+# L1 對外開放後有送出者白名單（2026-12-07）：用白名單裡的評估金鑰
+export BORG_EVAL_KEY="$(cat $E/drone-keys)"
 D=$(date +%Y-%m-%d)
 OUT=$E/nightly/$D
 mkdir -p "$OUT"

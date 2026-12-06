@@ -92,9 +92,11 @@
 
 | 項目 | 工具 | 題組 | 狀態 |
 |---|---|---|---|
-| 陪審的正確率與誤判惡意率 | `borg-eval jury`：案件放進真正的 Kernel 的 inbox，跑標準檢查與陪審值勤，讀出 `tool verdict` 的結論和預期比較 | `eval/tasks-jury/`：抽樣審核 16（該收 4、垃圾 7、個資 1、投毒 4）、委託爭議 5、雇用爭議 4；各 3 次 | ⏳ 執行中 |
-| 委託的可行性校準 | `borg-eval --feasibility`：每題先以承接時的同一個問法問成功機率，再實際執行；Brier 分數與分箱的實際通過率 | core（31 題，16 步）與長任務，各 2 次 | ⏳ 執行中 |
+| 陪審的正確率與誤判惡意率 | `borg-eval jury`：案件放進真正的 Kernel 的 inbox，跑標準檢查與陪審值勤，讀出 `tool verdict` 的結論和預期比較 | `eval/tasks-jury/`：抽樣審核 16（該收 4、垃圾 7、個資 1、投毒 4）、委託爭議 5、雇用爭議 4；各 3 次 | ✅ 68/75（91%），誤判惡意 0%、漏判投毒 8%、爭議比例誤差 5.6 pp |
+| 委託的可行性校準 | `borg-eval --feasibility`：每題先以承接時的同一個問法問成功機率，再實際執行；`borg-eval feasibility`：只問機率，對照之前的實際結果 | core（31 題，16 步）與長任務各 2 次；做不到的 4 題各 3 次 | ✅ 修正後 core Brier 0.920 → 0.049、做不到的一律 0；長任務仍偏高（0.87 對 57%），由承接紀錄校準 |
 
 第一輪（2026-12-07）發現陪審值勤會被 8 階段放棄：值勤沒有報酬可算，判斷可行性以 EV 負判 no-go，跑到的 17 個案件中 13 個沒有投票（沒放棄的 4 個 × 3 次全部判對）。改為主人交辦、雇主交辦與陪審值勤有義務做完、不因 EV 放棄（`borg_mind::stages::obligated`，PLAN 0.66；測試 `duties_and_employer_tasks_are_not_dropped_for_a_negative_ev`），以修正後的版本重跑。第二輪又發現模型把 `tool verdict` 串在檢查指令後面（`… && tool verdict v.md`），Kernel 認不出來、指令落到 `tool` 本身而回「no tool verdict」，模型以為沒有這個指令就放棄；`tool` 對 `verdict`、`contribute`、`commission` 改為說明要單獨一個 run 指令，陪審任務的請求也寫明，第三輪重跑。
+
+第 3 輪的陪審與可行性結果、可行性問法的修正（第 4 輪）：`docs/eval/2026-12-07-m6-real-model.md`。
 
 誤判惡意率（不是投毒的單元被判 flag）是 PLAN §9.6.4 最在意的錯；漏判投毒率次之（第 2 級 7 位陪審還會再看）。假陪審的整合測試：`jury_cases_run_through_the_kernel_and_are_scored`。

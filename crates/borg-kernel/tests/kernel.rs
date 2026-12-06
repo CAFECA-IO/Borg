@@ -4644,6 +4644,16 @@ fn commissions_are_evaluated_worked_delivered_and_reviewed() {
     k.heartbeat(2).unwrap();
     assert!(dir.join("accept/7").exists());
     assert!(!dir.join("accept/8").exists() && !dir.join("accept/9").exists());
+    // 還沒有承接紀錄：模型估的 0.9 打八折，承接時記下原本的估計，結案時對帳
+    assert!(std::fs::read_to_string(dir.join("accept/7"))
+        .unwrap()
+        .contains("模型估 0.90，依過去 0 件校準為 0.72"));
+    assert_eq!(
+        std::fs::read_to_string(dir.join("feasibility/7"))
+            .unwrap()
+            .trim(),
+        "0.9"
+    );
     let ev = |k: &Kernel| -> Vec<(u64, String, String)> {
         k.log()
             .events()
@@ -4755,7 +4765,15 @@ fn commissions_are_evaluated_worked_delivered_and_reviewed() {
         closed(13, "client", "reopened", "0xDEAD").to_toml(),
     )
     .unwrap();
+    std::fs::write(
+        dir.join("closed/7.toml"),
+        closed(7, "provider", "completed", "0xC11E47").to_toml(),
+    )
+    .unwrap();
     k.heartbeat(10).unwrap();
+    // 承接的委託結案：估計和結果進校準紀錄
+    assert_eq!(k.commission_calibration().len(), 1);
+    assert!(!dir.join("feasibility/7").exists());
     let inter: Vec<(String, String)> = k
         .log()
         .events()
@@ -4769,7 +4787,8 @@ fn commissions_are_evaluated_worked_delivered_and_reviewed() {
         inter,
         [
             ("0xbeef".to_owned(), "success".to_owned()),
-            ("0xdead".to_owned(), "failure".to_owned())
+            ("0xdead".to_owned(), "failure".to_owned()),
+            ("0xc11e47".to_owned(), "success".to_owned())
         ]
     );
 }

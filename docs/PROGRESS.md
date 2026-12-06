@@ -14,7 +14,7 @@
 | M3 基因組、檢索、工具 | 5 週 | ✅ | 「2 週使用回饋後漏找率下降」需要實際使用 |
 | M4 認知循環、playbook、delegate | 6.5 週 | ◐ 約 90% | 驗收的 core pass@3 已通過；不依賴 Hive／M6 的部分完成，剩下的接線（鏈上紅旗、委託結算、發問的送出）隨 M5、M6 |
 | M5 前沿檢查 | 2 週 | ◐ | 四項驗收都通過：測試網上 drone 自己寫單元、前沿檢查、送出、鏈上計分（11-20）；剩主動稽核、主人的貢獻同意（`docs/M5-STATUS.md`） |
-| M6 生命、獎勵、陪審、委託、雇用 | 6.5 週 | ◐ | 四段（生命、陪審、委託、雇用）與長時間驗收都在開發鏈加速通過（`docs/M6-STATUS.md`）；評估工具完成，.147 的真模型評估執行中（`docs/M6-STATUS.md`「真模型評估」）；剩測試網抽驗 |
+| M6 生命、獎勵、陪審、委託、雇用 | 6.5 週 | ◐ | 四段（生命、陪審、委託、雇用）與長時間驗收都在開發鏈加速通過（`docs/M6-STATUS.md`）；真模型評估完成（陪審 91%、誤判惡意 0%；可行性問法已修正，`docs/eval/2026-12-07-m6-real-model.md`）；剩測試網抽驗（Caloud 的 drone） |
 | M7 Hive、檔案市場、部署、金鑰保存 | 6 週 | ⏳ | 金鑰保存提前到第 4 階段 |
 | 鏈 C0／C1／C1.5 | 10 週 | ✅ | — |
 | 鏈 C2 發行與經濟 | 9 週 | ✅ | 使用分潤延到 M7 |
@@ -43,7 +43,8 @@
 
 | 日期 | 內容 | commit |
 |---|---|---|
-| 2026-12-07 | 測試網換創世（CHAIN 0.45；.146、.149 重灌後重建驗證者金鑰、信標重新發牌）；drone 改用 Caloud（`deploy/caloud/`，App `borg-testnet`）；公開瀏覽器 `https://borg-explorer.caloud.tw/borg` 與 RPC `https://borg-rpc.caloud.tw`；L1 對外開放加白名單（`docs/decisions/2026-12-07-caloud-testnet.md`） | 本次 |
+| 2026-12-07 | M6 真模型評估：陪審 68/75（91%）、誤判惡意 0%；可行性判斷原本幾乎都回 p = 0（core Brier 0.920），問法改為說明 drone 本來能做的事、評估工具附上委託方提供的檔案、Kernel 以承接紀錄校準，core Brier 0.049、做不到的仍給 0；`borg-eval feasibility`、`eval/tasks-infeasible/`（`docs/eval/2026-12-07-m6-real-model.md`） | 本次 |
+| 2026-12-07 | 測試網換創世（CHAIN 0.45；.146、.149 重灌後重建驗證者金鑰、信標重新發牌）；drone 改用 Caloud（`deploy/caloud/`，App `borg-testnet`）；公開瀏覽器 `https://borg-explorer.caloud.tw/borg` 與 RPC `https://borg-rpc.caloud.tw`；L1 對外開放加白名單（`docs/decisions/2026-12-07-caloud-testnet.md`） | 6f0a494 |
 | 2026-12-07 | 陪審評估第二輪：模型把 `tool verdict` 串在其他指令後面而落到 `tool` 本身（回「no tool verdict」就放棄）；`tool` 對只由 Kernel 處理的子指令說明正確用法，陪審請求寫明單獨執行；第三輪重跑 | 5ec41f7 |
 | 2026-12-07 | M6 真模型評估的工具：`borg-eval jury`（25 個案件：抽樣審核 16、委託爭議 5、雇用爭議 4；正確率、誤判惡意率、漏判率、爭議比例誤差）、`--feasibility`（承接時的可行性判斷對照實際結果，Brier 與分箱）；.147 第一輪發現陪審值勤被 8 階段以 EV 負放棄，改為有義務做完的任務（主人、雇主、陪審值勤）不因 EV 放棄（PLAN 0.66），重跑中 | 6d506d6 |
 | 2026-12-07 | M6 長時間驗收：10 隻互相委託 7 期（含斷網 2 期）、參考設備 21 期打平、小單之後大單棄單不超過曝險上限 | b7bbb93 |

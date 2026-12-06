@@ -205,15 +205,20 @@ impl Kernel {
         }
         let tools = borg_tools::Tools::new(&self.cfg.genome_dir)
             .context_list(20, 80)
-            .unwrap_or_else(|| "（沒有已安裝的工具）".into());
+            .unwrap_or_default();
         let prompt = cm::feasibility_prompt(&spec, o.reward, o.deposit, &tools);
         let label = format!("commission-{}", o.id);
         let Some((text, _)) = self.ask_model(now, &label, "feasibility", None, &[], prompt)? else {
             return Ok(Err("沒有可用的模型做可行性判斷".into()));
         };
-        let Some(f) = cm::parse_feasibility(&text) else {
+        let Some(mut f) = cm::parse_feasibility(&text) else {
             return Ok(Err("可行性判斷的回覆看不懂".into()));
         };
+        // 以自己過去承接的結果校準模型估的機率（紀錄少於 20 件時打八折；2026-12-07 評估：修正問法後模型對做得到
+        // 的工作一律估 0.85–0.9，長任務實際只有 57%）
+        let raw = f.p;
+        let cal = self.commission_calibration();
+        f.p = cal.adjust(raw);
         let d = cm::decide(
             &f,
             o.reward,
@@ -222,8 +227,9 @@ impl Kernel {
             o.free,
             self.cfg.risk_appetite,
         );
+        let calibrated = format!("模型估 {raw:.2}，依過去 {} 件校準為 {:.2}", cal.len(), f.p);
         if !d.accept {
-            return Ok(Err(d.reason));
+            return Ok(Err(format!("{}；{calibrated}", d.reason)));
         }
         let exposure = o.deposit + self.cfg.commission_step_cost * f.steps.max(1) as u64;
         if exposure > limit {
@@ -234,7 +240,39 @@ impl Kernel {
                 st.label()
             )));
         }
-        Ok(Ok(d.reason))
+        // 承接的話記下模型估的機率，結案時和結果一起放進校準紀錄
+        let dir = self.cm_dir("feasibility");
+        std::fs::create_dir_all(&dir)?;
+        std::fs::write(dir.join(o.id.to_string()), format!("{raw}\n"))?;
+        Ok(Ok(format!("{}；{calibrated}", d.reason)))
+    }
+
+    /// 承接委託的校準紀錄（模型估的機率, 有沒有拿到報酬），`state/commission/calibration.json`。
+    pub fn commission_calibration(&self) -> borg_mind::Calibration {
+        std::fs::read(self.cm_dir("calibration.json"))
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default()
+    }
+
+    /// 結案時把承接前估的機率和結果記進校準紀錄：完成或陪審判給自己一半以上算成功。
+    fn record_feasibility(&mut self, n: &Note) -> Result<(), KernelError> {
+        let f = self.cm_dir("feasibility").join(n.id.to_string());
+        let Some(p) = std::fs::read_to_string(&f)
+            .ok()
+            .and_then(|t| t.trim().parse::<f64>().ok())
+        else {
+            return Ok(());
+        };
+        let ok = n.outcome == "completed" || (n.outcome == "resolved" && n.award_pct >= 50);
+        let mut cal = self.commission_calibration();
+        cal.record(p, ok);
+        std::fs::write(
+            self.cm_dir("calibration.json"),
+            serde_json::to_vec(&cal).unwrap_or_default(),
+        )?;
+        std::fs::remove_file(f)?;
+        Ok(())
     }
 
     fn start_commission_work(&mut self, now: u64, o: &Offer) -> Result<(), KernelError> {
@@ -546,6 +584,9 @@ impl Kernel {
     fn commission_closed(&mut self, now: u64, n: &Note) -> Result<(), KernelError> {
         let peer = n.peer.to_lowercase();
         let provider = n.role == "provider";
+        if provider {
+            self.record_feasibility(n)?;
+        }
         let outcome = match (provider, n.outcome.as_str()) {
             // 承接方看委託方：付款就是成功；退件而陪審判給自己一半以上，是對方不對
             (true, "completed") => Some(pm::SUCCESS),

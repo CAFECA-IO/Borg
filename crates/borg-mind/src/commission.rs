@@ -193,12 +193,26 @@ pub struct Feasibility {
     pub why: String,
 }
 
-/// 可行性判斷的問法。
+/// 可行性判斷的問法。`tools`：另外安裝的工具清單（沒有時空字串）。
+///
+/// 2026-12-07 .147 評估：原本只寫「你的工具：（沒有已安裝的工具）」，加上「沒把握就給低的機率」，模型以為
+/// 自己什麼都不能做，62 題中 60 題回 p = 0（實際通過 95%）。改為說明 drone 本來就能做的事、p 是預期的成功率，
+/// 並給一般工作的參考範圍。
 pub fn feasibility_prompt(spec: &Spec, reward: u64, deposit: u64, tools: &str) -> String {
+    let tools = if tools.trim().is_empty() {
+        "另外安裝的工具：沒有。".to_owned()
+    } else {
+        format!("另外安裝的工具：\n{}", tools.trim())
+    };
     format!(
-        "有一件公開的委託，判斷你能不能完成。只回覆 JSON：{{\"p\": 成功機率 0 到 1, \"steps\": 預估步數, \"why\": \"一句理由\"}}。\
-沒把握就給低的機率；看不懂、做不到或需要你沒有的資源（GPU、帳號、付費服務）時 p 給 0。\n\n\
-報酬 {} nanite，保證金 {} nanite。\n\n你的工具：{tools}\n\n委託說明：\n{}",
+        "有一件公開的委託，估計你實際去做、最後通過驗收的機率。只回覆 JSON：\
+{{\"p\": 成功機率 0 到 1, \"steps\": 預估步數, \"why\": \"一句理由\"}}。\n\n\
+你的能力：在沙箱的工作目錄裡執行 shell 指令（Linux 或 macOS，有 python3）、讀寫檔案，一步一個動作，可以分多步完成；\
+只能存取工作目錄與委託提供的檔案，連網受指令限制。{tools}\n\n\
+估計方式：p 是你預期的成功率，不是信心門檻。一般的檔案處理、文字整理、shell 與 Python 小程式，做得到時通常在 \
+0.6 到 0.95；需求模糊、步驟多或驗收嚴格就往下調。只有需要你沒有的資源（GPU、帳號、付費服務、委託沒有提供的\
+私人資料）或說明看不懂時才給 0。\n\n\
+報酬 {} nanite，保證金 {} nanite。\n\n委託說明：\n{}",
         reward as f64 / NANITE as f64,
         deposit as f64 / NANITE as f64,
         spec.to_markdown()
@@ -322,6 +336,18 @@ mod tests {
                 .is_err()
         );
         assert!(Spec::parse(&SPEC.replace("hello.txt\"]\nchecks", "../x\"]\nchecks")).is_err());
+    }
+
+    /// 2026-12-07 評估：只寫「沒有已安裝的工具」時模型以為什麼都不能做而回 p = 0；問法要說明本來就能做的事。
+    #[test]
+    fn the_feasibility_prompt_states_what_a_drone_can_do() {
+        let s = Spec::parse(SPEC).unwrap();
+        let p = feasibility_prompt(&s, 10 * NANITE, 0, "");
+        assert!(
+            p.contains("你的能力") && p.contains("shell") && p.contains("另外安裝的工具：沒有")
+        );
+        assert!(p.contains("不是信心門檻") && !p.contains("沒把握就給低的機率"));
+        assert!(feasibility_prompt(&s, NANITE, 0, "- csv-tool：整理 CSV").contains("csv-tool"));
     }
 
     #[test]

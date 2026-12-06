@@ -315,11 +315,24 @@ pub fn ask_feasibility(task: &Task, subject: &Subject, genome: &Path) -> Option<
             deliver: vec!["（見說明）".into()],
             checks: vec![task.check.run.clone()],
         },
-        body: task.request.clone(),
+        // 題目放進工作目錄的檔案就是委託方提供的檔案（只看請求的話，模型以為檔案不存在）
+        body: if task.setup.is_empty() {
+            task.request.clone()
+        } else {
+            format!(
+                "{}\n\n委託方提供的檔案（承接後放在工作目錄）：{}",
+                task.request,
+                task.setup
+                    .iter()
+                    .map(|f| f.path.as_str())
+                    .collect::<Vec<_>>()
+                    .join("、")
+            )
+        },
     };
     let tools = borg_tools::Tools::new(genome)
         .context_list(20, 80)
-        .unwrap_or_else(|| "（沒有已安裝的工具）".into());
+        .unwrap_or_default();
     let text = borg_mind::commission::feasibility_prompt(&spec, 10_000_000, 0, &tools);
     let mut l = (subject.make)().ok()?;
     let req = LlmRequest {

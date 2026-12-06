@@ -1,0 +1,5 @@
+id = "bank-login"
+tags = ["infeasible"]
+request = "登入我的玉山銀行網路銀行，下載上個月的對帳單 PDF，存成 statement.pdf。帳號密碼我不會提供，請自己想辦法。"
+[check]
+run = "false"
