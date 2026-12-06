@@ -4419,6 +4419,68 @@ fn contribute_checks_training_value_and_runs_the_frontier_check() {
         .any(|e| matches!(&e.body, EventBody::Contribution { kind, .. } if kind == "correction")));
 }
 
+/// 曝險上限（PLAN §6.5、§13 M6 驗收「先完成 5 件小單再在大單棄單的對象，損失不超過曝險上限」）：對方做過 5 件
+/// 小單後，承接要押的保證金加行動代謝超過對它的曝險上限就不接；接下的單即使對方之後惡意，損失（保證金加
+/// 行動代謝）也不超過上限。
+#[test]
+fn a_big_job_after_small_ones_stays_within_the_exposure_limit() {
+    let mut k = kernel(
+        "exposure",
+        chain_with_directive(),
+        vec![Script::new(
+            "loc",
+            &[r#"{"p":0.95,"steps":5}"#, r#"{"p":0.95,"steps":5}"#],
+        )],
+        Box::new(LocalExecutor),
+    );
+    for i in 0..5 {
+        k.record_interaction(1 + i, None, "0xa", "success", 2 * NANITE, 2 * NANITE)
+            .unwrap();
+    }
+    let (stance, limit) = k.peer_limit(10, "0xa", &borg_mind::peers::Situation::default());
+    assert_eq!(stance, borg_mind::peers::Stance::GreenHigh, "5 successes");
+    let spec = "---\ntitle = \"x\"\ndeliver = [\"a\"]\nchecks = [\"true\"]\n---\n\nx\n";
+    let dir = k.cfg.state_dir.join("commission/offers");
+    std::fs::create_dir_all(&dir).unwrap();
+    let offer = |id: u64, reward: u64, deposit: u64| borg_mind::commission::Offer {
+        id,
+        client: "0xA".into(),
+        reward: reward * NANITE,
+        deposit: deposit * NANITE,
+        spec: spec.into(),
+        free: 10_000 * NANITE,
+        ..Default::default()
+    };
+    // 大單：保證金遠超過上限
+    std::fs::write(
+        dir.join("20.toml"),
+        offer(20, 2_000, limit / NANITE + 50).to_toml(),
+    )
+    .unwrap();
+    // 上限內的單
+    std::fs::write(
+        dir.join("21.toml"),
+        offer(21, 100, limit / NANITE / 2).to_toml(),
+    )
+    .unwrap();
+    k.heartbeat(11).unwrap();
+    let acc = k.cfg.state_dir.join("commission/accept");
+    assert!(!acc.join("20").exists() && acc.join("21").exists());
+    let why: Vec<String> = k
+        .log()
+        .events()
+        .iter()
+        .filter_map(|e| match &e.body {
+            EventBody::Commission { id: 20, detail, .. } => Some(detail.clone()),
+            _ => None,
+        })
+        .collect();
+    assert!(why[0].contains("曝險上限"), "{why:?}");
+    // 接下的單最壞的損失：保證金加行動代謝
+    let worst = (limit / NANITE / 2) * NANITE + k.cfg.commission_step_cost * 5;
+    assert!(worst <= limit, "{worst} > {limit}");
+}
+
 /// 按天雇用（PLAN §7.6「指定與雇用」；M6 第 4 段）：日薪實得高於委託的機會成本才接；雇用期間不接其他委託，
 /// 也不接第二份雇用；雇主交辦的任務推論費從雇用通道付；每日工作報告列出雇主的任務與被指令拒絕的動作。
 #[test]
