@@ -57,7 +57,7 @@ services:
     environment: &cafeca
       CHAIN_URL: http://node:8555
       OWNER: "0xd9e80F947A56F2bcF434C7A70aebDdfDC9911393"
-      # 主人的任務入口（2026-12-08）：droned 只收主人簽章的 JSON-RPC；對外經 cafeca-entry 分流（c048 起）
+      # 主人的任務入口（2026-12-08）：droned 只收主人簽章的 JSON-RPC；對外經 cafeca-entry 分流
       BORG_RPC_HTTP: "0.0.0.0:8570"
       # nullifier 是主人的身分（一位主人一個），三隻共用；憑證每隻各簽一張
       NULLIFIER: "0x26e7c59baa2f4d196ad7e1415a0fc79dcfdc22476b294e1a1d1e8147bce90b14"

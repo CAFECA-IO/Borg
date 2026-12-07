@@ -43,7 +43,7 @@
 
 | 日期 | 內容 | commit |
 |---|---|---|
-| 2026-12-08 | 推理 token 計費（PLAN 0.69）：Locutus 依請求在簽章的回覆附上推理內容，Kernel 連同答案重算輸出；L1 已換版。droned 的 HTTP 入口（只收主人簽章）、`borg --url`；Caloud 加 `cafeca-entry`（`borg-cafeca.caloud.tw`）。drone 要 c048 映像才生效 | 本次 |
+| 2026-12-08 | 推理 token 計費（PLAN 0.69）：Locutus 依請求在簽章的回覆附上推理內容，Kernel 連同答案重算輸出；L1 已換版。droned 的 HTTP 入口（只收主人簽章）、`borg --url`；Caloud 加 `cafeca-entry`（`borg-cafeca.caloud.tw`）。drone 要 c049 映像才生效（c048 的基底映像 glibc 太舊，Dockerfile 改用 trixie） | 本次 |
 | 2026-12-07 | CAFECA 的 3 隻 drone（主人 `0xd9e8…1393`）在 Caloud 登記並開推論通道；登記交易的冪等鍵加上憑證（失敗後換憑證才能重送） | 本次 |
 | 2026-12-07 | Locutus 付款檢查（PLAN 0.68）：只服務開著通道的送出者、欠款超過額度就拒絕，L1 拿掉白名單；修正改價不生效（`setModel` 的冪等鍵加上價格），L1 重新登記參考價 | 本次 |
 | 2026-12-07 | Caloud 的 drone 改從鏈上找 L1、以推論通道付費（compose 拿掉手寫的 `[[locutus]]`）；`borg-chain admin bootstrap-locutus`（`setBootstrapLocutus`）。L1 標成平台的引導 Locutus（主人同意），drone 開了推論通道 1 | 本次 |
