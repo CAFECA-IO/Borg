@@ -88,6 +88,7 @@ impl Locutus for Fake {
             r#"{"action":"done","summary":"沒事"}"#.to_owned()
         };
         Ok(LlmReply {
+            reasoning: String::new(),
             text,
             reported: Usage::default(),
         })

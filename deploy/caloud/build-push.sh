@@ -1,14 +1,19 @@
 #!/bin/sh
 # 建立並推送 Caloud 用的映像（linux/amd64）。執行檔與創世檔要先放進 node/、drone/（見 README.md）。
 # 用法：先 `docker login ghcr.io`（GitHub 帳號、權杖要有 write:packages），再 ./build-push.sh [標籤]
+# 只換 drone 時：ONLY=drone ./build-push.sh c048（node/ 不必有執行檔與創世檔）
 # 推送後到 GitHub 的 Packages 把 borg-node、borg-drone 設成 Public，Caloud 才拉得到。
 set -e
 TAG=${1:-c045}
 REPO=${REPO:-ghcr.io/cafeca-io}
 cd "$(dirname "$0")"
-for f in node/borg-chain node/genesis.json node/bootnodes.txt drone/droned drone/borg drone/tool drone/git-remote-borg; do
+ONLY=${ONLY:-}
+NODE="node/borg-chain node/genesis.json node/bootnodes.txt"
+DRONE="drone/droned drone/borg drone/tool drone/git-remote-borg"
+case "$ONLY" in node) FILES=$NODE ;; drone) FILES=$DRONE ;; *) FILES="$NODE $DRONE" ;; esac
+for f in $FILES; do
   [ -f "$f" ] || { echo "missing $f"; exit 1; }
 done
-docker buildx build --platform linux/amd64 -t "$REPO/borg-node:$TAG" node --push
-docker buildx build --platform linux/amd64 -t "$REPO/borg-drone:$TAG" drone --push
-echo "pushed $REPO/borg-node:$TAG and $REPO/borg-drone:$TAG"
+[ "$ONLY" = drone ] || docker buildx build --platform linux/amd64 -t "$REPO/borg-node:$TAG" node --push
+[ "$ONLY" = node ] || docker buildx build --platform linux/amd64 -t "$REPO/borg-drone:$TAG" drone --push
+echo "pushed $TAG (${ONLY:-node and drone})"

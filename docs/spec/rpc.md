@@ -9,6 +9,7 @@
 | 本機 Unix socket | **M1 已實作** | `<root>/run/droned.sock`，權限 0600；只接受與 `droned` 同一個使用者（或 root）的連線（`SO_PEERCRED`）。一行一個 JSON-RPC 2.0 請求，一行一個回應 |
 | 鏈節點 JSON-RPC 轉接 | 待鏈 C1 | 鏈節點把 `borg_*` 命名空間經上面的 Unix socket 轉給 `droned` |
 | libp2p `/borg/rpc/1.0` | **已實作**（TCP + Noise + Yamux） | 同一組方法；CBOR 訊息內以 JSON 文字攜帶參數與結果 |
+| HTTP 入口 | **已實作**（2026-12-08） | 給跑在容器或雲端的 drone：主人的服務從外面交辦任務。`POST /` 的本文是一個簽章的 JSON-RPC 請求（與 Unix socket 相同），只接受設定的角色（預設只有主人） |
 
 ## libp2p
 
@@ -18,7 +19,17 @@
 - 訊息：`{method, params_json}` → `{result_json?, error?}`（CBOR）。JSON 以文字攜帶，因為 `serde_json::Value` 經 CBOR 往返不精確。
 - `droned.toml` 的 `[p2p] listen = ["/ip4/0.0.0.0/tcp/4001"]`；`borg --peer /ip4/…/tcp/4001/p2p/<節點 ID> status`。
 
-## 簽章（Unix socket）
+## HTTP 入口
+
+- `droned.toml` 的 `[http] listen = "0.0.0.0:8570"`（環境變數 `BORG_RPC_HTTP` 優先，容器部署用）、`roles = ["owner"]`。
+- `POST /`，`content-type: application/json`，本文一個請求（最多 1 MiB），回應一個 JSON-RPC 回應（HTTP 200）。
+  簽章、時間窗與 nonce 的檢查和 Unix socket 相同；呼叫者的角色不在 `roles` 裡時回 -32002，不執行任何方法。
+- `GET /` 回說明與接受的角色；其他路徑 404。同時最多 32 個連線、30 秒逾時。
+- 入口本身是明文 HTTP；對外要放在 TLS 反向代理後面（測試網：Caloud 的網域綁定）。簽章防止冒充與竄改，
+  但請求內容（任務說明）在 TLS 之外是公開的。
+- 命令列：`borg --url https://… task create "…"`（以 `<root>/owner.key` 簽章）。
+
+## 簽章（Unix socket 與 HTTP 入口）
 
 每個請求都要有 `auth`：
 

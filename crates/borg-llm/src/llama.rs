@@ -258,6 +258,7 @@ impl Locutus for LlamaLocutus {
             )
             .map_err(LocutusError::Rejected)?;
         Ok(LlmReply {
+            reasoning: String::new(),
             text,
             reported: Usage {
                 tokens_in: self.last.prompt_tokens as u64,

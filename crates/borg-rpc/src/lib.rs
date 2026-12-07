@@ -140,6 +140,11 @@ impl Server {
     }
 
     fn dispatch(&self, req: Request) -> Result<Value, RpcError> {
+        self.dispatch_only(req, None)
+    }
+
+    /// 驗證簽章與 nonce；`only` 有值時，呼叫者的角色必須在其中（對外的 HTTP 入口只收主人）。
+    fn dispatch_only(&self, req: Request, only: Option<&[Role]>) -> Result<Value, RpcError> {
         let auth = req
             .auth
             .as_ref()
@@ -151,16 +156,109 @@ impl Server {
             .unwrap_or_else(|e| e.into_inner())
             .check(auth, now_s())
             .map_err(|e: AuthError| err(ERR_AUTH, e.to_string()))?;
+        if let Some(ok) = only {
+            allow(self.role_of(&addr), ok)?;
+        }
         self.dispatch_as(&addr, &req.method, &req.params)
     }
 
-    /// 以已驗證的呼叫者地址執行一個方法（Unix socket 以簽章驗證；libp2p 由 Noise 驗證節點 ID）。
-    pub fn dispatch_as(&self, addr: &str, method: &str, p: &Value) -> Result<Value, RpcError> {
-        let h = &self.handle;
-        // 主人角色以帳戶登錄上的現任主人為準：改派後舊主人的請求立即被拒（PLAN §10.5）
-        let chain_owner = h.status().and_then(|s| s.owner);
-        let role = self
-            .roles
+    /// 處理一個 HTTP 入口的請求（本文是一個簽章的 JSON-RPC 請求），只接受 `only` 裡的角色。
+    pub fn handle_http(&self, body: &str, only: &[Role]) -> String {
+        let req: Request = match serde_json::from_str(body) {
+            Ok(r) => r,
+            Err(e) => return respond(Value::Null, Err(err(ERR_PARSE, e.to_string()))),
+        };
+        let id = req.id.clone();
+        respond(id, self.dispatch_only(req, Some(only)))
+    }
+
+    /// 對外的 HTTP 入口（PLAN §11；2026-12-08 主人決定）：`POST /` 的本文是一個簽章的 JSON-RPC 請求，
+    /// 回應是 JSON-RPC 回應。簽章與 nonce 的檢查和 Unix socket 相同，另外只接受 `only` 裡的角色
+    /// （預設只有主人），其他人連任務是否存在都看不到。給 drone 跑在容器或雲端、主人的服務要從外面交辦
+    /// 任務的情況；前面要有 TLS（例如平台的反向代理）。
+    pub fn serve_http(
+        self: Arc<Self>,
+        addr: &str,
+        only: Vec<Role>,
+    ) -> io::Result<(std::net::SocketAddr, JoinHandle<()>)> {
+        let l = std::net::TcpListener::bind(addr)?;
+        let local = l.local_addr()?;
+        let busy = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let only = Arc::new(only);
+        let join = thread::spawn(move || {
+            for c in l.incoming().flatten() {
+                // 同時最多 32 個連線，超過直接關掉
+                if busy.load(std::sync::atomic::Ordering::SeqCst) >= HTTP_MAX_CONNS {
+                    continue;
+                }
+                busy.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let (me, only, busy) = (self.clone(), only.clone(), busy.clone());
+                thread::spawn(move || {
+                    let _ = me.http_conn(c, &only);
+                    busy.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+                });
+            }
+        });
+        Ok((local, join))
+    }
+
+    fn http_conn(&self, mut c: std::net::TcpStream, only: &[Role]) -> io::Result<()> {
+        c.set_read_timeout(Some(Duration::from_secs(30)))?;
+        c.set_write_timeout(Some(Duration::from_secs(30)))?;
+        let mut r = BufReader::new(c.try_clone()?);
+        let mut first = String::new();
+        r.read_line(&mut first)?;
+        let mut parts = first.split_whitespace();
+        let (method, path) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+        let mut len = 0usize;
+        let mut head = first.len();
+        loop {
+            let mut line = String::new();
+            if r.read_line(&mut line)? == 0 {
+                break;
+            }
+            head += line.len();
+            if head > HTTP_MAX_HEAD {
+                return http_reply(&mut c, 431, "{\"error\":\"headers too large\"}");
+            }
+            let t = line.trim_end();
+            if t.is_empty() {
+                break;
+            }
+            if let Some((k, v)) = t.split_once(':') {
+                if k.trim().eq_ignore_ascii_case("content-length") {
+                    len = v.trim().parse().unwrap_or(usize::MAX);
+                }
+            }
+        }
+        if path != "/" && !path.starts_with("/?") {
+            return http_reply(&mut c, 404, "{\"error\":\"not found\"}");
+        }
+        match method {
+            "GET" => http_reply(
+                &mut c,
+                200,
+                &json!({"rpc": "POST a signed JSON-RPC request (docs/spec/rpc.md)", "roles": only})
+                    .to_string(),
+            ),
+            "POST" => {
+                if len == 0 || len > HTTP_MAX_BODY {
+                    return http_reply(&mut c, 413, "{\"error\":\"body missing or too large\"}");
+                }
+                let mut body = vec![0u8; len];
+                std::io::Read::read_exact(&mut r, &mut body)?;
+                let body = String::from_utf8_lossy(&body);
+                let resp = self.handle_http(&body, only);
+                http_reply(&mut c, 200, &resp)
+            }
+            _ => http_reply(&mut c, 405, "{\"error\":\"use POST\"}"),
+        }
+    }
+
+    /// 呼叫者的角色。主人角色以帳戶登錄上的現任主人為準：改派後舊主人的請求立即被拒（PLAN §10.5）。
+    pub fn role_of(&self, addr: &str) -> Role {
+        let chain_owner = self.handle.status().and_then(|s| s.owner);
+        self.roles
             .read()
             .map(|r| {
                 let mut r = r.clone();
@@ -169,7 +267,13 @@ impl Server {
                 }
                 r.of(addr)
             })
-            .unwrap_or(Role::User);
+            .unwrap_or(Role::User)
+    }
+
+    /// 以已驗證的呼叫者地址執行一個方法（Unix socket 以簽章驗證；libp2p 由 Noise 驗證節點 ID）。
+    pub fn dispatch_as(&self, addr: &str, method: &str, p: &Value) -> Result<Value, RpcError> {
+        let h = &self.handle;
+        let role = self.role_of(addr);
         use Role::*;
         // 雇主只看得到、只能操作自己交辦的任務（PLAN §7.6「指定與雇用」）
         let mine = |task: &str| -> Result<(), RpcError> {
@@ -363,6 +467,40 @@ impl Server {
                 });
             }
         }))
+    }
+}
+
+const HTTP_MAX_CONNS: usize = 32;
+const HTTP_MAX_HEAD: usize = 16 * 1024;
+const HTTP_MAX_BODY: usize = 1024 * 1024;
+
+fn http_reply(c: &mut std::net::TcpStream, status: u16, body: &str) -> io::Result<()> {
+    let reason = match status {
+        200 => "OK",
+        404 => "Not Found",
+        405 => "Method Not Allowed",
+        413 => "Payload Too Large",
+        _ => "Request Header Fields Too Large",
+    };
+    write!(
+        c,
+        "HTTP/1.1 {status} {reason}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+        body.len()
+    )?;
+    c.flush()
+}
+
+impl Role {
+    /// 設定檔裡的名稱（`owner`、`employer`、`platform`、`host`、`user`）。
+    pub fn parse(s: &str) -> Option<Role> {
+        Some(match s {
+            "platform" => Role::Platform,
+            "owner" => Role::Owner,
+            "employer" => Role::Employer,
+            "host" => Role::Host,
+            "user" => Role::User,
+            _ => return None,
+        })
     }
 }
 

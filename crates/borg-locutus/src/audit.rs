@@ -254,6 +254,7 @@ mod tests {
 
     fn evidence(key: &SigningKey, text: &str) -> Evidence {
         let request = LocutusRequest {
+            reasoning: false,
             model: "qwen".into(),
             prefix: vec![Section::public("directive", "P-1")],
             rest: vec![Section::public("task", "1+1?")],
@@ -264,6 +265,7 @@ mod tests {
             voucher: None,
         };
         let mut reply = LocutusReply {
+            reasoning: String::new(),
             text: text.into(),
             usage: Usage::default(),
             model_sha256: "abc".into(),

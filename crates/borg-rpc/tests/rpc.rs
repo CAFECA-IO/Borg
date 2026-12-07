@@ -34,6 +34,7 @@ impl Locutus for Done {
     }
     fn complete(&mut self, _r: &LlmRequest, _t: Duration) -> Result<LlmReply, LocutusError> {
         Ok(LlmReply {
+            reasoning: String::new(),
             text: r#"{"action":"done","summary":"hello from the drone"}"#.into(),
             reported: Usage::default(),
         })
@@ -277,4 +278,65 @@ fn standstill_is_reported_and_tasks_refused() {
         .call("borg_createTask", json!({"request": "x"}))
         .unwrap_err();
     assert_eq!(e.code, borg_rpc::ERR_DIRECTIVE);
+}
+
+/// 對外的 HTTP 入口：只收主人的簽章請求；其他簽章者、未簽章與重送都被拒。
+#[test]
+fn http_entry_serves_only_the_owner() {
+    let (_sock, owner, platform, server) = start("http", true);
+    let (addr, _) = server
+        .serve_http("127.0.0.1:0", vec![borg_rpc::Role::Owner])
+        .unwrap();
+    let post = |body: &str| -> (String, serde_json::Value) {
+        let mut c = std::net::TcpStream::connect(addr).unwrap();
+        write!(
+            c,
+            "POST / HTTP/1.1\r\nhost: x\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{body}",
+            body.len()
+        )
+        .unwrap();
+        let mut out = String::new();
+        std::io::Read::read_to_string(&mut c, &mut out).unwrap();
+        let (head, body) = out.split_once("\r\n\r\n").unwrap();
+        (head.to_owned(), serde_json::from_str(body).unwrap())
+    };
+    let signed = |k: &Key, method: &str, params: serde_json::Value| {
+        let auth = k
+            .sign(method, &params, borg_kernel::daemon::now_s())
+            .unwrap();
+        serde_json::json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params, "auth": auth})
+            .to_string()
+    };
+    // 主人交辦任務
+    let body = signed(
+        &owner,
+        "borg_createTask",
+        serde_json::json!({"request": "echo hi"}),
+    );
+    let (head, v) = post(&body);
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    let task = v["result"]["task"].as_str().unwrap().to_owned();
+    // 同一個請求重送：nonce 擋下
+    assert_eq!(post(&body).1["error"]["code"], ERR_AUTH);
+    // 主人查任務
+    let (_, v) = post(&signed(
+        &owner,
+        "borg_getTask",
+        serde_json::json!({"task": task}),
+    ));
+    assert_eq!(v["result"]["id"], task.as_str());
+    // 平台與陌生人：入口只收主人
+    for k in [&platform, &Key::generate().unwrap()] {
+        let (_, v) = post(&signed(k, "borg_status", serde_json::json!({})));
+        assert_eq!(v["error"]["code"], borg_rpc::ERR_ROLE);
+    }
+    // 未簽章
+    let (_, v) = post(r#"{"jsonrpc":"2.0","id":1,"method":"borg_status","params":{}}"#);
+    assert_eq!(v["error"]["code"], ERR_AUTH);
+    // GET 只回說明；其他路徑 404
+    let mut c = std::net::TcpStream::connect(addr).unwrap();
+    c.write_all(b"GET /x HTTP/1.1\r\nhost: x\r\n\r\n").unwrap();
+    let mut out = String::new();
+    std::io::Read::read_to_string(&mut c, &mut out).unwrap();
+    assert!(out.starts_with("HTTP/1.1 404"), "{out}");
 }

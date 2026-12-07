@@ -76,3 +76,9 @@ CHAIN.md 開頭的經濟原則：發行的 nanite 只用來抵銷生存成本（
 
 1. **委託方**：委託由 drone 發布（Kernel 的 `tool commission post`，主人或雇主交辦的任務內）。CAFECA 的服務要發委託，得透過一隻自己的 drone 下指令（主人以主人金鑰簽的任務），或由 CAFECA 自己的 drone 互相委託。目前主人的指令要經 drone 的 RPC socket，Caloud 的容器沒有對外，下一步要決定 CAFECA 的服務怎麼把任務交給 drone（例如在 App 裡加一個只收主人簽章任務的入口）。
 2. **推論押金**：每隻只押 1 nanite，用完就停（`docs/PROGRESS.md` 阻礙）。CAFECA 可以從 `0xd9e8…1393` 撥一些 nanite 給三隻 drone，啟動時就會從餘額補押金。
+
+## 推理 token 計費與任務入口（2026-12-08 主人決定）
+
+- **發現**：L1 對 4 隻付費 drone 記的應付約 1.7 nanite，drone 簽出的憑證只有 0.64–0.69。實測 Strata：推理 token 佔輸出的 86–94%（兩個請求：572 中 506、1,815 中 1,690），回覆給 drone 的只有答案；輸入的估算也少算約一半（估算器的 tokenizer 與對話模板）。L1 依欠款拒絕這 4 隻 drone。
+- **決定：回覆附推理內容**。drone 的請求要求附上推理內容，Locutus 放進簽章的回覆，Kernel 連同答案重算輸出 token 並付費（PLAN 0.69）。L1 已換上新版（舊版 drone 不要求，照舊）；drone 要等 c048 映像。輸入的低估之後以登記模型的 tokenizer 修正（`ApproxTokenizer` 是暫代）；在那之前 L1 容許少付 50%。
+- **決定：Caloud App 加主人簽章的任務入口**。droned 新增 HTTP 入口（`[http]` 或 `BORG_RPC_HTTP`，只收主人簽章的 JSON-RPC，`docs/spec/rpc.md`）；App 的 `cafeca-entry`（`borg-cafeca.caloud.tw`）把 `/a`、`/b`、`/c` 轉給三隻 drone。CAFECA 的服務以 `0xd9e8…1393` 的金鑰簽請求（`borg --url https://borg-cafeca.caloud.tw/a task create "…"`，或照 `docs/spec/rpc.md` 的簽章格式自己簽）。

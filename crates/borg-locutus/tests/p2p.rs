@@ -30,6 +30,7 @@ impl Locutus for Backend {
     fn complete(&mut self, _r: &LlmRequest, _t: Duration) -> Result<LlmReply, LocutusError> {
         *self.0.lock().unwrap() += 1;
         Ok(LlmReply {
+            reasoning: String::new(),
             text: r#"{"action":"done","summary":"ok"}"#.into(),
             reported: Usage {
                 tokens_in: 1_000_000,

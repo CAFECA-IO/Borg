@@ -155,6 +155,9 @@ pub struct DronedConfig {
     pub exec: ExecConfig,
     #[serde(default)]
     pub p2p: P2pConfig,
+    /// `[http]`：對外的 HTTP 入口（主人簽章的 JSON-RPC，`borg_rpc::Server::serve_http`）。
+    #[serde(default, skip_serializing_if = "HttpConfig::is_off")]
+    pub http: HttpConfig,
     /// 語意檢索的 embedding（PLAN §4.3）：本機的 OpenAI 相容端點，例如 Ollama。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub embed: Option<EmbedConfig>,
@@ -235,6 +238,34 @@ pub struct P2pConfig {
     /// libp2p 監聽位址，例如 `/ip4/0.0.0.0/tcp/4001`；空的表示不開 libp2p。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub listen: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct HttpConfig {
+    /// 監聽位址，例如 `0.0.0.0:8570`；沒有就不開。環境變數 `BORG_RPC_HTTP` 優先（容器部署用）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub listen: Option<String>,
+    /// 接受的角色（預設只有 `owner`）。
+    #[serde(default = "d_http_roles")]
+    pub roles: Vec<String>,
+}
+
+fn d_http_roles() -> Vec<String> {
+    vec!["owner".into()]
+}
+
+impl HttpConfig {
+    fn is_off(&self) -> bool {
+        self.listen.is_none()
+    }
+
+    /// 實際的監聽位址：`BORG_RPC_HTTP` 優先，其次設定檔。
+    pub fn address(&self) -> Option<String> {
+        std::env::var("BORG_RPC_HTTP")
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+            .or_else(|| self.listen.clone())
+    }
 }
 
 /// drone 的金鑰（帳戶簽署者，也是 libp2p 的節點金鑰）；不在基因組裡、不會遺傳。
@@ -626,6 +657,7 @@ pub fn init(o: &InitOptions) -> Result<PathBuf, String> {
         p2p: P2pConfig {
             listen: vec!["/ip4/0.0.0.0/tcp/4001".into()],
         },
+        http: HttpConfig::default(),
         embed: None,
         context: Default::default(),
         stages: true,

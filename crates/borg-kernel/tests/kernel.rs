@@ -121,6 +121,7 @@ impl Locutus for Script {
                 .unwrap_or_else(|| r#"{"action":"done","summary":"(script ended)"}"#.into())
         };
         Ok(LlmReply {
+            reasoning: String::new(),
             text,
             reported: Usage::default(),
         })

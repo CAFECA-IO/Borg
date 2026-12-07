@@ -78,6 +78,7 @@ impl Locutus for Juror {
             serde_json::json!({"action": "write", "path": "v.md", "content": content}).to_string()
         };
         Ok(LlmReply {
+            reasoning: String::new(),
             text,
             reported: Usage::default(),
         })

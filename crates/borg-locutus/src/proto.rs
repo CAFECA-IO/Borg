@@ -30,6 +30,14 @@ pub struct LocutusRequest {
     /// 付費通道上一次推論的累計憑證（付款人簽章）；先服務、下一個請求附上帳（CHAIN.md §4.11）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voucher: Option<borg_llm::Voucher>,
+    /// 要求回覆附上推理內容（Kernel 依它重算輸出 token 並付費）。舊版 drone 不送這個欄位，
+    /// Locutus 就不附，回覆的簽章與舊版相同。
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub reasoning: bool,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 impl LocutusRequest {
@@ -43,6 +51,7 @@ impl LocutusRequest {
             idem_key: hex::encode(r.idem_key.0),
             images: r.images.clone(),
             voucher: None,
+            reasoning: true,
         }
     }
 
@@ -82,6 +91,9 @@ pub struct LocutusReply {
     pub locutus: String,
     /// 對 [`LocutusReply::digest`] 的 secp256k1 簽章（r ‖ s ‖ v，hex）。
     pub signature: String,
+    /// 推理內容（請求要求時才附）；不是空的時候也在簽章裡。
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub reasoning: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -171,6 +183,10 @@ impl LocutusReply {
         b.extend(keccak(self.model_sha256.as_bytes()));
         b.extend_from_slice(self.idem_key.as_bytes());
         b.extend_from_slice(self.locutus.to_ascii_lowercase().as_bytes());
+        // 沒有推理內容時與舊版相同（舊版 drone 仍能驗證）
+        if !self.reasoning.is_empty() {
+            b.extend(keccak(self.reasoning.as_bytes()));
+        }
         keccak(&b)
     }
 
@@ -234,6 +250,7 @@ mod tests {
 
     fn req() -> LocutusRequest {
         LocutusRequest {
+            reasoning: false,
             model: "drone-lm".into(),
             prefix: vec![Section::public("directive", "P-1")],
             rest: vec![Section::public("task", "echo hi")],
@@ -251,6 +268,7 @@ mod tests {
         let op = address_of(key.verifying_key());
         let r = req();
         let mut rep = LocutusReply {
+            reasoning: String::new(),
             text: "{\"action\":\"done\",\"summary\":\"ok\"}".into(),
             usage: Usage {
                 tokens_in: 10,
@@ -317,10 +335,56 @@ mod tests {
     fn requests_round_trip_to_llm_requests() {
         let r = req();
         let l = r.to_llm().unwrap();
-        assert_eq!(LocutusRequest::from_llm(&l), r);
+        // drone 送出的請求一律要求附上推理內容（計費用）
+        let back = LocutusRequest::from_llm(&l);
+        assert!(back.reasoning);
+        assert_eq!(
+            LocutusRequest {
+                reasoning: false,
+                ..back
+            },
+            r
+        );
         // 私有段落不能放進快取前綴
         let mut bad = req();
         bad.prefix[0].private = true;
         assert!(bad.to_llm().is_err());
+    }
+
+    #[test]
+    fn reasoning_is_signed_only_when_present_and_requested() {
+        let key = SigningKey::from_slice(&[3u8; 32]).unwrap();
+        let op = address_of(key.verifying_key());
+        // 舊版 drone 的請求不帶 reasoning 欄位：序列化與雜湊和以前一樣
+        let old = req();
+        assert!(!String::from_utf8(serde_json::to_vec(&old).unwrap())
+            .unwrap()
+            .contains("reasoning"));
+        let mut r = req();
+        r.reasoning = true;
+        let mut rep = LocutusReply {
+            text: "ok".into(),
+            usage: Usage::default(),
+            model_sha256: "abc".into(),
+            request_hash: hex::encode(r.hash()),
+            idem_key: r.idem_key.clone(),
+            locutus: String::new(),
+            signature: String::new(),
+            reasoning: "let me think".into(),
+        };
+        let plain = LocutusReply {
+            reasoning: String::new(),
+            ..rep.clone()
+        };
+        assert_ne!(rep.digest(), plain.digest());
+        rep.sign(&key);
+        assert_eq!(rep.verify(&r, &op, None), Ok(()));
+        // 竄改推理內容：簽章不再對應
+        let mut t = rep.clone();
+        t.reasoning.push('!');
+        assert!(matches!(
+            t.verify(&r, &op, None),
+            Err(ReplyError::WrongSigner { .. })
+        ));
     }
 }

@@ -242,6 +242,7 @@ mod tests {
         }
         fn complete(&mut self, _r: &LlmRequest, _t: Duration) -> Result<LlmReply, LocutusError> {
             Ok(LlmReply {
+                reasoning: String::new(),
                 text: "ok".into(),
                 reported: Usage::default(),
             })

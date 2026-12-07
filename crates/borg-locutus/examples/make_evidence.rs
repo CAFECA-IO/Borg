@@ -24,6 +24,7 @@ fn main() -> Result<(), String> {
     for (i, it) in items.iter().enumerate() {
         let s = |k: &str| it[k].as_str().unwrap_or("").to_owned();
         let request = LocutusRequest {
+            reasoning: false,
             model: model.clone(),
             prefix: vec![Section::public("system", s("system"))],
             rest: vec![Section::public("user", s("user"))],
@@ -34,6 +35,7 @@ fn main() -> Result<(), String> {
             voucher: None,
         };
         let mut reply = LocutusReply {
+            reasoning: String::new(),
             text: s("text"),
             usage: Usage::default(),
             model_sha256: sha.clone(),

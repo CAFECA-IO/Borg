@@ -133,8 +133,14 @@ pub fn parse_reply(v: &serde_json::Value) -> Result<LlmReply, LocutusError> {
         }));
     }
     let u = &v["usage"];
+    let reasoning = ["reasoning_content", "reasoning", "thinking"]
+        .iter()
+        .find_map(|k| msg[k].as_str().filter(|s| !s.is_empty()))
+        .unwrap_or_default()
+        .to_owned();
     Ok(LlmReply {
         text,
+        reasoning,
         reported: Usage {
             tokens_in: u["prompt_tokens"].as_u64().unwrap_or(0),
             tokens_cached: u["prompt_tokens_details"]["cached_tokens"]
@@ -355,5 +361,19 @@ mod tests {
         )
         .unwrap();
         assert!(parse_reply(&v).is_err());
+    }
+
+    #[test]
+    fn reasoning_is_kept_for_billing() {
+        let v: serde_json::Value = serde_json::from_str(
+            r#"{"choices":[{"message":{"content":"ok","reasoning_content":"let me think"}}],"usage":{"prompt_tokens":9,"completion_tokens":7}}"#,
+        )
+        .unwrap();
+        let r = parse_reply(&v).unwrap();
+        assert_eq!(
+            (r.text.as_str(), r.reasoning.as_str()),
+            ("ok", "let me think")
+        );
+        assert_eq!(r.billable_output(), "let me think\nok");
     }
 }

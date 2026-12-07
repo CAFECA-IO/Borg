@@ -43,6 +43,7 @@
 
 | 日期 | 內容 | commit |
 |---|---|---|
+| 2026-12-08 | 推理 token 計費（PLAN 0.69）：Locutus 依請求在簽章的回覆附上推理內容，Kernel 連同答案重算輸出；L1 已換版。droned 的 HTTP 入口（只收主人簽章）、`borg --url`；Caloud 加 `cafeca-entry`（`borg-cafeca.caloud.tw`）。drone 要 c048 映像才生效 | 本次 |
 | 2026-12-07 | CAFECA 的 3 隻 drone（主人 `0xd9e8…1393`）在 Caloud 登記並開推論通道；登記交易的冪等鍵加上憑證（失敗後換憑證才能重送） | 本次 |
 | 2026-12-07 | Locutus 付款檢查（PLAN 0.68）：只服務開著通道的送出者、欠款超過額度就拒絕，L1 拿掉白名單；修正改價不生效（`setModel` 的冪等鍵加上價格），L1 重新登記參考價 | 本次 |
 | 2026-12-07 | Caloud 的 drone 改從鏈上找 L1、以推論通道付費（compose 拿掉手寫的 `[[locutus]]`）；`borg-chain admin bootstrap-locutus`（`setBootstrapLocutus`）。L1 標成平台的引導 Locutus（主人同意），drone 開了推論通道 1 | 本次 |
@@ -120,6 +121,7 @@
 
 
 - 經濟：上游 Boltchain 的出塊獎勵在 BorgChain 上仍有效（測試網每期 14,400 nanite 給驗證者）；主人決定測試網保留，主網前改為 CHAIN.md 的「驗證者分發行的 5%」。
+- Locutus 付款：drone 以 `ApproxTokenizer` 估輸入 token，比 Qwen 實際少約一半（對話模板與 tokenizer）；要改用登記模型的 tokenizer。在那之前 L1 容許少付 50%。
 - Locutus 付款：drone 的推論通道只押 1 nanite，只在啟動時補押金，而且只能從餘額補（成熟期預支只在開通道時用）；餘額 0 的 drone 用完 1 nanite 就停（約 60 次請求），剩下的預支用不到。要讓通道在執行中補押金，並決定預支怎麼分次使用。
 - 測試網：.146、.149 的視覺 Locutus 隨重灌消失，尚未重建。L1 已是付費模式（引導 Locutus），Caloud 的 drone 以推論通道付費。
 - nanite 的尺度：再生費約為推論成本的 260 倍（2026-11-06 留下），待主人決定；思考津貼已確定維持 0.25。

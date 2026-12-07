@@ -32,6 +32,7 @@ impl Locutus for Done {
     }
     fn complete(&mut self, _r: &LlmRequest, _t: Duration) -> Result<LlmReply, LocutusError> {
         Ok(LlmReply {
+            reasoning: String::new(),
             text: r#"{"action":"done","summary":"hi over libp2p"}"#.into(),
             reported: Usage::default(),
         })

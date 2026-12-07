@@ -113,6 +113,7 @@ impl Locutus for P2pLocutus {
                 Ok(LlmReply {
                     text: r.text,
                     reported: r.usage,
+                    reasoning: r.reasoning,
                 })
             }
         }

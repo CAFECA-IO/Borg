@@ -461,6 +461,7 @@ impl Locutus for Script {
             .unwrap_or_else(|| r#"{"action":"done","summary":"完成"}"#.into());
         self.i += 1;
         Ok(LlmReply {
+            reasoning: String::new(),
             text,
             reported: Usage::default(),
         })
@@ -693,6 +694,7 @@ impl Locutus for Reviewer {
     }
     fn complete(&mut self, _r: &LlmRequest, _t: Duration) -> Result<LlmReply, LocutusError> {
         Ok(LlmReply {
+            reasoning: String::new(),
             text: self
                 .0
                 .pop_front()
@@ -885,6 +887,7 @@ impl Locutus for Juror {
             serde_json::json!({"action": "write", "path": "v.md", "content": content}).to_string()
         };
         Ok(LlmReply {
+            reasoning: String::new(),
             text,
             reported: Usage::default(),
         })

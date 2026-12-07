@@ -19,7 +19,8 @@ usage:
   borg directive sign <directive.toml> --version N --chain-id N --key KEYSTORE [--seal FILE] [--out FILE]
        （平台指令；金鑰是 v3 keystore，密碼由 --seal 的 TPM 封存檔或終端機輸入，PLAN §11.5）
   borg key new [--out FILE]
-  （以下子命令可加 --peer /ip4/…/tcp/…/p2p/<節點 ID> 改經 libp2p 直連）
+  （以下子命令可加 --peer /ip4/…/tcp/…/p2p/<節點 ID> 改經 libp2p 直連，
+    或 --url https://… 經 droned 的 HTTP 入口（[http]，只收主人簽章））
   borg [--root DIR] status
   borg [--root DIR] task create <request> [--steps N] [--budget MICRO_NANITE] [--priority low|normal|high]
   borg [--root DIR] task get|cancel|watch <task>
@@ -38,6 +39,12 @@ fn main() -> ExitCode {
         }
     }
     let mut peer = None;
+    if let Some(i) = args.iter().position(|a| a == "--url") {
+        if let Some(r) = args.get(i + 1) {
+            peer = Some(r.clone());
+            args.drain(i..i + 2);
+        }
+    }
     if let Some(i) = args.iter().position(|a| a == "--peer") {
         if let Some(r) = args.get(i + 1) {
             peer = Some(r.clone());
@@ -232,10 +239,11 @@ fn print(v: &Value) {
     println!("{}", serde_json::to_string_pretty(v).unwrap_or_default());
 }
 
-/// 連到 droned 的方式：本機 Unix socket（簽章），或 libp2p 以節點 ID 直連。
+/// 連到 droned 的方式：本機 Unix socket（簽章）、libp2p 以節點 ID 直連，或 HTTP 入口（簽章）。
 enum Conn {
     Local(Client),
     P2p { key: Key, addr: borg_rpc::p2p::Addr },
+    Http { key: Key, url: String },
 }
 
 impl Conn {
@@ -245,8 +253,42 @@ impl Conn {
             Conn::P2p { key, addr } => {
                 borg_rpc::p2p::call(key, addr, m, p, std::time::Duration::from_secs(75))
             }
+            Conn::Http { key, url } => http_call(key, url, m, p),
         }
     }
+}
+
+/// 經 droned 的 HTTP 入口送一個簽章的 JSON-RPC 請求。
+fn http_call(key: &Key, url: &str, m: &str, p: Value) -> Result<Value, borg_rpc::RpcError> {
+    let fail = |e: String| borg_rpc::RpcError {
+        code: borg_rpc::ERR_INTERNAL,
+        message: e,
+    };
+    let auth = key
+        .sign(m, &p, borg_kernel::daemon::now_s())
+        .map_err(|e| fail(e.to_string()))?;
+    let body = json!({"jsonrpc": "2.0", "id": 1, "method": m, "params": p, "auth": auth});
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(std::time::Duration::from_secs(75)))
+        .http_status_as_error(false)
+        .build()
+        .into();
+    let text = agent
+        .post(url)
+        .header("content-type", "application/json")
+        .send(body.to_string())
+        .map_err(|e| fail(format!("{url}: {e}")))?
+        .body_mut()
+        .read_to_string()
+        .map_err(|e| fail(format!("{url}: {e}")))?;
+    let v: Value = serde_json::from_str(&text).map_err(|e| fail(format!("{url}: {e}")))?;
+    if let Some(e) = v.get("error").filter(|e| !e.is_null()) {
+        return Err(borg_rpc::RpcError {
+            code: e["code"].as_i64().unwrap_or(borg_rpc::ERR_INTERNAL),
+            message: e["message"].as_str().unwrap_or_default().to_owned(),
+        });
+    }
+    Ok(v["result"].clone())
 }
 
 fn rpc(root: &std::path::Path, peer: Option<&str>, cmd: &str, args: &[&str]) -> Result<(), String> {
@@ -255,6 +297,10 @@ fn rpc(root: &std::path::Path, peer: Option<&str>, cmd: &str, args: &[&str]) -> 
         Key::from_hex(&std::fs::read_to_string(&kp).map_err(|e| format!("{}: {e}", kp.display()))?)
             .map_err(|e| e.to_string())?;
     let mut c = match peer {
+        Some(u) if u.starts_with("http://") || u.starts_with("https://") => Conn::Http {
+            key,
+            url: u.to_owned(),
+        },
         Some(a) => Conn::P2p {
             key,
             addr: a.parse().map_err(|e| format!("{a}: {e}"))?,

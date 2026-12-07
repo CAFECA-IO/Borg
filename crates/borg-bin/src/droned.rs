@@ -917,6 +917,23 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
         .serve_unix(&sock)
         .map_err(|e| format!("{}: {e}", sock.display()))?;
     let mut p2p_line = String::new();
+    if let Some(addr) = cfg.http.address() {
+        let mut only = Vec::new();
+        for r in &cfg.http.roles {
+            only.push(
+                borg_rpc::Role::parse(r)
+                    .ok_or_else(|| format!("[http] roles: unknown role {r}"))?,
+            );
+        }
+        let (local, _) = server
+            .clone()
+            .serve_http(&addr, only)
+            .map_err(|e| format!("http {addr}: {e}"))?;
+        p2p_line.push_str(&format!(
+            "\nhttp {local} (signed JSON-RPC; roles {})",
+            cfg.http.roles.join(", ")
+        ));
+    }
     if !cfg.p2p.listen.is_empty() {
         let key = drone_key(&cfg.root)?;
         let mut listen = Vec::new();
@@ -924,7 +941,7 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
             listen.push(a.parse().map_err(|e| format!("p2p listen {a}: {e}"))?);
         }
         let srv = borg_rpc::p2p::serve(server, &key, &listen)?;
-        p2p_line = format!(
+        p2p_line += &format!(
             "\nnode {}\n{}",
             srv.peer_id,
             srv.addrs

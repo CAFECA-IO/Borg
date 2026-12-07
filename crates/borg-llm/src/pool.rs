@@ -28,10 +28,24 @@ pub struct LlmRequest {
 }
 
 /// Locutus 的回覆與它自己回報的用量。
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LlmReply {
     pub text: String,
     pub reported: Usage,
+    /// 思考模型的推理內容（OpenAI 相容伺服器的 `reasoning_content`）。不給模型看、不進日誌，
+    /// 但推理 token 也是輸出、要付費，Kernel 重算輸出 token 時連同它一起算（LOCUTUS §4）。
+    pub reasoning: String,
+}
+
+impl LlmReply {
+    /// 計費的輸出：答案加上推理內容。
+    pub fn billable_output(&self) -> String {
+        if self.reasoning.is_empty() {
+            self.text.clone()
+        } else {
+            format!("{}\n{}", self.reasoning, self.text)
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -612,7 +626,7 @@ impl Pool {
             .complete(req, self.attempt_timeout)
             .map_err(|e| PoolError::NoneAvailable(Route::Offline, format!(" (offline: {e})")))?;
         let off_id = off.id().to_owned();
-        let n = self.count(req, &reply.text);
+        let n = self.count(req, &reply.billable_output());
         Ok(Completion {
             text: reply.text,
             locutus: off_id,
@@ -640,7 +654,7 @@ impl Pool {
         now_s: u64,
         collective: bool,
     ) -> Result<Completion, PoolError> {
-        let n = self.count(req, &reply.text);
+        let n = self.count(req, &reply.billable_output());
         let m = &mut self.members[i];
         let id = m.l.id().to_owned();
         let price = m.l.price();
@@ -709,7 +723,7 @@ impl Pool {
             .find(|&j| j != i && self.members[j].down_until.is_none_or(|t| t <= now))?;
         let timeout = self.attempt_timeout;
         let reply = self.members[j].l.complete(req, timeout).ok()?;
-        let n = self.count(req, &reply.text);
+        let n = self.count(req, &reply.billable_output());
         let m = &self.members[j];
         let (other, price) = (m.l.id().to_owned(), m.l.price());
         let billed = self.tracker.account(&other, &price, &req.prompt, n, now_s);
@@ -801,6 +815,7 @@ pub(crate) mod tests {
             }
             let n = ApproxTokenizer.count(&all.join("\n"));
             Ok(LlmReply {
+                reasoning: String::new(),
                 text: self.reply.clone(),
                 reported: Usage {
                     tokens_in: n + self.overreport,

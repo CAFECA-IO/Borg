@@ -349,6 +349,11 @@ impl LocutusServer {
             idem_key: req.idem_key.clone(),
             locutus: String::new(),
             signature: String::new(),
+            reasoning: if req.reasoning {
+                out.reasoning
+            } else {
+                String::new()
+            },
         };
         reply.sign(&self.key);
         let m = self.meters.entry(sender.to_ascii_lowercase()).or_default();
@@ -395,6 +400,7 @@ mod tests {
         fn complete(&mut self, r: &LlmRequest, _t: Duration) -> Result<LlmReply, LocutusError> {
             *self.0.lock().unwrap() += 1;
             Ok(LlmReply {
+                reasoning: "hmm".into(),
                 text: format!("seen {}", r.prompt.rest()[0].text),
                 reported: Usage {
                     tokens_in: 12,
@@ -407,6 +413,7 @@ mod tests {
 
     fn req(text: &str, key: u8) -> LocutusRequest {
         LocutusRequest {
+            reasoning: false,
             model: "drone-lm".into(),
             prefix: vec![],
             rest: vec![Section::public("task", text)],
@@ -612,5 +619,21 @@ mod tests {
         assert!(matches!(s.handle(&me, &r, 0), WireResponse::Ok(_)));
         assert_eq!(s.meters()[&me.to_ascii_lowercase()].billed, 240);
         assert_eq!(*calls.lock().unwrap(), 2);
+    }
+
+    #[test]
+    fn reasoning_goes_back_only_when_asked() {
+        let (mut s, _) = server(None);
+        let WireResponse::Ok(old) = s.handle("0xd1", &req("hi", 1), 0) else {
+            panic!()
+        };
+        assert!(old.reasoning.is_empty());
+        let mut r = req("hi", 2);
+        r.reasoning = true;
+        let WireResponse::Ok(new) = s.handle("0xd1", &r, 0) else {
+            panic!()
+        };
+        assert_eq!(new.reasoning, "hmm");
+        new.verify(&r, &s.address(), Some("sha")).unwrap();
     }
 }

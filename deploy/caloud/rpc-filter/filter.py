@@ -2,6 +2,8 @@
 # borgchain_hostBlocks、瀏覽器的 POST /api/compute/host），任何人都能塞滿磁碟。
 # - MODE=rpc（borg-rpc.caloud.tw）：JSON-RPC 方法白名單，只放行讀取與送出已簽交易的方法。
 # - MODE=explorer（borg-explorer.caloud.tw）：只轉送 GET，擋下所有 POST。
+# - MODE=route（2026-12-08，主人的任務入口）：`/<名稱>` 轉給 ROUTES 裡那隻 drone 的 HTTP 入口
+#   （ROUTES="a=http://cafeca-a:8570,b=…"）。drone 自己檢查主人簽章，這裡只分流、限制大小。
 # 只用 Python 標準庫；UPSTREAM 是節點的 RPC（http://node:8555）或瀏覽器（http://node:8556）。
 import json, os, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -13,6 +15,12 @@ MAX_BODY = 2 * 1024 * 1024
 ALLOW_PREFIX = ("eth_", "net_", "web3_")
 ALLOW = {"borgchain_getBlocks", "borgchain_verifierKeys"}
 DENY = {"eth_sendTransaction", "eth_sign", "eth_signTransaction", "eth_signTypedData"}
+ROUTES = dict(x.split("=", 1) for x in os.environ.get("ROUTES", "").split(",") if "=" in x)
+
+
+def route(path):
+    name = path.strip("/").split("?")[0]
+    return ROUTES.get(name)
 
 
 def allowed(m):
@@ -47,6 +55,11 @@ class H(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
+        if MODE == "route":
+            up = route(self.path)
+            if not up:
+                return self.reply(404, {"error": "unknown drone", "drones": sorted(ROUTES)})
+            return self.forward(up + "/", None)
         if MODE != "explorer":
             return self.reply(200, {"ok": True, "rpc": "POST JSON-RPC to this URL"})
         try:
@@ -63,6 +76,16 @@ class H(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def forward(self, url, raw):
+        try:
+            req = urllib.request.Request(url, raw, {"content-type": "application/json"} if raw else {})
+            r = urllib.request.urlopen(req, timeout=90)
+            self.reply(r.status, r.read())
+        except urllib.error.HTTPError as e:
+            self.reply(e.code, e.read())
+        except Exception:
+            self.reply(502, {"error": "drone unavailable"})
+
     def do_POST(self):
         if MODE == "explorer":
             return self.reply(405, {"error": "the public explorer is read-only"})
@@ -70,6 +93,11 @@ class H(BaseHTTPRequestHandler):
         if n <= 0 or n > MAX_BODY:
             return self.reply(413, error(None, -32600, "request body missing or too large"))
         raw = self.rfile.read(n)
+        if MODE == "route":
+            up = route(self.path)
+            if not up:
+                return self.reply(404, {"error": "unknown drone", "drones": sorted(ROUTES)})
+            return self.forward(up + "/", raw)
         try:
             req = json.loads(raw)
         except ValueError:
