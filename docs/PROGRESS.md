@@ -121,6 +121,7 @@
 
 
 - 經濟：上游 Boltchain 的出塊獎勵在 BorgChain 上仍有效（測試網每期 14,400 nanite 給驗證者）；主人決定測試網保留，主網前改為 CHAIN.md 的「驗證者分發行的 5%」。
+- Locutus 付款：修正前 drone 少付了推理 token，L1 的帳上 4 隻 drone 各欠約 1 nanite（應付 1.7、憑證 0.64–0.69），付款檢查因此拒絕它們；drone 不知道這筆舊帳，會一直被拒。要主人決定是否把 L1 帳上修正前的應付改成已收的憑證（免除舊帳）。
 - Locutus 付款：drone 以 `ApproxTokenizer` 估輸入 token，比 Qwen 實際少約一半（對話模板與 tokenizer）；要改用登記模型的 tokenizer。在那之前 L1 容許少付 50%。
 - Locutus 付款：drone 的推論通道只押 1 nanite，只在啟動時補押金，而且只能從餘額補（成熟期預支只在開通道時用）；餘額 0 的 drone 用完 1 nanite 就停（約 60 次請求），剩下的預支用不到。要讓通道在執行中補押金，並決定預支怎麼分次使用。
 - 測試網：.146、.149 的視覺 Locutus 隨重灌消失，尚未重建。L1 已是付費模式（引導 Locutus），Caloud 的 drone 以推論通道付費。

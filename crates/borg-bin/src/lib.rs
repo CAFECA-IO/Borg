@@ -240,7 +240,7 @@ pub struct P2pConfig {
     pub listen: Vec<String>,
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct HttpConfig {
     /// 監聽位址，例如 `0.0.0.0:8570`；沒有就不開。環境變數 `BORG_RPC_HTTP` 優先（容器部署用）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -252,6 +252,16 @@ pub struct HttpConfig {
 
 fn d_http_roles() -> Vec<String> {
     vec!["owner".into()]
+}
+
+// 設定檔沒有 `[http]` 時也只收主人（derive 的 Default 會給空的角色清單，全部拒絕）
+impl Default for HttpConfig {
+    fn default() -> HttpConfig {
+        HttpConfig {
+            listen: None,
+            roles: d_http_roles(),
+        }
+    }
 }
 
 impl HttpConfig {
@@ -770,5 +780,16 @@ mod tests {
         })
         .unwrap();
         let _ = std::fs::remove_dir_all(&root);
+    }
+}
+
+#[cfg(test)]
+mod http_config_tests {
+    #[test]
+    fn missing_http_section_still_means_owner_only() {
+        let h: super::HttpConfig = Default::default();
+        assert_eq!(h.roles, vec!["owner".to_owned()]);
+        let h: super::HttpConfig = toml::from_str("").unwrap();
+        assert_eq!(h.roles, vec!["owner".to_owned()]);
     }
 }
