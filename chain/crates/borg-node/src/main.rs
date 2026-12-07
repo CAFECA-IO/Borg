@@ -166,6 +166,13 @@ enum AdminCmd {
     Fund { to: Address, nanite: u64 },
     /// `setCollectiveModel NAME` (the model served for frontier checks, CHAIN.md §4.2).
     CollectiveModel { model: String },
+    /// `setBootstrapLocutus OPERATOR`: a platform bootstrap Locutus serves paid channels without the
+    /// public stake (CHAIN.md §4.11), until the bootstrap exit retires it. `--off` withdraws it.
+    BootstrapLocutus {
+        operator: Address,
+        #[arg(long)]
+        off: bool,
+    },
     /// `publishDirective`: a platform directive already signed with `borg directive sign`.
     PlatformDirective {
         #[arg(long)]
@@ -524,6 +531,9 @@ fn main() -> Result<()> {
                 .abi_encode(),
                 AdminCmd::CollectiveModel { model } => {
                     I::setCollectiveModelCall { model }.abi_encode()
+                }
+                AdminCmd::BootstrapLocutus { operator, off } => {
+                    I::setBootstrapLocutusCall { operator, on: !off }.abi_encode()
                 }
                 AdminCmd::Fund { .. } => unreachable!("handled above"),
             };

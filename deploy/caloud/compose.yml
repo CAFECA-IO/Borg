@@ -12,12 +12,19 @@ services:
     restart: unless-stopped
     depends_on:
       - node
+    # 測試網的 Locutus 是付費的（locutus.free = 0，2026-12-07）：drone 從鏈上的 LocutusRegistry 找 L1 並開推論
+    # 通道付費。設定檔裡手寫的 [[locutus]] 不走通道，所以啟動前拿掉，也不再傳 LOCUTUS_URL。
+    entrypoint:
+      - sh
+      - -c
+      - |
+        C=/data/drone/droned.toml
+        [ -f "$$C" ] && sed -i '/^\[\[locutus\]\]/,$$d' "$$C"
+        exec /opt/borg/drone.sh
     environment:
       CHAIN_URL: http://node:8555
       CREDENTIAL: ${CREDENTIAL:-}
       NULLIFIER: ${NULLIFIER:-}
-      LOCUTUS_URL: ${LOCUTUS_URL:-}
-      LOCUTUS_OPERATOR: ${LOCUTUS_OPERATOR:-}
     volumes:
       - drone2:/data
   rpc-filter:
