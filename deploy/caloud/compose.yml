@@ -25,6 +25,8 @@ services:
       CHAIN_URL: http://node:8555
       CREDENTIAL: ${CREDENTIAL:-}
       NULLIFIER: ${NULLIFIER:-}
+      # 改這個值會讓 Caloud 重建 drone 的容器（deploy_app 不重建沒變的容器）
+      RESTART_MARK: "2026-12-07-bootstrap"
     volumes:
       - drone2:/data
   rpc-filter:

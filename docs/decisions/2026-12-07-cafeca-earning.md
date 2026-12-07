@@ -55,7 +55,7 @@ CHAIN.md 開頭的經濟原則：發行的 nanite 只用來抵銷生存成本（
 
 - 鏈上參數 `locutus.free = 0`；L1 重新登記參考價（每百萬 token：輸入 0.91、快取 0.46、輸出 3.65 nanite），收下 drone 的憑證並定期兌付（`chain_url`、`voucher_file`）。
 - drone 在付費模式下對 L1 開推論通道，以成熟期預支（144）付費。Caloud 的 drone 已改成從鏈上的 LocutusRegistry 找 L1（`deploy/caloud/compose.yml` 啟動前拿掉設定檔裡手寫的 `[[locutus]]`，手寫的那筆不走通道）。
-- **還差一步（待主人同意）**：開通道被合約拒絕（「this Locutus does not serve paid channels」），因為 L1 沒有質押，也還沒被標成平台的引導 Locutus。需要平台金鑰送 `setBootstrapLocutus`：`borg-chain admin --key keys/platform.json bootstrap-locutus 0xB0afD75F592612C6FCfb261cd60f382550Fee9d7`（.147 的 `~/borgnet/bin/borg-chain.admin` 已有這個子指令；`--off` 撤回）。在這之前 Caloud 的 drone 沒有可用的 Locutus，任務會等待。
+- L1 沒有質押，原本開通道會被合約拒絕（「this Locutus does not serve paid channels」）。主人同意後，平台以 `borg-chain admin bootstrap-locutus 0xB0afD75F592612C6FCfb261cd60f382550Fee9d7` 把 L1 標成引導 Locutus（交易 `0x3a575150…8bc0`，`--off` 撤回）；Caloud 的 drone 重新啟動後開了推論通道 1（押 1 nanite），之後的推論都附憑證付費。
 - `locutusd` 本身不檢查請求有沒有附足夠的憑證，所以 L1 仍以白名單只服務測試網的 drone（現在是 Caloud 的 drone）；之後要在 Locutus 加上「未付款超過一定額度就拒絕」才能拿掉白名單。
 - .147 的評估改用另一個評估專用的 Locutus（`/srv/locutus-eval`，`127.0.0.1:4712`，免費、不登記、只服務評估金鑰，與 L1 共用 Strata）；`nightly.sh`、`run-m6.sh`、`run-feas.sh` 已改。
 
