@@ -90,7 +90,9 @@ Caloud App `borg-testnet`（`deploy/caloud/`）：
 - `rpc-filter`、`explorer-filter`（`python:3.12-slim` 跑 `deploy/caloud/rpc-filter/filter.py`）：兩個網址實際綁在這裡。節點有不需認證就能把資料塊存進節點的入口（RPC 的 `borgchain_hostBlocks`、瀏覽器的 `POST /api/compute/host`），任何人都能塞滿磁碟；RPC 只放行 `eth_*`、`net_*`、`web3_*`、`borgchain_getBlocks`、`borgchain_verifierKeys`（擋下簽章類的 `eth_sign*`、`eth_sendTransaction`），瀏覽器只轉送 GET。Caloud 的 drone 在 App 內直接連 `http://node:8555`，不經過過濾。
 - 映像：`ghcr.io/cafeca-io/borg-node:c047`、`ghcr.io/cafeca-io/borg-drone:c047`（之前的 c045、c046 重啟時讀不回事件日誌的 i128 欄位而無法啟動，c047 修正；node 的 c047 換上 BORGCHAIN logo）（公開；主人以 `deploy/caloud/build-push.sh` 建置推送）。
 
-平台撥款紀錄：2026-12-07 給 CAFECA 服務 `0xd9e80F947A56F2bcF434C7A70aebDdfDC9911393`、`0x476b0D5Bda16ad0F910075DFE8Edf67FaE08dd29` 各 500 nanite（主人要求）。
+平台撥款紀錄：2026-12-07 給 CAFECA 服務 `0xd9e80F947A56F2bcF434C7A70aebDdfDC9911393`、`0x476b0D5Bda16ad0F910075DFE8Edf67FaE08dd29` 各 500 nanite，再給 `0x476b…dd29`（operator，付上鏈手續費）10 nanite（主人要求）。
+
+Locutus 付費模式（2026-12-07 主人決定）：鏈上 `locutus.free = 0`；L1 登記參考價（每百萬 token：輸入 0.91、快取 0.46、輸出 3.65 nanite）並兌付 drone 的憑證，白名單只放測試網的 drone。.147 的評估改用 `/srv/locutus-eval`（`127.0.0.1:4712`，peer `16Uiu2HAmQjVYMh2hiZyt1mxrnr2vvZppKJ1jrhw1Pbzz83WNGBYs`，operator `0x9c83…7d24`；免費、不登記、只服務評估金鑰）。
 
 L1（.147 `/srv/locutus`）改聽 `0.0.0.0:4710`、登記 `/ip4/211.22.118.147/tcp/4710/p2p/16Uiu2HAm5enG1…`，以 `allow` 白名單只服務 Caloud 的 drone（換 drone 時要更新）與 .147 評估用的 3 把金鑰（免費模式，沒有白名單就等於對外免費提供 GPU）；執行檔換成 CHAIN 0.45 同一版（舊的留在 `locutusd.prev-c040`，設定留在 `locutus.toml.prev-public`）。
 

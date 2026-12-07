@@ -4,7 +4,7 @@
 set -u
 E=/home/borgeval/eval
 cd "$E" || exit 1
-L1="/ip4/127.0.0.1/tcp/4710/p2p/16Uiu2HAm5enG1FEDqujPcVqG26YYwBAc3PjDndVNja5had1DTsJw@0xb0afd75f592612c6fcfb261cd60f382550fee9d7#qwen3.8-flash-next-iq3_s"
+L1="/ip4/127.0.0.1/tcp/4712/p2p/16Uiu2HAmQjVYMh2hiZyt1mxrnr2vvZppKJ1jrhw1Pbzz83WNGBYs@0x9c8308b588038fdb80705f2071d0ab0f5fbb7d24#qwen3.8-flash-next-iq3_s"  # 評估專用的 Locutus（L1 改成付費，2026-12-07）
 J="--judge qwen38=http://127.0.0.1:8080/v1#qwen3.8-flash-next-iq3_s"
 export BORG_EVAL_KEY="$(cat drone-keys)"
 [ -x "$E/chrome/chrome-headless-shell" ] && export BORG_BROWSER="$E/chrome/chrome-headless-shell"

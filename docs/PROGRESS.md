@@ -43,7 +43,8 @@
 
 | 日期 | 內容 | commit |
 |---|---|---|
-| 2026-12-07 | 平台撥款給 CAFECA 服務兩個地址各 500 nanite；CAFECA 自架 Borg 每天賺取的機制草案（驗證者、付費 Locutus、drone 進市場），並發現上游的出塊獎勵仍在發（測試網每期 14,400 nanite 給驗證者）（`docs/decisions/2026-12-07-cafeca-earning.md`，待主人決定） | 本次 |
+| 2026-12-07 | CAFECA 自架 Borg 的賺取機制（主人決定）：測試網保留上游的出塊獎勵、CAFECA 以驗證者每天領；測試網的 Locutus 改成付費（`locutus.free = 0`、L1 參考價與兌付），評估改用評估專用的 Locutus；再撥 10 nanite 給 CAFECA 的 operator | 本次 |
+| 2026-12-07 | 平台撥款給 CAFECA 服務兩個地址各 500 nanite；CAFECA 自架 Borg 每天賺取的機制草案，並發現上游的出塊獎勵仍在發（測試網每期 14,400 nanite 給驗證者） | 12e973a |
 | 2026-12-07 | 公開網址前面加過濾：RPC 只放行讀取與送出已簽交易的方法，瀏覽器只轉送 GET（擋下不需認證就能把資料塊存進節點的 `borgchain_hostBlocks`、`POST /api/compute/host`） | a9a8915 |
 | 2026-12-07 | 測試網再換一次創世：拿掉範本裡私鑰公開的 3 個開發帳戶、平台初始 10,000 nanite（`borg-chain genesis --no-dev-accounts --platform-nanite`）；Caloud 的 drone 重新登記、不撥款；README 與 chain/README 加上運作方式與組成的 SVG 圖、瀏覽器與 RPC 位址 | de7495b |
 | 2026-12-07 | 修正：`Survival`、`Finance` 事件的 i128 欄位在 `type` 標記的事件裡讀不回來（serde 的 `Content` 不支援 i128），drone 重啟就無法開啟自己的事件日誌（Caloud 的 drone 換版時發現）；瀏覽器 logo 改成 BORGCHAIN（8d66572） | 4f7ac86 |
@@ -115,7 +116,8 @@
 ## 4. 阻礙與待主人處理
 
 
-- 經濟：上游 Boltchain 的出塊獎勵在 BorgChain 上仍有效（測試網每期 14,400 nanite 給驗證者），與 CHAIN.md「驗證者分發行的 5%」不同；CAFECA 的賺取機制待主人決定（`docs/decisions/2026-12-07-cafeca-earning.md`）。
+- 經濟：上游 Boltchain 的出塊獎勵在 BorgChain 上仍有效（測試網每期 14,400 nanite 給驗證者）；主人決定測試網保留，主網前改為 CHAIN.md 的「驗證者分發行的 5%」。
+- Locutus：`locutusd` 不檢查請求附的憑證夠不夠，付費模式下 L1 仍靠白名單；要加上未付款上限才能對外開放。
 - 測試網：.146、.149 的視覺 Locutus 隨重灌消失，尚未重建；L1 是免費模式加白名單，改成付費模式後拿掉。
 - nanite 的尺度：再生費約為推論成本的 260 倍（2026-11-06 留下），待主人決定；思考津貼已確定維持 0.25。
 - 法務：Qwen3.8 授權能否用於商業服務；第三方 Locutus 營運者的隱私、分潤與稽核。

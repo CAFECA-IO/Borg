@@ -1,10 +1,10 @@
-# CAFECA 自架 Borg、每天賺取 nanite 的機制（草案，2026-12-07）
+# CAFECA 自架 Borg、每天賺取 nanite 的機制（2026-12-07）
 
-> 主人要求：先撥款給 CAFECA 的服務，再重新規劃讓 CAFECA 自架 Borg、每天賺取 nanite 的機制。**本文是待主人決定的草案**，決定後改寫成正式的決定紀錄。相關：CHAIN.md §4.6（身份獎勵）、§4.11（Locutus）、§4.12（雇用與宿主分成）、§5（經濟）；`docs/TESTNET.md`。
+> 主人要求：先撥款給 CAFECA 的服務，再重新規劃讓 CAFECA 自架 Borg、每天賺取 nanite 的機制。主人的決定在最後一節。相關：CHAIN.md §4.6（身份獎勵）、§4.11（Locutus）、§4.12（雇用與宿主分成）、§5（經濟）；`docs/TESTNET.md`。
 
 ## 已做
 
-2026-12-07 平台撥款給 CAFECA 服務的兩個地址各 500 nanite（`0xd9e8…1393`、`0x476b…dd29`）。平台剩約 8,990 nanite，沒有收入，這種撥款只能救急。
+2026-12-07 平台撥款給 CAFECA 服務的兩個地址各 500 nanite（`0xd9e8…1393`、`0x476b…dd29`）；同日主人另要求給 `0x476b…dd29`（operator，付上鏈手續費）10 nanite。平台剩約 8,980 nanite，沒有收入，這種撥款只能救急。
 
 ## 設計原則（不改）
 
@@ -44,9 +44,24 @@ CHAIN.md 開頭的經濟原則：發行的 nanite 只用來抵銷生存成本（
 
 - CAFECA 以自己的主人身分（發行者簽憑證）在 Caloud 開幾隻 drone，接 CAFECA 其他服務發的委託（例如資料整理、翻譯），練習完整的委託與雇用流程；收入是委託方付的錢，不是新發行。
 
-## 待主人決定
+## 主人的決定（2026-12-07）
 
-1. 測試網是否暫時保留上游的出塊獎勵（每期 14,400），讓 CAFECA 以驗證者身分每天領；或先改成設計的 5%。
-2. 新驗證者進入委員會的方式（實測後提出）。
-3. 第二階段是否把測試網的 Locutus 改成付費。
-4. CAFECA 每天需要多少 nanite、用在哪裡（決定第一階段的質押量與是否還需要定期撥款）。
+1. **測試網保留上游的出塊獎勵**（每期 14,400 nanite 給驗證者委員會），讓驗證者每天有收入；主網前依 CHAIN.md 改為發行的 5%（主網前的待辦）。
+2. **新驗證者進入委員會**：主人決定由平台直接加入。查程式後發現不需要：測試網的創世檔帶驗證者，ConsensusRegistry 從創世就排定 PoS，之後每期開頭都從 StakingManager 的質押快照以質押比例抽 512 席給下下期的委員會（`hooks.rs` 的第 5 步）。所以質押（至少 64 nanite）並登記之後，兩期內就會進入委員會，平台不必另外操作。CAFECA 質押時實測確認；如果沒有進入，再依主人的決定加上平台的加入方式。
+3. **第二階段：測試網的 Locutus 改成付費**（已做，見下）。
+4. **CAFECA 每天需要 10 nanite 以內**，用於證據壓縮上鏈（交易手續費）。目前撥款的 1,010 nanite 夠用很久；以驗證者賺取時，質押最低 64 nanite 就約有全部質押的 1.5%，每天約 220 nanite，遠超過需要。
+
+## Locutus 改成付費（2026-12-07 已做）
+
+- 鏈上參數 `locutus.free = 0`；L1 重新登記參考價（每百萬 token：輸入 0.91、快取 0.46、輸出 3.65 nanite），收下 drone 的憑證並定期兌付（`chain_url`、`voucher_file`）。
+- drone 在付費模式下對 L1 開推論通道，以成熟期預支（144）付費。
+- `locutusd` 本身不檢查請求有沒有附足夠的憑證，所以 L1 仍以白名單只服務測試網的 drone（現在是 Caloud 的 drone）；之後要在 Locutus 加上「未付款超過一定額度就拒絕」才能拿掉白名單。
+- .147 的評估改用另一個評估專用的 Locutus（`/srv/locutus-eval`，`127.0.0.1:4712`，免費、不登記、只服務評估金鑰，與 L1 共用 Strata）；`nightly.sh`、`run-m6.sh`、`run-feas.sh` 已改。
+
+## CAFECA 當驗證者的步驟（第一階段）
+
+1. 在 CAFECA 的機器（或 Caloud 的 App；節點只需要主動連出）跑 `borg-chain validator`，加上 `--key <BLS 金鑰>`：
+   `borg-chain keys new --out bls.json` 產生金鑰，`borg-chain keys show --key bls.json` 印出公鑰與證明。
+2. `borg-chain keys register-tx --key bls.json --fee-recipient <CAFECA 收款地址>` 印出 StakingManager 的 `register` 交易（`to`、`data`），以 CAFECA 的錢包送出，附上質押（至少 64 nanite）。
+3. 兩期內進入委員會；每期結算後，任何人都能呼叫 RewardDistributor（`0xB017000000000000000000000000000000000003`）的 `claim(<驗證者編號>)`，把獎勵轉給收款地址。CAFECA 的服務每天呼叫一次即可。
+4. 節點要全天在線；離線的那一期沒有投票，就分不到那一期的獎勵。
