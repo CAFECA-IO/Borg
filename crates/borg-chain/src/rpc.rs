@@ -559,7 +559,8 @@ impl RpcChain {
                 Abi::Bytes(node_id.to_vec()),
             ],
         );
-        let idem = borg_types::sha256_parts(&[b"register", &self.address]);
+        // 憑證也是鍵的一部分：登記失敗（例如憑證簽錯）後換一張憑證要能重送，不能被當成同一筆
+        let idem = borg_types::sha256_parts(&[b"register", &self.address, credential]);
         self.send(PROTOCOL, 0, data, idem, true)
     }
 

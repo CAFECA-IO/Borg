@@ -29,6 +29,64 @@ services:
       RESTART_MARK: "2026-12-07-price"
     volumes:
       - drone2:/data
+  # CAFECA 的 drone（主人 0xd9e8…1393，2026-12-07 主人決定）：第一次啟動印出地址後等待；平台在 .147 以發行者
+  # 金鑰簽主人憑證後，把 CREDENTIAL、NULLIFIER 填進這裡重新部署
+  # （憑證與 nullifier 登記時本來就公開在鏈上）。cafeca-b、cafeca-c 沿用 cafeca-a 的 CHAIN_URL、OWNER、NULLIFIER。
+  # cafeca-b、cafeca-c 第一次以各自的 nullifier 簽憑證而登記失敗，失敗的交易又被冪等鍵擋住重送（c047 的
+  # 鍵只有地址），所以換了新的 volume（cafeca-b2、cafeca-c2）與新的 drone 金鑰。
+  cafeca-a:
+    image: ghcr.io/cafeca-io/borg-drone:c047
+    restart: unless-stopped
+    depends_on:
+      - node
+    entrypoint: &owned
+      - sh
+      - -c
+      - |
+        # drone.sh 只會登記無主的 drone；有 OWNER 時先在這裡以主人憑證登記，之後交給 drone.sh 執行
+        R=/data/drone
+        ADDR=$$(droned key --root "$$R")
+        if [ ! -f "$$R/droned.toml" ] && [ -n "$${CREDENTIAL:-}" ]; then
+          until curl -s -m 5 -o /dev/null -XPOST -H content-type:application/json \
+            --data '{"jsonrpc":"2.0","id":1,"method":"eth_blockNumber","params":[]}' "$$CHAIN_URL"; do sleep 10; done
+          droned init --root "$$R" --drone-id "$$ADDR" --owner "$$OWNER" --chain devnet --chain-url "$$CHAIN_URL" \
+            --credential "$$CREDENTIAL" --nullifier "$$NULLIFIER"
+          sed -i 's/^sandbox = true/sandbox = false/' "$$R/droned.toml"
+        fi
+        exec /opt/borg/drone.sh
+    environment: &cafeca
+      CHAIN_URL: http://node:8555
+      OWNER: "0xd9e80F947A56F2bcF434C7A70aebDdfDC9911393"
+      # nullifier 是主人的身分（一位主人一個），三隻共用；憑證每隻各簽一張
+      NULLIFIER: "0x26e7c59baa2f4d196ad7e1415a0fc79dcfdc22476b294e1a1d1e8147bce90b14"
+      # drone 0x4dd4a1728110f3060f955b7c5ea3a30a29bf346c
+      CREDENTIAL: "0x7f773bdf26b4934c40336aaeb778febd945f5e4a07c81cc105ff76ef546ff5f6688b040857d7842303d71691f5772d1c71f0365694706ad1b88dd5c6f642f69e1c"
+    volumes:
+      - cafeca-a:/data
+  cafeca-b:
+    image: ghcr.io/cafeca-io/borg-drone:c047
+    restart: unless-stopped
+    depends_on:
+      - node
+    entrypoint: *owned
+    environment:
+      <<: *cafeca
+      # drone 0x6f484a7f76215c0b3afac157508ec7f859540998
+      CREDENTIAL: "0x5cb2d1d6cfb482cb7a4e884fc9c20aff7c9fbf198bc56319bb74885dd09d48bf1a650c615ac7570b0e7ef553949f257b6666b809f91f5557850379b637d349841c"
+    volumes:
+      - cafeca-b2:/data
+  cafeca-c:
+    image: ghcr.io/cafeca-io/borg-drone:c047
+    restart: unless-stopped
+    depends_on:
+      - node
+    entrypoint: *owned
+    environment:
+      <<: *cafeca
+      # drone 0xf2ec1f9f8eba6c323c0a1c497687b044dc92a686
+      CREDENTIAL: "0x75bd8b93d781e1c535221f8dc8629b11a6835811308f4abcff5845acaeca8f86608aa77fefa6690ebc6ac6b7191d98a1b34145b7bd2cb5a56b63e762371a57bb1c"
+    volumes:
+      - cafeca-c2:/data
   rpc-filter:
     # 公開 RPC 的方法白名單（borg-rpc.caloud.tw 綁在這裡的 8560）；腳本與 rpc-filter/filter.py 相同
     image: python:3.12-slim
@@ -152,3 +210,6 @@ services:
 volumes:
   chain2:
   drone2:
+  cafeca-a:
+  cafeca-b2:
+  cafeca-c2:

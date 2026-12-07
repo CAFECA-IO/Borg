@@ -406,7 +406,12 @@ pub fn register_with_credential(
             .submit(
                 Tx {
                     from: me.clone(),
-                    idem_key: borg_types::sha256_parts(&[b"register", me.as_bytes()]),
+                    // 憑證也是鍵的一部分：登記失敗後換一張憑證要能重送
+                    idem_key: borg_types::sha256_parts(&[
+                        b"register",
+                        me.as_bytes(),
+                        c.signature.as_bytes(),
+                    ]),
                     kind: TxKind::RegisterSelf {
                         owner,
                         nullifier: borg_types::Hash32(w32(&c.nullifier)?),

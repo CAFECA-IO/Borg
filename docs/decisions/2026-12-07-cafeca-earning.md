@@ -67,3 +67,12 @@ CHAIN.md 開頭的經濟原則：發行的 nanite 只用來抵銷生存成本（
 2. `borg-chain keys register-tx --key bls.json --fee-recipient <CAFECA 收款地址>` 印出 StakingManager 的 `register` 交易（`to`、`data`），以 CAFECA 的錢包送出，附上質押（至少 64 nanite）。
 3. 兩期內進入委員會；每期結算後，任何人都能呼叫 RewardDistributor（`0xB017000000000000000000000000000000000003`）的 `claim(<驗證者編號>)`，把獎勵轉給收款地址。CAFECA 的服務每天呼叫一次即可。
 4. 節點要全天在線；離線的那一期沒有投票，就分不到那一期的獎勵。
+
+## 第三階段：CAFECA 的 drone（2026-12-07 開始）
+
+主人決定先補 Locutus 的付款檢查（已做，PLAN 0.68），再以 `0xd9e8…1393` 為主人在 Caloud 開 3 隻 drone（`docs/TESTNET.md`「Caloud」）。三隻都已登記、開了推論通道，以成熟期預支付推論費。
+
+要讓它們有收入，還需要：
+
+1. **委託方**：委託由 drone 發布（Kernel 的 `tool commission post`，主人或雇主交辦的任務內）。CAFECA 的服務要發委託，得透過一隻自己的 drone 下指令（主人以主人金鑰簽的任務），或由 CAFECA 自己的 drone 互相委託。目前主人的指令要經 drone 的 RPC socket，Caloud 的容器沒有對外，下一步要決定 CAFECA 的服務怎麼把任務交給 drone（例如在 App 裡加一個只收主人簽章任務的入口）。
+2. **推論押金**：每隻只押 1 nanite，用完就停（`docs/PROGRESS.md` 阻礙）。CAFECA 可以從 `0xd9e8…1393` 撥一些 nanite 給三隻 drone，啟動時就會從餘額補押金。

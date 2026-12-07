@@ -43,6 +43,7 @@
 
 | 日期 | 內容 | commit |
 |---|---|---|
+| 2026-12-07 | CAFECA 的 3 隻 drone（主人 `0xd9e8…1393`）在 Caloud 登記並開推論通道；登記交易的冪等鍵加上憑證（失敗後換憑證才能重送） | 本次 |
 | 2026-12-07 | Locutus 付款檢查（PLAN 0.68）：只服務開著通道的送出者、欠款超過額度就拒絕，L1 拿掉白名單；修正改價不生效（`setModel` 的冪等鍵加上價格），L1 重新登記參考價 | 本次 |
 | 2026-12-07 | Caloud 的 drone 改從鏈上找 L1、以推論通道付費（compose 拿掉手寫的 `[[locutus]]`）；`borg-chain admin bootstrap-locutus`（`setBootstrapLocutus`）。L1 標成平台的引導 Locutus（主人同意），drone 開了推論通道 1 | 本次 |
 | 2026-12-07 | CAFECA 自架 Borg 的賺取機制（主人決定）：測試網保留上游的出塊獎勵、CAFECA 以驗證者每天領；測試網的 Locutus 改成付費（`locutus.free = 0`、L1 參考價與兌付），評估改用評估專用的 Locutus；再撥 10 nanite 給 CAFECA 的 operator | 本次 |
