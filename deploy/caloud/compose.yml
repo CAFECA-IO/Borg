@@ -26,7 +26,7 @@ services:
       CREDENTIAL: ${CREDENTIAL:-}
       NULLIFIER: ${NULLIFIER:-}
       # 改這個值會讓 Caloud 重建 drone 的容器（deploy_app 不重建沒變的容器）
-      RESTART_MARK: "2026-12-07-bootstrap"
+      RESTART_MARK: "2026-12-07-price"
     volumes:
       - drone2:/data
   rpc-filter:

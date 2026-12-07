@@ -38,6 +38,9 @@
 //! # activity_file = "/srv/strata/serve.log"         # 後端被直接使用時也算使用中
 //! meter_file   = "meter.json"
 //! # voucher_file = "vouchers.json"                  # 付費模式：收下的憑證；有 chain_url 時每 redeem_every_s 秒兌付
+//! # unpaid_limit = 200000                           # 付費模式（有 chain_url、價格不是 0）：先用後付的額度（micro-nanite）；
+//!                                                   # 送出者要有對本節點開啟的推論通道，欠款超過額度就拒絕
+//! # payment_tolerance_pct = 20                      # drone 以自己重算的 token 數付款，容許少付的比例
 //! timeout_s    = 300
 //! [price]                                           # 每百萬 token 的 micro-nanite
 //! input_per_mtok = 0
@@ -89,6 +92,11 @@ struct Cfg {
     voucher_file: Option<PathBuf>,
     #[serde(default = "default_redeem_every")]
     redeem_every_s: u64,
+    /// 付費模式先用後付的額度（micro-nanite）。
+    #[serde(default)]
+    unpaid_limit: Option<u64>,
+    #[serde(default)]
+    payment_tolerance_pct: Option<u8>,
     #[serde(default = "default_timeout")]
     timeout_s: u64,
     #[serde(default)]
@@ -440,6 +448,45 @@ fn run(args: &[String]) -> Result<(), String> {
         backend,
         owner_of,
     );
+    // 付費模式：有鏈、價格不是 0 時，送出者要有開啟的推論通道，欠款不能超過額度（私有模式服務主人自己的 drone，不收費）
+    let priced = cfg
+        .price
+        .as_ref()
+        .is_some_and(|p| p.input_per_mtok > 0 || p.cached_per_mtok > 0 || p.output_per_mtok > 0);
+    let server = match (&cfg.chain_url, &cfg.price) {
+        (Some(url), Some(price)) if priced && cfg.private_owner.is_none() => {
+            let chain =
+                RpcChain::connect(url, key_from_hex(&k.to_hex())?).map_err(|e| e.to_string())?;
+            let me = borg_chain::eth::parse_addr(&k.address()).map_err(|e| e.to_string())?;
+            let chain = Mutex::new(chain);
+            let d = borg_locutus::server::Payment::default();
+            let p = borg_locutus::server::Payment {
+                price: *price,
+                unpaid_limit: cfg.unpaid_limit.unwrap_or(d.unpaid_limit),
+                tolerance_pct: cfg.payment_tolerance_pct.unwrap_or(d.tolerance_pct),
+            };
+            println!(
+                "paid mode: unpaid limit {} micro-nanite, tolerance {}%",
+                p.unpaid_limit, p.tolerance_pct
+            );
+            server.with_payment(
+                p,
+                Box::new(move |a: &str| {
+                    let payer = borg_chain::eth::parse_addr(a).ok()?;
+                    let c = chain.lock().ok()?;
+                    let id = c.channel_id(&payer, &me).ok().filter(|id| *id != 0)?;
+                    let info = c.channel_of(id).ok()?;
+                    Some(borg_locutus::server::ChannelState {
+                        id,
+                        locked: u64::try_from(info.locked_wei / borg_chain::rpc::WEI_PER_MICRO)
+                            .unwrap_or(u64::MAX),
+                        open: info.status == 1,
+                    })
+                }),
+            )
+        }
+        _ => server,
+    };
     let listen: Vec<Multiaddr> = cfg
         .listen
         .iter()

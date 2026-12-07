@@ -597,7 +597,16 @@ impl RpcChain {
                     Abi::uint(model.cache_ttl as u128),
                 ],
             ),
-            borg_types::sha256_parts(&[b"model", &self.address, model.model.as_bytes()]),
+            // 價格也是鍵的一部分：改價要送新的交易（只用模型名稱的話，改價會被當成重送而沒有送出）
+            borg_types::sha256_parts(&[
+                b"model",
+                &self.address,
+                model.model.as_bytes(),
+                &model.input_price.to_be_bytes(),
+                &model.cached_price.to_be_bytes(),
+                &model.output_price.to_be_bytes(),
+                &model.cache_ttl.to_be_bytes(),
+            ]),
             false,
         )?;
         if r.ok {

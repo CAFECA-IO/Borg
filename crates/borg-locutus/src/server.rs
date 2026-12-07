@@ -21,7 +21,52 @@ pub struct Meter {
     pub tokens_out: u64,
     /// 以冪等鍵回傳舊回覆的次數（不另計算、不另計費）。
     pub replays: u64,
+    /// 付費模式下依登記價格與回報用量算出的應付（micro-nanite），和收到的憑證對帳。
+    #[serde(default)]
+    pub billed: u64,
 }
+
+/// 付費模式的付款檢查：送出者要有對這個 Locutus 開啟的推論通道，而且應付減去已收的憑證不能超過額度。
+#[derive(Clone, Copy, Debug)]
+pub struct Payment {
+    /// 登記的價格（`LocutusRegistry`）；應付依這個價格與回報的用量計算。
+    pub price: borg_llm::Price,
+    /// 可以先用後付的額度（micro-nanite）。drone 每次請求附上前一次的憑證，所以至少要容得下一次請求。
+    pub unpaid_limit: u64,
+    /// 容許 drone 以自己重算的 token 數付得比回報少的比例（%）：應付打這個折扣後再和憑證比。
+    pub tolerance_pct: u8,
+}
+
+impl Default for Payment {
+    fn default() -> Payment {
+        Payment {
+            price: borg_llm::Price {
+                input_per_mtok: 0,
+                cached_per_mtok: 0,
+                output_per_mtok: 0,
+                cache_ttl_s: 300,
+            },
+            unpaid_limit: 200_000,
+            tolerance_pct: 20,
+        }
+    }
+}
+
+/// 送出者對這個 Locutus 的推論通道（鏈上的 `channelId`、`channelOf`）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChannelState {
+    pub id: u64,
+    /// 押在通道裡的金額（micro-nanite）。
+    pub locked: u64,
+    pub open: bool,
+}
+
+/// 查送出者的通道（沒有是 `None`；查詢失敗也是 `None`，之後再查）。
+pub type ChannelOf = Box<dyn Fn(&str) -> Option<ChannelState> + Send>;
+
+/// 通道查詢結果的快取時間：有開啟的通道 5 分鐘，沒有 30 秒（剛開的通道很快就能用）。
+const CHANNEL_TTL_S: u64 = 300;
+const NO_CHANNEL_TTL_S: u64 = 30;
 
 pub struct Config {
     /// 服務的模型 id（`ModelRegistry` 的名稱）。
@@ -56,6 +101,9 @@ pub struct LocutusServer {
     meters: HashMap<String, Meter>,
     /// 通道編號 → (付款人, 最新的憑證)。
     vouchers: HashMap<u64, (String, borg_llm::Voucher)>,
+    payment: Option<(Payment, ChannelOf)>,
+    /// 送出者 → (查詢時間, 通道)。
+    channels: HashMap<String, (u64, Option<ChannelState>)>,
 }
 
 /// 憑證的鏈上摘要（Collective 部分不是 0 時是分項憑證，`redeemSplit`）。
@@ -104,7 +152,68 @@ impl LocutusServer {
             idem: HashMap::new(),
             meters,
             vouchers,
+            payment: None,
+            channels: HashMap::new(),
         }
+    }
+
+    /// 付費模式：服務前檢查送出者的通道與未付金額（`locutusd` 在有鏈、價格不是 0 時開啟）。
+    pub fn with_payment(mut self, p: Payment, channel_of: ChannelOf) -> LocutusServer {
+        self.payment = Some((p, channel_of));
+        self
+    }
+
+    /// 送出者的通道（快取；憑證的累計超過快取的押金時重查，可能補了押金）。
+    fn channel(&mut self, sender: &str, now_s: u64, need: u64) -> Option<ChannelState> {
+        let (_, f) = self.payment.as_ref()?;
+        let fresh = |(t, c): &(u64, Option<ChannelState>)| {
+            let ttl = if c.is_some() {
+                CHANNEL_TTL_S
+            } else {
+                NO_CHANNEL_TTL_S
+            };
+            now_s.saturating_sub(*t) < ttl && c.is_none_or(|c| c.locked >= need)
+        };
+        if let Some(e) = self.channels.get(sender).filter(|e| fresh(e)) {
+            return e.1;
+        }
+        let c = f(sender);
+        self.channels.insert(sender.to_owned(), (now_s, c));
+        c
+    }
+
+    /// 付款檢查；`Err` 是拒絕的理由。
+    fn check_payment(&mut self, sender: &str, now_s: u64) -> Result<(), String> {
+        let Some((p, _)) = self.payment.as_ref() else {
+            return Ok(());
+        };
+        let p = *p;
+        let paid_on = |srv: &LocutusServer, id: u64| {
+            srv.vouchers
+                .get(&id)
+                .filter(|(payer, _)| payer == sender)
+                .map_or(0, |(_, v)| v.cumulative)
+        };
+        let known = self.channels.get(sender).and_then(|e| e.1).map(|c| c.id);
+        let need = known.map_or(0, |id| paid_on(self, id));
+        let ch =
+            match self.channel(sender, now_s, need) {
+                Some(c) if c.open && c.locked > 0 => c,
+                _ => return Err(
+                    "paid Locutus: open an inference channel to this operator first (openChannel)"
+                        .into(),
+                ),
+            };
+        let paid = paid_on(self, ch.id).min(ch.locked);
+        let billed = self.meters.get(sender).map_or(0, |m| m.billed);
+        let owed = billed - billed * p.tolerance_pct.min(100) as u64 / 100;
+        if owed > paid + p.unpaid_limit {
+            return Err(format!(
+                "paid Locutus: {billed} micro-nanite used, vouchers cover {paid}; attach a voucher for channel {}",
+                ch.id
+            ));
+        }
+        Ok(())
     }
 
     /// 收下的憑證：通道編號 → (付款人, 最新的憑證)。
@@ -202,6 +311,8 @@ impl LocutusServer {
                 );
             }
         }
+        let sender = sender.to_ascii_lowercase();
+        let sender = sender.as_str();
         if let Some(v) = &req.voucher {
             self.accept_voucher(sender, v);
         }
@@ -218,6 +329,9 @@ impl LocutusServer {
                 return WireResponse::Ok(r.clone());
             }
             return WireResponse::Refused("idempotency key reused for a different request".into());
+        }
+        if let Err(e) = self.check_payment(sender, now_s) {
+            return WireResponse::Refused(e);
         }
         let llm = match req.to_llm() {
             Ok(r) => r,
@@ -240,6 +354,9 @@ impl LocutusServer {
         let m = self.meters.entry(sender.to_ascii_lowercase()).or_default();
         m.requests += 1;
         add(m, reply.usage);
+        if let Some((p, _)) = &self.payment {
+            m.billed += p.price.cost(&reply.usage);
+        }
         self.save_meters();
         self.idem.insert(idem, (now_s, reply.clone()));
         WireResponse::Ok(reply)
@@ -431,5 +548,69 @@ mod tests {
         );
         assert_eq!(*calls.lock().unwrap(), 1);
         assert!(!s.meters().contains_key("0xd2"));
+    }
+
+    #[test]
+    fn paid_mode_needs_a_channel_and_vouchers_that_keep_up() {
+        let payer = SigningKey::from_slice(&[5u8; 32]).unwrap();
+        let me = crate::proto::address_of(payer.verifying_key());
+        let who = me.to_ascii_lowercase();
+        let (s, calls) = server(None);
+        let mut s = s.with_payment(
+            Payment {
+                price: borg_llm::Price {
+                    input_per_mtok: 10_000_000,
+                    cached_per_mtok: 0,
+                    output_per_mtok: 0,
+                    cache_ttl_s: 300,
+                },
+                unpaid_limit: 100,
+                tolerance_pct: 0,
+            },
+            Box::new(move |a: &str| {
+                (a == who).then_some(ChannelState {
+                    id: 7,
+                    locked: 1_000,
+                    open: true,
+                })
+            }),
+        );
+        let voucher = |cum: u64| {
+            let mut v = borg_llm::Voucher {
+                channel: "7".into(),
+                seq: 1,
+                cumulative: cum,
+                collective: 0,
+                sig: String::new(),
+            };
+            let (_, d) = voucher_digest(28222, &v).unwrap();
+            v.sig = hex::encode(borg_chain::rpc::sign_digest(&payer, &d).unwrap());
+            v
+        };
+        // 沒有通道：不做事
+        assert!(
+            matches!(s.handle("0xd2", &req("hi", 1), 0), WireResponse::Refused(e) if e.contains("channel"))
+        );
+        assert_eq!(*calls.lock().unwrap(), 0);
+        // 第一次請求先用後付：每次 12 token × 10 nanite／百萬 = 120 micro-nanite
+        assert!(matches!(
+            s.handle(&me, &req("a", 2), 0),
+            WireResponse::Ok(_)
+        ));
+        // 沒附憑證、欠款超過額度：拒絕
+        assert!(
+            matches!(s.handle(&me, &req("b", 3), 0), WireResponse::Refused(e) if e.contains("voucher"))
+        );
+        // 同一個冪等鍵重送不另計費，也不檢查
+        assert!(matches!(
+            s.handle(&me, &req("a", 2), 0),
+            WireResponse::Ok(_)
+        ));
+        // 附上前一次的憑證就繼續服務
+        let mut r = req("b", 3);
+        r.voucher = Some(voucher(120));
+        assert!(matches!(s.handle(&me, &r, 0), WireResponse::Ok(_)));
+        assert_eq!(s.meters()[&me.to_ascii_lowercase()].billed, 240);
+        assert_eq!(*calls.lock().unwrap(), 2);
     }
 }

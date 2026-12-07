@@ -96,6 +96,8 @@ Locutus 付費模式（2026-12-07 主人決定）：鏈上 `locutus.free = 0`；
 
 L1（.147 `/srv/locutus`）改聽 `0.0.0.0:4710`、登記 `/ip4/211.22.118.147/tcp/4710/p2p/16Uiu2HAm5enG1…`，以 `allow` 白名單只服務 Caloud 的 drone（換 drone 時要更新）與 .147 評估用的 3 把金鑰（免費模式，沒有白名單就等於對外免費提供 GPU）；執行檔換成 CHAIN 0.45 同一版（舊的留在 `locutusd.prev-c040`，設定留在 `locutus.toml.prev-public`）。
 
+2026-12-07 起 L1 不再用白名單：`locutusd` 的付款檢查只服務對 L1 開著推論通道的送出者，欠款超過 `unpaid_limit`（0.2 nanite）就拒絕（`payment_tolerance_pct = 50`，觀察後調回 20）。L1 是平台的引導 Locutus（`borg-chain admin bootstrap-locutus`），不必質押就能收付費通道；價格以修正後的 `locutusd register` 重新登記（之前鏈上的價格一直是 0）。設定的舊版留在 `locutus.toml.prev-allowlist`，執行檔 `locutusd.prev-c047`。L1 同一個行程也供應 sinobee.ai（`[platform]`），平台的請求不經付款檢查。
+
 ## 升級紀錄
 
 | 日期 | 版本 | 方式 |
