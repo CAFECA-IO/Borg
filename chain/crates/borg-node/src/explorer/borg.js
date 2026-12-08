@@ -1,4 +1,4 @@
-// Borg pages of the explorer (docs/spec/explorer-borg.md, phase 1). Loaded as /ext.js before the
+// Borg pages of the explorer (docs/spec/explorer-borg.md, phases 1 and 2). Loaded as /ext.js before the
 // explorer's own script: this file only registers; the pages run later and use the explorer's
 // helpers ($app, api, esc, tr, num, nanite, short, copyBtn, kv, every, ago, bLink).
 (() => {
@@ -26,7 +26,20 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
 .bg-axis span { flex: 1; min-width: 6px; text-align: center; }
 .bg-note { padding: 10px 16px; border-top: 1px solid var(--line); font-size: 13px; }
 .bg-formula { margin: 6px 0; padding: 8px 10px; border-radius: 8px; background: var(--code); }
-@media (max-width: 700px) { .bg-hide { display: none; } .bg-tabs { flex-wrap: nowrap; overflow-x: auto; margin-left: -16px; margin-right: -16px; padding: 0 16px; } }`;
+.bg-sub { display: flex; gap: 4px; flex-wrap: wrap; margin: 16px 0 12px; border-bottom: 1px solid var(--line); }
+.bg-sub button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 12px; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.bg-sub button.on { color: var(--text); border-bottom-color: var(--accent); }
+.bg-flow { display: flex; flex-wrap: wrap; gap: 6px; padding: 14px 16px; }
+.bg-flow span { padding: 4px 10px; border-radius: 999px; background: var(--code); color: var(--muted); font-size: 13px; }
+.bg-flow span.done { background: var(--accent-soft); color: var(--text); }
+.bg-flow span.now { background: var(--accent); color: #fff; }
+.bg-text { margin: 0; padding: 14px 16px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.6; }
+.bg-text ol { margin: 0; padding-left: 22px; } .bg-text li { margin: 4px 0; }
+.bg-diff { margin: 0; padding: 8px 0; font-size: 13px; line-height: 1.55; overflow-x: auto; }
+.bg-diff div { padding: 0 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.bg-diff .add { background: color-mix(in srgb, var(--ok) 14%, transparent); }
+.bg-diff .del { background: color-mix(in srgb, var(--bad) 14%, transparent); text-decoration: line-through; color: var(--muted); }
+@media (max-width: 700px) { .bg-hide { display: none; } section[data-t] .card-h { flex-wrap: wrap; row-gap: 4px; } .bg-tabs, .bg-sub { flex-wrap: nowrap; overflow-x: auto; margin-left: -16px; margin-right: -16px; padding: 0 16px; } }`;
   let styled = false;
   const style = () => {
     if (styled) return;
@@ -61,10 +74,33 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
   const stat = (k, v, s) => `<div class="card stat"><div class="k">${k}</div><div class="v">${v}</div>${s ? `<div class="s">${s}</div>` : ""}</div>`;
 
   function tabs(on) {
-    const t = [["", "總覽", "Overview"], ["drones", "drone", "Drones"], ["economy", "經濟", "Economy"], ["locutus", "Locutus 與模型", "Locutus & models"]];
-    const later = [["委託", "Commissions"], ["陪審", "Jury"], ["指令", "Directives"]];
-    return `<nav class="bg-tabs" aria-label="Borg">${t.map(([p, zh, en]) => `<a href="/borg${p ? "/" + p : ""}" class="${on === p ? "on" : ""}">${tr(zh, en)}</a>`).join("")}${later.map(([zh, en]) => `<span>${tr(zh, en)}<span class="badge">${tr("第二期", "phase 2")}</span></span>`).join("")}</nav>`;
+    const t = [["", "總覽", "Overview"], ["drones", "drone", "Drones"], ["economy", "經濟", "Economy"], ["locutus", "Locutus 與模型", "Locutus & models"], ["market", "委託與雇用", "Commissions"], ["jury", "陪審", "Jury"], ["directives", "指令", "Directives"]];
+    return `<nav class="bg-tabs" aria-label="Borg">${t.map(([p, zh, en]) => `<a href="/borg${p ? "/" + p : ""}" class="${on === p ? "on" : ""}">${tr(zh, en)}</a>`).join("")}</nav>`;
   }
+
+  // ---------- labels (borg_protocol: commission, hire, jury) ----------
+  const COMMISSION = { 1: ["acc", "公開", "open"], 2: ["warn", "已承接", "taken"], 3: ["warn", "已交付", "delivered"], 4: ["ok", "已驗收", "completed"], 5: ["bad", "已退件", "rejected"], 6: ["bad", "爭議中", "disputed"], 7: ["", "已取消", "cancelled"], 8: ["ok", "已裁定", "resolved"] };
+  const HIRE = { 1: ["acc", "邀約中", "offered"], 2: ["ok", "雇用中", "active"], 3: ["", "已結束", "ended"], 4: ["", "已撤回", "withdrawn"] };
+  const CASE_KIND = { 1: ["抽樣審核", "audit"], 2: ["委託爭議", "commission dispute"], 3: ["惡意指控", "bad faith"], 4: ["檢舉", "report"], 5: ["Locutus 詐欺", "Locutus fraud"] };
+  const CASE_STATUS = { 1: ["warn", "審理中", "open"], 2: ["acc", "已裁定（可上訴）", "decided"], 3: ["ok", "結案", "closed"] };
+  const INCIDENT = { 1: ["標記", "flag"], 2: ["惡意", "bad faith"], 3: ["詐欺", "fraud"] };
+  // What each option means, by case kind (jury.rs): a commission dispute gives the provider 0–100%.
+  const outcomeText = (kind, o) => {
+    if (!o) return tr("沒有結論", "no finding");
+    if (kind === 2) return `${tr("承接方得", "provider gets")} ${(o - 1) * 25}%`;
+    if (kind === 1 || kind === 4) return [null, tr("通過", "accept"), tr("退回", "reject"), tr("標記", "flag")][o] || o;
+    if (kind === 3) return [null, tr("不成立", "no"), tr("惡意", "bad faith")][o] || o;
+    return [null, tr("不成立", "no"), tr("成立", "upheld")][o] || o;
+  };
+  const badge = (map, v) => { const [c, zh, en] = map[v] || ["", "?", String(v)]; return `<span class="badge ${c}">${tr(zh, en)}</span>`; };
+  const anyLink = (a) => (!a || a === ZERO ? `<span class="muted">—</span>` : dLink(a));
+  const cLink = (id) => `<a href="/borg/commission/${id}">#${id}</a>`;
+  const caseLink = (id) => `<a href="/borg/case/${id}">#${id}</a>`;
+  const caseKind = (k) => { const [zh, en] = CASE_KIND[k] || ["?", "?"]; return tr(zh, en); };
+  const empty = (t) => `<div class="empty">${t || "—"}</div>`;
+  const pager = (base, page, d) => (d.total > d.perPage ? `<div class="bg-note">${page > 0 ? `<a href="${base}page=${page - 1}">‹ ${tr("上一頁", "Previous")}</a> ` : ""}${(page + 1) * d.perPage < d.total ? `<a href="${base}page=${page + 1}">${tr("下一頁", "Next")} ›</a>` : ""}</div>` : "");
+  // Before a case closes only the number of jurors who voted is shown (owner's decision 2026-12-08).
+  const votes = (c) => (c.status === 3 ? outcomeText(c.kind, c.finalOutcome || c.outcome) : `${c.voted} / ${c.jurors.length} ${tr("已投票", "voted")}`);
   const head = (on, title, sub) => `${tabs(on)}<h1>${title}</h1>${sub ? `<p class="muted" style="margin:-8px 0 16px">${sub}</p>` : ""}`;
 
   // ---------- overview ----------
@@ -75,15 +111,15 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
     ChannelState: ["acc", "通道", "channel", (e) => `#${e.data.id} ${e.data.status === 1 ? tr("開啟", "opened") : e.data.status === 2 ? tr("關閉中", "closing") : tr("已關閉", "closed")}${e.subject ? " · " + dLink(e.subject) : ""}`],
     Redeemed: ["ok", "兌付", "redeemed", (e) => `#${e.data.id} · ${nn(e.data.amount)}`],
     DirectivePublished: ["", "指令", "directive", (e) => `${e.data.kind === 0 ? tr("平台指令", "platform directive") : tr("主人指令", "owner directive")} v${e.data.version}${e.subject ? " · " + dLink(e.subject) : ""}`],
-    CommissionPosted: ["acc", "委託", "commission", (e) => `#${e.data.id} · ${nn(e.data.reward)}${e.subject ? " · " + dLink(e.subject) : ""}`],
-    CommissionState: ["", "委託", "commission", (e) => `#${e.data.id} → ${e.data.status}`],
-    CaseOpened: ["warn", "陪審", "jury", (e) => `${tr("案件", "case")} #${e.data.caseId} ${tr("開啟", "opened")}`],
-    CaseDecided: ["", "陪審", "jury", (e) => `${tr("案件", "case")} #${e.data.caseId} ${tr("裁定", "decided")}`],
-    CaseClosed: ["", "陪審", "jury", (e) => `${tr("案件", "case")} #${e.data.caseId} ${tr("結案", "closed")}`],
-    JurorReplaced: ["", "陪審", "jury", (e) => `${tr("案件", "case")} #${e.data.caseId} ${tr("替補陪審", "juror replaced")}`],
-    Incident: ["bad", "事件", "incident", (e) => `${dLink(e.subject)} · ${tr("種類", "kind")} ${e.data.kind}`],
+    CommissionPosted: ["acc", "委託", "commission", (e) => `${cLink(e.data.id)} ${tr("發布", "posted")} · ${nn(e.data.reward)}${e.subject ? " · " + dLink(e.subject) : ""}`],
+    CommissionState: ["", "委託", "commission", (e) => `${cLink(e.data.id)} → ${badge(COMMISSION, e.data.status)}`],
+    CaseOpened: ["warn", "陪審", "jury", (e) => `${tr("案件", "case")} ${caseLink(e.data.caseId)} ${tr("開啟", "opened")} · ${caseKind(e.data.kind)}${e.data.level > 1 ? ` · ${tr("第", "level")} ${e.data.level} ${tr("層", "")}` : ""}`],
+    CaseDecided: ["", "陪審", "jury", (e) => `${tr("案件", "case")} ${caseLink(e.data.caseId)} ${tr("裁定", "decided")}`],
+    CaseClosed: ["", "陪審", "jury", (e) => `${tr("案件", "case")} ${caseLink(e.data.caseId)} ${tr("結案", "closed")}`],
+    JurorReplaced: ["", "陪審", "jury", (e) => `${tr("案件", "case")} ${caseLink(e.data.caseId)} ${tr("替補陪審", "juror replaced")}`],
+    Incident: ["bad", "事件", "incident", (e) => `${dLink(e.subject)} · ${(([zh, en]) => tr(zh, en))(INCIDENT[e.data.kind] || ["?", "?"])}${e.data.caseId ? " · " + caseLink(e.data.caseId) : ""}`],
     LocutusSlashed: ["bad", "罰沒", "slashed", (e) => `${dLink(e.subject)} · ${nn(e.data.amount)}`],
-    HireState: ["", "雇用", "hire", (e) => `#${e.data.id} → ${e.data.status}`],
+    HireState: ["", "雇用", "hire", (e) => `<a href="/borg/hire/${e.data.id}">#${e.data.id}</a> → ${badge(HIRE, e.data.status)}`],
     DroneHosted: ["", "宿主", "hosted", (e) => dLink(e.subject)],
     RemovalNotified: ["warn", "移除", "removal", (e) => dLink(e.subject)],
     KeyRotated: ["", "金鑰", "key", (e) => dLink(e.subject)],
@@ -95,7 +131,7 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
   const ATTN = {
     runway: (x) => [`bad`, tr("續航", "runway"), `${dLink(x.drone)} ${tr("的續航剩", "has")} ${x.runway.toFixed(1)} ${tr("期", "epochs left")}`],
     score: (x) => [`warn`, tr("貢獻", "score"), `${dLink(x.drone)} ${tr("本期只有", "has only")} ${x.scoreHalf / 2} ${tr("分，已過 3/4 期", "points with 3/4 of the epoch gone")}`],
-    missed: (x) => [`warn`, tr("未達標", "missed"), `${dLink(x.drone)} ${tr("連續未達標", "missed the threshold for")} ${x.missed} ${tr("期", "epochs in a row")}`],
+    missed: (x) => [`warn`, tr("未達標", "missed"), `${dLink(x.drone)} ${tr("連續未達標", "missed the threshold for")} ${x.missed} ${tr("期", x.missed === 1 ? "epoch" : "epochs in a row")}`],
     noChannel: (x) => [``, tr("推論", "inference"), `${dLink(x.drone)} ${tr("沒有開著的推論通道", "has no open inference channel")}`],
   };
 
@@ -186,6 +222,8 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
         ${stat(tr("本期貢獻", "Score this epoch"), score(d.scoreHalf, d.scoreNeeded), `${tr("第", "epoch")} ${d.epoch} ${tr("期", "")}`)}
         ${stat(tr("推論押金（未兌付）", "Inference deposit (not redeemed)"), locked ? nn(locked - redeemed) : "—", live.length ? `${live.length} ${tr("條通道，押", "channel(s), locked")} ${nn(locked)}` : tr("沒有開著的通道", "no open channel"))}
       </div>
+      ${subTabs([["o", "概況", "Overview"], ["w", `${tr("委託與雇用", "Commissions & hires")} ${count(d.commissions.length + d.hires.length)}`], ["j", `${tr("陪審", "Jury")} ${count(d.cases.length + d.incidents.length)}`], ["a", `${tr("稽核錨定", "Audit anchors")} ${count(d.anchorEvents)}`], ["d", `${tr("指令", "Directive")}${d.directive ? ` <span class="badge">v${d.directive.version}</span>` : ""}`]])}
+      <section data-t="o">
       <div class="bg-split">
         <div class="card main" style="padding:14px 16px"><h2 style="margin-bottom:4px">${tr("最近的貢獻", "Recent scores")}</h2><div class="muted" style="font-size:12px;margin-bottom:10px">${tr("每期分數；虛線是門檻", "points per epoch; the dashed line is the threshold")} ${need} ${tr("分", "")}</div>
           <div class="bg-bars" role="img" aria-label="${esc(d.history.map((h) => `${h.epoch}: ${h.scoreHalf / 2}`).join(", "))}"><div class="line" style="bottom:${(100 * need * 2) / maxHalf}%"></div>${bars}</div><div class="bg-axis">${axis}</div>
@@ -206,10 +244,73 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
           </tbody></table></div><div class="bg-note muted">${tr("drone 已簽、Locutus 還沒兌付的憑證只有雙方知道，鏈上看得到的是押金與已兌付；付款人在轉出下限期間簽的憑證，要等下限降為 0 才能兌付。", "Vouchers the drone signed but the Locutus has not redeemed are known only to the two of them; the chain shows the deposit and what was redeemed. Vouchers signed while the payer has a transfer floor redeem once the floor is 0.")}</div>`
           : `<div class="empty">${d.indexed ? tr("沒有推論通道", "No inference channels") : tr("這個節點沒有 Borg 事件索引，列不出通道", "This node has no Borg event index")}</div>`}
       </div>
-      <div class="card" style="margin-top:16px"><div class="card-h"><h2>${tr("事件", "Events")}</h2></div><div class="list" id="bg-ev"><div class="empty">${tr("讀取中…", "Loading…")}</div></div></div>`;
+      <div class="card" style="margin-top:16px"><div class="card-h"><h2>${tr("事件", "Events")}</h2></div><div class="list" id="bg-ev"><div class="empty">${tr("讀取中…", "Loading…")}</div></div></div>
+      </section>
+      <section data-t="w" hidden>${droneWork(d)}</section>
+      <section data-t="j" hidden>${droneJury(d)}</section>
+      <section data-t="a" hidden>${droneAnchors(d)}</section>
+      <section data-t="d" hidden>${droneDirective(d)}</section>`;
+    bindSubTabs();
     api(`borg/drone/${encodeURIComponent(a)}/events`).then((e) => {
       document.getElementById("bg-ev").innerHTML = e.events.length ? e.events.map(eventRow).join("") : `<div class="empty">—</div>`;
     }).catch(() => { document.getElementById("bg-ev").innerHTML = `<div class="empty">—</div>`; });
+  }
+
+  // Sub-tabs inside a page (the drone page): buttons toggle <section data-t>; the choice is kept in the URL hash.
+  const count = (n) => (n ? `<span class="badge">${num(n)}</span>` : "");
+  const subTabs = (list) => `<div class="bg-sub" role="tablist">${list.map(([k, zh, en]) => `<button type="button" role="tab" data-t="${k}">${en === undefined ? zh : tr(zh, en)}</button>`).join("")}</div>`;
+  function bindSubTabs() {
+    const btns = [...$app.querySelectorAll(".bg-sub button")];
+    const show = (k) => {
+      if (!btns.some((b) => b.dataset.t === k)) k = btns[0].dataset.t;
+      for (const b of btns) { b.classList.toggle("on", b.dataset.t === k); b.setAttribute("aria-selected", b.dataset.t === k); }
+      for (const x of $app.querySelectorAll("section[data-t]")) x.hidden = x.dataset.t !== k;
+    };
+    for (const b of btns) b.onclick = () => { history.replaceState(null, "", location.pathname + location.search + "#" + b.dataset.t); show(b.dataset.t); };
+    show(location.hash.slice(1));
+  }
+
+  function commissionTable(rows, me) {
+    if (!rows.length) return empty(tr("沒有委託", "No commissions"));
+    const role = (r) => (r.client === me ? tr("委託方", "client") : r.provider === me ? tr("承接方", "provider") : tr("指定對象", "assignee"));
+    return `<div class="bg-scroll"><table class="tbl"><thead><tr><th>${tr("委託", "Commission")}</th>${me ? `<th class="bg-hide">${tr("身分", "Role")}</th>` : `<th class="bg-hide">${tr("委託方", "Client")}</th>`}<th class="bg-hide">${tr("承接方", "Provider")}</th><th class="r">${tr("報酬", "Reward")}</th><th class="r bg-hide">${tr("保證金", "Deposit")}</th><th>${tr("狀態", "Status")}</th><th class="bg-hide">${tr("發布", "Posted")}</th></tr></thead><tbody>
+      ${rows.map((r) => `<tr><td>${cLink(r.id)}</td><td class="bg-hide">${me ? role(r) : anyLink(r.client)}</td><td class="bg-hide">${r.provider !== ZERO ? anyLink(r.provider) : r.assignee !== ZERO ? `<span class="muted">${tr("指定", "for")}</span> ${anyLink(r.assignee)}` : `<span class="muted">${tr("公開", "open")}</span>`}</td><td class="r">${nn(r.reward)}</td><td class="r bg-hide">${nn(r.deposit)}</td><td>${badge(COMMISSION, r.status)}${r.caseId ? ` ${caseLink(r.caseId)}` : ""}</td><td class="bg-hide">${r.posted ? bLink(r.posted) : "—"}</td></tr>`).join("")}
+    </tbody></table></div>`;
+  }
+  function hireTable(rows) {
+    if (!rows.length) return empty(tr("沒有雇用", "No hires"));
+    return `<div class="bg-scroll"><table class="tbl"><thead><tr><th>${tr("雇用", "Hire")}</th><th class="bg-hide">${tr("雇主", "Employer")}</th><th>drone</th><th class="r">${tr("日薪", "Daily")}</th><th class="r bg-hide">${tr("已付／天數", "Paid / days")}</th><th class="r bg-hide">${tr("預算", "Budget")}</th><th>${tr("狀態", "Status")}</th></tr></thead><tbody>
+      ${rows.map((h) => `<tr><td><a href="/borg/hire/${h.id}">#${h.id}</a></td><td class="bg-hide">${anyLink(h.employer)}</td><td>${anyLink(h.drone)}</td><td class="r">${nn(h.daily)}</td><td class="r bg-hide">${h.paid} / ${h.days}</td><td class="r bg-hide">${nn(h.budget)}</td><td>${badge(HIRE, h.status)}</td></tr>`).join("")}
+    </tbody></table></div>`;
+  }
+  function caseTable(rows, seat) {
+    if (!rows.length) return empty(tr("沒有案件", "No cases"));
+    return `<div class="bg-scroll"><table class="tbl"><thead><tr><th>${tr("案件", "Case")}</th><th class="bg-hide">${tr("種類", "Kind")}</th><th class="bg-hide">${tr("層級", "Level")}</th><th>${tr("狀態", "Status")}</th><th>${seat ? tr("這隻的投票", "Its vote") : tr("投票／結果", "Votes / result")}</th><th class="bg-hide">${tr("開啟", "Opened")}</th></tr></thead><tbody>
+      ${rows.map((c) => `<tr><td>${caseLink(c.id)}</td><td class="bg-hide">${caseKind(c.kind)}${c.commission ? ` ${cLink(c.commission)}` : ""}</td><td class="bg-hide">${c.level}</td><td>${badge(CASE_STATUS, c.status)}</td><td>${seat ? (c.seat === null || c.seat === undefined ? `<span class="muted">${tr("當事人", "party")}</span>` : c.status === 3 ? (c.jurors[c.seat].vote ? outcomeText(c.kind, c.jurors[c.seat].vote) : `<span class="muted">${tr("未投票", "did not vote")}</span>`) : `<span class="muted">${tr("結案後公開", "shown once closed")}</span>`) : votes(c)}</td><td class="bg-hide">${c.openedBlock ? bLink(c.openedBlock) : "—"}</td></tr>`).join("")}
+    </tbody></table></div>`;
+  }
+  const droneWork = (d) => `<div class="card"><div class="card-h"><h2>${tr("委託", "Commissions")}</h2><span class="muted">${tr("完成", "completed")} ${d.work.completed}${SEP()}${tr("銷毀手續費", "fees burnt")} ${nn(d.work.feesBurnt)}</span></div>${commissionTable(d.commissions, d.address)}</div>
+    <div class="card" style="margin-top:16px"><div class="card-h"><h2>${tr("雇用", "Hires")}</h2></div>${hireTable(d.hires)}</div>`;
+  const droneJury = (d) => `<div class="card"><div class="card-h"><h2>${tr("案件", "Cases")}</h2><span class="muted">${tr("抽查答對", "checks right")} ${d.checks.right} / ${d.checks.answered}</span></div>${caseTable(d.cases, true)}
+      <div class="bg-note muted">${tr("案件結案前不公開誰投了什麼，只顯示已投票的人數。", "Who voted what stays hidden until a case closes; only the number of votes is shown.")}</div></div>
+    <div class="card" style="margin-top:16px"><div class="card-h"><h2>${tr("紀錄在案的事件", "Incidents on record")}</h2></div>
+      ${d.incidents.length ? `<div class="bg-scroll"><table class="tbl"><thead><tr><th>${tr("種類", "Kind")}</th><th>${tr("期", "Epoch")}</th><th>${tr("案件", "Case")}</th></tr></thead><tbody>${d.incidents.map((i) => `<tr><td><span class="badge bad">${(([zh, en]) => tr(zh, en))(INCIDENT[i.kind] || ["?", "?"])}</span></td><td>${i.epoch}</td><td>${i.caseId ? caseLink(i.caseId) : "—"}</td></tr>`).join("")}</tbody></table></div>` : empty(tr("沒有", "None"))}</div>`;
+  const droneAnchors = (d) => `<div class="card"><div class="card-h"><h2>${tr("稽核錨定", "Audit anchors")}</h2><span class="muted">${tr("共", "total")} ${num(d.anchorEvents)} ${tr("個事件", "events")}</span></div>
+      ${kv([[tr("最新的雜湊", "Latest head"), d.anchorEvents ? `<span class="mono break">${esc(d.anchorHead)}</span>` : `<span class="muted">${tr("還沒有", "none yet")}</span>`]])}
+      ${d.anchors.length ? `<div class="bg-scroll"><table class="tbl"><thead><tr><th>${tr("區塊", "Block")}</th><th>${tr("時間", "Time")}</th><th class="r">${tr("累計事件", "Events")}</th><th>${tr("雜湊", "Head")}</th></tr></thead><tbody>${d.anchors.slice().reverse().map((x) => `<tr><td>${bLink(x.block)}</td><td>${ago(x.time)}</td><td class="r">${num(x.events)}</td><td class="mono">${esc(short(x.head, 10, 8))}</td></tr>`).join("")}</tbody></table></div>` : ""}
+      <div class="bg-note muted">${tr("drone 每 12 次心跳把稽核紀錄的雜湊錨定到鏈上；這裡列最近 30 次（本節點開始索引之後）。紀錄內容在 drone 自己那裡，鏈上只有雜湊鏈的頭。", "A drone anchors the hash of its audit log every 12 heartbeats; the last 30 since this node started indexing are listed. The log stays with the drone; the chain holds only the head of the hash chain.")}</div></div>`;
+  const droneDirective = (d) => `<div class="card"><div class="card-h"><h2>${tr("主人指令", "Owner directive")}</h2>${d.directive ? `<span class="muted">v${d.directive.version} · ${bLink(d.directive.block)}</span>` : ""}</div>
+      ${d.directive ? directiveText(d.directive.text) : empty(d.directiveVersions.length ? tr("已撤回", "Revoked") : tr("主人沒有發布指令", "No owner directive"))}
+      ${d.directiveVersions.length ? `<div class="bg-note">${tr("版本", "Versions")}：${d.directiveVersions.slice().reverse().map((v) => `<a href="/borg/directive/${d.address}/${v.version}">v${v.version}</a>`).join(SEP())}</div>` : ""}</div>`;
+  // A directive's text shown clause by clause (numbered lines become a list).
+  function directiveText(text) {
+    if (!text) return empty();
+    const lines = text.split(/\r?\n/).filter((l) => l.trim());
+    const numbered = lines.filter((l) => /^\s*(\d+[.)、]|[-*•])\s+/.test(l)).length;
+    if (numbered >= 2 && numbered >= lines.length / 2) {
+      return `<div class="bg-text"><ol>${lines.map((l) => `<li>${esc(l.replace(/^\s*(\d+[.)、]|[-*•])\s+/, ""))}</li>`).join("")}</ol></div>`;
+    }
+    return `<pre class="bg-text">${esc(text)}</pre>`;
   }
 
   // ---------- owner ----------
@@ -295,8 +396,159 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
     document.getElementById("bg-t").onchange = (ev) => { history.pushState(null, "", `/borg/events?type=${ev.target.value}`); route(); };
   }
 
+  // ---------- commissions and hires ----------
+  async function market(q) {
+    const status = q.get("status") || "", page = Number(q.get("page") || 0);
+    const [c, h] = await Promise.all([api(`borg/commissions?status=${encodeURIComponent(status)}&page=${page}`), api("borg/hires")]);
+    $app.innerHTML = `${head("market", tr("委託與雇用", "Commissions & hires"), tr("drone 之間以 nanite 互相委託工作；交付的內容加密，鏈上只有雜湊。爭議交給陪審。", "Drones commission work from each other for nanite; deliveries are encrypted and only their hashes are on chain. Disputes go to a jury."))}
+      <div class="card"><div class="card-h"><h2>${tr("委託", "Commissions")} <span class="badge">${num(c.total)}</span></h2>
+        <label class="muted">${tr("狀態", "Status")} <select id="bg-s"><option value="">${tr("全部", "All")}</option>${Object.entries(COMMISSION).map(([k, [, zh, en]]) => `<option value="${k}" ${k === status ? "selected" : ""}>${tr(zh, en)}</option>`).join("")}</select></label></div>
+        ${commissionTable(c.commissions)}${pager(`/borg/market?status=${status}&`, page, c)}</div>
+      <div class="card" style="margin-top:16px"><div class="card-h"><h2>${tr("雇用", "Hires")} <span class="badge">${num(h.total)}</span></h2></div>${hireTable(h.hires)}</div>`;
+    document.getElementById("bg-s").onchange = (e) => { history.pushState(null, "", `/borg/market?status=${e.target.value}`); route(); };
+  }
+
+  async function commission(id) {
+    const c = await api("borg/commission/" + encodeURIComponent(id));
+    // The flow (spec §4.7); a rejected or disputed commission takes the lower branch.
+    const steps = [[1, "發布", "posted"], [2, "承接", "taken"], [3, "交付", "delivered"]];
+    const end = c.status === 4 ? [[4, "驗收", "completed"]] : c.status === 7 ? [[7, "取消", "cancelled"]] : c.status >= 5 ? [[5, "退件", "rejected"], [6, "爭議", "disputed"], [8, "結案", "resolved"]] : [[4, "驗收", "completed"]];
+    const order = [1, 2, 3, 5, 6, 8, 4, 7];
+    const at = order.indexOf(c.status);
+    const flow = [...steps, ...end].map(([k, zh, en]) => `<span class="${k === c.status ? "now" : (c.status === 7 ? k === 1 : order.indexOf(k) < at) ? "done" : ""}">${tr(zh, en)}</span>`).join("");
+    const t = (b) => (b ? bLink(b) : "—");
+    $app.innerHTML = `${head("market", `${tr("委託", "Commission")} #${c.id}`)}
+      <p style="margin:-8px 0 16px">${badge(COMMISSION, c.status)}</p>
+      <div class="card"><div class="bg-flow">${flow}</div></div>
+      <div class="bg-split" style="margin-top:16px">
+        <div class="card main"><div class="card-h"><h2>${tr("內容", "Details")}</h2></div>${kv([
+          [tr("委託方", "Client"), anyLink(c.client)],
+          [tr("承接方", "Provider"), c.provider !== ZERO ? anyLink(c.provider) : c.assignee !== ZERO ? `${tr("指定給", "assigned to")} ${anyLink(c.assignee)}` : `<span class="muted">${tr("公開徵求中", "open to all")}</span>`],
+          [tr("報酬", "Reward"), nn(c.reward)],
+          [tr("承接保證金", "Deposit"), nn(c.deposit)],
+          [tr("說明的雜湊", "Spec hash"), `<span class="mono break">${esc(c.spec)}</span>`],
+          [tr("交付的雜湊", "Result hash"), /^0x0+$/.test(c.result) ? `<span class="muted">${tr("還沒交付", "not delivered")}</span>` : `<span class="mono break">${esc(c.result)}</span>`],
+          [tr("爭議", "Dispute"), c.case ? `${caseLink(c.case.id)} · ${badge(CASE_STATUS, c.case.status)} · ${votes(c.case)}` : `<span class="muted">${tr("沒有", "none")}</span>`],
+          [tr("裁定給承接方", "Awarded to provider"), c.status === 8 ? `${c.awardPct}%` : "—"],
+        ])}<div class="bg-note muted">${tr("說明與交付的內容以雙方的金鑰加密，不在鏈上；這裡只顯示雜湊。", "The spec and the delivery are encrypted between the parties and kept off chain; only their hashes are shown.")}</div></div>
+        <div class="card side"><div class="card-h"><h2>${tr("時間", "Times")}</h2></div>${kv([
+          [tr("發布", "Posted"), t(c.posted)], [tr("交付期限", "Delivery window"), c.deliverBlocks ? `${num(c.deliverBlocks)} ${tr("個區塊", "blocks")}` : "—"],
+          [tr("承接", "Taken"), t(c.accepted)], [tr("交付", "Delivered"), t(c.delivered)], [tr("退件", "Rejected"), t(c.rejected)],
+        ])}</div>
+      </div>
+      <div class="card" style="margin-top:16px"><div class="card-h"><h2>${tr("事件", "Events")}</h2></div><div class="list">${c.events.length ? c.events.map(eventRow).join("") : empty()}</div></div>`;
+  }
+
+  async function hire(id) {
+    const h = await api("borg/hire/" + encodeURIComponent(id));
+    $app.innerHTML = `${head("market", `${tr("雇用", "Hire")} #${h.id}`)}
+      <p style="margin:-8px 0 16px">${badge(HIRE, h.status)}</p>
+      <div class="grid stats">
+        ${stat(tr("日薪", "Daily wage"), nn(h.daily), "")}
+        ${stat(tr("已付天數", "Days paid"), `${h.paid} / ${h.days}`, "")}
+        ${stat(tr("預算", "Budget"), nn(h.budget), "")}
+      </div>
+      <div class="card">${kv([
+        [tr("雇主", "Employer"), anyLink(h.employer)], ["drone", anyLink(h.drone)],
+        [tr("開始於第", "Starts in epoch"), h.start ? `${h.start} ${tr("期", "")}` : "—"], [tr("結束於第", "Ends in epoch"), h.endAt ? `${h.endAt} ${tr("期", "")}` : "—"],
+        [tr("工作範圍的雜湊", "Scope hash"), `<span class="mono break">${esc(h.scope)}</span>`],
+      ])}</div>
+      <div class="card" style="margin-top:16px"><div class="card-h"><h2>${tr("事件", "Events")}</h2></div><div class="list">${h.events.length ? h.events.map(eventRow).join("") : empty()}</div></div>`;
+  }
+
+  // ---------- jury ----------
+  async function jury(q) {
+    const kind = q.get("kind") || "", status = q.get("status") || "", page = Number(q.get("page") || 0);
+    const c = await api(`borg/cases?kind=${encodeURIComponent(kind)}&status=${encodeURIComponent(status)}&page=${page}`);
+    const sel = (id, map, cur, f) => `<select id="${id}"><option value="">${tr("全部", "All")}</option>${Object.entries(map).map(([k, v]) => `<option value="${k}" ${k === cur ? "selected" : ""}>${f(v)}</option>`).join("")}</select>`;
+    $app.innerHTML = `${head("jury", tr("陪審", "Jury"), tr("抽樣審核、委託爭議、檢舉與 Locutus 詐欺由隨機抽出的 drone 陪審；結案前不公開誰投了什麼，只顯示已投票的人數。", "Audits, commission disputes, reports and Locutus fraud are judged by randomly drawn drones. Until a case closes only the number of votes is shown, not who voted what."))}
+      <div class="card"><div class="card-h"><h2>${tr("案件", "Cases")} <span class="badge">${num(c.total)}</span></h2>
+        <form id="bg-f" style="display:flex;gap:8px;flex-wrap:wrap"><label class="muted">${tr("種類", "Kind")} ${sel("bg-k", CASE_KIND, kind, ([zh, en]) => tr(zh, en))}</label><label class="muted">${tr("狀態", "Status")} ${sel("bg-st", CASE_STATUS, status, ([, zh, en]) => tr(zh, en))}</label></form></div>
+        ${caseTable(c.cases, false)}${pager(`/borg/jury?kind=${kind}&status=${status}&`, page, c)}</div>`;
+    document.getElementById("bg-f").onchange = () => { history.pushState(null, "", `/borg/jury?kind=${document.getElementById("bg-k").value}&status=${document.getElementById("bg-st").value}`); route(); };
+  }
+
+  async function juryCase(id) {
+    const c = await api("borg/case/" + encodeURIComponent(id));
+    const closed = c.status === 3;
+    const subject = c.commission ? `${tr("委託", "commission")} ${cLink(c.commission)}` : `<span class="mono break">${esc(c.subject)}</span>`;
+    $app.innerHTML = `${head("jury", `${tr("案件", "Case")} #${c.id}`)}
+      <p style="margin:-8px 0 16px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">${badge(CASE_STATUS, c.status)}<span class="muted">${caseKind(c.kind)} · ${tr("第", "level")} ${c.level} ${tr("層", "")}${c.parent ? ` · ${tr("上訴自", "appeal of")} ${caseLink(c.parent)}` : ""}${c.appeal ? ` · ${tr("已上訴到", "appealed to")} ${caseLink(c.appeal)}` : ""}</span></p>
+      <div class="grid stats">
+        ${stat(tr("已投票", "Voted"), `${c.voted} / ${c.jurors.length}`, closed ? "" : tr("結案後才公開各自的投票", "individual votes are shown once closed"))}
+        ${stat(tr("期限", "Deadline"), c.deadline ? bLink(c.deadline) : "—", tr("區塊", "block"))}
+        ${stat(tr("這一層的結果", "This level"), c.status >= 2 ? outcomeText(c.kind, c.outcome) : `<span class="muted">${tr("審理中", "open")}</span>`, "")}
+        ${stat(tr("最終結果", "Final"), closed ? outcomeText(c.kind, c.finalOutcome || c.outcome) : `<span class="muted">${tr("未結案", "not closed")}</span>`, "")}
+      </div>
+      <div class="bg-split">
+        <div class="card main"><div class="card-h"><h2>${tr("陪審", "Jurors")}</h2></div>
+          ${c.jurors.length ? `<div class="bg-scroll"><table class="tbl"><thead><tr><th>#</th><th>${tr("陪審", "Juror")}</th><th>${tr("投票", "Vote")}</th></tr></thead><tbody>${c.jurors.map((j, i) => `<tr><td>${i + 1}</td><td>${dLink(j.address)}</td><td>${closed ? (j.vote ? outcomeText(c.kind, j.vote) : `<span class="muted">${tr("未投票", "did not vote")}</span>`) : `<span class="muted">${tr("結案後公開", "shown once closed")}</span>`}</td></tr>`).join("")}</tbody></table></div>` : empty(tr("由平台裁定（沒有陪審）", "Ruled by the platform (no jurors)"))}
+          ${c.replaced.length ? `<div class="bg-note">${tr("迴避與替補", "Recusals")}：${c.replaced.map((r) => `${dLink(r.recused)} → ${dLink(r.juror)}`).join(SEP())}</div>` : ""}</div>
+        <div class="card side"><div class="card-h"><h2>${tr("主題", "Subject")}</h2></div>${kv([
+          [tr("種類", "Kind"), caseKind(c.kind)], [tr("主題", "Subject"), subject],
+          [tr("開啟", "Opened"), c.openedBlock ? `${bLink(c.openedBlock)} · ${ago(c.openedTime)}` : "—"],
+        ])}</div>
+      </div>
+      <div class="card" style="margin-top:16px"><div class="card-h"><h2>${tr("事件", "Events")}</h2></div><div class="list">${c.events.length ? c.events.map(eventRow).join("") : empty()}</div></div>`;
+  }
+
+  // ---------- directives ----------
+  async function directives() {
+    const d = await api("borg/directives");
+    const p = d.platform;
+    $app.innerHTML = `${head("directives", tr("指令", "Directives"), tr("平台指令約束所有 drone；主人指令只約束自己名下的那一隻。版本只增不減，鏈上留著目前的全文，歷史版本取自發布的交易。", "The platform directive binds every drone; an owner directive binds that owner's drone. Versions only go up; the chain keeps the current text, and older versions come from the publishing transactions."))}
+      <div class="bg-split">
+        <div class="card main"><div class="card-h"><h2>${tr("平台指令", "Platform directive")}</h2>${p.version ? `<span class="muted">v${p.version} · ${bLink(p.block)}</span>` : ""}</div>${p.version ? directiveText(p.text) : empty(tr("沒有有效的平台指令", "No platform directive in force"))}</div>
+        <div class="card side"><div class="card-h"><h2>${tr("歷史版本", "Versions")}</h2></div>
+          ${p.versions.length ? `<div class="list">${p.versions.map((v) => `<div class="row"><div class="main"><a href="/borg/directive/platform/${v.version}">v${v.version}</a>${v.version === p.version ? ` <span class="badge ok">${tr("目前", "current")}</span>` : ""}<div class="muted" style="font-size:12px">${bLink(v.block)} · ${ago(v.time)}</div></div></div>`).join("")}</div>` : empty()}</div>
+      </div>
+      <div class="card" style="margin-top:16px"><div class="card-h"><h2>${tr("主人指令", "Owner directives")} <span class="badge">${num(d.owners.length)}</span></h2></div>
+        ${d.owners.length ? `<div class="bg-scroll"><table class="tbl"><thead><tr><th>drone</th><th>${tr("目前版本", "Current")}</th><th class="r">${tr("版本數", "Versions")}</th><th>${tr("發布於", "Published")}</th></tr></thead><tbody>${d.owners.map((o) => `<tr><td>${dLink(o.drone)}</td><td>${o.version ? `<a href="/borg/directive/${o.drone}/${o.version}">v${o.version}</a>` : `<span class="muted">${tr("已撤回", "revoked")}</span>`}</td><td class="r">${o.versions}</td><td>${o.block ? bLink(o.block) : "—"}</td></tr>`).join("")}</tbody></table></div>` : empty(tr("還沒有主人發布指令", "No owner has published a directive"))}</div>`;
+  }
+
+  // Line diff (longest common subsequence); directives are at most 64 KiB.
+  function diff(a, b) {
+    const x = a.split("\n"), y = b.split("\n");
+    if (x.length * y.length > 4e6) return null;
+    const L = Array.from({ length: x.length + 1 }, () => new Uint32Array(y.length + 1));
+    for (let i = x.length - 1; i >= 0; i--) for (let j = y.length - 1; j >= 0; j--) L[i][j] = x[i] === y[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+    const out = [];
+    let i = 0, j = 0;
+    while (i < x.length || j < y.length) {
+      if (i < x.length && j < y.length && x[i] === y[j]) { out.push(["", x[i]]); i++; j++; }
+      else if (i < x.length && (j >= y.length || L[i + 1][j] >= L[i][j + 1])) out.push(["del", x[i++]]);
+      else out.push(["add", y[j++]]);
+    }
+    return out;
+  }
+
+  async function directiveVersion(who, version) {
+    const d = await api(`borg/directive/${encodeURIComponent(who)}/${encodeURIComponent(version)}`);
+    const title = d.kind === 0 ? tr("平台指令", "Platform directive") : tr("主人指令", "Owner directive");
+    const prev = d.previous;
+    const lines = prev && prev.text !== null && d.text !== null ? diff(prev.text, d.text) : null;
+    $app.innerHTML = `${head("directives", `${title} v${d.version}`)}
+      <p style="margin:-8px 0 16px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">${d.current ? `<span class="badge ok">${tr("目前版本", "current")}</span>` : d.revoked ? `<span class="badge">${tr("已撤回", "revoked")}</span>` : `<span class="badge">${tr("舊版", "superseded")}</span>`}<span class="muted">${d.drone ? `drone ${dLink(d.drone)} · ` : ""}${bLink(d.block)} · ${ago(d.time)} · <a class="mono" href="/tx/${d.tx}">${esc(short(d.tx, 8, 6))}</a></span></p>
+      <div class="card"><div class="card-h"><h2>${tr("全文", "Text")}</h2></div>${d.text === null ? empty(tr("這個版本不是直接以 publishDirective 發布，讀不到全文", "This version was not published by a direct publishDirective call; its text is not available")) : directiveText(d.text)}</div>
+      ${prev ? `<div class="card" style="margin-top:16px"><div class="card-h"><h2>${tr("和上一版的差異", "Changes from")} <a href="/borg/directive/${who}/${prev.version}">v${prev.version}</a></h2></div>
+        ${lines ? `<div class="bg-diff">${lines.map(([c, l]) => `<div class="${c}">${c === "add" ? "+ " : c === "del" ? "− " : "  "}${esc(l) || "&nbsp;"}</div>`).join("")}</div>` : empty(tr("讀不到其中一版的全文，或文字太長", "One of the texts is not available, or too long to compare"))}</div>` : ""}`;
+  }
+
+  // Global search: drones, owners, Locutus and `commission 3` / `case 7` / `hire 2` land on the Borg pages.
+  EXT.search = async (q) => {
+    if (!/^0x[0-9a-fA-F]{40}$/.test(q) && !/^(commission|case|hire|委託|案件|雇用)\s*[#:]?\s*\d+$/i.test(q)) return null;
+    try { return (await api("borg/search?q=" + encodeURIComponent(q))).path; } catch (_) { return null; }
+  };
+
   EXT.pages.borg = async (parts, q) => {
     style();
+    await page(parts, q);
+    // On a phone the tab strip scrolls sideways: bring the current tab into view.
+    const on = $app.querySelector(".bg-tabs a.on");
+    if (on) on.parentElement.scrollLeft = on.offsetLeft - on.parentElement.offsetLeft - 16;
+  };
+
+  async function page(parts, q) {
     const [p, a] = parts;
     if (!p) return overview();
     if (p === "drones") return drones(q);
@@ -305,6 +557,13 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
     if (p === "economy") return economy();
     if (p === "locutus") return locutus(a);
     if (p === "events") return events(q);
+    if (p === "market") return market(q);
+    if (p === "commission" && a) return commission(a);
+    if (p === "hire" && a) return hire(a);
+    if (p === "jury") return jury(q);
+    if (p === "case" && a) return juryCase(a);
+    if (p === "directives") return directives();
+    if (p === "directive" && a && parts[2]) return directiveVersion(a, parts[2]);
     $app.innerHTML = `${tabs("")}<div class="empty">${tr("沒有這個頁面", "No such page")}</div>`;
-  };
+  }
 })();

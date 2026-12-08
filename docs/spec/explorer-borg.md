@@ -1,6 +1,6 @@
 # 瀏覽器的 Borg 頁面（`/borg`）：功能與畫面規劃
 
-> 2026-12-08 草案。依據：CHAIN §3A.1（瀏覽器的 Borg 專屬頁面）、§4（協定）；目前實作 `chain/crates/borg-node/src/explorer.rs`、`explorer/borg.html`。
+> 2026-12-08 草案。依據：CHAIN §3A.1（瀏覽器的 Borg 專屬頁面）、§4（協定）；目前實作 `chain/crates/borg-node/src/explorer.rs`、`index.rs`、`explorer/borg.js`。
 > 主人決定：沿用瀏覽器主體的樣式（深淺色、上方圖示導覽、中英切換）；規劃全部頁面，分期排優先順序。
 > 畫面設計稿：Design 畫布「Borg 瀏覽器頁面」（https://claude.ai/artifact/3CbB2W2WDzXf5VokxAn6Th；第一期的總覽、drone 頁、主人頁、Locutus 與模型、經濟的桌面版，加上手機版的 drone 頁；數字取自 2026-12-08 的測試網，方括號是還沒有資料的欄位）。
 
@@ -166,8 +166,19 @@
 - 上游的 `index.html` 加擴充頁面的入口（`chain/PATCHES.md`）；導覽列多一個 Borg 圖示。
 - 驗收：`borg-node/tests/explorer_borg.rs`（開發鏈：沒開索引時列表回 503；開了以後名錄、主人、事件、經濟、Locutus 都對）；本機 devnet 以 Playwright 看過 1280 與 390 寬度的每一頁，沒有錯誤、沒有水平捲動。
 
+**第二期（2026-12-08）**
+
+- 索引（`index.rs`）：委託與雇用記下雙方（事件後以 `commissionOf`、`hireOf` 補上承接方、指定對象、雇主與 drone），案件記下陪審名單（`CaseOpened` 的 `jurors`，`JurorReplaced` 換人）與開啟的區塊；每隻 drone 記下自己的委託、雇用、坐過的案件（陪審或事件紀錄裡的案件）與最近 30 次稽核錨定；指令記下每一版，全文取自發布交易的輸入（`publishDirective`）。
+- API：`commissions?status=&party=`、`commission/<id>`、`hires`、`hire/<id>`、`cases?kind=&status=`、`case/<id>`、`directives`、`directive/<platform|drone>/<版本>`（附上一版的全文，給差異用）、`search?q=`；`drone/<地址>` 加上委託、雇用、案件、事件紀錄、錨定與主人指令。
+- **陪審投票**：案件狀態是「結案」（3）之前，`jurors[].vote` 一律是 `null`，只給 `voted`（已投票人數）；結案後才列出每位陪審的投票（§8 第 3 點，`juror_rows` 有單元測試）。鏈上的 `caseOf` 本來就公開，瀏覽器只是不顯示。
+- 頁面：委託與雇用（`/borg/market`、`/borg/commission/<id>` 有狀態流程條、`/borg/hire/<id>`）、陪審（`/borg/jury`、`/borg/case/<id>`）、指令（`/borg/directives`、`/borg/directive/…/<版本>` 逐條顯示與逐行差異）；drone 頁改成分頁：概況、委託與雇用、陪審、稽核錨定、指令。
+- 全域搜尋：上游 `index.html` 加 `EXT.search`（`chain/PATCHES.md`）。drone、主人、Locutus 的地址與「委託 3」「case 7」「hire 2」導到 Borg 頁面，其他照原本的搜尋。
+- 驗收：`explorer_borg.rs` 加上委託（含指定對象）、兩版主人指令與差異基準、案件列表、搜尋；本機以陪審情境（抽查案件結案、委託爭議 2／3 已投票）跑過 Playwright，1280 與 390 寬度的每一頁沒有錯誤、沒有水平捲動。
+
 **和規劃不同的地方**
 
 - **推論押金剩餘**：鏈上只看得到押金與已兌付；drone 已簽、Locutus 還沒兌付的憑證只有雙方知道。所以頁面顯示「押金（未兌付）」，建議撥款的「押金剩餘」用「押金 − 已兌付」（上限），押金目標用 drone 預設的 1 nanite；「推論押金快用完」的提醒先不做。要做到規劃的樣子，需要 Locutus 公開每個通道最新的憑證（付款人簽章，可以驗證）。
 - **每期結算**：結算在區塊開頭執行，記錄的 `Settled` 事件不會進任何收據，所以經濟頁的每期數字是索引第一次看到該期時記下的累計值相減；索引開始之前的期數沒有資料。要完整的歷史，協定需要把每期的結算記在狀態裡（例如 `settlementOf(epoch)`），那是共識的修改，留到下一次換協定時。
+- **案件的當事人**：協定把當事人存在狀態裡，但 `caseOf` 不回傳；委託爭議以委託連過去，其他種類先只顯示主題的雜湊。
+- **指令的舊版全文**：只有直接呼叫 `publishDirective` 的交易讀得到；經過其他合約發布的版本只顯示版本號（測試網目前都是直接呼叫）。撤回（`revokeDirective`）沒有事件，看得出來的是目前版本變成 0。
 - **主人名下的 drone** 以 `Registered` 事件的主人編號為準；換過主人（`reassignOwner`）的 drone 要等加上改派事件後才會跟著移動。

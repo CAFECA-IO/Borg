@@ -13,6 +13,14 @@
 //! - `economy`: protocol totals per epoch.
 //! - `locutus`, `locutus/<operator>`: models, Locutus and their inference channels.
 //! - `events?type=&page=`: protocol events.
+//! - `commissions?status=&party=&page=`, `commission/<id>`, `hires?page=`, `hire/<id>`: the
+//!   commission market and hires (phase 2).
+//! - `cases?kind=&status=&page=`, `case/<id>`: jury cases. Before a case closes only the number of
+//!   jurors who voted is shown, not who voted what (owner's decision 2026-12-08).
+//! - `directives`, `directive/<platform|drone>/<version>`: platform and owner directives, every
+//!   version's text and the one before it (for a diff).
+//! - `search?q=`: where a search lands on the Borg pages (a drone, owner or Locutus address,
+//!   `commission 3`, `case 7`, `hire 2`); 404 when it is not Borg's.
 //!
 //! Lists come from the Borg event index ([`crate::index`]), which runs with the explorer's address
 //! index; without it those routes answer 503.
@@ -24,6 +32,7 @@ use alloy_sol_types::SolCall;
 use borg_protocol::abi::IBorgProtocol as I;
 use borgchain_chain::Chain;
 use serde_json::{Value, json};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 const APP: &str = include_str!("explorer/borg.js");
@@ -33,6 +42,8 @@ const PER_PAGE: usize = 50;
 const HISTORY: u64 = 14;
 /// Epochs of regeneration fee the suggested funding keeps in reserve (owner's decision 2026-12-08).
 const RESERVE_EPOCHS: u64 = 7;
+/// Jury case status "closed": votes are shown from then on (`borg_protocol::jury`).
+const CASE_CLOSED: u8 = 3;
 /// Inference deposit the suggestion aims for when the drone has no channel yet (droned's default).
 const DEPOSIT_TARGET: u128 = 1_000_000_000_000_000_000;
 
@@ -210,7 +221,27 @@ fn drone(chain: &Chain, a: Address) -> Result<Value, String> {
         channels.push(channel(chain, id)?);
     }
     let summary = summary(chain, &c, a, idx.as_deref())?;
-    Ok(json!({
+    let known = idx.as_deref().and_then(|i| i.drone(&a)).unwrap_or_default();
+    let mut commissions = Vec::new();
+    for id in known.commissions.iter().rev() {
+        commissions.push(commission_row(chain, *id)?);
+    }
+    let mut hires = Vec::new();
+    for id in known.hires.iter().rev() {
+        hires.push(hire_row(chain, *id)?);
+    }
+    let mut cases = Vec::new();
+    for id in known.cases.iter().rev() {
+        let mut r = case_row(chain, *id, idx.as_deref())?;
+        // This drone's seat and, once closed, its vote.
+        r["seat"] = r["jurors"]
+            .as_array()
+            .and_then(|j| j.iter().position(|x| x["address"] == a.to_string()))
+            .map_or(Value::Null, |i| json!(i));
+        cases.push(r);
+    }
+    let own = call(chain, I::directiveCall { kind: 1, drone: a })?;
+    let mut out = json!({
         "address": a.to_string(),
         "kind": acct.kind,
         "status": acct.status,
@@ -247,7 +278,31 @@ fn drone(chain: &Chain, a: Address) -> Result<Value, String> {
         "runway": summary["runway"],
         "suggestedFunding": summary["suggestedFunding"],
         "indexed": idx.is_some(),
-    }))
+    });
+    // Phase 2 (`docs/spec/explorer-borg.md` §4.3): commissions, hires, jury, anchors, directive.
+    let versions: Vec<Value> = idx
+        .as_deref()
+        .map(|i| i.directives())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|d| d.kind == 1 && d.drone == a)
+        .map(|d| json!({ "version": d.version, "block": d.block, "time": d.time }))
+        .collect();
+    let extra = json!({
+        "commissions": commissions,
+        "hires": hires,
+        "cases": cases,
+        "incidents": incidents(&call(chain, I::incidentsOfCall { account: a })?),
+        "anchors": known.anchor_log,
+        "directive": (own.version > 0).then(|| json!({
+            "version": own.version, "block": own.blockNumber, "text": own.text,
+        })),
+        "directiveVersions": versions,
+    });
+    if let (Value::Object(o), Value::Object(x)) = (&mut out, extra) {
+        o.extend(x);
+    }
+    Ok(out)
 }
 
 fn need_index() -> Result<Arc<Index>, (u16, String)> {
@@ -494,6 +549,341 @@ fn events(query: &str, subject: Option<Address>) -> Result<Value, (u16, String)>
     Ok(json!({ "total": total, "page": p, "perPage": PER_PAGE, "events": evs }))
 }
 
+/// `incidentsOf`: 17 bytes each (kind, epoch, case).
+fn incidents(b: &[u8]) -> Vec<Value> {
+    b.chunks_exact(17)
+        .map(|x| {
+            let n =
+                |r: std::ops::Range<usize>| u64::from_be_bytes(x[r].try_into().unwrap_or([0; 8]));
+            json!({ "kind": x[0], "epoch": n(1..9), "caseId": n(9..17) })
+        })
+        .collect()
+}
+
+fn commission_row(chain: &Chain, id: u64) -> Result<Value, String> {
+    let c = call(chain, I::commissionOfCall { id })?;
+    let t = call(chain, I::commissionTimesOfCall { id })?;
+    Ok(json!({
+        "id": id,
+        "client": c.client.to_string(),
+        "provider": c.provider.to_string(),
+        "assignee": c.assignee.to_string(),
+        "reward": wei(c.reward),
+        "deposit": wei(c.deposit),
+        "status": c.status,
+        "spec": c.spec.to_string(),
+        "result": c.result.to_string(),
+        "caseId": c.caseId,
+        "awardPct": c.awardPct,
+        "posted": t.posted,
+        "deliverBlocks": t.deliverBlocks,
+        "accepted": t.accepted,
+        "delivered": t.delivered,
+        "rejected": t.rejected,
+    }))
+}
+
+fn commissions(chain: &Chain, query: &str) -> Result<Value, (u16, String)> {
+    let idx = need_index()?;
+    let want: Option<u64> = qp(query, "status").and_then(|v| v.parse().ok());
+    let party = qp(query, "party").and_then(|v| v.parse::<Address>().ok());
+    let mut rows = Vec::new();
+    for (id, r) in idx.commissions() {
+        if party.is_some_and(|p| ![r.client, r.provider, r.assignee].contains(&p)) {
+            continue;
+        }
+        let row = commission_row(chain, id).map_err(|e| (500, e))?;
+        if want.is_some_and(|w| row["status"] != w) {
+            continue;
+        }
+        rows.push(row);
+    }
+    paged(query, rows, "commissions")
+}
+
+fn paged(query: &str, rows: Vec<Value>, name: &str) -> Result<Value, (u16, String)> {
+    let total = rows.len();
+    let p = page(query);
+    let rows: Vec<Value> = rows.into_iter().skip(p * PER_PAGE).take(PER_PAGE).collect();
+    Ok(json!({ "total": total, "page": p, "perPage": PER_PAGE, name: rows }))
+}
+
+fn commission(chain: &Chain, id: u64) -> Result<Value, (u16, String)> {
+    let e = |e: String| (500, e);
+    let mut r = commission_row(chain, id).map_err(e)?;
+    if r["status"] == 0 {
+        return Err((404, "no such commission".into()));
+    }
+    let idx = index::get();
+    let case = r["caseId"].as_u64().filter(|c| *c > 0);
+    r["case"] = match case {
+        Some(c) => case_row(chain, c, idx.as_deref()).map_err(e)?,
+        None => Value::Null,
+    };
+    r["events"] = json!(
+        idx.as_deref()
+            .map(|i| i.events_of(&["CommissionPosted", "CommissionState"], "id", id))
+            .unwrap_or_default()
+    );
+    Ok(r)
+}
+
+fn hire_row(chain: &Chain, id: u64) -> Result<Value, String> {
+    let h = call(chain, I::hireOfCall { id })?;
+    let scope = call(chain, I::hireScopeOfCall { id })?;
+    Ok(json!({
+        "id": id,
+        "employer": h.employer.to_string(),
+        "drone": h.drone.to_string(),
+        "days": h.days,
+        "paid": h.paid,
+        "daily": wei(h.daily),
+        "budget": wei(h.budget),
+        "status": h.status,
+        "endAt": h.endAt,
+        "scope": scope.scope.to_string(),
+        "start": scope.start,
+    }))
+}
+
+fn hires(chain: &Chain, query: &str) -> Result<Value, (u16, String)> {
+    let idx = need_index()?;
+    let mut rows = Vec::new();
+    for (id, _) in idx.hires() {
+        rows.push(hire_row(chain, id).map_err(|e| (500, e))?);
+    }
+    paged(query, rows, "hires")
+}
+
+fn hire(chain: &Chain, id: u64) -> Result<Value, (u16, String)> {
+    let mut r = hire_row(chain, id).map_err(|e| (500, e))?;
+    if r["status"] == 0 {
+        return Err((404, "no such hire".into()));
+    }
+    r["events"] =
+        json!(index::get().map(|i| i.events_of(&["HireState"], "id", id)).unwrap_or_default());
+    Ok(r)
+}
+
+/// Jurors with their votes once the case is closed; `null` votes before (owner's decision).
+fn juror_rows(jurors: &[Address], votes: &[u8], closed: bool) -> Vec<Value> {
+    jurors
+        .iter()
+        .enumerate()
+        .map(|(i, a)| {
+            let vote = if closed { json!(votes.get(i).copied().unwrap_or(0)) } else { Value::Null };
+            json!({ "address": a.to_string(), "vote": vote })
+        })
+        .collect()
+}
+
+/// A case as the chain sees it. Before it closes, only the number of jurors who voted is shown;
+/// each juror's vote is listed once it is closed (owner's decision 2026-12-08).
+fn case_row(chain: &Chain, id: u64, idx: Option<&Index>) -> Result<Value, String> {
+    let c = call(chain, I::caseOfCall { caseId: id })?;
+    let closed = c.status == CASE_CLOSED;
+    let jurors: Vec<Address> = c.jurors.chunks_exact(20).map(Address::from_slice).collect();
+    let voted = c.votes.iter().filter(|v| **v != 0).count();
+    let refs = idx.and_then(|i| i.case(id));
+    Ok(json!({
+        "id": id,
+        "kind": c.kind,
+        "level": c.level,
+        "status": c.status,
+        "subject": c.subject.to_string(),
+        // A commission dispute's subject is the commission id.
+        "commission": (c.kind == 2).then(|| u64::from_be_bytes(c.subject.0[24..].try_into().unwrap_or([0; 8]))),
+        "jurors": juror_rows(&jurors, &c.votes, closed),
+        "voted": voted,
+        "deadline": c.deadline,
+        "outcome": c.outcome,
+        "appeal": c.appeal,
+        "finalOutcome": c.finalOutcome,
+        "openedBlock": refs.as_ref().map(|r| r.opened_block),
+        "openedTime": refs.as_ref().map(|r| r.opened_time),
+        "replaced": refs.map(|r| r.replaced.iter().map(|(a, b)| json!({
+            "recused": a.to_string(), "juror": b.to_string(),
+        })).collect::<Vec<_>>()).unwrap_or_default(),
+    }))
+}
+
+fn cases(chain: &Chain, query: &str) -> Result<Value, (u16, String)> {
+    let idx = need_index()?;
+    let kind: Option<u64> = qp(query, "kind").and_then(|v| v.parse().ok());
+    let status: Option<u64> = qp(query, "status").and_then(|v| v.parse().ok());
+    let mut rows = Vec::new();
+    for (id, r) in idx.cases() {
+        if kind.is_some_and(|k| k != r.kind as u64) {
+            continue;
+        }
+        let row = case_row(chain, id, Some(&idx)).map_err(|e| (500, e))?;
+        if status.is_some_and(|s| row["status"] != s) {
+            continue;
+        }
+        rows.push(row);
+    }
+    paged(query, rows, "cases")
+}
+
+fn case(chain: &Chain, id: u64) -> Result<Value, (u16, String)> {
+    let e = |e: String| (500, e);
+    let idx = index::get();
+    let mut r = case_row(chain, id, idx.as_deref()).map_err(e)?;
+    if r["status"] == 0 {
+        return Err((404, "no such case".into()));
+    }
+    // The lower level this case is an appeal of (the index knows the levels).
+    let mut parent = Value::Null;
+    if r["level"].as_u64().unwrap_or(1) > 1 {
+        for (pid, _) in idx.as_deref().map(Index::cases).unwrap_or_default() {
+            if call(chain, I::caseOfCall { caseId: pid }).map_err(e)?.appeal == id {
+                parent = json!(pid);
+                break;
+            }
+        }
+    }
+    r["parent"] = parent;
+    r["events"] = json!(
+        idx.as_deref()
+            .map(|i| {
+                i.events_of(
+                    &["CaseOpened", "JurorReplaced", "CaseDecided", "CaseClosed", "Incident"],
+                    "caseId",
+                    id,
+                )
+            })
+            .unwrap_or_default()
+    );
+    Ok(r)
+}
+
+fn directives(chain: &Chain) -> Result<Value, (u16, String)> {
+    let e = |e: String| (500, e);
+    let idx = need_index()?;
+    let all = idx.directives();
+    let p = call(chain, I::directiveCall { kind: 0, drone: Address::ZERO }).map_err(e)?;
+    let versions = |kind: u8, drone: Address| -> Vec<Value> {
+        all.iter()
+            .filter(|d| d.kind == kind && d.drone == drone)
+            .rev()
+            .map(|d| json!({ "version": d.version, "block": d.block, "time": d.time, "tx": d.tx.to_string(), "known": d.text.is_some() }))
+            .collect()
+    };
+    let drones: BTreeSet<Address> = all.iter().filter(|d| d.kind == 1).map(|d| d.drone).collect();
+    let mut owners = Vec::new();
+    for d in drones {
+        let cur = call(chain, I::directiveCall { kind: 1, drone: d }).map_err(e)?;
+        let v = versions(1, d);
+        owners.push(json!({
+            "drone": d.to_string(),
+            "version": cur.version,
+            "block": cur.blockNumber,
+            "versions": v.len(),
+            "latest": v.first().map(|x| x["version"].clone()),
+        }));
+    }
+    Ok(json!({
+        "platform": {
+            "version": p.version,
+            "block": p.blockNumber,
+            "text": p.text,
+            "versions": versions(0, Address::ZERO),
+        },
+        "owners": owners,
+    }))
+}
+
+/// One version's text and the version before it. A revoked directive has version 0 in state; its
+/// old versions still come from the index.
+fn directive(chain: &Chain, who: &str, version: u64) -> Result<Value, (u16, String)> {
+    let (kind, drone) = if who == "platform" { (0, Address::ZERO) } else { (1, addr(who)?) };
+    let idx = need_index()?;
+    let list: Vec<_> =
+        idx.directives().into_iter().filter(|d| d.kind == kind && d.drone == drone).collect();
+    let pos =
+        list.iter().position(|d| d.version == version).ok_or((404, "no such version".into()))?;
+    let cur = call(chain, I::directiveCall { kind, drone }).map_err(|e| (500, e))?;
+    let text = |d: &index::DirectiveVersion| {
+        d.text.clone().or_else(|| (cur.version == d.version).then(|| cur.text.clone()))
+    };
+    let d = &list[pos];
+    let prev = pos.checked_sub(1).map(|i| &list[i]);
+    Ok(json!({
+        "kind": kind,
+        "drone": (kind == 1).then(|| drone.to_string()),
+        "version": d.version,
+        "block": d.block,
+        "time": d.time,
+        "tx": d.tx.to_string(),
+        "text": text(d),
+        "current": cur.version == d.version,
+        "revoked": cur.version == 0,
+        "previous": prev.map(|p| json!({ "version": p.version, "text": text(p) })),
+    }))
+}
+
+/// Where a search lands on the Borg pages.
+fn search(chain: &Chain, query: &str) -> Result<Value, (u16, String)> {
+    let e = |e: String| (500, e);
+    let q = qp(query, "q").map(unescape).unwrap_or_default();
+    let q = q.trim();
+    let none = || Err((404, "not a Borg search".to_string()));
+    if let Ok(a) = q.parse::<Address>() {
+        if call(chain, I::accountOfCall { account: a }).map_err(e)?.kind
+            == borg_protocol::KIND_DRONE
+        {
+            return Ok(json!({ "path": format!("/borg/drone/{a}") }));
+        }
+        if call(chain, I::ownerIdOfCall { owner: a }).map_err(e)? != 0 {
+            return Ok(json!({ "path": format!("/borg/owner/{a}") }));
+        }
+        if !call(chain, I::locutusOfCall { operator: a }).map_err(e)?.stake.is_zero()
+            || locutus(chain, Some(a)).is_ok()
+        {
+            return Ok(json!({ "path": format!("/borg/locutus/{a}") }));
+        }
+        return none();
+    }
+    let lower = q.to_lowercase();
+    let (word, rest) = lower
+        .split_once(|c: char| c.is_whitespace() || c == '#' || c == ':')
+        .map(|(w, r)| (w.to_string(), r.trim_start_matches([' ', '#', ':']).to_string()))
+        .unwrap_or_default();
+    let Ok(id) = rest.trim().parse::<u64>() else { return none() };
+    let page = match word.as_str() {
+        "commission" | "委託" => "commission",
+        "case" | "案件" => "case",
+        "hire" | "雇用" => "hire",
+        _ => return none(),
+    };
+    Ok(json!({ "path": format!("/borg/{page}/{id}") }))
+}
+
+/// Percent-decoding of a query value (`+` is a space).
+fn unescape(v: &str) -> String {
+    let b = v.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        let hex = b.get(i + 1..i + 3).and_then(|h| std::str::from_utf8(h).ok());
+        match (b[i], hex.and_then(|h| u8::from_str_radix(h, 16).ok())) {
+            (b'%', Some(x)) => {
+                out.push(x);
+                i += 3;
+                continue;
+            }
+            (b'+', _) => out.push(b' '),
+            (x, _) => out.push(x),
+        }
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn num_id(s: &str) -> Result<u64, (u16, String)> {
+    s.parse().map_err(|_| (400, "not a number".to_string()))
+}
+
 fn json_response(r: Result<Value, (u16, String)>) -> Response {
     match r {
         Ok(v) => (200, "application/json", serde_json::to_vec(&v).unwrap_or_default()),
@@ -535,6 +925,15 @@ pub fn respond(chain: &Arc<Chain>, path: &str, query: &str) -> Option<Response> 
         ["locutus"] => locutus(chain, None),
         ["locutus", a] => addr(a).and_then(|a| locutus(chain, Some(a))),
         ["events"] => events(query, None),
+        ["commissions"] => commissions(chain, query),
+        ["commission", id] => num_id(id).and_then(|id| commission(chain, id)),
+        ["hires"] => hires(chain, query),
+        ["hire", id] => num_id(id).and_then(|id| hire(chain, id)),
+        ["cases"] => cases(chain, query),
+        ["case", id] => num_id(id).and_then(|id| case(chain, id)),
+        ["directives"] => directives(chain),
+        ["directive", who, v] => num_id(v).and_then(|v| directive(chain, who, v)),
+        ["search"] => search(chain, query),
         _ => Err((404, "unknown Borg API path".into())),
     };
     Some(json_response(r))
@@ -559,6 +958,31 @@ mod tests {
             suggestion(U256::from(N), U256::ZERO, (400 * N) as i128, fee, false),
             U256::ZERO
         );
+    }
+
+    #[test]
+    fn votes_stay_hidden_until_a_case_closes() {
+        let j = [Address::repeat_byte(1), Address::repeat_byte(2)];
+        let open = juror_rows(&j, &[2, 0], false);
+        assert!(open.iter().all(|r| r["vote"].is_null()));
+        let closed = juror_rows(&j, &[2, 0], true);
+        assert_eq!((closed[0]["vote"].as_u64(), closed[1]["vote"].as_u64()), (Some(2), Some(0)));
+    }
+
+    #[test]
+    fn incidents_decode_17_bytes_each() {
+        let mut b = vec![2u8];
+        b.extend_from_slice(&5u64.to_be_bytes());
+        b.extend_from_slice(&9u64.to_be_bytes());
+        assert_eq!(incidents(&b), vec![json!({ "kind": 2, "epoch": 5, "caseId": 9 })]);
+        assert!(incidents(&b[..16]).is_empty());
+    }
+
+    #[test]
+    fn query_values_are_percent_decoded() {
+        assert_eq!(unescape("%E5%A7%94%E8%A8%97%203"), "委託 3");
+        assert_eq!(unescape("case+7"), "case 7");
+        assert_eq!(unescape("100%"), "100%");
     }
 
     #[test]

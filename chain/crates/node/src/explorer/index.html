@@ -329,7 +329,7 @@ details.adv-card[open] summary { border-bottom: 1px solid var(--line); }
 </header>
 <main class="wrap" id="app"></main>
 <footer class="wrap" id="foot"></footer>
-<script>/* Borg patch: pages added by the embedding node (/ext.js registers them) */ window.EXT = { pages: {}, nav: [] };</script>
+<script>/* Borg patch: pages added by the embedding node (/ext.js registers them) */ window.EXT = { pages: {}, nav: [], search: null };</script>
 <script src="/ext.js" onerror="void 0"></script>
 <script src="/verify.js?v=__VERIFY_VERSION__"></script>
 <script>
@@ -1460,6 +1460,8 @@ async function doSearch(input) {
   const q = input.value.trim();
   if (!q) return;
   if (q.replace(/[\s-]/g, "").length === 16 && V.decodeCode(q)) { input.value = ""; nav(`/cert/${V.formatCode(V.encodeCode(V.decodeCode(q)))}`); return; }
+  // Borg patch: the embedding node's pages may claim the search first (null when not theirs).
+  if (EXT.search) { const p = await EXT.search(q).catch(() => null); if (p) { input.value = ""; nav(p); return; } }
   try {
     const r = await api("search?q=" + encodeURIComponent(q));
     if (r.kind === "cid") location.href = `/ipfs/${r.id}?format=raw`;

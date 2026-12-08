@@ -43,6 +43,7 @@
 
 | 日期 | 內容 | commit |
 |---|---|---|
+| 2026-12-08 | 瀏覽器 Borg 頁面第二期：委託與雇用、陪審（結案前只顯示已投票人數）、指令（每一版全文與差異）頁；drone 頁分成概況、委託與雇用、陪審、稽核錨定、指令；全域搜尋認得 drone、主人、Locutus 與委託、案件、雇用編號（上游 `index.html` 加 `EXT.search`） | 本次 |
 | 2026-12-08 | 瀏覽器 Borg 頁面第一期上線：三台驗證者逐台換上 `borgchain/v0.1.0-9a3389d`（舊版留 `bin/borg-chain.prev-c050`），Caloud 跟隨節點換 c051；https://borg-explorer.caloud.tw/borg 可用，瀏覽器列出的節點全是 9a3389d | 本次 |
 | 2026-12-08 | 瀏覽器 Borg 頁面第一期：Borg 事件索引（跟地址索引同一個開關）、`/api/borg/*`、總覽、drone 名錄與 drone 頁、主人頁（建議撥款與算法）、經濟、Locutus 與模型；頁面併進瀏覽器主體（`/ext.js`，上游 `index.html` 加擴充入口） | 本次 |
 | 2026-12-08 | 規劃瀏覽器的 Borg 頁面（`docs/spec/explorer-borg.md`）：併入瀏覽器主體的樣式與導覽；總覽、drone 名錄與 drone 頁、主人頁、經濟、Locutus 與模型、委託、陪審、指令，分三期；需要 Borg 事件索引與新的 `/api/borg/*`；畫面設計稿在 Design 畫布；主人決定：事件索引跟地址索引同一個開關、主人頁顯示建議撥款額並附算法、陪審投票結案前只顯示已投票人數 | 本次 |

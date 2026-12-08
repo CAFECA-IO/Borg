@@ -27,7 +27,7 @@
 | 簽交易、RLP | `Tx1559`、`rlp_*`、`address_of`、`keccak` | `borg-chain` |
 | `borg_*` RPC 伺服器與用戶端、簽章與角色 | `Server`、`Client`、`Auth`、`Role`、`NonceGuard` | `borg-rpc` |
 | libp2p 上的 RPC | `P2pServer`、`P2pRequest` | `borg-rpc::p2p` |
-| Borg 事件索引（協定事件 → drone、主人、通道、事件列表；每期累計值） | `Index`、`index::start`、`index::get` | `chain/crates/borg-node`（`index.rs`） |
+| Borg 事件索引（協定事件 → drone、主人、通道、委託、雇用、案件與陪審、指令每一版、稽核錨定、事件列表；每期累計值） | `Index`、`index::start`、`index::get`、`Index::events_of` | `chain/crates/borg-node`（`index.rs`） |
 | 對外的 HTTP 入口（簽章的 JSON-RPC，只收指定角色） | `Server::serve_http`、`Role::parse` | `borg-rpc` |
 | 解析模型的行動 | `ModelAction`、`action_schema` | `borg-mind::action` |
 | 經驗條目（試用、升級、期限、重測、上下文段落） | `experience::Entry`、`context_section` | `borg-mind::experience` |
@@ -102,7 +102,7 @@
 | 隨機信標（發分片、組合、驗證） | `beacon::deal` 等 | `borg-protocol/src/beacon.rs` |
 | 收錄回執 | `inclusion` | `borg-protocol/src/inclusion.rs` |
 | 主人撥款與提領的累計 | `fundingOf`、`add_funding` | `borg-protocol/src/lib.rs` |
-| 內建瀏覽器的 Borg 頁面與 API（drone 頁、協定狀態） | `explorer::install`、`respond`；協定檢視 `sidecar::view` | `borg-node/src/explorer.rs` |
+| 內建瀏覽器的 Borg 頁面與 API（總覽、drone、主人、經濟、Locutus、委託與雇用、陪審、指令、搜尋） | `explorer::install`、`respond`；協定檢視 `sidecar::view`；頁面 `explorer/borg.js` | `borg-node/src/explorer.rs` |
 | 金鑰託管 | `escrow` | `borg-protocol/src/escrow.rs` |
 | 結算、身份獎勵、發行與分配、暫停 | `economy`（`TRAINING_POOL`、`SUBSIDY_POOL`、`add_score`） | `borg-protocol/src/economy.rs` |
 | 陪審案件、抽籤與迴避補位、good standing、conflict、incidents、ask／bad_faith | `jury::open`、`draw`、`good_standing`、`conflict`、`add_incident` | `borg-protocol/src/jury.rs` |

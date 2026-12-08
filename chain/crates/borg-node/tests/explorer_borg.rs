@@ -1,10 +1,11 @@
 //! The explorer's Borg API (`docs/spec/explorer-borg.md` phase 1) on a development chain: the event
 //! index finds registered drones and their owner, the overview counts them, and the drone, owner,
-//! Locutus and economy routes answer from the head state.
+//! Locutus and economy routes answer from the head state. Phase 2: commissions, owner directives
+//! (every version's text and a diff base), cases and the global search.
 
 mod common;
 
-use alloy_primitives::{Address, B256};
+use alloy_primitives::{Address, B256, U256, keccak256};
 use borg_node::GenesisArgs;
 use borg_protocol::abi::IBorgProtocol as I;
 use common::*;
@@ -82,6 +83,98 @@ fn borg_api_lists_drones_owners_and_events() {
     let (code, e) = get(&n, "/api/borg/economy");
     assert_eq!(code, 200);
     assert_eq!(e["epochs"].as_array().unwrap().len(), 1, "the epoch the index first saw");
+
+    // Phase 2. A commission from one drone to the other, and two versions of an owner directive.
+    let (client, provider) = (&drones[0], &drones[1]);
+    for k in [client.address(), owner.address()] {
+        n.exec(&platform(), k, nanite(800), vec![], false).unwrap();
+    }
+    let post = I::postCommissionCall {
+        spec: keccak256(b"spec"),
+        reward: nanite(5),
+        deposit: U256::MAX,
+        assignee: provider.address(),
+        deliverBlocks: 50,
+        humans: false,
+    };
+    assert!(n.proto(client, post, false).unwrap(), "post a commission");
+    for (v, text) in
+        [(1u64, "1. be useful\n2. be honest"), (2, "1. be useful\n2. be honest\n3. be kind")]
+    {
+        let c = I::publishDirectiveCall {
+            kind: 1,
+            drone: client.address(),
+            version: v,
+            text: text.into(),
+        };
+        assert!(n.proto(&owner, c, false).unwrap(), "owner directive v{v}");
+    }
+    for _ in 0..200 {
+        if idx.height() >= n.head() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    // The index looks the parties up after it applies the events: wait for the provider too.
+    for _ in 0..100 {
+        if get(&n, &format!("/api/borg/commissions?party={}", provider.address())).1["total"] == 1 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+
+    let (code, list) = get(&n, "/api/borg/commissions");
+    assert_eq!((code, list["total"].as_u64()), (200, Some(1)));
+    let (_, list) = get(&n, &format!("/api/borg/commissions?party={}", provider.address()));
+    assert_eq!(list["total"], 1, "the assignee is a party");
+    let (_, list) = get(&n, "/api/borg/commissions?status=4");
+    assert_eq!(list["total"], 0);
+    let (code, c) = get(&n, "/api/borg/commission/1");
+    assert_eq!(
+        (code, c["status"].as_u64(), c["reward"].as_str()),
+        (200, Some(1), Some(nanite(5).to_string().as_str()))
+    );
+    assert_eq!(c["events"].as_array().unwrap().len(), 1, "posted");
+    assert_eq!(get(&n, "/api/borg/commission/9").0, 404);
+    let (_, d) = get(&n, &format!("/api/borg/drone/{}", provider.address()));
+    assert_eq!(d["commissions"].as_array().unwrap().len(), 1);
+
+    let (code, ds) = get(&n, "/api/borg/directives");
+    assert_eq!(code, 200);
+    assert_eq!(ds["platform"]["version"], 1);
+    assert_eq!(ds["owners"][0]["version"], 2);
+    let (code, v) = get(&n, &format!("/api/borg/directive/{}/2", client.address()));
+    assert_eq!(code, 200);
+    assert_eq!(v["text"], "1. be useful\n2. be honest\n3. be kind");
+    assert_eq!(
+        v["previous"]["text"], "1. be useful\n2. be honest",
+        "an old version's text from its transaction"
+    );
+    assert_eq!(v["current"], true);
+    let (_, v) = get(&n, "/api/borg/directive/platform/1");
+    assert!(v["text"].as_str().unwrap().contains("platform"));
+    let (_, d) = get(&n, &format!("/api/borg/drone/{}", client.address()));
+    assert_eq!(
+        (d["directive"]["version"].as_u64(), d["directiveVersions"].as_array().unwrap().len()),
+        (Some(2), 2)
+    );
+
+    let (code, cs) = get(&n, "/api/borg/cases");
+    assert_eq!((code, cs["total"].as_u64()), (200, Some(0)));
+    assert_eq!(get(&n, "/api/borg/case/1").0, 404);
+    let (_, h) = get(&n, "/api/borg/hires");
+    assert_eq!(h["total"], 0);
+
+    // The global search lands drones, owners and numbered items on the Borg pages.
+    let (_, r) = get(&n, &format!("/api/borg/search?q={}", client.address()));
+    assert_eq!(r["path"], format!("/borg/drone/{}", client.address()));
+    let (_, r) = get(&n, &format!("/api/borg/search?q={}", owner.address()));
+    assert_eq!(r["path"], format!("/borg/owner/{}", owner.address()));
+    let (_, r) = get(&n, "/api/borg/search?q=%E5%A7%94%E8%A8%97%201");
+    assert_eq!(r["path"], "/borg/commission/1");
+    assert_eq!(get(&n, "/api/borg/search?q=case%23%207").1["path"], "/borg/case/7");
+    assert_eq!(get(&n, &format!("/api/borg/search?q={}", Address::repeat_byte(3))).0, 404);
+    assert_eq!(get(&n, "/api/borg/search?q=hello").0, 404);
 
     // Pages under /borg answer with the explorer's page; the app script is served at /ext.js.
     let (code, ctype, body) = borg_node::explorer::respond(&n.chain, "/borg/drones", "").unwrap();

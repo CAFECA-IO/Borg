@@ -9,9 +9,15 @@
 //!   settlement runs at the start of a block, outside any transaction, and leaves no receipt log.
 //! - A reorganisation below the indexed head (the hash at the last indexed height changed) clears
 //!   the index and scans again.
-//! - `Anchored` events are only counted (a drone anchors every 12 heartbeats).
+//! - `Anchored` events are not listed with the others (a drone anchors every 12 heartbeats): each
+//!   drone keeps a count and its last [`ANCHORS_KEPT`] anchors.
+//! - Commissions, hires and cases are listed with their parties (from `commissionOf` and `hireOf`
+//!   when an event names them, and the jurors from `CaseOpened`), so a drone's page can list them.
+//! - Directive texts are only in state for the current version; the index keeps every version's
+//!   text from the publishing transaction's input (`publishDirective`), for the history and diffs.
 
 use crate::sidecar::view;
+use alloy_consensus::Transaction as _;
 use alloy_primitives::{Address, B256, U256};
 use alloy_sol_types::{SolCall, SolEventInterface};
 use borg_protocol::abi::IBorgProtocol::{self as I, IBorgProtocolEvents as E};
@@ -29,6 +35,8 @@ pub const MAX_EVENTS: usize = 100_000;
 const POLL: Duration = Duration::from_secs(3);
 /// Blocks read per step while catching up.
 const STEP: u64 = 500;
+/// Anchors kept per drone for its timeline.
+pub const ANCHORS_KEPT: usize = 30;
 
 /// One protocol event.
 #[derive(Clone, Debug, Serialize)]
@@ -51,9 +59,67 @@ pub struct Drone {
     pub owner_id: u64,
     pub activated_epoch: Option<u64>,
     pub anchors: u64,
+    /// The last [`ANCHORS_KEPT`] anchors, oldest first.
+    pub anchor_log: std::collections::VecDeque<Anchor>,
     pub channels: BTreeSet<u64>,
+    /// Commissions it posted, took or was assigned.
     pub commissions: BTreeSet<u64>,
+    /// Cases it sat on as a juror, or that an incident of its names.
     pub cases: BTreeSet<u64>,
+    /// Hires it works under.
+    pub hires: BTreeSet<u64>,
+}
+
+/// One audit anchor of a drone.
+#[derive(Clone, Debug, Serialize)]
+pub struct Anchor {
+    pub block: u64,
+    pub time: u64,
+    pub head: B256,
+    pub events: u64,
+}
+
+/// Parties of a commission (`commissionOf`, refreshed when an event names it).
+#[derive(Clone, Copy, Debug, Default, Serialize)]
+pub struct CommissionRefs {
+    pub client: Address,
+    pub provider: Address,
+    pub assignee: Address,
+    pub posted_block: u64,
+}
+
+/// Employer and drone of a hire.
+#[derive(Clone, Copy, Debug, Default, Serialize)]
+pub struct HireRefs {
+    pub employer: Address,
+    pub drone: Address,
+}
+
+/// A case as opened, with its jurors (replacements applied).
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct CaseRefs {
+    pub kind: u8,
+    pub level: u8,
+    pub subject: B256,
+    pub opened_block: u64,
+    pub opened_time: u64,
+    pub jurors: Vec<Address>,
+    /// (recused, replacement) in order.
+    pub replaced: Vec<(Address, Address)>,
+}
+
+/// One published directive version. `text` is `None` when the publishing transaction could not be
+/// read as a direct `publishDirective` call.
+#[derive(Clone, Debug, Serialize)]
+pub struct DirectiveVersion {
+    pub kind: u8,
+    /// Zero for the platform directive.
+    pub drone: Address,
+    pub version: u64,
+    pub block: u64,
+    pub time: u64,
+    pub tx: B256,
+    pub text: Option<String>,
 }
 
 /// Protocol totals at the first block the index saw in an epoch.
@@ -80,10 +146,19 @@ struct State {
     /// Events dropped from the front (so paging stays stable).
     dropped: u64,
     channels: BTreeMap<u64, ChannelRefs>,
-    commissions: BTreeSet<u64>,
-    cases: BTreeSet<u64>,
-    hires: BTreeSet<u64>,
+    commissions: BTreeMap<u64, CommissionRefs>,
+    cases: BTreeMap<u64, CaseRefs>,
+    hires: BTreeMap<u64, HireRefs>,
+    directives: Vec<DirectiveVersion>,
     epochs: BTreeMap<u64, EpochSnapshot>,
+}
+
+/// What an event asks the index to look up in state after it is applied.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Refresh {
+    Channel(u64),
+    Commission(u64),
+    Hire(u64),
 }
 
 /// Payer and operator of a channel, filled from `channelOf` when the index first sees it.
@@ -191,13 +266,20 @@ impl Index {
             hash = h.hash_slow();
             let receipts = r.receipts(n).map_err(|e| e.to_string())?.unwrap_or_default();
             for (i, rc) in receipts.iter().enumerate() {
-                let tx = block.transactions.get(i).map(|t| *t.tx_hash()).unwrap_or_default();
+                let t = block.transactions.get(i);
+                let tx = t.map(|t| *t.tx_hash()).unwrap_or_default();
                 for log in rc.logs() {
                     if log.address != borg_protocol::PROTOCOL {
                         continue;
                     }
                     if let Ok(ev) = E::decode_raw_log(log.topics(), &log.data.data) {
-                        found.push((n, h.timestamp, tx, ev));
+                        let text = match &ev {
+                            E::DirectivePublished(d) => {
+                                t.and_then(|t| directive_text(t.input(), d))
+                            }
+                            _ => None,
+                        };
+                        found.push((n, h.timestamp, tx, ev, text));
                     }
                 }
             }
@@ -207,24 +289,53 @@ impl Index {
         if end >= head {
             self.snapshot(chain, head)?;
         }
-        let new_channels: Vec<u64> = {
+        let refresh: Vec<Refresh> = {
             let mut s = self.state.write().map_err(|e| e.to_string())?;
-            let mut added = Vec::new();
-            for (n, time, tx, ev) in found {
-                if let Some(id) = s.apply(n, time, tx, ev) {
-                    added.push(id);
+            let mut todo = Vec::new();
+            for (n, time, tx, ev, text) in found {
+                for r in s.apply(n, time, tx, ev, text) {
+                    if !todo.contains(&r) {
+                        todo.push(r);
+                    }
                 }
             }
             s.next = end + 1;
             s.last_hash = hash;
-            added
+            todo
         };
-        for id in new_channels {
-            if let Ok(c) = call(chain, I::channelOfCall { id }) {
-                let mut s = self.state.write().map_err(|e| e.to_string())?;
-                s.channels.insert(id, ChannelRefs { payer: c.payer, operator: c.operator });
-                if let Some(d) = s.drones.get_mut(&c.payer) {
-                    d.channels.insert(id);
+        // Parties are looked up at the head, outside the lock (they only change by later events,
+        // which refresh them again).
+        for r in refresh {
+            match r {
+                Refresh::Channel(id) => {
+                    if let Ok(c) = call(chain, I::channelOfCall { id }) {
+                        let mut s = self.state.write().map_err(|e| e.to_string())?;
+                        s.channels.insert(id, ChannelRefs { payer: c.payer, operator: c.operator });
+                        if let Some(d) = s.drones.get_mut(&c.payer) {
+                            d.channels.insert(id);
+                        }
+                    }
+                }
+                Refresh::Commission(id) => {
+                    if let Ok(c) = call(chain, I::commissionOfCall { id }) {
+                        let mut s = self.state.write().map_err(|e| e.to_string())?;
+                        let e = s.commissions.entry(id).or_default();
+                        (e.client, e.provider, e.assignee) = (c.client, c.provider, c.assignee);
+                        for a in [c.client, c.provider, c.assignee] {
+                            if let Some(d) = s.drones.get_mut(&a) {
+                                d.commissions.insert(id);
+                            }
+                        }
+                    }
+                }
+                Refresh::Hire(id) => {
+                    if let Ok(h) = call(chain, I::hireOfCall { id }) {
+                        let mut s = self.state.write().map_err(|e| e.to_string())?;
+                        s.hires.insert(id, HireRefs { employer: h.employer, drone: h.drone });
+                        if let Some(d) = s.drones.get_mut(&h.drone) {
+                            d.hires.insert(id);
+                        }
+                    }
                 }
             }
         }
@@ -302,6 +413,39 @@ impl Index {
         self.state.read().map(|s| s.epochs.values().cloned().collect()).unwrap_or_default()
     }
 
+    /// Commissions, newest first.
+    pub fn commissions(&self) -> Vec<(u64, CommissionRefs)> {
+        self.state
+            .read()
+            .map(|s| s.commissions.iter().rev().map(|(i, c)| (*i, *c)).collect())
+            .unwrap_or_default()
+    }
+
+    /// Hires, newest first.
+    pub fn hires(&self) -> Vec<(u64, HireRefs)> {
+        self.state
+            .read()
+            .map(|s| s.hires.iter().rev().map(|(i, h)| (*i, *h)).collect())
+            .unwrap_or_default()
+    }
+
+    /// Cases, newest first.
+    pub fn cases(&self) -> Vec<(u64, CaseRefs)> {
+        self.state
+            .read()
+            .map(|s| s.cases.iter().rev().map(|(i, c)| (*i, c.clone())).collect())
+            .unwrap_or_default()
+    }
+
+    pub fn case(&self, id: u64) -> Option<CaseRefs> {
+        self.state.read().ok().and_then(|s| s.cases.get(&id).cloned())
+    }
+
+    /// Every directive version seen, oldest first.
+    pub fn directives(&self) -> Vec<DirectiveVersion> {
+        self.state.read().map(|s| s.directives.clone()).unwrap_or_default()
+    }
+
     /// Counts: commissions, cases, hires seen.
     pub fn counts(&self) -> (usize, usize, usize) {
         self.state
@@ -318,16 +462,35 @@ impl Index {
         page: usize,
         per_page: usize,
     ) -> (Vec<Event>, usize) {
+        self.events_where(kinds, page, per_page, |e| subject.is_none() || e.subject == subject)
+    }
+
+    /// Events of some kinds whose `data[key]` is `id` (a commission, case, hire or channel), newest
+    /// first.
+    pub fn events_of(&self, kinds: &[&str], key: &str, id: u64) -> Vec<Event> {
+        self.events_where(kinds, 0, usize::MAX, |e| e.data[key].as_u64() == Some(id)).0
+    }
+
+    fn events_where(
+        &self,
+        kinds: &[&str],
+        page: usize,
+        per_page: usize,
+        keep: impl Fn(&Event) -> bool,
+    ) -> (Vec<Event>, usize) {
         let Ok(s) = self.state.read() else { return (Vec::new(), 0) };
         let all: Vec<&Event> = s
             .events
             .iter()
             .rev()
             .filter(|e| kinds.is_empty() || kinds.contains(&e.kind))
-            .filter(|e| subject.is_none() || e.subject == subject)
+            .filter(|e| keep(e))
             .collect();
         let total = all.len();
-        (all.into_iter().skip(page * per_page).take(per_page).cloned().collect(), total)
+        (
+            all.into_iter().skip(page.saturating_mul(per_page)).take(per_page).cloned().collect(),
+            total,
+        )
     }
 }
 
@@ -335,10 +498,29 @@ fn w(v: U256) -> Value {
     Value::String(v.to_string())
 }
 
+/// The text of a directive version from the publishing transaction, when it is a direct
+/// `publishDirective` call with the event's kind, drone and version.
+fn directive_text(input: &[u8], d: &I::DirectivePublished) -> Option<String> {
+    let c = I::publishDirectiveCall::abi_decode(input).ok()?;
+    (c.kind == d.kind && c.drone == d.drone && c.version == d.version).then_some(c.text)
+}
+
+/// Jurors packed as 20-byte addresses (`CaseOpened.jurors`).
+fn jurors(b: &[u8]) -> Vec<Address> {
+    b.chunks_exact(20).map(Address::from_slice).collect()
+}
+
 impl State {
-    /// Applies one event; returns a channel id the index has not seen yet.
-    fn apply(&mut self, block: u64, time: u64, tx: B256, ev: E) -> Option<u64> {
-        let mut new_channel = None;
+    /// Applies one event; returns what to look up in state afterwards.
+    fn apply(
+        &mut self,
+        block: u64,
+        time: u64,
+        tx: B256,
+        ev: E,
+        text: Option<String>,
+    ) -> Vec<Refresh> {
+        let mut refresh = Vec::new();
         let (kind, subject, data): (&'static str, Option<Address>, Value) = match ev {
             E::Registered(e) => {
                 let d = self.drones.entry(e.drone).or_default();
@@ -351,14 +533,30 @@ impl State {
                 ("Activated", Some(e.drone), json!({ "epoch": e.epoch }))
             }
             E::Anchored(e) => {
-                self.drones.entry(e.drone).or_default().anchors += 1;
-                return None;
+                let d = self.drones.entry(e.drone).or_default();
+                d.anchors += 1;
+                d.anchor_log.push_back(Anchor { block, time, head: e.head, events: e.events });
+                if d.anchor_log.len() > ANCHORS_KEPT {
+                    d.anchor_log.pop_front();
+                }
+                return refresh;
             }
-            E::DirectivePublished(e) => (
-                "DirectivePublished",
-                (e.drone != Address::ZERO).then_some(e.drone),
-                json!({ "kind": e.kind, "version": e.version }),
-            ),
+            E::DirectivePublished(e) => {
+                self.directives.push(DirectiveVersion {
+                    kind: e.kind,
+                    drone: e.drone,
+                    version: e.version,
+                    block,
+                    time,
+                    tx,
+                    text,
+                });
+                (
+                    "DirectivePublished",
+                    (e.drone != Address::ZERO).then_some(e.drone),
+                    json!({ "kind": e.kind, "version": e.version }),
+                )
+            }
             E::Settled(e) => (
                 "Settled",
                 None,
@@ -366,18 +564,46 @@ impl State {
             ),
             E::Paused(e) => ("Paused", Some(e.drone), json!({ "until": e.until })),
             E::CaseOpened(e) => {
-                self.cases.insert(e.caseId);
+                let jurors = jurors(&e.jurors);
+                for j in &jurors {
+                    if let Some(d) = self.drones.get_mut(j) {
+                        d.cases.insert(e.caseId);
+                    }
+                }
+                self.cases.insert(
+                    e.caseId,
+                    CaseRefs {
+                        kind: e.kind,
+                        level: e.level,
+                        subject: e.subject,
+                        opened_block: block,
+                        opened_time: time,
+                        jurors,
+                        replaced: Vec::new(),
+                    },
+                );
                 (
                     "CaseOpened",
                     None,
                     json!({ "caseId": e.caseId, "kind": e.kind, "level": e.level }),
                 )
             }
-            E::JurorReplaced(e) => (
-                "JurorReplaced",
-                None,
-                json!({ "caseId": e.caseId, "recused": e.recused.to_string(), "juror": e.juror.to_string() }),
-            ),
+            E::JurorReplaced(e) => {
+                if let Some(c) = self.cases.get_mut(&e.caseId) {
+                    for j in c.jurors.iter_mut().filter(|j| **j == e.recused) {
+                        *j = e.juror;
+                    }
+                    c.replaced.push((e.recused, e.juror));
+                }
+                if let Some(d) = self.drones.get_mut(&e.juror) {
+                    d.cases.insert(e.caseId);
+                }
+                (
+                    "JurorReplaced",
+                    None,
+                    json!({ "caseId": e.caseId, "recused": e.recused.to_string(), "juror": e.juror.to_string() }),
+                )
+            }
             // Votes are not shown before a case closes (owner's decision 2026-12-08): only the outcome.
             E::CaseDecided(e) => {
                 ("CaseDecided", None, json!({ "caseId": e.caseId, "outcome": e.outcome }))
@@ -385,16 +611,29 @@ impl State {
             E::CaseClosed(e) => {
                 ("CaseClosed", None, json!({ "caseId": e.caseId, "outcome": e.outcome }))
             }
-            E::Incident(e) => (
-                "Incident",
-                Some(e.account),
-                json!({ "kind": e.kind, "caseId": e.caseId, "review": e.review }),
-            ),
-            E::CommissionPosted(e) => {
-                self.commissions.insert(e.id);
-                if let Some(d) = self.drones.get_mut(&e.client) {
-                    d.commissions.insert(e.id);
+            E::Incident(e) => {
+                if e.caseId != 0
+                    && let Some(d) = self.drones.get_mut(&e.account)
+                {
+                    d.cases.insert(e.caseId);
                 }
+                (
+                    "Incident",
+                    Some(e.account),
+                    json!({ "kind": e.kind, "caseId": e.caseId, "review": e.review }),
+                )
+            }
+            E::CommissionPosted(e) => {
+                let c = self.commissions.entry(e.id).or_default();
+                c.client = e.client;
+                c.assignee = e.assignee;
+                c.posted_block = block;
+                for a in [e.client, e.assignee] {
+                    if let Some(d) = self.drones.get_mut(&a) {
+                        d.commissions.insert(e.id);
+                    }
+                }
+                refresh.push(Refresh::Commission(e.id));
                 (
                     "CommissionPosted",
                     Some(e.client),
@@ -402,12 +641,14 @@ impl State {
                 )
             }
             E::CommissionState(e) => {
+                self.commissions.entry(e.id).or_default();
+                refresh.push(Refresh::Commission(e.id));
                 ("CommissionState", None, json!({ "id": e.id, "status": e.status }))
             }
             E::ChannelState(e) => {
                 if let std::collections::btree_map::Entry::Vacant(v) = self.channels.entry(e.id) {
                     v.insert(ChannelRefs::default());
-                    new_channel = Some(e.id);
+                    refresh.push(Refresh::Channel(e.id));
                 }
                 ("ChannelState", None, json!({ "id": e.id, "status": e.status }))
             }
@@ -424,30 +665,36 @@ impl State {
                 ("RemovalNotified", Some(e.drone), json!({ "epoch": e.epoch }))
             }
             E::HireState(e) => {
-                self.hires.insert(e.id);
+                if let std::collections::btree_map::Entry::Vacant(v) = self.hires.entry(e.id) {
+                    v.insert(HireRefs::default());
+                    refresh.push(Refresh::Hire(e.id));
+                }
                 ("HireState", None, json!({ "id": e.id, "status": e.status }))
             }
             E::KeyRotated(e) => {
                 ("KeyRotated", Some(e.account), json!({ "newKey": e.newKey.to_string() }))
             }
             // Vinculum, beacon, frontier, recovery and device events: phase 3 of the plan.
-            _ => return None,
+            _ => return refresh,
         };
-        // Events about a channel or a commission belong to its payer or client too.
-        let subject = subject.or_else(|| match kind {
-            "ChannelState" | "Redeemed" => data["id"]
-                .as_u64()
-                .and_then(|id| self.channels.get(&id))
-                .map(|c| c.payer)
-                .filter(|a| *a != Address::ZERO),
-            _ => None,
-        });
+        // Events about a channel, a commission or a hire belong to its payer, client or drone too.
+        let id = data["id"].as_u64();
+        let subject = subject
+            .or_else(|| match kind {
+                "ChannelState" | "Redeemed" => {
+                    id.and_then(|id| self.channels.get(&id)).map(|c| c.payer)
+                }
+                "CommissionState" => id.and_then(|id| self.commissions.get(&id)).map(|c| c.client),
+                "HireState" => id.and_then(|id| self.hires.get(&id)).map(|h| h.drone),
+                _ => None,
+            })
+            .filter(|a| *a != Address::ZERO);
         self.events.push_back(Event { block, time, tx, kind, subject, data });
         if self.events.len() > MAX_EVENTS {
             self.events.pop_front();
             self.dropped += 1;
         }
-        new_channel
+        refresh
     }
 }
 
@@ -459,44 +706,110 @@ mod tests {
         Address::repeat_byte(n)
     }
 
+    fn ap(s: &mut State, block: u64, ev: E) -> Vec<Refresh> {
+        s.apply(block, block * 10, B256::ZERO, ev, None)
+    }
+
     #[test]
     fn events_build_drones_channels_and_counts() {
         let mut s = State::default();
-        s.apply(1, 10, B256::ZERO, E::Registered(I::Registered { drone: a(1), ownerId: 7 }));
-        s.apply(2, 20, B256::ZERO, E::Activated(I::Activated { drone: a(1), epoch: 0 }));
+        ap(&mut s, 1, E::Registered(I::Registered { drone: a(1), ownerId: 7 }));
+        ap(&mut s, 2, E::Activated(I::Activated { drone: a(1), epoch: 0 }));
         for _ in 0..3 {
-            s.apply(
-                3,
-                30,
-                B256::ZERO,
-                E::Anchored(I::Anchored { drone: a(1), head: B256::ZERO, events: 1 }),
-            );
+            ap(&mut s, 3, E::Anchored(I::Anchored { drone: a(1), head: B256::ZERO, events: 1 }));
         }
-        let id = s.apply(4, 40, B256::ZERO, E::ChannelState(I::ChannelState { id: 5, status: 1 }));
-        assert_eq!(id, Some(5));
+        let r = ap(&mut s, 4, E::ChannelState(I::ChannelState { id: 5, status: 1 }));
+        assert_eq!(r, vec![Refresh::Channel(5)]);
         // the same channel again is not new
-        assert_eq!(
-            s.apply(5, 50, B256::ZERO, E::ChannelState(I::ChannelState { id: 5, status: 1 })),
-            None
-        );
+        assert!(ap(&mut s, 5, E::ChannelState(I::ChannelState { id: 5, status: 1 })).is_empty());
         let d = &s.drones[&a(1)];
-        assert_eq!((d.owner_id, d.activated_epoch, d.anchors), (7, Some(0), 3));
-        // anchors are counted, not listed
+        assert_eq!(
+            (d.owner_id, d.activated_epoch, d.anchors, d.anchor_log.len()),
+            (7, Some(0), 3, 3)
+        );
+        // anchors are kept on the drone, not listed with the events
         assert_eq!(s.events.iter().filter(|e| e.kind == "Anchored").count(), 0);
         assert_eq!(s.events.len(), 4);
-        s.apply(
-            6,
-            60,
-            B256::ZERO,
+    }
+
+    #[test]
+    fn cases_list_their_jurors_and_replacements() {
+        let mut s = State::default();
+        for n in 1..=4 {
+            ap(&mut s, 1, E::Registered(I::Registered { drone: a(n), ownerId: 1 }));
+        }
+        let packed: Vec<u8> = [a(1), a(2), a(3)].iter().flat_map(|x| x.0).collect();
+        ap(
+            &mut s,
+            2,
             E::CaseOpened(I::CaseOpened {
                 caseId: 2,
                 kind: 1,
                 subject: B256::ZERO,
                 level: 1,
-                jurors: Default::default(),
+                jurors: packed.into(),
             }),
         );
-        assert!(s.cases.contains(&2));
+        ap(&mut s, 3, E::JurorReplaced(I::JurorReplaced { caseId: 2, recused: a(2), juror: a(4) }));
+        let c = &s.cases[&2];
+        assert_eq!(c.jurors, vec![a(1), a(4), a(3)]);
+        assert_eq!(c.replaced, vec![(a(2), a(4))]);
+        // the recused juror keeps the case in its history; the replacement gets it
+        assert!(s.drones[&a(2)].cases.contains(&2) && s.drones[&a(4)].cases.contains(&2));
+    }
+
+    #[test]
+    fn commissions_hires_and_directives_are_listed() {
+        let mut s = State::default();
+        ap(&mut s, 1, E::Registered(I::Registered { drone: a(1), ownerId: 1 }));
+        let r = ap(
+            &mut s,
+            2,
+            E::CommissionPosted(I::CommissionPosted {
+                id: 3,
+                client: a(1),
+                reward: U256::from(5),
+                assignee: Address::ZERO,
+            }),
+        );
+        assert_eq!(r, vec![Refresh::Commission(3)]);
+        assert!(s.drones[&a(1)].commissions.contains(&3));
+        assert_eq!(
+            ap(&mut s, 3, E::CommissionState(I::CommissionState { id: 3, status: 2 })),
+            vec![Refresh::Commission(3)]
+        );
+        // a state change belongs to the client
+        assert_eq!(s.events.back().unwrap().subject, Some(a(1)));
+        assert_eq!(
+            ap(&mut s, 4, E::HireState(I::HireState { id: 1, status: 1 })),
+            vec![Refresh::Hire(1)]
+        );
+        s.apply(
+            5,
+            50,
+            B256::ZERO,
+            E::DirectivePublished(I::DirectivePublished {
+                kind: 0,
+                drone: Address::ZERO,
+                version: 2,
+            }),
+            Some("be useful".into()),
+        );
+        assert_eq!(s.directives[0].text.as_deref(), Some("be useful"));
+        assert_eq!(s.commissions.len(), 1);
+        assert_eq!(s.hires.len(), 1);
+    }
+
+    #[test]
+    fn directive_text_comes_from_a_matching_call() {
+        let ev = I::DirectivePublished { kind: 1, drone: a(1), version: 4 };
+        let call = |version| {
+            I::publishDirectiveCall { kind: 1, drone: a(1), version, text: "rule".into() }
+                .abi_encode()
+        };
+        assert_eq!(directive_text(&call(4), &ev).as_deref(), Some("rule"));
+        assert_eq!(directive_text(&call(3), &ev), None);
+        assert_eq!(directive_text(&[1, 2, 3], &ev), None);
     }
 
     #[test]
@@ -510,17 +823,27 @@ mod tests {
                     0,
                     B256::ZERO,
                     E::Registered(I::Registered { drone: a(i + 1), ownerId: 1 }),
+                    None,
                 );
             }
-            s.apply(9, 0, B256::ZERO, E::Paused(I::Paused { drone: a(2), until: 4 }));
+            s.apply(9, 0, B256::ZERO, E::Paused(I::Paused { drone: a(2), until: 4 }), None);
+            s.apply(
+                10,
+                0,
+                B256::ZERO,
+                E::CommissionState(I::CommissionState { id: 8, status: 2 }),
+                None,
+            );
         }
         let (evs, total) = idx.events(&[], None, 0, 2);
-        assert_eq!((total, evs[0].kind, evs[1].block), (6, "Paused", 4));
+        assert_eq!((total, evs[0].kind, evs[1].block), (7, "CommissionState", 9));
         let (evs, total) = idx.events(&["Registered"], None, 1, 2);
         assert_eq!((total, evs[0].block), (5, 2));
         let (_, total) = idx.events(&[], Some(a(2)), 0, 10);
         assert_eq!(total, 2);
         assert_eq!(idx.drones_of_owner(1).len(), 5);
+        assert_eq!(idx.events_of(&["CommissionState"], "id", 8).len(), 1);
+        assert!(idx.events_of(&["CommissionState"], "id", 9).is_empty());
     }
 
     #[test]
