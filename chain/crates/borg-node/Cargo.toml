@@ -17,6 +17,7 @@ borgchain-primitives.workspace = true
 alloy-primitives.workspace = true
 clap.workspace = true
 anyhow.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 tracing-subscriber.workspace = true

@@ -329,6 +329,8 @@ details.adv-card[open] summary { border-bottom: 1px solid var(--line); }
 </header>
 <main class="wrap" id="app"></main>
 <footer class="wrap" id="foot"></footer>
+<script>/* Borg patch: pages added by the embedding node (/ext.js registers them) */ window.EXT = { pages: {}, nav: [] };</script>
+<script src="/ext.js" onerror="void 0"></script>
 <script src="/verify.js?v=__VERIFY_VERSION__"></script>
 <script>
 "use strict";
@@ -2093,11 +2095,13 @@ async function route() {
   clearInterval(timer);
   const [page, arg] = location.pathname.replace(/^\/+/, "").split("/").map(decodeURIComponent);
   const q = new URLSearchParams(location.search);
-  document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", a.dataset.nav === (page === "cert" ? "verify" : page === "job" ? "compute" : page === "lease" || page === "machine" ? "tee" : PAGES.has(page) ? page : "home")));
-  document.body.classList.toggle("home", !PAGES.has(page));
+  const ext = EXT.pages[page]; // Borg patch
+  document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("on", a.dataset.nav === (ext ? page : page === "cert" ? "verify" : page === "job" ? "compute" : page === "lease" || page === "machine" ? "tee" : PAGES.has(page) ? page : "home")));
+  document.body.classList.toggle("home", !PAGES.has(page) && !ext);
   loading();
   try {
-    if (page === "blocks") await pageBlocks(q);
+    if (ext) await ext(location.pathname.replace(/^\/+/, "").split("/").map(decodeURIComponent).slice(1), q);
+    else if (page === "blocks") await pageBlocks(q);
     else if (page === "block") await pageBlock(arg);
     else if (page === "tx") await pageTx(arg);
     else if (page === "address") await pageAddress(arg, q);
@@ -2122,11 +2126,13 @@ document.addEventListener("click", (e) => {
   if (!a || a.target || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   const u = new URL(a.href, location.href);
   const page = u.pathname.split("/")[1];
-  if (u.origin !== location.origin || (u.pathname !== "/" && !PAGES.has(page))) return;
+  if (u.origin !== location.origin || (u.pathname !== "/" && !PAGES.has(page) && !EXT.pages[page])) return;
   e.preventDefault();
   if (u.pathname + u.search !== location.pathname + location.search) nav(u.pathname + u.search);
 });
 window.addEventListener("popstate", route);
+// Borg patch: navigation entries added by the embedding node.
+for (const n of EXT.nav) document.querySelector("nav.links").insertAdjacentHTML("beforeend", `<a href="${n.href}" data-nav="${n.page}" aria-label="${esc(tr(n.zh, n.en))}">${n.icon}<span class="tip">${esc(tr(n.zh, n.en))}</span></a>`);
 // Old links (/#/block/12) still work: rewrite them to the clean URL.
 if (location.hash.startsWith("#/")) history.replaceState(null, "", location.hash.slice(1) || "/");
 applyTheme();

@@ -43,6 +43,7 @@
 
 | 日期 | 內容 | commit |
 |---|---|---|
+| 2026-12-08 | 瀏覽器 Borg 頁面第一期：Borg 事件索引（跟地址索引同一個開關）、`/api/borg/*`、總覽、drone 名錄與 drone 頁、主人頁（建議撥款與算法）、經濟、Locutus 與模型；頁面併進瀏覽器主體（`/ext.js`，上游 `index.html` 加擴充入口） | 本次 |
 | 2026-12-08 | 規劃瀏覽器的 Borg 頁面（`docs/spec/explorer-borg.md`）：併入瀏覽器主體的樣式與導覽；總覽、drone 名錄與 drone 頁、主人頁、經濟、Locutus 與模型、委託、陪審、指令，分三期；需要 Borg 事件索引與新的 `/api/borg/*`；畫面設計稿在 Design 畫布；主人決定：事件索引跟地址索引同一個開關、主人頁顯示建議撥款額並附算法、陪審投票結案前只顯示已投票人數 | 本次 |
 | 2026-12-08 | L1 免除 4 隻 drone 修正前的舊帳（主人同意，應付改成已收的憑證，備份 `meter.json.prev-writeoff`）；之後 drone 付到 L1 應收的 96–99%。瀏覽器：驗證者換上帶 commit 的執行檔，Caloud 節點加 DB-IP 國家資料庫（c050） | 本次 |
 | 2026-12-08 | 推理 token 計費（PLAN 0.69）：Locutus 依請求在簽章的回覆附上推理內容，Kernel 連同答案重算輸出；L1 已換版。droned 的 HTTP 入口（只收主人簽章）、`borg --url`；Caloud 加 `cafeca-entry`（`borg-cafeca.caloud.tw`）。drone 要 c049 映像才生效（c048 的基底映像 glibc 太舊，Dockerfile 改用 trixie） | 本次 |

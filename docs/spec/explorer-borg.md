@@ -156,3 +156,18 @@
 3. **陪審投票在結案前只顯示「已有幾位陪審投票」**，不顯示誰投了什麼；結案後才列出每位陪審的投票，避免影響還沒投票的陪審。
 
 決定紀錄：`docs/decisions/2026-12-08-explorer-borg.md`。
+
+## 9. 實作狀態
+
+**第一期（2026-12-08）**
+
+- `borg-node/src/index.rs`：Borg 事件索引。開地址索引時由瀏覽器呼叫（上游 `set_on_index`），掃區塊收據裡協定的事件，記在記憶體（drone、主人、通道、委託、案件、雇用的編號與最近 10 萬個事件；`Anchored` 只計數）；重組時清掉重掃。每期的協定累計值記在 `<datadir>/borg-index/epochs.json`。
+- `borg-node/src/explorer.rs`：`/api/borg/overview`、`drones`、`drone/<地址>`（擴充）、`drone/<地址>/events`、`owner/<地址>`、`economy`、`locutus`、`locutus/<營運者>`、`events`；`/borg…` 回瀏覽器主體的頁面，`/ext.js` 是 Borg 頁面的程式（`explorer/borg.js`）。
+- 上游的 `index.html` 加擴充頁面的入口（`chain/PATCHES.md`）；導覽列多一個 Borg 圖示。
+- 驗收：`borg-node/tests/explorer_borg.rs`（開發鏈：沒開索引時列表回 503；開了以後名錄、主人、事件、經濟、Locutus 都對）；本機 devnet 以 Playwright 看過 1280 與 390 寬度的每一頁，沒有錯誤、沒有水平捲動。
+
+**和規劃不同的地方**
+
+- **推論押金剩餘**：鏈上只看得到押金與已兌付；drone 已簽、Locutus 還沒兌付的憑證只有雙方知道。所以頁面顯示「押金（未兌付）」，建議撥款的「押金剩餘」用「押金 − 已兌付」（上限），押金目標用 drone 預設的 1 nanite；「推論押金快用完」的提醒先不做。要做到規劃的樣子，需要 Locutus 公開每個通道最新的憑證（付款人簽章，可以驗證）。
+- **每期結算**：結算在區塊開頭執行，記錄的 `Settled` 事件不會進任何收據，所以經濟頁的每期數字是索引第一次看到該期時記下的累計值相減；索引開始之前的期數沒有資料。要完整的歷史，協定需要把每期的結算記在狀態裡（例如 `settlementOf(epoch)`），那是共識的修改，留到下一次換協定時。
+- **主人名下的 drone** 以 `Registered` 事件的主人編號為準；換過主人（`reassignOwner`）的 drone 要等加上改派事件後才會跟著移動。

@@ -27,6 +27,7 @@
 | 簽交易、RLP | `Tx1559`、`rlp_*`、`address_of`、`keccak` | `borg-chain` |
 | `borg_*` RPC 伺服器與用戶端、簽章與角色 | `Server`、`Client`、`Auth`、`Role`、`NonceGuard` | `borg-rpc` |
 | libp2p 上的 RPC | `P2pServer`、`P2pRequest` | `borg-rpc::p2p` |
+| Borg 事件索引（協定事件 → drone、主人、通道、事件列表；每期累計值） | `Index`、`index::start`、`index::get` | `chain/crates/borg-node`（`index.rs`） |
 | 對外的 HTTP 入口（簽章的 JSON-RPC，只收指定角色） | `Server::serve_http`、`Role::parse` | `borg-rpc` |
 | 解析模型的行動 | `ModelAction`、`action_schema` | `borg-mind::action` |
 | 經驗條目（試用、升級、期限、重測、上下文段落） | `experience::Entry`、`context_section` | `borg-mind::experience` |

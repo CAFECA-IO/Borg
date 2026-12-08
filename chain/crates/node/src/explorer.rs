@@ -29,8 +29,9 @@ const VAULT_JS: &str = include_str!("explorer/vault/borgchain_vault.js");
 const VAULT_WASM: &[u8] = include_bytes!("explorer/vault/borgchain_vault_bg.wasm");
 
 /// The page, with the library's URL versioned by its content (`/verify.js?v=<hash>`), so a
-/// cached old library is never used with a new page.
-fn index_html() -> &'static str {
+/// cached old library is never used with a new page. Borg patch: public, so the extension can
+/// answer its own page paths (`/borg/…`) with it.
+pub fn index_html() -> &'static str {
     static PAGE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     PAGE.get_or_init(|| {
         let v = alloy_primitives::keccak256(VERIFY_JS.as_bytes());
@@ -47,6 +48,17 @@ static EXTENSION: std::sync::OnceLock<Extension> = std::sync::OnceLock::new();
 /// Borg patch: installs the extension (once, before the explorer starts).
 pub fn set_extension(f: Extension) {
     let _ = EXTENSION.set(f);
+}
+
+/// Borg patch: called with the chain when the explorer turns its address index on, so the
+/// embedding node can build its own index under the same switch.
+pub type OnIndex = Box<dyn Fn(Arc<Chain>) + Send + Sync>;
+
+static ON_INDEX: std::sync::OnceLock<OnIndex> = std::sync::OnceLock::new();
+
+/// Borg patch: installs the [`OnIndex`] hook (once, before the explorer starts).
+pub fn set_on_index(f: OnIndex) {
+    let _ = ON_INDEX.set(f);
 }
 
 /// Largest page size.
@@ -1078,6 +1090,10 @@ pub fn spawn_address_index(chain: Arc<Chain>) -> anyhow::Result<()> {
         let from = w.enable_address_index()?;
         w.commit()?;
         tracing::info!(from, "address index enabled; indexing older blocks in the background");
+    }
+    // Borg patch: the embedding node's index follows the same switch.
+    if let Some(f) = ON_INDEX.get() {
+        f(chain.clone());
     }
     std::thread::spawn(move || {
         let mut total = 0u64;
