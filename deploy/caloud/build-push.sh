@@ -8,7 +8,7 @@ TAG=${1:-c045}
 REPO=${REPO:-ghcr.io/cafeca-io}
 cd "$(dirname "$0")"
 ONLY=${ONLY:-}
-NODE="node/borg-chain node/genesis.json node/bootnodes.txt"
+NODE="node/borg-chain node/genesis.json node/bootnodes.txt node/dbip-country-lite.csv.gz"
 DRONE="drone/droned drone/borg drone/tool drone/git-remote-borg"
 case "$ONLY" in node) FILES=$NODE ;; drone) FILES=$DRONE ;; *) FILES="$NODE $DRONE" ;; esac
 for f in $FILES; do

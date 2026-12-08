@@ -8,6 +8,9 @@ mkdir -p "$D"
 [ -n "${BOOTNODES:-}" ] && echo "$BOOTNODES" | tr ',' '\n' > /opt/borg/bootnodes.txt
 BOOT=""
 for b in $(cat /opt/borg/bootnodes.txt); do BOOT="$BOOT --bootnode $b"; done
+# 瀏覽器的節點地圖：DB-IP 的 IP to Country Lite（CC BY 4.0，每月更新；build-push.sh 放進映像）
+GEO=""
+[ -f /opt/borg/dbip-country-lite.csv.gz ] && GEO="--geoip /opt/borg/dbip-country-lite.csv.gz"
 exec borg-chain validator --genesis /opt/borg/genesis.json --datadir "$D/chain" \
   --rpc 0.0.0.0:8555 --p2p-port 4720 --node-key "$D/node.key" $BOOT \
-  --explorer --gateway 0.0.0.0:8556
+  --explorer --gateway 0.0.0.0:8556 $GEO

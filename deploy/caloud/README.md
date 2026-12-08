@@ -19,8 +19,11 @@ Caloud 只能拉公開的映像，倉庫是私有的，所以由主人在自己�
 
 ```sh
 cd deploy/caloud
-# 放入執行檔（linux x86_64，cargo zigbuild --target x86_64-unknown-linux-gnu.2.31）與測試網的創世檔、bootnodes
+# 放入執行檔（linux x86_64，cargo zigbuild --target x86_64-unknown-linux-gnu.2.31）與測試網的創世檔、bootnodes。
+# 不在 git 工作目錄裡建置時，以 BORGCHAIN_COMMIT=<commit> 指定版本號裡的 commit（否則瀏覽器顯示 unknown）。
 cp …/borg-chain …/genesis.json ../testnet/bootnodes.txt node/
+# 瀏覽器節點地圖的國家（DB-IP IP to Country Lite，CC BY 4.0，每月更新）
+curl -o node/dbip-country-lite.csv.gz https://download.db-ip.com/free/dbip-country-lite-$(date +%Y-%m).csv.gz
 cp …/droned …/borg …/tool …/git-remote-borg drone/
 docker login ghcr.io
 ./build-push.sh c045

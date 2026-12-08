@@ -3,7 +3,7 @@
 FROM debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY borg-chain /usr/local/bin/borg-chain
-COPY genesis.json bootnodes.txt node.sh /opt/borg/
+COPY genesis.json bootnodes.txt node.sh dbip-country-lite.csv.gz /opt/borg/
 RUN chmod +x /usr/local/bin/borg-chain /opt/borg/node.sh
 VOLUME /data
 EXPOSE 8555 8556
