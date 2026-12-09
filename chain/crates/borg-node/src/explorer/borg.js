@@ -1,4 +1,4 @@
-// Borg pages of the explorer (docs/spec/explorer-borg.md, phases 1 and 2). Loaded as /ext.js before the
+// Borg pages of the explorer (docs/spec/explorer-borg.md, phases 1–3). Loaded as /ext.js before the
 // explorer's own script: this file only registers; the pages run later and use the explorer's
 // helpers ($app, api, esc, tr, num, nanite, short, copyBtn, kv, every, ago, bLink).
 (() => {
@@ -74,7 +74,7 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
   const stat = (k, v, s) => `<div class="card stat"><div class="k">${k}</div><div class="v">${v}</div>${s ? `<div class="s">${s}</div>` : ""}</div>`;
 
   function tabs(on) {
-    const t = [["", "總覽", "Overview"], ["drones", "drone", "Drones"], ["economy", "經濟", "Economy"], ["locutus", "Locutus 與模型", "Locutus & models"], ["market", "委託與雇用", "Commissions"], ["jury", "陪審", "Jury"], ["directives", "指令", "Directives"]];
+    const t = [["", "總覽", "Overview"], ["drones", "drone", "Drones"], ["economy", "經濟", "Economy"], ["locutus", "Locutus 與模型", "Locutus & models"], ["market", "委託與雇用", "Commissions"], ["jury", "陪審", "Jury"], ["directives", "指令", "Directives"], ["vinculum", "Vinculum", "Vinculum"]];
     return `<nav class="bg-tabs" aria-label="Borg">${t.map(([p, zh, en]) => `<a href="/borg${p ? "/" + p : ""}" class="${on === p ? "on" : ""}">${tr(zh, en)}</a>`).join("")}</nav>`;
   }
 
@@ -97,6 +97,11 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
   const cLink = (id) => `<a href="/borg/commission/${id}">#${id}</a>`;
   const caseLink = (id) => `<a href="/borg/case/${id}">#${id}</a>`;
   const caseKind = (k) => { const [zh, en] = CASE_KIND[k] || ["?", "?"]; return tr(zh, en); };
+  const REPO_KIND = { 1: ["基因組", "genome"], 2: ["套件", "package"], 3: ["資料集", "dataset"], 4: ["模型", "model"], 5: ["程式", "code"] };
+  const repoKind = (k) => { const [zh, en] = REPO_KIND[k] || ["?", "?"]; return tr(zh, en); };
+  const rLink = (id, name) => `<a class="mono" href="/borg/repo/${id}" title="${esc(id)}">${name ? esc(name) : esc(short(id, 8, 6))}</a>`;
+  const uLink = (id) => `<a class="mono" href="/borg/unit/${id}" title="${esc(id)}">${esc(short(id, 8, 6))}</a>`;
+  const hash = (h) => (/^0x0+$/.test(h || "") ? `<span class="muted">—</span>` : `<span class="mono break">${esc(h)}</span>`);
   const empty = (t) => `<div class="empty">${t || "—"}</div>`;
   const pager = (base, page, d) => (d.total > d.perPage ? `<div class="bg-note">${page > 0 ? `<a href="${base}page=${page - 1}">‹ ${tr("上一頁", "Previous")}</a> ` : ""}${(page + 1) * d.perPage < d.total ? `<a href="${base}page=${page + 1}">${tr("下一頁", "Next")} ›</a>` : ""}</div>` : "");
   // Before a case closes only the number of jurors who voted is shown (owner's decision 2026-12-08).
@@ -123,6 +128,8 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
     DroneHosted: ["", "宿主", "hosted", (e) => dLink(e.subject)],
     RemovalNotified: ["warn", "移除", "removal", (e) => dLink(e.subject)],
     KeyRotated: ["", "金鑰", "key", (e) => dLink(e.subject)],
+    RepoCreated: ["acc", "倉庫", "repo", (e) => `${rLink(e.data.repo)} ${tr("建立", "created")} · ${repoKind(e.data.kind)}${e.data.private ? ` · ${tr("私人", "private")}` : ""}${e.subject ? " · " + dLink(e.subject) : ""}`],
+    Retracted: ["bad", "撤回", "retracted", (e) => `${rLink(e.data.repo)} · <span class="mono">${esc(short(e.data.commit, 8, 6))}</span> · ${esc(e.data.reason)}`],
   };
   const eventRow = (e) => {
     const [c, zh, en, f] = EVENT[e.kind] || ["", e.kind, e.kind, () => ""];
@@ -222,7 +229,7 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
         ${stat(tr("本期貢獻", "Score this epoch"), score(d.scoreHalf, d.scoreNeeded), `${tr("第", "epoch")} ${d.epoch} ${tr("期", "")}`)}
         ${stat(tr("推論押金（未兌付）", "Inference deposit (not redeemed)"), locked ? nn(locked - redeemed) : "—", live.length ? `${live.length} ${tr("條通道，押", "channel(s), locked")} ${nn(locked)}` : tr("沒有開著的通道", "no open channel"))}
       </div>
-      ${subTabs([["o", "概況", "Overview"], ["w", `${tr("委託與雇用", "Commissions & hires")} ${count(d.commissions.length + d.hires.length)}`], ["j", `${tr("陪審", "Jury")} ${count(d.cases.length + d.incidents.length)}`], ["a", `${tr("稽核錨定", "Audit anchors")} ${count(d.anchorEvents)}`], ["d", `${tr("指令", "Directive")}${d.directive ? ` <span class="badge">v${d.directive.version}</span>` : ""}`]])}
+      ${subTabs([["o", "概況", "Overview"], ["w", `${tr("委託與雇用", "Commissions & hires")} ${count(d.commissions.length + d.hires.length)}`], ["j", `${tr("陪審", "Jury")} ${count(d.cases.length + d.incidents.length)}`], ["a", `${tr("稽核錨定", "Audit anchors")} ${count(d.anchorEvents)}`], ["d", `${tr("指令", "Directive")}${d.directive ? ` <span class="badge">v${d.directive.version}</span>` : ""}`], ["v", `Vinculum ${count(d.vinculum.units)}`]])}
       <section data-t="o">
       <div class="bg-split">
         <div class="card main" style="padding:14px 16px"><h2 style="margin-bottom:4px">${tr("最近的貢獻", "Recent scores")}</h2><div class="muted" style="font-size:12px;margin-bottom:10px">${tr("每期分數；虛線是門檻", "points per epoch; the dashed line is the threshold")} ${need} ${tr("分", "")}</div>
@@ -249,7 +256,8 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
       <section data-t="w" hidden>${droneWork(d)}</section>
       <section data-t="j" hidden>${droneJury(d)}</section>
       <section data-t="a" hidden>${droneAnchors(d)}</section>
-      <section data-t="d" hidden>${droneDirective(d)}</section>`;
+      <section data-t="d" hidden>${droneDirective(d)}</section>
+      <section data-t="v" hidden>${droneVinculum(d)}</section>`;
     bindSubTabs();
     api(`borg/drone/${encodeURIComponent(a)}/events`).then((e) => {
       document.getElementById("bg-ev").innerHTML = e.events.length ? e.events.map(eventRow).join("") : `<div class="empty">—</div>`;
@@ -302,9 +310,47 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
   const droneDirective = (d) => `<div class="card"><div class="card-h"><h2>${tr("主人指令", "Owner directive")}</h2>${d.directive ? `<span class="muted">v${d.directive.version} · ${bLink(d.directive.block)}</span>` : ""}</div>
       ${d.directive ? directiveText(d.directive.text) : empty(d.directiveVersions.length ? tr("已撤回", "Revoked") : tr("主人沒有發布指令", "No owner directive"))}
       ${d.directiveVersions.length ? `<div class="bg-note">${tr("版本", "Versions")}：${d.directiveVersions.slice().reverse().map((v) => `<a href="/borg/directive/${d.address}/${v.version}">v${v.version}</a>`).join(SEP())}</div>` : ""}</div>`;
-  // A directive's text shown clause by clause (numbered lines become a list).
+  function unitTable(rows, withWho) {
+    if (!rows.length) return empty(tr("沒有單元", "No units"));
+    return `<div class="bg-scroll"><table class="tbl"><thead><tr><th>${tr("單元", "Unit")}</th>${withWho ? `<th class="bg-hide">${tr("貢獻者", "Contributor")}</th>` : ""}<th class="bg-hide">${tr("倉庫", "Repo")}</th><th>${tr("前沿檢查", "Frontier")}</th><th class="r bg-hide">${tr("補助", "Subsidy")}</th><th>${tr("區塊", "Block")}</th></tr></thead><tbody>
+      ${rows.map((u) => `<tr><td>${uLink(u.unit)}${u.displaced ? ` <span class="badge warn" title="${esc(u.displaced)}">${tr("取代", "displaced")}</span>` : ""}</td>${withWho ? `<td class="bg-hide">${dLink(u.contributor)}</td>` : ""}<td class="bg-hide">${rLink(u.repo)}</td><td>${u.frontier ? `<span class="badge ok">${tr("通過", "passed")}</span> <span class="muted">${tr("問了", "asked")} ${u.frontier.asked}</span>` : `<span class="muted">${tr("入門單元", "starter")}</span>`}</td><td class="r bg-hide">${u.frontier ? nn(u.frontier.subsidy, 4) : "—"}</td><td>${bLink(u.block)}</td></tr>`).join("")}
+    </tbody></table></div>`;
+  }
+  const droneVinculum = (d) => `<div class="grid stats">${stat(tr("貢獻的單元", "Units"), num(d.vinculum.units), tr("本節點索引以來", "since this node's index started"))}${stat(tr("通過前沿檢查", "Frontier-checked"), num(d.vinculum.frontierUnits), "")}${stat(tr("倉庫", "Repos"), num(d.vinculum.repos.length), "")}</div>
+    <div class="card"><div class="card-h"><h2>${tr("倉庫", "Repos")}</h2></div>${d.vinculum.repos.length ? `<div class="list">${d.vinculum.repos.map((r) => `<div class="row"><div class="main">${rLink(r)}</div></div>`).join("")}</div>` : empty()}</div>
+    <div class="card" style="margin-top:16px"><div class="card-h"><h2>${tr("最近的單元", "Recent units")}</h2><a href="/borg/vinculum?contributor=${d.address}">${tr("全部", "All")} ›</a></div>${unitTable(d.vinculum.recent, false)}</div>`;
+
+  // A directive's text shown clause by clause: a TOML directive ([[article]] tables, Kernel's format)
+  // as a table of articles; numbered lines as a list; anything else as written.
+  const EFFECT = { forbid: ["bad", "禁止", "forbid"], judge: ["warn", "須經裁決", "judge"], allow: ["ok", "允許", "allow"], require: ["acc", "必須", "require"] };
+  function tomlArticles(text) {
+    if (!/^\s*\[\[article\]\]/m.test(text)) return null;
+    const out = [];
+    let cur = null, section = "";
+    for (const line of text.split(/\r?\n/)) {
+      const t = line.trim();
+      if (!t || t.startsWith("#")) continue;
+      if (t === "[[article]]") { cur = {}; out.push(cur); section = "article"; continue; }
+      if (/^\[/.test(t)) { cur = null; section = t; continue; }
+      const m = t.match(/^([A-Za-z0-9_]+)\s*=\s*(.+)$/);
+      if (!m || !cur || section !== "article") continue;
+      try { cur[m[1]] = JSON.parse(m[2]); } catch (_) { cur[m[1]] = m[2]; }
+    }
+    return out;
+  }
   function directiveText(text) {
     if (!text) return empty();
+    const arts = tomlArticles(text);
+    if (arts && arts.length) {
+      const meta = (k) => (text.match(new RegExp("^" + k + "\\s*=\\s*(.+)$", "m")) || [])[1];
+      const scope = (a) => [].concat(a.applies_to || [], a.classes || []).map((x) => `<code>${esc(String(x))}</code>`).join(" ");
+      const extra = (a) => Object.entries(a).filter(([k]) => !["id", "effect", "text", "applies_to", "classes"].includes(k)).map(([k, v]) => `<span class="muted">${esc(k)} = ${esc(JSON.stringify(v))}</span>`).join(" ");
+      return `<div class="bg-scroll"><table class="tbl"><thead><tr><th>${tr("條", "Article")}</th><th>${tr("效力", "Effect")}</th><th>${tr("內容", "Text")}</th><th class="bg-hide">${tr("適用", "Applies to")}</th></tr></thead><tbody>
+        ${arts.map((a) => `<tr><td class="mono">${esc(a.id || "")}</td><td>${badge(EFFECT, a.effect)}</td><td>${esc(a.text || "")}${extra(a) ? `<div style="font-size:12px;margin-top:2px">${extra(a)}</div>` : ""}</td><td class="bg-hide">${scope(a)}</td></tr>`).join("")}
+        </tbody></table></div>
+        <div class="bg-note muted">${[meta("issued_at") && `${tr("發布", "issued")} ${esc(meta("issued_at"))}`, meta("confidence_min") && `${tr("信心門檻", "confidence threshold")} ${esc(meta("confidence_min"))}`, /^\[signature\]/m.test(text) && tr("有簽章", "signed")].filter(Boolean).join(" · ")}
+          <details style="margin-top:6px"><summary style="cursor:pointer">${tr("原文", "Source")}</summary><pre class="bg-text mono" style="padding:8px 0;font-size:12px">${esc(text)}</pre></details></div>`;
+    }
     const lines = text.split(/\r?\n/).filter((l) => l.trim());
     const numbered = lines.filter((l) => /^\s*(\d+[.)、]|[-*•])\s+/.test(l)).length;
     if (numbered >= 2 && numbered >= lines.length / 2) {
@@ -534,9 +580,84 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
         ${lines ? `<div class="bg-diff">${lines.map(([c, l]) => `<div class="${c}">${c === "add" ? "+ " : c === "del" ? "− " : "  "}${esc(l) || "&nbsp;"}</div>`).join("")}</div>` : empty(tr("讀不到其中一版的全文，或文字太長", "One of the texts is not available, or too long to compare"))}</div>` : ""}`;
   }
 
+  // ---------- Vinculum ----------
+  async function vinculumPage(q) {
+    const who = q.get("contributor") || "", fr = q.get("frontier") || "", page = Number(q.get("page") || 0);
+    const [v, u, r] = await Promise.all([api("borg/vinculum"), api(`borg/units?contributor=${encodeURIComponent(who)}&frontier=${fr}&page=${page}`), api("borg/repos")]);
+    const max = Math.max(1, ...v.perEpoch.map((x) => x.units));
+    const recent = v.perEpoch.slice(-14);
+    $app.innerHTML = `${head("vinculum", "Vinculum", tr("drone 把有用的工作寫成單元、提交到 Vinculum 倉庫並在鏈上認領；Collective 模型指定之後，單元要先經過前沿檢查（問指定的 Locutus 這是不是模型還不會的），查詢費由補助池補貼。", "Drones write useful work as units, commit them to Vinculum repos and claim them on chain. Once a Collective model is named, a unit first passes a frontier check (the designated Locutus are asked whether the model already knows it), and the query cost is paid back from the subsidy pool."))}
+      <div class="grid stats">
+        ${stat(tr("認領的單元", "Units claimed"), num(v.units), `${num(v.contributors)} ${tr("位貢獻者", "contributors")}${v.displaced ? `${SEP()}${tr("被取代", "displaced")} ${num(v.displaced)}` : ""}`)}
+        ${stat(tr("通過前沿檢查", "Frontier-checked"), num(v.frontierUnits), v.collectiveModel ? `<span class="mono">${esc(v.collectiveModel)}</span>` : tr("還沒指定 Collective 模型", "no Collective model yet"))}
+        ${stat(tr("已付查詢補助", "Subsidy paid"), nn(v.subsidyPaid), `${tr("補助池剩", "pool")} ${nn(v.subsidyPool, 0)}`)}
+        ${stat(tr("倉庫", "Repos"), num(v.repos), Object.entries(REPO_KIND).filter(([k]) => v.reposByKind[k]).map(([k, [zh, en]]) => `${tr(zh, en)} ${v.reposByKind[k]}`).join(SEP()) || "—")}
+        ${stat(tr("訓練基金", "Training fund"), nn(v.training, 0), tr("每一輪訓練在 C2.5 之後", "training rounds come after C2.5"))}
+      </div>
+      <div class="bg-split">
+        <div class="card main" style="padding:14px 16px"><h2 style="margin-bottom:4px">${tr("每期的單元", "Units per epoch")}</h2><div class="muted" style="font-size:12px;margin-bottom:10px">${tr("實心是通過前沿檢查的部分，淡色是入門單元；依認領的區塊分期", "solid: passed a frontier check; light: starter units; epochs from the claim blocks")}</div>
+          ${recent.length ? `<div class="bg-bars" role="img" aria-label="${esc(recent.map((x) => `${x.epoch}: ${x.units}`).join(", "))}">${recent.map((x) => `<div style="flex:1;min-width:6px;display:flex;flex-direction:column;justify-content:flex-end;height:${(100 * x.units) / max}%" title="${tr("第", "epoch")} ${x.epoch}: ${x.units} / ${x.frontier}"><div style="flex:${x.units - x.frontier};border-radius:3px 3px 0 0;background:var(--accent-soft);min-height:${x.units - x.frontier ? 2 : 0}px"></div><div style="flex:${x.frontier};background:var(--accent);border-radius:${x.units === x.frontier ? "3px 3px 0 0" : "0"}"></div></div>`).join("")}</div><div class="bg-axis">${recent.map((x) => `<span>${x.epoch}</span>`).join("")}</div>` : empty(tr("還沒有單元", "No units yet"))}</div>
+        <div class="card side"><div class="card-h"><h2>${tr("前沿檢查", "Frontier check")}</h2></div>${kv([
+          [tr("每個單元問幾個 Locutus", "Locutus asked per unit"), v.params.frontierLocutus],
+          [tr("實際問了", "Actually asked"), v.asked.map((n, i) => (n ? `${i}: ${num(n)}` : "")).filter(Boolean).join(SEP()) || "—"],
+          [tr("每期補助上限", "Subsidy cap / epoch"), nn(v.params.subsidyCap)],
+          [tr("同一模板每期上限", "Per-template cap / epoch"), v.params.templateMax],
+        ])}
+          ${v.templates.length ? `<div class="bg-note"><div style="font-weight:600;margin-bottom:4px">${tr("最常用的模板", "Top templates")}</div>${v.templates.slice(0, 8).map((t) => `<div style="display:flex;justify-content:space-between;gap:8px"><span class="mono">${esc(short(t.template, 8, 6))}</span><span>${num(t.units)}</span></div>`).join("")}</div>` : ""}</div>
+      </div>
+      <div class="card" style="margin-top:16px"><div class="card-h"><h2>${tr("單元", "Units")} <span class="badge">${num(u.total)}</span></h2>
+        <label class="muted"><input type="checkbox" id="bg-fr" ${fr === "1" ? "checked" : ""}> ${tr("只看通過前沿檢查的", "frontier-checked only")}</label></div>
+        ${who ? `<div class="bg-note">${tr("貢獻者", "Contributor")} ${dLink(who)} · <a href="/borg/vinculum">${tr("看全部", "show all")}</a></div>` : ""}
+        ${unitTable(u.units, !who)}${pager(`/borg/vinculum?contributor=${who}&frontier=${fr}&`, page, u)}</div>
+      <div class="card" style="margin-top:16px"><div class="card-h"><h2>${tr("倉庫", "Repos")} <span class="badge">${num(r.total)}</span></h2></div>${repoTable(r.repos)}</div>
+      <div class="bg-note muted">${v.note ? tr("統計來自這個節點索引保留的認領（最近 20 萬筆）。Hive 打賞與每一輪訓練要等協定在 C2.5 之後加上。", "Statistics come from the claims this node's index keeps (the last 200,000). Hive tips and training rounds wait for the protocol, after C2.5.") : ""}</div>`;
+    document.getElementById("bg-fr").onchange = (e) => { history.pushState(null, "", `/borg/vinculum?contributor=${who}&frontier=${e.target.checked ? 1 : ""}`); route(); };
+  }
+  function repoTable(rows) {
+    if (!rows.length) return empty(tr("沒有倉庫", "No repos"));
+    return `<div class="bg-scroll"><table class="tbl"><thead><tr><th>${tr("名稱", "Name")}</th><th>${tr("種類", "Kind")}</th><th class="bg-hide">${tr("擁有者", "Owner")}</th><th class="r bg-hide">${tr("推送", "Pushes")}</th><th class="r">${tr("單元", "Units")}</th><th class="bg-hide">${tr("更新", "Updated")}</th></tr></thead><tbody>
+      ${rows.map((x) => `<tr><td>${rLink(x.id, x.name)}${x.private ? ` <span class="badge">${tr("私人", "private")}</span>` : ""}</td><td>${repoKind(x.kind)}</td><td class="bg-hide">${dLink(x.owner)}</td><td class="r bg-hide">${x.pushes ?? "—"}</td><td class="r">${x.units ?? "—"}</td><td class="bg-hide">${x.updated ? bLink(x.updated) : "—"}</td></tr>`).join("")}
+    </tbody></table></div>`;
+  }
+  async function repoPage(id, q) {
+    const page = Number(q.get("page") || 0);
+    const r = await api(`borg/repo/${encodeURIComponent(id)}?page=${page}`);
+    $app.innerHTML = `${head("vinculum", `${tr("倉庫", "Repo")} ${esc(r.name || "")}`)}
+      <p style="margin:-8px 0 16px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="badge acc">${repoKind(r.kind)}</span>${r.private ? `<span class="badge">${tr("私人（內容加密）", "private (encrypted)")}</span>` : `<span class="badge ok">${tr("公開", "public")}</span>`}<span class="muted">${tr("擁有者", "owner")} ${dLink(r.owner)} · ${tr("授權", "license")} ${esc(r.license || "—")}</span></p>
+      <div class="grid stats">${stat(tr("推送", "Pushes"), r.pushes ?? "—", tr("本節點索引以來", "since this node's index started"))}${stat(tr("認領的單元", "Units"), r.units ?? "—", "")}${stat(tr("最後更新", "Updated"), r.updated ? bLink(r.updated) : "—", tr("區塊", "block"))}</div>
+      <div class="bg-split">
+        <div class="card main"><div class="card-h"><h2>${tr("目前狀態", "State")}</h2></div>${kv([
+          [tr("倉庫編號", "Repo id"), `<span class="mono break">${esc(r.id)}</span>${copyBtn(r.id)}`],
+          [tr("清單（manifest）", "Manifest"), hash(r.manifest)], [tr("根", "Root"), hash(r.root)],
+        ])}<div class="bg-note muted">${tr("倉庫的內容放在 IPFS，鏈上只有清單與根的雜湊；私人倉庫的內容以擁有者的金鑰加密。", "A repo's content lives on IPFS; the chain holds the hashes of its manifest and root. A private repo's content is encrypted with its owner's key.")}</div></div>
+        <div class="card side"><div class="card-h"><h2>${tr("最近的推送", "Recent pushes")}</h2></div>${r.pushLog.length ? `<div class="list">${r.pushLog.slice().reverse().map((p) => `<div class="row"><div class="main"><span class="mono">${esc(short(p.manifest, 8, 6))}</span> · ${num(p.commits)} commits<div class="muted" style="font-size:12px">${bLink(p.block)} · ${ago(p.time)}</div></div></div>`).join("")}</div>` : empty()}</div>
+      </div>
+      ${r.retractions.length ? `<div class="card" style="margin-top:16px"><div class="card-h"><h2>${tr("撤回", "Retractions")}</h2></div><div class="list">${r.retractions.map(eventRow).join("")}</div></div>` : ""}
+      <div class="card" style="margin-top:16px"><div class="card-h"><h2>${tr("單元", "Units")} <span class="badge">${num(r.recentUnits.total)}</span></h2></div>${unitTable(r.recentUnits.units, true)}${pager(`/borg/repo/${r.id}?`, page, r.recentUnits)}</div>`;
+  }
+  async function unitPage(id) {
+    const u = await api("borg/unit/" + encodeURIComponent(id));
+    const f = u.frontier;
+    $app.innerHTML = `${head("vinculum", tr("單元", "Unit"))}
+      <p style="margin:-8px 0 16px" class="mono break">${esc(u.unit)}${copyBtn(u.unit)}</p>
+      <div class="bg-split">
+        <div class="card main"><div class="card-h"><h2>${tr("認領", "Claim")}</h2>${u.displaced ? `<span class="badge warn">${tr("取代了", "displaced")} ${dLink(u.displaced)}</span>` : ""}</div>${kv([
+          [tr("貢獻者", "Contributor"), dLink(u.contributor)],
+          [tr("倉庫", "Repo"), rLink(u.repo)],
+          ["commit", hash(u.commit)],
+          [tr("承諾於區塊", "Promised at"), u.promisedAt ? bLink(u.promisedAt) : "—"],
+          [tr("認領於", "Claimed at"), u.claimedBlock ? `${bLink(u.claimedBlock)} · ${ago(u.claimedTime)}${u.tx ? ` · <a class="mono" href="/tx/${u.tx}">${esc(short(u.tx, 8, 6))}</a>` : ""}` : "—"],
+        ])}<div class="bg-note muted">${tr("先在鏈上承諾 keccak256(單元 ‖ 自己)，下一個區塊之後才能認領；同一個單元以較早的承諾認領者為準。", "A contributor first promises keccak256(unit ‖ itself) on chain and claims in a later block; the earliest promise wins a unit.")}</div></div>
+        <div class="card side"><div class="card-h"><h2>${tr("前沿檢查", "Frontier check")}</h2></div>${f ? kv([
+          [tr("模板", "Template"), hash(f.template)], [tr("紀錄", "Record"), hash(f.record)],
+          [tr("問了幾個 Locutus", "Locutus asked"), f.asked], [tr("查詢補助", "Subsidy"), nn(f.subsidy, 4)],
+        ]) : empty(tr("沒有經過前沿檢查（入門單元，或認領時還沒指定 Collective 模型）", "No frontier check (a starter unit, or claimed before a Collective model was named)"))}</div>
+      </div>`;
+  }
+
   // Global search: drones, owners, Locutus and `commission 3` / `case 7` / `hire 2` land on the Borg pages.
   EXT.search = async (q) => {
-    if (!/^0x[0-9a-fA-F]{40}$/.test(q) && !/^(commission|case|hire|委託|案件|雇用)\s*[#:]?\s*\d+$/i.test(q)) return null;
+    if (!/^0x[0-9a-fA-F]{40}$/.test(q) && !/^0x[0-9a-fA-F]{64}$/.test(q) && !/^(commission|case|hire|委託|案件|雇用)\s*[#:]?\s*\d+$/i.test(q)) return null;
     try { return (await api("borg/search?q=" + encodeURIComponent(q))).path; } catch (_) { return null; }
   };
 
@@ -564,6 +685,9 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
     if (p === "case" && a) return juryCase(a);
     if (p === "directives") return directives();
     if (p === "directive" && a && parts[2]) return directiveVersion(a, parts[2]);
+    if (p === "vinculum") return vinculumPage(q);
+    if (p === "repo" && a) return repoPage(a, q);
+    if (p === "unit" && a) return unitPage(a);
     $app.innerHTML = `${tabs("")}<div class="empty">${tr("沒有這個頁面", "No such page")}</div>`;
   }
 })();

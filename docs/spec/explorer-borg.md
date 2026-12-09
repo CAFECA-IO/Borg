@@ -145,7 +145,7 @@
 |---|---|---|
 | **第一期** | 整合進瀏覽器主體（導覽、樣式、中英）；Borg 事件索引；總覽；drone 名錄；drone 頁的概況、財務、推論分頁；主人頁；Locutus 與模型；經濟 | 測試網現在就有這些資料；CAFECA 需要看自己的 drone 與撥款，L1 需要看通道與兌付 |
 | 第二期 | 委託與雇用、陪審、指令頁；drone 頁的委託、陪審、稽核錨定、指令分頁；全域搜尋的 Borg 辨識 | 委託市場開始有交易後才有內容 |
-| 第三期（C2.5 之後） | Vinculum 倉庫與 commit、Hive 打賞、訓練基金與每一輪訓練、前沿檢查統計 | 對應的協定功能還在後面的里程碑 |
+| 第三期（C2.5 之後） | Vinculum 倉庫與 commit、Hive 打賞、訓練基金與每一輪訓練、前沿檢查統計 | 對應的協定功能還在後面的里程碑；倉庫、單元與前沿檢查統計已先做（2026-12-09） |
 
 第一期的驗收：從瀏覽器首頁一鍵進入 Borg；CAFECA 的主人頁一眼看出哪隻 drone 需要撥款、撥多少；L1 的 Locutus 頁看得到 4 條通道的押金、已簽憑證與延後兌付；經濟頁的每期發行與銷毀和鏈上 `Settled` 事件一致；手機寬度沒有水平捲動。
 
@@ -174,6 +174,15 @@
 - 頁面：委託與雇用（`/borg/market`、`/borg/commission/<id>` 有狀態流程條、`/borg/hire/<id>`）、陪審（`/borg/jury`、`/borg/case/<id>`）、指令（`/borg/directives`、`/borg/directive/…/<版本>` 逐條顯示與逐行差異）；drone 頁改成分頁：概況、委託與雇用、陪審、稽核錨定、指令。
 - 全域搜尋：上游 `index.html` 加 `EXT.search`（`chain/PATCHES.md`）。drone、主人、Locutus 的地址與「委託 3」「case 7」「hire 2」導到 Borg 頁面，其他照原本的搜尋。
 - 驗收：`explorer_borg.rs` 加上委託（含指定對象）、兩版主人指令與差異基準、案件列表、搜尋；本機以陪審情境（抽查案件結案、委託爭議 2／3 已投票）跑過 Playwright，1280 與 390 寬度的每一頁沒有錯誤、沒有水平捲動。
+
+**第三期，現有的部分（2026-12-09，主人決定先做協定已有的）**
+
+- 索引：Vinculum 倉庫（`RepoCreated`；`RefsUpdated` 只計數並留每個倉庫最近 30 次推送）、認領的單元（`UnitClaimed`，同一筆交易的 `FrontierClaimed` 附在單元上；最近 20 萬筆；以較早承諾取代別人的認領會記下被取代者）、撤回（`Retracted`）。推送與認領不列進事件列表（每次貢獻都有一筆）。
+- API：`vinculum`（倉庫數、單元數、貢獻者、前沿檢查數、已付補助與補助池、實際詢問的 Locutus 數分布、最常用的模板、每期的單元數；每期以認領區塊換算）、`repos?owner=&kind=`、`repo/<id>`、`units?contributor=&repo=&frontier=1`、`unit/<雜湊>`；drone 頁加上 Vinculum（倉庫、單元數、最近的單元）；搜尋認得倉庫編號與單元雜湊。
+- 頁面：`/borg/vinculum`、`/borg/repo/<id>`、`/borg/unit/<雜湊>`；drone 頁多一個 Vinculum 分頁。
+- 平台指令以條文表格顯示：Kernel 的 TOML 格式（`[[article]]` 的編號、效力、內容、適用範圍，其他欄位附在內容下），原文收在「原文」裡；不是這個格式的照第二期的方式顯示。
+- **還沒做**：Hive 打賞、訓練基金的每一輪訓練（協定在 C2.5 之後才有）；前沿檢查的 Locutus 稽核結果（`locutus.audit` 的紀錄還不在鏈上）。
+- 驗收：`explorer_borg.rs` 加上建倉庫、推送、兩個認領的單元與搜尋；索引的單元測試涵蓋推送上限、前沿檢查與取代；本機以 12 隻 drone 九期的貢獻跑過 Playwright，1280 與 390 寬度沒有錯誤、沒有水平捲動。
 
 **和規劃不同的地方**
 

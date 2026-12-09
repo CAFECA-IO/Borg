@@ -19,6 +19,8 @@
 //!   jurors who voted is shown, not who voted what (owner's decision 2026-12-08).
 //! - `directives`, `directive/<platform|drone>/<version>`: platform and owner directives, every
 //!   version's text and the one before it (for a diff).
+//! - `vinculum`, `repos?owner=&kind=&page=`, `repo/<id>`, `units?contributor=&repo=&frontier=&page=`,
+//!   `unit/<hash>`: Vinculum repos, claimed units and frontier-check statistics (phase 3).
 //! - `search?q=`: where a search lands on the Borg pages (a drone, owner or Locutus address,
 //!   `commission 3`, `case 7`, `hire 2`); 404 when it is not Borg's.
 //!
@@ -27,7 +29,7 @@
 
 use crate::index::{self, Index};
 use crate::sidecar::view;
-use alloy_primitives::{Address, U256};
+use alloy_primitives::{Address, B256, U256};
 use alloy_sol_types::SolCall;
 use borg_protocol::abi::IBorgProtocol as I;
 use borgchain_chain::Chain;
@@ -298,6 +300,12 @@ fn drone(chain: &Chain, a: Address) -> Result<Value, String> {
             "version": own.version, "block": own.blockNumber, "text": own.text,
         })),
         "directiveVersions": versions,
+        "vinculum": {
+            "repos": known.repos.iter().rev().map(|r| r.to_string()).collect::<Vec<_>>(),
+            "units": known.units,
+            "frontierUnits": known.frontier_units,
+            "recent": idx.as_deref().map(|i| i.units(0, 20, |u| u.contributor == a).0).unwrap_or_default(),
+        },
     });
     if let (Value::Object(o), Value::Object(x)) = (&mut out, extra) {
         o.extend(x);
@@ -822,12 +830,179 @@ fn directive(chain: &Chain, who: &str, version: u64) -> Result<Value, (u16, Stri
     }))
 }
 
+fn b256(s: &str) -> Result<B256, (u16, String)> {
+    s.parse::<B256>().map_err(|_| (400, "not a 32-byte hash".to_string()))
+}
+
+fn repo_row(chain: &Chain, id: B256, refs: Option<&index::RepoRefs>) -> Result<Value, String> {
+    let r = call(chain, I::repoCall { id })?;
+    Ok(json!({
+        "id": id.to_string(),
+        "owner": r.owner.to_string(),
+        "kind": r.kind,
+        "private": r.isPrivate,
+        "name": r.name,
+        "license": r.license,
+        "manifest": r.manifest.to_string(),
+        "updated": r.updated,
+        "root": r.root.to_string(),
+        "pushes": refs.map(|x| x.pushes),
+        "units": refs.map(|x| x.units),
+        "createdBlock": refs.map(|x| x.created_block),
+    }))
+}
+
+fn repos(chain: &Chain, query: &str) -> Result<Value, (u16, String)> {
+    let idx = need_index()?;
+    let owner = qp(query, "owner").and_then(|v| v.parse::<Address>().ok());
+    let kind: Option<u8> = qp(query, "kind").and_then(|v| v.parse().ok());
+    let mut rows = Vec::new();
+    for (id, r) in idx.repos() {
+        if owner.is_some_and(|o| o != r.owner) || kind.is_some_and(|k| k != r.kind) {
+            continue;
+        }
+        rows.push(repo_row(chain, id, Some(&r)).map_err(|e| (500, e))?);
+    }
+    paged(query, rows, "repos")
+}
+
+fn repo(chain: &Chain, id: B256, query: &str) -> Result<Value, (u16, String)> {
+    let idx = index::get();
+    let refs = idx.as_deref().and_then(|i| i.repo(&id));
+    let mut r = repo_row(chain, id, refs.as_ref()).map_err(|e| (500, e))?;
+    if r["owner"] == Address::ZERO.to_string() {
+        return Err((404, "no such repo".into()));
+    }
+    let p = page(query);
+    let (units, total) =
+        idx.as_deref().map(|i| i.units(p, PER_PAGE, |u| u.repo == id)).unwrap_or_default();
+    r["pushLog"] = json!(refs.map(|x| x.push_log).unwrap_or_default());
+    r["recentUnits"] = json!({ "total": total, "page": p, "perPage": PER_PAGE, "units": units });
+    r["retractions"] = json!(
+        idx.as_deref()
+            .map(|i| i.events_matching(&["Retracted"], |e| e.data["repo"] == id.to_string()))
+            .unwrap_or_default()
+    );
+    Ok(r)
+}
+
+fn units(query: &str) -> Result<Value, (u16, String)> {
+    let idx = need_index()?;
+    let who = qp(query, "contributor").and_then(|v| v.parse::<Address>().ok());
+    let repo = qp(query, "repo").and_then(|v| v.parse::<B256>().ok());
+    let frontier = qp(query, "frontier") == Some("1");
+    let p = page(query);
+    let (rows, total) = idx.units(p, PER_PAGE, |u| {
+        who.is_none_or(|w| u.contributor == w)
+            && repo.is_none_or(|r| u.repo == r)
+            && (!frontier || u.frontier.is_some())
+    });
+    Ok(json!({ "total": total, "page": p, "perPage": PER_PAGE, "units": rows }))
+}
+
+fn unit(chain: &Chain, id: B256) -> Result<Value, (u16, String)> {
+    let e = |e: String| (500, e);
+    let c = call(chain, I::unitClaimCall { unit: id }).map_err(e)?;
+    if c.contributor == Address::ZERO {
+        return Err((404, "no such unit".into()));
+    }
+    let f = call(chain, I::unitFrontierCall { unit: id }).map_err(e)?;
+    let rec = index::get().and_then(|i| i.unit(&id));
+    Ok(json!({
+        "unit": id.to_string(),
+        "contributor": c.contributor.to_string(),
+        "repo": c.repo.to_string(),
+        "commit": c.commit.to_string(),
+        "promisedAt": c.promisedAt,
+        "frontier": (!f.template.is_zero()).then(|| json!({
+            "template": f.template.to_string(), "record": f.record.to_string(),
+            "asked": f.asked, "subsidy": wei(f.subsidy),
+        })),
+        "claimedBlock": rec.as_ref().map(|u| u.block),
+        "claimedTime": rec.as_ref().map(|u| u.time),
+        "tx": rec.as_ref().map(|u| u.tx.to_string()),
+        "displaced": rec.and_then(|u| u.displaced).map(|a| a.to_string()),
+    }))
+}
+
+/// Vinculum overview: repos, units and the frontier check, per epoch from the claim blocks.
+fn vinculum(chain: &Chain) -> Result<Value, (u16, String)> {
+    let idx = need_index()?;
+    let e = |e: String| (500, e);
+    let ep = call(chain, I::epochCall {}).map_err(e)?;
+    let slots = ep.slots.max(1);
+    let all = idx.all_units();
+    let mut per_epoch: std::collections::BTreeMap<u64, (u64, u64, U256)> = Default::default();
+    let mut templates: std::collections::HashMap<B256, u64> = Default::default();
+    let mut asked = [0u64; 8];
+    let (mut frontier, mut subsidy, mut displaced) = (0u64, U256::ZERO, 0u64);
+    let mut contributors = BTreeSet::new();
+    for u in &all {
+        let x = per_epoch.entry(u.block.saturating_sub(1) / slots).or_default();
+        x.0 += 1;
+        contributors.insert(u.contributor);
+        displaced += u64::from(u.displaced.is_some());
+        if let Some(f) = &u.frontier {
+            let s = f.subsidy.parse::<U256>().unwrap_or_default();
+            x.1 += 1;
+            x.2 += s;
+            frontier += 1;
+            subsidy += s;
+            *templates.entry(f.template).or_default() += 1;
+            asked[(f.asked as usize).min(7)] += 1;
+        }
+    }
+    let mut top: Vec<(B256, u64)> = templates.into_iter().collect();
+    top.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    let repos = idx.repos();
+    let mut kinds = [0u64; 6];
+    for (_, r) in &repos {
+        kinds[(r.kind as usize).min(5)] += 1;
+    }
+    let pools = call(chain, I::poolsCall {}).map_err(e)?;
+    Ok(json!({
+        "epoch": ep.current,
+        "repos": repos.len(),
+        "reposByKind": kinds,
+        "units": all.len(),
+        "contributors": contributors.len(),
+        "displaced": displaced,
+        "frontierUnits": frontier,
+        "subsidyPaid": wei(subsidy),
+        "subsidyPool": wei(pools.subsidy),
+        "training": wei(pools.training),
+        "asked": asked,
+        "collectiveModel": call(chain, I::collectiveModelCall {}).map_err(e)?,
+        "params": {
+            "frontierLocutus": param(chain, "frontier.locutus").map_err(e)?.to_string(),
+            "subsidyCap": wei(param(chain, "frontier.subsidy_cap").map_err(e)?),
+            "templateMax": param(chain, "unit.template_max").map_err(e)?.to_string(),
+        },
+        "perEpoch": per_epoch.into_iter().map(|(ep, (n, f, s))| json!({
+            "epoch": ep, "units": n, "frontier": f, "subsidy": wei(s),
+        })).collect::<Vec<_>>(),
+        "templates": top.into_iter().take(20).map(|(t, n)| json!({ "template": t.to_string(), "units": n })).collect::<Vec<_>>(),
+        "note": "per-epoch counts from the claim blocks the index kept (the last 200,000 claims)",
+    }))
+}
+
 /// Where a search lands on the Borg pages.
 fn search(chain: &Chain, query: &str) -> Result<Value, (u16, String)> {
     let e = |e: String| (500, e);
     let q = qp(query, "q").map(unescape).unwrap_or_default();
     let q = q.trim();
     let none = || Err((404, "not a Borg search".to_string()));
+    if q.len() == 66
+        && let Ok(h) = q.parse::<B256>()
+    {
+        if call(chain, I::repoCall { id: h }).map_err(e)?.owner != Address::ZERO {
+            return Ok(json!({ "path": format!("/borg/repo/{h}") }));
+        }
+        if call(chain, I::unitClaimCall { unit: h }).map_err(e)?.contributor != Address::ZERO {
+            return Ok(json!({ "path": format!("/borg/unit/{h}") }));
+        }
+        return none();
+    }
     if let Ok(a) = q.parse::<Address>() {
         if call(chain, I::accountOfCall { account: a }).map_err(e)?.kind
             == borg_protocol::KIND_DRONE
@@ -934,6 +1109,11 @@ pub fn respond(chain: &Arc<Chain>, path: &str, query: &str) -> Option<Response> 
         ["directives"] => directives(chain),
         ["directive", who, v] => num_id(v).and_then(|v| directive(chain, who, v)),
         ["search"] => search(chain, query),
+        ["vinculum"] => vinculum(chain),
+        ["repos"] => repos(chain, query),
+        ["repo", id] => b256(id).and_then(|id| repo(chain, id, query)),
+        ["units"] => units(query),
+        ["unit", id] => b256(id).and_then(|id| unit(chain, id)),
         _ => Err((404, "unknown Borg API path".into())),
     };
     Some(json_response(r))

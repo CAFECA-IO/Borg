@@ -13,6 +13,9 @@
 //!   drone keeps a count and its last [`ANCHORS_KEPT`] anchors.
 //! - Commissions, hires and cases are listed with their parties (from `commissionOf` and `hireOf`
 //!   when an event names them, and the jurors from `CaseOpened`), so a drone's page can list them.
+//! - Vinculum (phase 3): repos with their last [`PUSHES_KEPT`] pushes, and claimed units with their
+//!   frontier check (the last [`MAX_UNITS`]); pushes and claims are not listed with the events
+//!   (there is one per contribution), `RepoCreated` and `Retracted` are.
 //! - Directive texts are only in state for the current version; the index keeps every version's
 //!   text from the publishing transaction's input (`publishDirective`), for the history and diffs.
 
@@ -37,6 +40,10 @@ const POLL: Duration = Duration::from_secs(3);
 const STEP: u64 = 500;
 /// Anchors kept per drone for its timeline.
 pub const ANCHORS_KEPT: usize = 30;
+/// Pushes kept per repo.
+pub const PUSHES_KEPT: usize = 30;
+/// Claimed units kept (oldest dropped first).
+pub const MAX_UNITS: usize = 200_000;
 
 /// One protocol event.
 #[derive(Clone, Debug, Serialize)]
@@ -68,6 +75,58 @@ pub struct Drone {
     pub cases: BTreeSet<u64>,
     /// Hires it works under.
     pub hires: BTreeSet<u64>,
+    /// Vinculum repos it owns.
+    pub repos: BTreeSet<B256>,
+    /// Units it claimed (displaced ones included) and how many of them passed a frontier check.
+    pub units: u64,
+    pub frontier_units: u64,
+}
+
+/// A Vinculum repo as the index saw it (`repo()` has the rest).
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct RepoRefs {
+    pub owner: Address,
+    pub kind: u8,
+    pub private: bool,
+    pub created_block: u64,
+    pub pushes: u64,
+    /// The last [`PUSHES_KEPT`] pushes, oldest first.
+    pub push_log: std::collections::VecDeque<Push>,
+    pub units: u64,
+}
+
+/// One `RefsUpdated`.
+#[derive(Clone, Debug, Serialize)]
+pub struct Push {
+    pub block: u64,
+    pub time: u64,
+    pub manifest: B256,
+    pub commits: u64,
+}
+
+/// A claimed unit (`UnitClaimed`, then `FrontierClaimed` in the same transaction when it went
+/// through a frontier check).
+#[derive(Clone, Debug, Serialize)]
+pub struct Unit {
+    pub unit: B256,
+    pub contributor: Address,
+    pub repo: B256,
+    pub commit: B256,
+    pub block: u64,
+    pub time: u64,
+    pub tx: B256,
+    /// The contributor it displaced (a claim with an earlier promise takes the unit).
+    pub displaced: Option<Address>,
+    pub frontier: Option<FrontierCheck>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct FrontierCheck {
+    pub template: B256,
+    pub record: B256,
+    pub asked: u8,
+    /// Wei, decimal.
+    pub subsidy: String,
 }
 
 /// One audit anchor of a drone.
@@ -150,6 +209,10 @@ struct State {
     cases: BTreeMap<u64, CaseRefs>,
     hires: BTreeMap<u64, HireRefs>,
     directives: Vec<DirectiveVersion>,
+    repos: BTreeMap<B256, RepoRefs>,
+    units: BTreeMap<B256, Unit>,
+    /// Claim order (block, unit); a re-claimed unit appears again, the stale entry is skipped.
+    unit_order: std::collections::VecDeque<(u64, B256)>,
     epochs: BTreeMap<u64, EpochSnapshot>,
 }
 
@@ -446,6 +509,49 @@ impl Index {
         self.state.read().map(|s| s.directives.clone()).unwrap_or_default()
     }
 
+    /// Repos, newest first.
+    pub fn repos(&self) -> Vec<(B256, RepoRefs)> {
+        let Ok(s) = self.state.read() else { return Vec::new() };
+        let mut v: Vec<_> = s.repos.iter().map(|(i, r)| (*i, r.clone())).collect();
+        v.sort_by_key(|(_, r)| std::cmp::Reverse(r.created_block));
+        v
+    }
+
+    pub fn repo(&self, id: &B256) -> Option<RepoRefs> {
+        self.state.read().ok().and_then(|s| s.repos.get(id).cloned())
+    }
+
+    pub fn unit(&self, id: &B256) -> Option<Unit> {
+        self.state.read().ok().and_then(|s| s.units.get(id).cloned())
+    }
+
+    /// Claimed units, newest first, that pass `keep`; `page` from 0.
+    pub fn units(
+        &self,
+        page: usize,
+        per_page: usize,
+        keep: impl Fn(&Unit) -> bool,
+    ) -> (Vec<Unit>, usize) {
+        let Ok(s) = self.state.read() else { return (Vec::new(), 0) };
+        let all: Vec<&Unit> = s
+            .unit_order
+            .iter()
+            .rev()
+            .filter_map(|(b, u)| s.units.get(u).filter(|x| x.block == *b))
+            .filter(|u| keep(u))
+            .collect();
+        let total = all.len();
+        (
+            all.into_iter().skip(page.saturating_mul(per_page)).take(per_page).cloned().collect(),
+            total,
+        )
+    }
+
+    /// Every unit kept, in claim order (for statistics).
+    pub fn all_units(&self) -> Vec<Unit> {
+        self.units(0, usize::MAX, |_| true).0.into_iter().rev().collect()
+    }
+
     /// Counts: commissions, cases, hires seen.
     pub fn counts(&self) -> (usize, usize, usize) {
         self.state
@@ -469,6 +575,11 @@ impl Index {
     /// first.
     pub fn events_of(&self, kinds: &[&str], key: &str, id: u64) -> Vec<Event> {
         self.events_where(kinds, 0, usize::MAX, |e| e.data[key].as_u64() == Some(id)).0
+    }
+
+    /// Every event of some kinds that passes `keep`, newest first.
+    pub fn events_matching(&self, kinds: &[&str], keep: impl Fn(&Event) -> bool) -> Vec<Event> {
+        self.events_where(kinds, 0, usize::MAX, keep).0
     }
 
     fn events_where(
@@ -674,7 +785,96 @@ impl State {
             E::KeyRotated(e) => {
                 ("KeyRotated", Some(e.account), json!({ "newKey": e.newKey.to_string() }))
             }
-            // Vinculum, beacon, frontier, recovery and device events: phase 3 of the plan.
+            E::RepoCreated(e) => {
+                self.repos.insert(
+                    e.repo,
+                    RepoRefs {
+                        owner: e.owner,
+                        kind: e.kind,
+                        private: e.isPrivate,
+                        created_block: block,
+                        ..RepoRefs::default()
+                    },
+                );
+                if let Some(d) = self.drones.get_mut(&e.owner) {
+                    d.repos.insert(e.repo);
+                }
+                (
+                    "RepoCreated",
+                    Some(e.owner),
+                    json!({ "repo": e.repo.to_string(), "kind": e.kind, "private": e.isPrivate }),
+                )
+            }
+            E::RefsUpdated(e) => {
+                let r = self.repos.entry(e.repo).or_default();
+                r.pushes += 1;
+                r.push_log.push_back(Push {
+                    block,
+                    time,
+                    manifest: e.manifest,
+                    commits: e.commits,
+                });
+                if r.push_log.len() > PUSHES_KEPT {
+                    r.push_log.pop_front();
+                }
+                return refresh;
+            }
+            E::Retracted(e) => {
+                let owner = self.repos.get(&e.repo).map(|r| r.owner);
+                (
+                    "Retracted",
+                    owner,
+                    json!({ "repo": e.repo.to_string(), "commit": e.commit.to_string(), "reason": e.reason }),
+                )
+            }
+            E::UnitClaimed(e) => {
+                let displaced =
+                    self.units.get(&e.unit).map(|u| u.contributor).filter(|c| *c != e.contributor);
+                self.units.insert(
+                    e.unit,
+                    Unit {
+                        unit: e.unit,
+                        contributor: e.contributor,
+                        repo: e.repo,
+                        commit: e.commit,
+                        block,
+                        time,
+                        tx,
+                        displaced,
+                        frontier: None,
+                    },
+                );
+                self.unit_order.push_back((block, e.unit));
+                while self.unit_order.len() > MAX_UNITS {
+                    if let Some((b, u)) = self.unit_order.pop_front()
+                        && self.units.get(&u).is_some_and(|x| x.block == b)
+                    {
+                        self.units.remove(&u);
+                    }
+                }
+                if let Some(r) = self.repos.get_mut(&e.repo) {
+                    r.units += 1;
+                }
+                if let Some(d) = self.drones.get_mut(&e.contributor) {
+                    d.units += 1;
+                }
+                return refresh;
+            }
+            E::FrontierClaimed(e) => {
+                if let Some(u) = self.units.get_mut(&e.unit) {
+                    u.frontier = Some(FrontierCheck {
+                        template: e.template,
+                        record: e.record,
+                        asked: e.asked,
+                        subsidy: e.subsidy.to_string(),
+                    });
+                    if let Some(d) = self.drones.get_mut(&u.contributor) {
+                        d.frontier_units += 1;
+                    }
+                }
+                return refresh;
+            }
+            // Beacon, recovery, key escrow and device events are not shown yet.
             _ => return refresh,
         };
         // Events about a channel, a commission or a hire belong to its payer, client or drone too.
@@ -798,6 +998,56 @@ mod tests {
         assert_eq!(s.directives[0].text.as_deref(), Some("be useful"));
         assert_eq!(s.commissions.len(), 1);
         assert_eq!(s.hires.len(), 1);
+    }
+
+    #[test]
+    fn repos_pushes_and_units_with_their_frontier_check() {
+        let mut s = State::default();
+        ap(&mut s, 1, E::Registered(I::Registered { drone: a(1), ownerId: 1 }));
+        let repo = B256::repeat_byte(7);
+        ap(
+            &mut s,
+            2,
+            E::RepoCreated(I::RepoCreated { repo, owner: a(1), kind: 5, isPrivate: false }),
+        );
+        for b in 3..3 + PUSHES_KEPT as u64 + 2 {
+            ap(
+                &mut s,
+                b,
+                E::RefsUpdated(I::RefsUpdated { repo, manifest: B256::ZERO, commits: b }),
+            );
+        }
+        let u = B256::repeat_byte(9);
+        let claim = |who| {
+            E::UnitClaimed(I::UnitClaimed { unit: u, contributor: who, repo, commit: B256::ZERO })
+        };
+        ap(&mut s, 50, claim(a(1)));
+        ap(
+            &mut s,
+            50,
+            E::FrontierClaimed(I::FrontierClaimed {
+                unit: u,
+                template: B256::repeat_byte(1),
+                record: B256::ZERO,
+                asked: 2,
+                subsidy: U256::from(3),
+            }),
+        );
+        let r = &s.repos[&repo];
+        assert_eq!((r.pushes, r.push_log.len(), r.units), (PUSHES_KEPT as u64 + 2, PUSHES_KEPT, 1));
+        assert_eq!(s.units[&u].frontier.as_ref().unwrap().asked, 2);
+        assert_eq!((s.drones[&a(1)].units, s.drones[&a(1)].frontier_units), (1, 1));
+        // An earlier promise takes the unit: the old claim is replaced, not listed twice.
+        ap(&mut s, 60, claim(a(2)));
+        let idx = Index { state: RwLock::new(s), epochs_file: None };
+        let (list, total) = idx.units(0, 10, |_| true);
+        assert_eq!((total, list[0].contributor, list[0].displaced), (1, a(2), Some(a(1))));
+        // pushes and claims are not in the event list; the repo is
+        let (evs, _) = idx.events(&[], None, 0, 100);
+        assert_eq!(
+            evs.iter().map(|e| e.kind).collect::<Vec<_>>(),
+            vec!["RepoCreated", "Registered"]
+        );
     }
 
     #[test]

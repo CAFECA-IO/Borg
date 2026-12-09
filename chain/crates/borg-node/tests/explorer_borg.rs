@@ -1,13 +1,15 @@
 //! The explorer's Borg API (`docs/spec/explorer-borg.md` phase 1) on a development chain: the event
 //! index finds registered drones and their owner, the overview counts them, and the drone, owner,
 //! Locutus and economy routes answer from the head state. Phase 2: commissions, owner directives
-//! (every version's text and a diff base), cases and the global search.
+//! (every version's text and a diff base), cases and the global search. Phase 3: a Vinculum repo,
+//! a push and two claimed units.
 
 mod common;
 
 use alloy_primitives::{Address, B256, U256, keccak256};
 use borg_node::GenesisArgs;
 use borg_protocol::abi::IBorgProtocol as I;
+use borg_protocol::vinculum::{REPO_CODE, commitment, pack_refs, repo_id};
 use common::*;
 use serde_json::Value;
 
@@ -109,6 +111,35 @@ fn borg_api_lists_drones_owners_and_events() {
         };
         assert!(n.proto(&owner, c, false).unwrap(), "owner directive v{v}");
     }
+    // Phase 3: a repo, a push and two claimed units (starter units: no Collective model yet).
+    let dr = provider;
+    let create = I::createRepoCall {
+        name: "units".into(),
+        kind: REPO_CODE,
+        isPrivate: false,
+        license: "CC0".into(),
+        root: B256::ZERO,
+        rootTree: B256::ZERO,
+    };
+    assert!(n.proto(dr, create, true).unwrap(), "create a repo");
+    let repo = repo_id(dr.address(), "units");
+    let units: Vec<B256> = (0..2u8).map(|i| keccak256([i])).collect();
+    for u in &units {
+        let c = I::promiseCall { commitment: commitment(*u, dr.address()) };
+        assert!(n.proto(dr, c, true).unwrap());
+    }
+    let commit = keccak256(b"commit");
+    let refs = I::setRefsCall {
+        repo,
+        expected: B256::ZERO,
+        manifest: commit,
+        refs: pack_refs(&[("refs/heads/main", commit)]).into(),
+        commits: commit.0.to_vec().into(),
+    };
+    assert!(n.proto(dr, refs, true).unwrap(), "push");
+    for u in &units {
+        assert!(n.proto(dr, I::claimCall { repo, unit: *u, commit }, true).unwrap(), "claim");
+    }
     for _ in 0..200 {
         if idx.height() >= n.head() {
             break;
@@ -164,6 +195,39 @@ fn borg_api_lists_drones_owners_and_events() {
     assert_eq!(get(&n, "/api/borg/case/1").0, 404);
     let (_, h) = get(&n, "/api/borg/hires");
     assert_eq!(h["total"], 0);
+
+    let (code, v) = get(&n, "/api/borg/vinculum");
+    assert_eq!(code, 200);
+    assert_eq!(
+        (v["repos"].as_u64(), v["units"].as_u64(), v["frontierUnits"].as_u64()),
+        (Some(1), Some(2), Some(0))
+    );
+    let (_, r) = get(&n, "/api/borg/repos");
+    assert_eq!((r["total"].as_u64(), r["repos"][0]["name"].as_str()), (Some(1), Some("units")));
+    let (code, r) = get(&n, &format!("/api/borg/repo/{repo}"));
+    assert_eq!((code, r["pushes"].as_u64(), r["units"].as_u64()), (200, Some(1), Some(2)));
+    assert_eq!(r["pushLog"].as_array().unwrap().len(), 1);
+    assert_eq!(get(&n, &format!("/api/borg/repo/{}", B256::repeat_byte(5))).0, 404);
+    let (_, u) = get(&n, &format!("/api/borg/units?contributor={}", dr.address()));
+    assert_eq!(u["total"], 2);
+    assert_eq!(get(&n, "/api/borg/units?frontier=1").1["total"], 0);
+    let (code, u) = get(&n, &format!("/api/borg/unit/{}", units[0]));
+    assert_eq!((code, u["contributor"].as_str()), (200, Some(dr.address().to_string().as_str())));
+    assert!(u["frontier"].is_null() && u["claimedBlock"].as_u64().is_some());
+    let (_, dd) = get(&n, &format!("/api/borg/drone/{}", dr.address()));
+    assert_eq!(
+        (dd["vinculum"]["units"].as_u64(), dd["vinculum"]["repos"].as_array().unwrap().len()),
+        (Some(2), 1)
+    );
+    assert_eq!(
+        get(&n, &format!("/api/borg/search?q={repo}")).1["path"],
+        format!("/borg/repo/{repo}")
+    );
+    assert_eq!(
+        get(&n, &format!("/api/borg/search?q={}", units[1])).1["path"],
+        format!("/borg/unit/{}", units[1])
+    );
+    assert_eq!(get(&n, &format!("/api/borg/search?q={}", B256::repeat_byte(5))).0, 404);
 
     // The global search lands drones, owners and numbered items on the Borg pages.
     let (_, r) = get(&n, &format!("/api/borg/search?q={}", client.address()));
