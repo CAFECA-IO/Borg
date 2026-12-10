@@ -29,6 +29,8 @@ const USAGE: &str = "\
 usage:
   droned init [--root DIR] [--drone-id ID] [--owner 0xADDR] [--locutus URL --model NAME]
               [--chain devnet --chain-url URL [--credential 0xSIG --nullifier 0x…]]   (testnet: issuer-signed credential)
+              [--cafeca https://cafeca.io/api/borg/drone]   (talk with the owner through CAFECA)
+  droned cafeca <URL>|off [--config FILE]                   (an initialized drone: talk with the owner through CAFECA)
   droned key [--root DIR]                                   (create the drone key, print its address; for the credential)
   droned run [--config FILE]
   droned sandbox-check [--config FILE]
@@ -58,6 +60,7 @@ fn main() -> ExitCode {
             Ok(())
         }
         Some("init") => cmd_init(&args[1..]),
+        Some("cafeca") => cmd_cafeca(&args[1..]),
         Some("id") => cmd_id(&args[1..]),
         Some("key") => {
             let root = flag(&args[1..], "--root")
@@ -87,6 +90,65 @@ fn config_path(args: &[String]) -> PathBuf {
     flag(args, "--config")
         .map(PathBuf::from)
         .unwrap_or_else(|| default_root().join("droned.toml"))
+}
+
+/// Removes the `[cafeca]` table (up to the next table), keeping everything else.
+fn without_cafeca(text: &str) -> String {
+    let mut out = String::new();
+    let mut skip = false;
+    for line in text.lines() {
+        let t = line.trim();
+        if t.starts_with('[') {
+            skip = t == "[cafeca]";
+        }
+        if !skip {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    out
+}
+
+/// 寫入（或換掉）設定檔的 `[cafeca] url`，保留其他內容與註解。
+fn set_cafeca(path: &std::path::Path, url: &str) -> Result<(), String> {
+    if !url.starts_with("https://") && !url.starts_with("http://") {
+        return Err(format!(
+            "{url}: expected an http(s) URL, e.g. https://cafeca.io/api/borg/drone"
+        ));
+    }
+    let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let out = format!(
+        "{}\n[cafeca]\nurl = {}\n",
+        without_cafeca(&text).trim_end(),
+        toml_str(url)
+    );
+    std::fs::write(path, out).map_err(|e| e.to_string())?;
+    DronedConfig::load(path).map(|_| ())
+}
+
+/// `droned cafeca URL [--config FILE]`：已初始化的 drone 改經 CAFECA 與主人對話（重啟 droned 後生效）；
+/// `droned cafeca off` 停用。
+fn cmd_cafeca(args: &[String]) -> Result<(), String> {
+    let path = config_path(args);
+    match args.first().map(String::as_str) {
+        Some("off") => {
+            let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+            std::fs::write(&path, without_cafeca(&text)).map_err(|e| e.to_string())?;
+            println!("CAFECA off; restart droned");
+            Ok(())
+        }
+        Some(url) if !url.starts_with("--") => {
+            set_cafeca(&path, url)?;
+            println!("talking with the owner through {url}; restart droned");
+            Ok(())
+        }
+        _ => Err("usage: droned cafeca <URL>|off [--config FILE]".into()),
+    }
+}
+
+/// A TOML basic string.
+fn toml_str(s: &str) -> String {
+    toml::Value::String(s.to_owned()).to_string()
 }
 
 fn cmd_init(args: &[String]) -> Result<(), String> {
@@ -153,6 +215,10 @@ fn cmd_init(args: &[String]) -> Result<(), String> {
         locutus,
         devnet,
     })?;
+    // 經 CAFECA 與主人對話：`--cafeca https://cafeca.io/api/borg/drone`
+    if let Some(url) = flag(args, "--cafeca") {
+        set_cafeca(&path, &url)?;
+    }
     let cfg = DronedConfig::load(&path)?;
     println!(
         "initialized {} (drone {}, owner {owner}, chain {})",
@@ -878,8 +944,20 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
         kc.state_dir.join("events.jsonl"),
     );
     let server_owner = owner.clone();
+    let handle = Arc::new(handle);
+    // 經 CAFECA 與主人對話（CAFECA docs/borg-drone-inbox.md）：drone 自己去取訊息、回覆，不必對外開放網址
+    if let Some(url) = cfg.cafeca_url() {
+        let key = drone_key(&cfg.root)?;
+        let (h, state, events) = (
+            handle.clone(),
+            kc.state_dir.join("cafeca.json"),
+            kc.state_dir.join("events.jsonl"),
+        );
+        eprintln!("droned: cafeca: talking with the owner through {url}");
+        std::thread::spawn(move || borg_bin::cafeca::run(url, key, h, state, events));
+    }
     let server = Arc::new(Server::new(
-        Arc::new(handle),
+        handle,
         Roles {
             platform: cfg.roles.platform.clone(),
             owner,

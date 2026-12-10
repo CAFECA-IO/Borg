@@ -74,6 +74,7 @@
 - **0.68**（2026-12-07）：LOCUTUS §4 先用後付的額度：Locutus 只服務對自己開著通道的送出者，依登記價格與回報用量記應付，超過已收憑證加額度（預設 0.2 nanite，容許 drone 少付 20%）就拒絕。付費的公開 Locutus 因此不必用白名單（測試網的 L1 拿掉白名單）。
 - **0.69**（2026-12-08）：LOCUTUS §4 第 5 點：推理 token 也計費，Locutus 依請求把推理內容放進簽章的回覆，Kernel 連同答案重算（主人決定）。§11 RPC 加上 HTTP 入口：只收設定的角色（預設主人）的簽章請求，給跑在容器或雲端的 drone 從外面交辦任務（主人決定）。
 - **0.70**（2026-12-10）：§11.2 主人可以是 BorgChain 上的智能合約，RPC 以 ERC-1271 問合約驗簽（主人決定；CAFECA 的 Passkey 主人）。
+- **0.71**（2026-12-10）：§11.4 drone 經 CAFECA 與主人對話（CAFECA `docs/borg-drone-inbox.md`）：drone 簽章去取訊息、以主人任務處理、回覆與紅色警戒；`droned init --cafeca`、`droned cafeca`。
 
 ## 鏈設計（`CHAIN.md`）
 

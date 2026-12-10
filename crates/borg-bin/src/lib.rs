@@ -1,5 +1,6 @@
 //! `droned` 的設定、目錄配置與 `droned init`（開發環境）。
 
+pub mod cafeca;
 pub mod channels;
 pub mod commission;
 pub mod erc1271;
@@ -188,6 +189,28 @@ pub struct DronedConfig {
     /// 等一個 Locutus 回覆的上限（秒）；真模型的長上下文要幾十秒，預設 300。
     #[serde(default = "d_locutus_timeout")]
     pub locutus_timeout_s: u64,
+    /// `[cafeca]`：經 CAFECA 與主人對話（`cafeca::run`；CAFECA `docs/borg-drone-inbox.md`）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cafeca: Option<CafecaConfig>,
+}
+
+/// `[cafeca] url = "https://cafeca.io/api/borg/drone"`：drone 以自己的金鑰簽章，到這個端點取主人的訊息、回覆。
+/// 環境變數 `BORG_CAFECA_URL` 優先（容器部署用）。
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct CafecaConfig {
+    #[serde(default)]
+    pub url: String,
+}
+
+impl DronedConfig {
+    /// CAFECA 的端點（`BORG_CAFECA_URL` 優先）；沒有就不開。
+    pub fn cafeca_url(&self) -> Option<String> {
+        std::env::var("BORG_CAFECA_URL")
+            .ok()
+            .or_else(|| self.cafeca.as_ref().map(|c| c.url.clone()))
+            .map(|u| u.trim().to_owned())
+            .filter(|u| !u.is_empty())
+    }
 }
 
 fn d_locutus_timeout() -> u64 {
@@ -678,6 +701,7 @@ pub fn init(o: &InitOptions) -> Result<PathBuf, String> {
         agenda: AgendaConfig::default(),
         collective_model: String::new(),
         locutus_timeout_s: d_locutus_timeout(),
+        cafeca: None,
     };
     let path = o.root.join("droned.toml");
     if !path.exists() {

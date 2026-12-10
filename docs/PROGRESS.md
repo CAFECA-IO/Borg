@@ -43,6 +43,7 @@
 
 | 日期 | 內容 | commit |
 |---|---|---|
+| 2026-12-10 | 經 CAFECA 登記主人與對話（CAFECA `docs/borg-drone-inbox.md`）：`borg-bin::cafeca`（drone 簽章長輪詢 `cafeca_inbox`、訊息成為主人任務或補充指示、任務結束 `cafeca_reply`、紅色生存警戒）、`droned init --cafeca`、`droned cafeca URL|off`、`BORG_CAFECA_URL`；簽章與 CAFECA 實作以測試向量對過。上線要平台 `admin issuer` 加入 CAFECA 的發行者 | 本次 |
 | 2026-12-10 | 主人可以是 BorgChain 上的智能合約（ERC-1271，主人決定，CAFECA 的 Passkey 主人）：RPC 簽章不符時替有角色的合約地址問 `isValidSignature`；`borg --as`；協定新增 `fund(drone)`、只有 `fund` 收 nanite（含 view）；參考合約 `BorgOwnerAccount`（Passkey 經 P256VERIFY、工作階段金鑰、代送 `execute`）。協定修改要換驗證者執行檔，待主人同意 | 本次 |
 | 2026-12-09 | 瀏覽器 Borg 頁面第三期（協定已有的部分）：Vinculum 頁（倉庫、認領的單元、前沿檢查統計、每期單元數）、倉庫頁、單元頁，drone 頁加 Vinculum 分頁，搜尋認得倉庫與單元；平台指令以條文表格顯示。第二期上線：驗證者逐台換上 `e5b09ca`、Caloud 節點 c052 | 本次 |
 | 2026-12-08 | 瀏覽器 Borg 頁面第二期：委託與雇用、陪審（結案前只顯示已投票人數）、指令（每一版全文與差異）頁；drone 頁分成概況、委託與雇用、陪審、稽核錨定、指令；全域搜尋認得 drone、主人、Locutus 與委託、案件、雇用編號（上游 `index.html` 加 `EXT.search`） | 本次 |

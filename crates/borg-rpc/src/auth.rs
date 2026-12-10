@@ -83,9 +83,24 @@ pub fn address_of(vk: &VerifyingKey) -> String {
 
 /// 簽章的內容。
 pub fn message(method: &str, params: &serde_json::Value, ts: u64, nonce: &str) -> [u8; 32] {
+    message_in(DOMAIN, method, params, ts, nonce)
+}
+
+/// `borg_*` 請求的網域字串。
+pub const DOMAIN: &str = "borg-rpc-v1";
+
+/// 同樣的簽章格式、不同的網域字串：drone 呼叫別的服務時用（例如 CAFECA 的 `cafeca-drone-v1`），
+/// 簽給一個服務的請求不能拿到另一個服務重放。
+pub fn message_in(
+    domain: &str,
+    method: &str,
+    params: &serde_json::Value,
+    ts: u64,
+    nonce: &str,
+) -> [u8; 32] {
     let params = serde_json::to_vec(params).unwrap_or_default();
     sha256_parts(&[
-        b"borg-rpc-v1",
+        domain.as_bytes(),
         method.as_bytes(),
         &sha256(&params).0,
         &ts.to_le_bytes(),
@@ -136,12 +151,23 @@ impl Key {
         params: &serde_json::Value,
         ts: u64,
     ) -> Result<Auth, AuthError> {
+        self.sign_in(DOMAIN, method, params, ts)
+    }
+
+    /// 以指定的網域字串簽章（[`message_in`]）。
+    pub fn sign_in(
+        &self,
+        domain: &str,
+        method: &str,
+        params: &serde_json::Value,
+        ts: u64,
+    ) -> Result<Auth, AuthError> {
         let mut n = [0u8; 12];
         std::fs::File::open("/dev/urandom")
             .and_then(|mut f| f.read_exact(&mut n))
             .map_err(|e| AuthError::Key(e.to_string()))?;
         let nonce = hex::encode(n);
-        let msg = message(method, params, ts, &nonce);
+        let msg = message_in(domain, method, params, ts, &nonce);
         let (sig, rec) = self
             .0
             .sign_prehash_recoverable(&msg)

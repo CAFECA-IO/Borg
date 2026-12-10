@@ -37,6 +37,7 @@ borg-memory.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 hex.workspace = true
+thiserror.workspace = true
 k256.workspace = true
 toml.workspace = true
 ureq.workspace = true

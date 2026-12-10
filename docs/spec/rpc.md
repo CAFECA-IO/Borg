@@ -92,3 +92,11 @@
 | -32004 | 任務不存在 |
 | -32005 | nanite 不足 |
 | -32000 | 其他內部錯誤 |
+
+## 對外：經 CAFECA 與主人對話（2026-12-10）
+
+drone 是用戶端：以 `drone.key` 簽章呼叫 CAFECA 的 `POST /api/borg/drone`（CAFECA `docs/borg-drone-inbox.md`），簽章格式同上，
+網域字串換成 `cafeca-drone-v1`（`auth::message_in`、`Key::sign_in`）。方法：`cafeca_inbox`（`since`、`wait` ≤ 25）、
+`cafeca_reply`（`text` ≤ 4,000 字、`kind` = `reply`／`alert`、`reply_to`）。droned 的處理方式見 `docs/decisions/2026-12-10-cafeca-inbox.md`；
+設定 `[cafeca] url` 或 `BORG_CAFECA_URL`；命令列 `droned init … --cafeca URL`、`droned cafeca URL|off`。
+
