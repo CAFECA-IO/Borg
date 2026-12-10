@@ -56,6 +56,7 @@ borgchain-net.workspace = true
 libp2p.workspace = true
 borgchain-sync.workspace = true
 tokio.workspace = true
+p256 = { version = "0.13", features = ["ecdsa"] }
 
 [lints]
 workspace = true

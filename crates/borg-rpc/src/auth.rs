@@ -1,5 +1,10 @@
 //! 請求簽章（PLAN §11.2）：每個 `borg_*` 請求附上呼叫者以 secp256k1 私鑰對
 //! `(方法, H(參數), 時間, nonce)` 的可回復簽章；伺服器回復出公鑰、導出 Ethereum 形式的地址，依地址判斷角色。
+//!
+//! 呼叫者的地址也可以是 BorgChain 上的智能合約（ERC-1271，2026-12-10 主人決定）：`sig` 不是這個地址的
+//! secp256k1 簽章時，由合約的 `isValidSignature(訊息, sig)` 判斷（[`ContractSignatures`]）。`sig` 的長度不限，
+//! 例如 Passkey（WebAuthn）的斷言。為了不讓任何人都能讓 drone 去查鏈，只替有角色的地址（主人、平台、雇主、
+//! 宿主）查合約。
 
 use borg_types::{sha256, sha256_parts};
 use k256::ecdsa::{RecoveryId, Signature, SigningKey, VerifyingKey};
@@ -17,7 +22,7 @@ pub struct Auth {
     pub addr: String,
     pub ts: u64,
     pub nonce: String,
-    /// 65 位元組（r ‖ s ‖ v）的十六進位。
+    /// 65 位元組（r ‖ s ‖ v）的十六進位；合約地址則是合約接受的任何簽章（ERC-1271）。
     pub sig: String,
 }
 
@@ -33,6 +38,40 @@ pub enum AuthError {
     Replay,
     #[error("bad key: {0}")]
     Key(String),
+    #[error("the contract did not accept the signature (ERC-1271)")]
+    ContractRejected,
+    #[error("could not ask the contract (ERC-1271): {0}")]
+    ContractUnavailable(String),
+}
+
+/// ERC-1271 的查詢：`account` 的 `isValidSignature(hash, sig)` 是否回傳 `0x1626ba7e`。
+/// droned 以自己連的鏈節點實作（`eth_call`）；`Ok(false)` 包括地址沒有程式碼。
+pub trait ContractSignatures: Send + Sync {
+    fn is_valid(&self, account: &str, hash: [u8; 32], sig: &[u8]) -> Result<bool, String>;
+}
+
+/// ERC-1271 `isValidSignature(bytes32,bytes)` 的 selector，也是合約接受時的回傳值。
+pub const ERC1271_MAGIC: [u8; 4] = [0x16, 0x26, 0xba, 0x7e];
+
+/// `isValidSignature(hash, sig)` 的 calldata。
+pub fn erc1271_calldata(hash: [u8; 32], sig: &[u8]) -> Vec<u8> {
+    let mut d = ERC1271_MAGIC.to_vec();
+    d.extend_from_slice(&hash);
+    let word = |n: usize| {
+        let mut w = [0u8; 32];
+        w[24..].copy_from_slice(&(n as u64).to_be_bytes());
+        w
+    };
+    d.extend_from_slice(&word(64));
+    d.extend_from_slice(&word(sig.len()));
+    d.extend_from_slice(sig);
+    d.resize(d.len() + (32 - sig.len() % 32) % 32, 0);
+    d
+}
+
+/// `isValidSignature` 的回傳是否表示接受（第一個 32 位元組字的前 4 個位元組是 magic）。
+pub fn erc1271_accepted(out: &[u8]) -> bool {
+    out.len() >= 32 && out[..4] == ERC1271_MAGIC && out[4..32].iter().all(|b| *b == 0)
 }
 
 /// 公鑰 → Ethereum 形式的地址。
@@ -116,9 +155,60 @@ impl Key {
             sig: hex::encode(bytes),
         })
     }
+
+    /// 以這把金鑰簽章、宣稱 `account` 的身分：`account` 是接受這把金鑰的 ERC-1271 合約（例如主人的
+    /// 合約帳戶裡登記的工作階段金鑰）。
+    pub fn sign_as(
+        &self,
+        account: &str,
+        method: &str,
+        params: &serde_json::Value,
+        ts: u64,
+    ) -> Result<Auth, AuthError> {
+        let mut a = self.sign(method, params, ts)?;
+        a.addr = account.to_ascii_lowercase();
+        Ok(a)
+    }
 }
 
-/// 驗證簽章並回傳呼叫者的地址。
+/// 先驗 secp256k1；不符時，`may_ask(地址)` 為真且有 `contracts` 就問合約（ERC-1271）。回傳呼叫者的地址
+/// （小寫）。
+pub fn verify_with(
+    method: &str,
+    params: &serde_json::Value,
+    auth: &Auth,
+    contracts: Option<&dyn ContractSignatures>,
+    may_ask: impl Fn(&str) -> bool,
+) -> Result<String, AuthError> {
+    let e = match verify(method, params, auth) {
+        Ok(a) => return Ok(a),
+        Err(e @ (AuthError::BadSignature | AuthError::WrongAddress)) => e,
+        Err(e) => return Err(e),
+    };
+    let addr = auth.addr.to_ascii_lowercase();
+    let well_formed = addr.len() == 42
+        && addr.starts_with("0x")
+        && addr[2..].bytes().all(|b| b.is_ascii_hexdigit());
+    let Some(c) = contracts.filter(|_| well_formed && may_ask(&addr)) else {
+        return Err(e);
+    };
+    let sig =
+        hex::decode(auth.sig.trim_start_matches("0x")).map_err(|_| AuthError::BadSignature)?;
+    if sig.is_empty() || sig.len() > MAX_CONTRACT_SIG {
+        return Err(AuthError::BadSignature);
+    }
+    let msg = message(method, params, auth.ts, &auth.nonce);
+    match c.is_valid(&addr, msg, &sig) {
+        Ok(true) => Ok(addr),
+        Ok(false) => Err(AuthError::ContractRejected),
+        Err(x) => Err(AuthError::ContractUnavailable(x)),
+    }
+}
+
+/// 交給合約驗的簽章最長幾個位元組（WebAuthn 斷言約 300～700）。
+pub const MAX_CONTRACT_SIG: usize = 4096;
+
+/// 驗證 secp256k1 簽章並回傳呼叫者的地址。
 pub fn verify(method: &str, params: &serde_json::Value, auth: &Auth) -> Result<String, AuthError> {
     let bytes = hex::decode(&auth.sig).map_err(|_| AuthError::BadSignature)?;
     if bytes.len() != 65 {
@@ -190,6 +280,69 @@ mod tests {
         // 往返
         let k2 = Key::from_hex(&k.to_hex()).unwrap();
         assert_eq!(k2.address(), k.address());
+    }
+
+    struct Fake(String, Vec<u8>);
+    impl ContractSignatures for Fake {
+        fn is_valid(&self, account: &str, _h: [u8; 32], sig: &[u8]) -> Result<bool, String> {
+            Ok(account == self.0 && sig == self.1.as_slice())
+        }
+    }
+
+    #[test]
+    fn contract_accounts_verify_through_erc1271() {
+        let k = Key::generate().unwrap();
+        let account = "0x00000000000000000000000000000000000000aa";
+        let p = json!({});
+        let a = k.sign_as(account, "borg_status", &p, 1000).unwrap();
+        let sig = hex::decode(&a.sig).unwrap();
+        let c = Fake(account.into(), sig);
+        // a role holder: asked, accepted
+        assert_eq!(
+            verify_with("borg_status", &p, &a, Some(&c), |_| true).unwrap(),
+            account
+        );
+        // without a role nobody asks the chain
+        assert_eq!(
+            verify_with("borg_status", &p, &a, Some(&c), |_| false),
+            Err(AuthError::WrongAddress)
+        );
+        assert_eq!(
+            verify_with("borg_status", &p, &a, None, |_| true),
+            Err(AuthError::WrongAddress)
+        );
+        // a signature of any length (a WebAuthn assertion)
+        let mut w = a.clone();
+        w.sig = hex::encode(vec![7u8; 300]);
+        let c2 = Fake(account.into(), vec![7u8; 300]);
+        assert_eq!(
+            verify_with("borg_status", &p, &w, Some(&c2), |_| true).unwrap(),
+            account
+        );
+        assert_eq!(
+            verify_with("borg_status", &p, &w, Some(&c), |_| true),
+            Err(AuthError::ContractRejected)
+        );
+        // a plain key still verifies without asking
+        let own = k.sign("borg_status", &p, 1000).unwrap();
+        assert_eq!(
+            verify_with("borg_status", &p, &own, Some(&c), |_| panic!()).unwrap(),
+            k.address()
+        );
+    }
+
+    #[test]
+    fn erc1271_abi() {
+        let d = erc1271_calldata([1; 32], &[9; 33]);
+        assert_eq!(d.len(), 4 + 32 * 3 + 64);
+        assert_eq!(&d[..4], &ERC1271_MAGIC);
+        assert_eq!(d[4 + 32 + 31], 64);
+        assert_eq!(d[4 + 64 + 31], 33);
+        let mut ok = [0u8; 32];
+        ok[..4].copy_from_slice(&ERC1271_MAGIC);
+        assert!(erc1271_accepted(&ok));
+        assert!(!erc1271_accepted(&[0u8; 32]));
+        assert!(!erc1271_accepted(&ERC1271_MAGIC));
     }
 
     #[test]

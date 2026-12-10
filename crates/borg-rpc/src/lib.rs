@@ -10,7 +10,7 @@
 pub mod auth;
 pub mod p2p;
 
-use auth::{Auth, AuthError, Key, NonceGuard};
+use auth::{Auth, AuthError, ContractSignatures, Key, NonceGuard};
 use borg_kernel::daemon::{now_s, read_events, Handle};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -96,6 +96,8 @@ pub struct Server {
     handle: Arc<Handle>,
     roles: RwLock<Roles>,
     nonces: Mutex<NonceGuard>,
+    /// ERC-1271 查詢（droned 有鏈時設定）：主人等角色是合約帳戶時以合約驗簽。
+    contracts: RwLock<Option<Arc<dyn ContractSignatures>>>,
 }
 
 fn allow(role: Role, ok: &[Role]) -> Result<(), RpcError> {
@@ -120,6 +122,14 @@ impl Server {
             handle,
             roles: RwLock::new(roles),
             nonces: Mutex::new(NonceGuard::default()),
+            contracts: RwLock::new(None),
+        }
+    }
+
+    /// 讓合約帳戶（ERC-1271）的角色持有者也能簽章呼叫。
+    pub fn set_contract_signatures(&self, c: Arc<dyn ContractSignatures>) {
+        if let Ok(mut g) = self.contracts.write() {
+            *g = Some(c);
         }
     }
 
@@ -149,8 +159,11 @@ impl Server {
             .auth
             .as_ref()
             .ok_or_else(|| err(ERR_AUTH, "unsigned request"))?;
-        let addr = auth::verify(&req.method, &req.params, auth)
-            .map_err(|e| err(ERR_AUTH, e.to_string()))?;
+        let contracts = self.contracts.read().ok().and_then(|g| g.clone());
+        let addr = auth::verify_with(&req.method, &req.params, auth, contracts.as_deref(), |a| {
+            self.role_of(a) != Role::User
+        })
+        .map_err(|e| err(ERR_AUTH, e.to_string()))?;
         self.nonces
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -547,6 +560,8 @@ pub struct Client {
     path: PathBuf,
     key: Key,
     next_id: u64,
+    /// 宣稱的地址：主人是合約帳戶（ERC-1271）時填合約地址，金鑰是合約接受的工作階段金鑰。
+    account: Option<String>,
 }
 
 impl Client {
@@ -555,18 +570,26 @@ impl Client {
             path: path.into(),
             key,
             next_id: 1,
+            account: None,
         }
     }
 
+    /// 以合約帳戶（ERC-1271）的身分呼叫。
+    pub fn acting_as(mut self, account: Option<String>) -> Client {
+        self.account = account;
+        self
+    }
+
     pub fn address(&self) -> String {
-        self.key.address()
+        self.account.clone().unwrap_or_else(|| self.key.address())
     }
 
     pub fn call(&mut self, method: &str, params: Value) -> Result<Value, RpcError> {
-        let auth = self
-            .key
-            .sign(method, &params, now_s())
-            .map_err(|e| err(ERR_AUTH, e.to_string()))?;
+        let auth = match &self.account {
+            Some(a) => self.key.sign_as(a, method, &params, now_s()),
+            None => self.key.sign(method, &params, now_s()),
+        }
+        .map_err(|e| err(ERR_AUTH, e.to_string()))?;
         let id = self.next_id;
         self.next_id += 1;
         let req =

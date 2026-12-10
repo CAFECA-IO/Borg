@@ -43,6 +43,16 @@
 - `ts` 與伺服器時間相差不超過 300 秒；同一地址的 `nonce` 在時間窗內只能用一次（防重放）。
 - `borg key new` 產生金鑰；`droned init` 在沒有指定主人時產生 `<root>/owner.key`。
 
+### 合約帳戶（ERC-1271，2026-12-10）
+
+- 呼叫者的地址可以是 BorgChain 上的智能合約（例如主人的合約帳戶，`docs/decisions/2026-12-10-owner-contract-erc1271.md`）。
+- `sig` 不是 `addr` 的 secp256k1 簽章時：若 `addr` 有角色（platform、owner、employer、host），droned 經自己的鏈節點 `eth_call`
+  `addr.isValidSignature(bytes32 訊息摘要, bytes sig)`；回傳 `0x1626ba7e` 才接受。`sig` 是十六進位、長度 1～4096 位元組，格式由合約決定
+  （例如 Passkey 的 WebAuthn 斷言、工作階段金鑰的簽章）。
+- 沒有角色的地址不查鏈，回 `signature does not match the claimed address`。合約回退視為不接受（`ERC-1271` 錯誤）；鏈節點連不上回 `could not ask the contract`。
+- 時間窗與 nonce 的檢查不變。droned 沒有設定 `[chain] url` 時不支援合約帳戶。
+- 命令列：`borg --as <合約地址> …`（以 `owner.key` 簽章；合約要接受這把金鑰）。參考合約：`chain/contracts/src/BorgOwnerAccount.sol`。
+
 ## 角色
 
 | 角色 | 判斷方式 |

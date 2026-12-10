@@ -44,6 +44,16 @@ impl Locutus for Done {
 const PLATFORM: &str = "[meta]\nkind = \"platform\"\nversion = 1\n";
 
 fn start(name: &str, with_directive: bool) -> (PathBuf, Key, Key, Arc<Server>) {
+    start_owned(name, with_directive, None)
+}
+
+/// `owner_addr`: the owner registered on the chain, when it is not the returned owner key's
+/// address (a contract account).
+fn start_owned(
+    name: &str,
+    with_directive: bool,
+    owner_addr: Option<String>,
+) -> (PathBuf, Key, Key, Arc<Server>) {
     let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
         .join(format!("rpc-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
@@ -57,7 +67,7 @@ fn start(name: &str, with_directive: bool) -> (PathBuf, Key, Key, Arc<Server>) {
                 idem_key: sha256(b"r"),
                 kind: TxKind::Register {
                     account: "drone-1".into(),
-                    owner: Some(owner.address()),
+                    owner: Some(owner_addr.clone().unwrap_or_else(|| owner.address())),
                 },
             },
             0,
@@ -101,7 +111,7 @@ fn start(name: &str, with_directive: bool) -> (PathBuf, Key, Key, Arc<Server>) {
         Arc::new(h),
         Roles {
             platform: vec![platform.address()],
-            owner: Some(owner.address()),
+            owner: Some(owner_addr.unwrap_or_else(|| owner.address())),
             ..Roles::default()
         },
     ));
@@ -339,4 +349,58 @@ fn http_entry_serves_only_the_owner() {
     let mut out = String::new();
     std::io::Read::read_to_string(&mut c, &mut out).unwrap();
     assert!(out.starts_with("HTTP/1.1 404"), "{out}");
+}
+
+/// 主人是合約帳戶（ERC-1271，2026-12-10）：以合約接受的金鑰簽、宣稱合約地址；drone 問合約。
+/// 沒有角色的地址不會讓 drone 去問合約。
+#[test]
+fn a_contract_owner_signs_through_erc1271() {
+    struct Accepts {
+        account: String,
+        signer: Key,
+        asked: std::sync::Mutex<Vec<String>>,
+    }
+    impl borg_rpc::auth::ContractSignatures for Accepts {
+        fn is_valid(&self, account: &str, hash: [u8; 32], sig: &[u8]) -> Result<bool, String> {
+            self.asked.lock().unwrap().push(account.to_owned());
+            // the contract accepts its session key's secp256k1 signature of the digest
+            let s = k256::ecdsa::Signature::from_slice(&sig[..64]).map_err(|e| e.to_string())?;
+            let r = k256::ecdsa::RecoveryId::from_byte(sig[64]).ok_or("v")?;
+            let vk = k256::ecdsa::VerifyingKey::recover_from_prehash(&hash, &s, r)
+                .map_err(|e| e.to_string())?;
+            Ok(account == self.account && borg_rpc::auth::address_of(&vk) == self.signer.address())
+        }
+    }
+    let account = "0x00000000000000000000000000000000000000c0".to_owned();
+    let (sock, _owner, _platform, server) = start_owned("erc1271", true, Some(account.clone()));
+    let session = Key::generate().unwrap();
+    let c = Arc::new(Accepts {
+        account: account.clone(),
+        signer: Key::from_hex(&session.to_hex()).unwrap(),
+        asked: Default::default(),
+    });
+    let mut as_owner = Client::new(&sock, Key::from_hex(&session.to_hex()).unwrap())
+        .acting_as(Some(account.clone()));
+    // before the drone knows how to ask the chain, the signature does not match the address
+    assert_eq!(
+        as_owner.call("borg_status", json!({})).unwrap_err().code,
+        ERR_AUTH
+    );
+    server.set_contract_signatures(c.clone());
+    let s = as_owner.call("borg_status", json!({})).unwrap();
+    assert_eq!(s["role"], "owner");
+    // another key claiming the contract: the contract says no
+    let mut forged = Client::new(&sock, Key::generate().unwrap()).acting_as(Some(account.clone()));
+    let e = forged.call("borg_status", json!({})).unwrap_err();
+    assert_eq!(e.code, ERR_AUTH);
+    assert!(e.message.contains("ERC-1271"), "{}", e.message);
+    // an address without a role: rejected without asking
+    let n = c.asked.lock().unwrap().len();
+    let stranger = "0x00000000000000000000000000000000000000d0".to_owned();
+    let mut s2 = Client::new(&sock, Key::generate().unwrap()).acting_as(Some(stranger));
+    assert_eq!(
+        s2.call("borg_status", json!({})).unwrap_err().code,
+        ERR_AUTH
+    );
+    assert_eq!(c.asked.lock().unwrap().len(), n);
 }

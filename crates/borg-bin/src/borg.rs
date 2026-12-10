@@ -20,7 +20,8 @@ usage:
        （平台指令；金鑰是 v3 keystore，密碼由 --seal 的 TPM 封存檔或終端機輸入，PLAN §11.5）
   borg key new [--out FILE]
   （以下子命令可加 --peer /ip4/…/tcp/…/p2p/<節點 ID> 改經 libp2p 直連，
-    或 --url https://… 經 droned 的 HTTP 入口（[http]，只收主人簽章））
+    或 --url https://… 經 droned 的 HTTP 入口（[http]，只收主人簽章）；
+    主人是合約帳戶時加 --as <合約地址>，以合約接受的金鑰簽章，drone 以 ERC-1271 向合約確認）
   borg [--root DIR] status
   borg [--root DIR] task create <request> [--steps N] [--budget MICRO_NANITE] [--priority low|normal|high]
   borg [--root DIR] task get|cancel|watch <task>
@@ -51,6 +52,13 @@ fn main() -> ExitCode {
             args.drain(i..i + 2);
         }
     }
+    let mut account = None;
+    if let Some(i) = args.iter().position(|a| a == "--as") {
+        if let Some(r) = args.get(i + 1) {
+            account = Some(r.to_ascii_lowercase());
+            args.drain(i..i + 2);
+        }
+    }
     let refs: Vec<&str> = args.iter().map(String::as_str).collect();
     let r = match refs.as_slice() {
         ["--version"] | ["-V"] => {
@@ -61,7 +69,7 @@ fn main() -> ExitCode {
         ["directive", "check", rest @ ..] => directive_check(rest),
         ["directive", "sign", rest @ ..] => directive_sign(rest),
         ["key", "new", rest @ ..] => key_new(rest),
-        [cmd, rest @ ..] if is_rpc(cmd) => rpc(&root, peer.as_deref(), cmd, rest),
+        [cmd, rest @ ..] if is_rpc(cmd) => rpc(&root, peer.as_deref(), account, cmd, rest),
         _ => Err(USAGE.to_owned()),
     };
     match r {
@@ -242,8 +250,15 @@ fn print(v: &Value) {
 /// 連到 droned 的方式：本機 Unix socket（簽章）、libp2p 以節點 ID 直連，或 HTTP 入口（簽章）。
 enum Conn {
     Local(Client),
-    P2p { key: Key, addr: borg_rpc::p2p::Addr },
-    Http { key: Key, url: String },
+    P2p {
+        key: Key,
+        addr: borg_rpc::p2p::Addr,
+    },
+    Http {
+        key: Key,
+        url: String,
+        account: Option<String>,
+    },
 }
 
 impl Conn {
@@ -253,20 +268,29 @@ impl Conn {
             Conn::P2p { key, addr } => {
                 borg_rpc::p2p::call(key, addr, m, p, std::time::Duration::from_secs(75))
             }
-            Conn::Http { key, url } => http_call(key, url, m, p),
+            Conn::Http { key, url, account } => http_call(key, account.as_deref(), url, m, p),
         }
     }
 }
 
 /// 經 droned 的 HTTP 入口送一個簽章的 JSON-RPC 請求。
-fn http_call(key: &Key, url: &str, m: &str, p: Value) -> Result<Value, borg_rpc::RpcError> {
+fn http_call(
+    key: &Key,
+    account: Option<&str>,
+    url: &str,
+    m: &str,
+    p: Value,
+) -> Result<Value, borg_rpc::RpcError> {
     let fail = |e: String| borg_rpc::RpcError {
         code: borg_rpc::ERR_INTERNAL,
         message: e,
     };
-    let auth = key
-        .sign(m, &p, borg_kernel::daemon::now_s())
-        .map_err(|e| fail(e.to_string()))?;
+    let now = borg_kernel::daemon::now_s();
+    let auth = match account {
+        Some(a) => key.sign_as(a, m, &p, now),
+        None => key.sign(m, &p, now),
+    }
+    .map_err(|e| fail(e.to_string()))?;
     let body = json!({"jsonrpc": "2.0", "id": 1, "method": m, "params": p, "auth": auth});
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(std::time::Duration::from_secs(75)))
@@ -291,7 +315,13 @@ fn http_call(key: &Key, url: &str, m: &str, p: Value) -> Result<Value, borg_rpc:
     Ok(v["result"].clone())
 }
 
-fn rpc(root: &std::path::Path, peer: Option<&str>, cmd: &str, args: &[&str]) -> Result<(), String> {
+fn rpc(
+    root: &std::path::Path,
+    peer: Option<&str>,
+    account: Option<String>,
+    cmd: &str,
+    args: &[&str],
+) -> Result<(), String> {
     let kp = key_path(root);
     let key =
         Key::from_hex(&std::fs::read_to_string(&kp).map_err(|e| format!("{}: {e}", kp.display()))?)
@@ -300,12 +330,18 @@ fn rpc(root: &std::path::Path, peer: Option<&str>, cmd: &str, args: &[&str]) -> 
         Some(u) if u.starts_with("http://") || u.starts_with("https://") => Conn::Http {
             key,
             url: u.to_owned(),
+            account,
         },
+        Some(_) if account.is_some() => {
+            return Err(
+                "--as works with the local socket or --url (libp2p identifies the node key)".into(),
+            )
+        }
         Some(a) => Conn::P2p {
             key,
             addr: a.parse().map_err(|e| format!("{a}: {e}"))?,
         },
-        None => Conn::Local(Client::new(socket_path(root), key)),
+        None => Conn::Local(Client::new(socket_path(root), key).acting_as(account)),
     };
     let call = |c: &mut Conn, m: &str, p: Value| c.call(m, p).map_err(|e| e.to_string());
     match (cmd, args) {

@@ -12,6 +12,7 @@ alloy_sol_types::sol! {
         function setController(address controller) external;
         function setLimits(address drone, uint256 perTx, uint256 daily) external;
         function transferFrom(address drone, address to, uint256 amount) external;
+        function fund(address drone) external payable;
         function anchor(bytes32 head, uint64 events) external;
         function reassignOwner(address drone, address newOwner, bytes32 nullifier, bytes credential) external;
         // Directives.

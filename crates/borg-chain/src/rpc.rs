@@ -342,6 +342,15 @@ impl RpcChain {
         hex_bytes(&r)
     }
 
+    /// `eth_call` to any contract from this account (read-only).
+    pub fn call_contract(&self, to: &Addr, data: Vec<u8>) -> Result<Vec<u8>, ChainError> {
+        let r = self.rpc(
+            "eth_call",
+            json!([{"from": self.address_hex(), "to": eth::addr_hex(to), "data": format!("0x{}", hex::encode(data))}, "latest"]),
+        )?;
+        hex_bytes(&r)
+    }
+
     pub fn balance_wei(&self, a: &Addr) -> Result<u128, ChainError> {
         hex_u128(&self.rpc("eth_getBalance", json!([eth::addr_hex(a), "latest"]))?)
     }

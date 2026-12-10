@@ -27,6 +27,7 @@ const WANT = [
   'src/ImageRegistry.sol:ImageRegistry',
   'src/EnclaveLease.sol:EnclaveLease',
   'src/LimitedWallet.sol:LimitedWallet',
+  'src/BorgOwnerAccount.sol:BorgOwnerAccount',
 ];
 
 const sources = {};

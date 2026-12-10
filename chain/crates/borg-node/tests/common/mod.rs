@@ -230,6 +230,16 @@ impl Net {
         C::abi_decode_returns(&bytes).unwrap()
     }
 
+    /// `eth_call` to a contract.
+    #[allow(dead_code)]
+    pub fn call_on<C: SolCall>(&self, to: Address, c: C) -> C::Return {
+        let out = self
+            .rpc("eth_call", json!([{"to": to, "data": Bytes::from(c.abi_encode())}, "latest"]))
+            .unwrap();
+        let bytes: Bytes = out.as_str().unwrap().parse().unwrap();
+        C::abi_decode_returns(&bytes).unwrap()
+    }
+
     pub fn call_err<C: SolCall>(&self, c: C) -> String {
         self.rpc(
             "eth_call",

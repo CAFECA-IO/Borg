@@ -2,6 +2,7 @@
 
 pub mod channels;
 pub mod commission;
+pub mod erc1271;
 pub mod genome;
 pub mod hire;
 pub mod jury;

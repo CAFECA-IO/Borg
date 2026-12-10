@@ -43,6 +43,7 @@
 
 | 日期 | 內容 | commit |
 |---|---|---|
+| 2026-12-10 | 主人可以是 BorgChain 上的智能合約（ERC-1271，主人決定，CAFECA 的 Passkey 主人）：RPC 簽章不符時替有角色的合約地址問 `isValidSignature`；`borg --as`；協定新增 `fund(drone)`、只有 `fund` 收 nanite（含 view）；參考合約 `BorgOwnerAccount`（Passkey 經 P256VERIFY、工作階段金鑰、代送 `execute`）。協定修改要換驗證者執行檔，待主人同意 | 本次 |
 | 2026-12-09 | 瀏覽器 Borg 頁面第三期（協定已有的部分）：Vinculum 頁（倉庫、認領的單元、前沿檢查統計、每期單元數）、倉庫頁、單元頁，drone 頁加 Vinculum 分頁，搜尋認得倉庫與單元；平台指令以條文表格顯示。第二期上線：驗證者逐台換上 `e5b09ca`、Caloud 節點 c052 | 本次 |
 | 2026-12-08 | 瀏覽器 Borg 頁面第二期：委託與雇用、陪審（結案前只顯示已投票人數）、指令（每一版全文與差異）頁；drone 頁分成概況、委託與雇用、陪審、稽核錨定、指令；全域搜尋認得 drone、主人、Locutus 與委託、案件、雇用編號（上游 `index.html` 加 `EXT.search`） | 本次 |
 | 2026-12-08 | 瀏覽器 Borg 頁面第一期上線：三台驗證者逐台換上 `borgchain/v0.1.0-9a3389d`（舊版留 `bin/borg-chain.prev-c050`），Caloud 跟隨節點換 c051；https://borg-explorer.caloud.tw/borg 可用，瀏覽器列出的節點全是 9a3389d | 本次 |
@@ -126,6 +127,7 @@
 ## 4. 阻礙與待主人處理
 
 
+- 主人是合約帳戶（2026-12-10）：協定的 `fund` 與附帶 nanite 的檢查要換驗證者執行檔才生效，換測試網需主人同意；CAFECA 端要為主人在 BorgChain 建合約帳戶（與 CAFECA v2 計畫 I-1 衝突，由 CAFECA 決定範圍）並提供代送。
 - 經濟：上游 Boltchain 的出塊獎勵在 BorgChain 上仍有效（測試網每期 14,400 nanite 給驗證者）；主人決定測試網保留，主網前改為 CHAIN.md 的「驗證者分發行的 5%」。
 - Locutus 付款：drone 以 `ApproxTokenizer` 估輸入 token，比 Qwen 實際少約一半（對話模板與 tokenizer）；要改用登記模型的 tokenizer。在那之前 L1 容許少付 50%。
 - Locutus 付款：drone 的推論通道只押 1 nanite，只在啟動時補押金，而且只能從餘額補（成熟期預支只在開通道時用）；餘額 0 的 drone 用完 1 nanite 就停（約 60 次請求），剩下的預支用不到。要讓通道在執行中補押金，並決定預支怎麼分次使用。

@@ -911,6 +911,13 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
             std::thread::sleep(every);
         });
     }
+    // 合約帳戶的主人（ERC-1271，2026-12-10 主人決定）：簽章不是這個地址的 secp256k1 簽章時，問鏈上的合約
+    if let Some(url) = cfg.chain.url.clone() {
+        let key = drone_key(&cfg.root)?.to_hex();
+        server.set_contract_signatures(Arc::new(borg_bin::erc1271::ChainSignatures::new(
+            &url, &key,
+        )));
+    }
     let sock = cfg.socket();
     let join = server
         .clone()

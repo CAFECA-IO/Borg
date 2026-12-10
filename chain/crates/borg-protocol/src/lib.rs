@@ -913,6 +913,25 @@ impl BorgProtocol {
                 add_funding(st, FUND_OUT, d, r.amount)?;
                 Ok(G_WRITE * 2)
             }
+            // Funding through a call (2026-12-10, owner's decision on contract-account owners):
+            // `fundingOf` counts plain transfers by the transaction's sender, which a contract
+            // wallet is not; `fund(drone)` carries the value and counts it when the immediate
+            // caller is the drone's owner or the platform. Anyone may fund; only those count.
+            Call::fund(r) => {
+                let d = r.drone;
+                if st.acct_u64(d, Field::Kind)? != KIND_DRONE as u64 {
+                    return Err("fund: not a drone".into());
+                }
+                if c.value.is_zero() {
+                    return Err("fund: no value".into());
+                }
+                st.state().transfer(PROTOCOL, Some(d), c.value)?;
+                let owner = owner_of(st, d)?;
+                if me == platform(st)? || (!owner.is_zero() && me == owner) {
+                    add_funding(st, FUND_IN, d, c.value)?;
+                }
+                Ok(G_WRITE * 2)
+            }
             Call::setIssuer(r) => {
                 if me != platform(st)? {
                     return Err("only the platform keeps the issuer list (bootstrap phase)".into());
@@ -1081,6 +1100,11 @@ impl ProtocolHooks for BorgProtocol {
         };
         let mut st = Store::new(state);
         let base = G_VIEW + G_PER_WORD / 8 * words(input.len());
+        // Only `fund` takes value (a contract-account owner's funding, 2026-12-10). Checked before
+        // the views too: a view sent with value used to keep the value in the protocol's account.
+        if !c.value.is_zero() && !matches!(call, Call::fund(_)) {
+            return revert("the protocol does not accept value", base.min(c.gas_limit));
+        }
         match self.view(&mut st, call.clone()) {
             Ok(Some(out)) => {
                 return if base > c.gas_limit {
@@ -1094,9 +1118,6 @@ impl ProtocolHooks for BorgProtocol {
         }
         if c.is_static {
             return revert("state change in a static call", base.min(c.gas_limit));
-        }
-        if !c.value.is_zero() {
-            return revert("the protocol does not accept value", base.min(c.gas_limit));
         }
         match self.write(&mut st, c, call) {
             Ok(g) if base + g <= c.gas_limit => {
