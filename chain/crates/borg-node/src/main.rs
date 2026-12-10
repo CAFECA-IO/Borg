@@ -9,6 +9,7 @@
 //! borg-chain dev-keys
 //! borg-chain credential --drone 0x… --owner 0x… --nullifier 0x… [--issuer-key keys/issuer.json --chain-id N]
 //! borg-chain admin --key keys/platform.json --seal keys/password.seal issuer 0x… [--off]
+//! borg-chain admin --key keys/platform.json --seal keys/password.seal reassign-owner DRONE OWNER --nullifier 0x… --credential 0x…
 //! borg-chain beacon-deal --seed TEXT --members 4 --threshold 3
 //! borg-chain beacon-sign --share 0x… --epoch N
 //! borg-chain receipt-sign --key 0x… --tx 0x… --seen-block N
@@ -181,6 +182,16 @@ enum AdminCmd {
         issuer: Address,
         #[arg(long)]
         off: bool,
+    },
+    /// `reassignOwner DRONE OWNER`: gives a drone a new owner with an issuer's credential for that
+    /// pair (`borg-chain credential`); the previous owner's control ends. OWNER 0x0 leaves it ownerless.
+    ReassignOwner {
+        drone: Address,
+        owner: Address,
+        #[arg(long)]
+        nullifier: B256,
+        #[arg(long)]
+        credential: alloy_primitives::Bytes,
     },
     /// `publishDirective`: a platform directive already signed with `borg directive sign`.
     PlatformDirective {
@@ -548,6 +559,10 @@ fn main() -> Result<()> {
                 }
                 AdminCmd::Issuer { issuer, off } => {
                     I::setIssuerCall { issuer, on: !off }.abi_encode()
+                }
+                AdminCmd::ReassignOwner { drone, owner, nullifier, credential } => {
+                    I::reassignOwnerCall { drone, newOwner: owner, nullifier, credential }
+                        .abi_encode()
                 }
                 AdminCmd::Fund { .. } => unreachable!("handled above"),
             };

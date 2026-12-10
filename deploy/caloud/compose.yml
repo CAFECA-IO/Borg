@@ -8,7 +8,7 @@ services:
     volumes:
       - chain2:/data
   drone:
-    image: ghcr.io/cafeca-io/borg-drone:c055
+    image: ghcr.io/cafeca-io/borg-drone:c058
     restart: unless-stopped
     depends_on:
       - node
@@ -34,8 +34,9 @@ services:
   # （憑證與 nullifier 登記時本來就公開在鏈上）。cafeca-b、cafeca-c 沿用 cafeca-a 的 CHAIN_URL、OWNER、NULLIFIER。
   # cafeca-b、cafeca-c 第一次以各自的 nullifier 簽憑證而登記失敗，失敗的交易又被冪等鍵擋住重送（c047 的
   # 鍵只有地址），所以換了新的 volume（cafeca-b2、cafeca-c2）與新的 drone 金鑰。
+  # c055（2026-12-10）：droned 支援合約帳戶的主人（ERC-1271）。c058：以模型的 tokenizer 重算付給 Locutus 的 token 數。
   cafeca-a:
-    image: ghcr.io/cafeca-io/borg-drone:c055
+    image: ghcr.io/cafeca-io/borg-drone:c058
     restart: unless-stopped
     depends_on:
       - node
@@ -68,7 +69,7 @@ services:
     volumes:
       - cafeca-a:/data
   cafeca-b:
-    image: ghcr.io/cafeca-io/borg-drone:c055
+    image: ghcr.io/cafeca-io/borg-drone:c058
     restart: unless-stopped
     depends_on:
       - node
@@ -80,7 +81,7 @@ services:
     volumes:
       - cafeca-b2:/data
   cafeca-c:
-    image: ghcr.io/cafeca-io/borg-drone:c055
+    image: ghcr.io/cafeca-io/borg-drone:c058
     restart: unless-stopped
     depends_on:
       - node
@@ -258,3 +259,4 @@ volumes:
   cafeca-a:
   cafeca-b2:
   cafeca-c2:
+
