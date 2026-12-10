@@ -8,6 +8,7 @@
 //! borg-chain validator --genesis borg-4v.json --key v0.key --account-key 0x… [--beacon-share 1:0x…]
 //! borg-chain dev-keys
 //! borg-chain credential --drone 0x… --owner 0x… --nullifier 0x… [--issuer-key keys/issuer.json --chain-id N]
+//! borg-chain admin --key keys/platform.json --seal keys/password.seal issuer 0x… [--off]
 //! borg-chain beacon-deal --seed TEXT --members 4 --threshold 3
 //! borg-chain beacon-sign --share 0x… --epoch N
 //! borg-chain receipt-sign --key 0x… --tx 0x… --seen-block N
@@ -170,6 +171,14 @@ enum AdminCmd {
     /// public stake (CHAIN.md §4.11), until the bootstrap exit retires it. `--off` withdraws it.
     BootstrapLocutus {
         operator: Address,
+        #[arg(long)]
+        off: bool,
+    },
+    /// `setIssuer ISSUER`: adds an owner-credential issuer (bootstrap phase, CHAIN.md §4.3); its
+    /// credentials register owners from the next block. `--off` removes it: owners it verified
+    /// enter the grace period.
+    Issuer {
+        issuer: Address,
         #[arg(long)]
         off: bool,
     },
@@ -536,6 +545,9 @@ fn main() -> Result<()> {
                 }
                 AdminCmd::BootstrapLocutus { operator, off } => {
                     I::setBootstrapLocutusCall { operator, on: !off }.abi_encode()
+                }
+                AdminCmd::Issuer { issuer, off } => {
+                    I::setIssuerCall { issuer, on: !off }.abi_encode()
                 }
                 AdminCmd::Fund { .. } => unreachable!("handled above"),
             };
