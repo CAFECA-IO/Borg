@@ -127,7 +127,7 @@
 ## 4. 阻礙與待主人處理
 
 
-- 主人是合約帳戶（2026-12-10）：協定的 `fund` 與附帶 nanite 的檢查要換驗證者執行檔才生效，換測試網需主人同意；CAFECA 端要為主人在 BorgChain 建合約帳戶（與 CAFECA v2 計畫 I-1 衝突，由 CAFECA 決定範圍）並提供代送。
+- 主人是合約帳戶（2026-12-10）：協定的 `fund` 與附帶 nanite 的檢查已在測試網生效（0f326ee）；drone 端的 ERC-1271 驗簽要等下一次 drone 映像；CAFECA 端要為主人在 BorgChain 建合約帳戶（與 CAFECA v2 計畫 I-1 衝突，由 CAFECA 決定範圍）並提供代送。
 - 經濟：上游 Boltchain 的出塊獎勵在 BorgChain 上仍有效（測試網每期 14,400 nanite 給驗證者）；主人決定測試網保留，主網前改為 CHAIN.md 的「驗證者分發行的 5%」。
 - Locutus 付款：drone 以 `ApproxTokenizer` 估輸入 token，比 Qwen 實際少約一半（對話模板與 tokenizer）；要改用登記模型的 tokenizer。在那之前 L1 容許少付 50%。
 - Locutus 付款：drone 的推論通道只押 1 nanite，只在啟動時補押金，而且只能從餘額補（成熟期預支只在開通道時用）；餘額 0 的 drone 用完 1 nanite 就停（約 60 次請求），剩下的預支用不到。要讓通道在執行中補押金，並決定預支怎麼分次使用。

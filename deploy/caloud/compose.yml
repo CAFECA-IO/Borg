@@ -1,6 +1,6 @@
 services:
   node:
-    image: ghcr.io/cafeca-io/borg-node:c053
+    image: ghcr.io/cafeca-io/borg-node:c054
     restart: unless-stopped
     environment:
       GENESIS_GZ_B64: ${GENESIS_GZ_B64}
