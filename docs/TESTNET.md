@@ -102,6 +102,7 @@ L1（.147 `/srv/locutus`）改聽 `0.0.0.0:4710`、登記 `/ip4/211.22.118.147/t
 
 ## 升級紀錄
 
+- 2026-12-10（第二次）：Caloud 的 4 隻 drone（`drone`、`cafeca-a/b/c`）換上 c055（`0f326ee` 的 droned：合約帳戶的主人以 ERC-1271 驗簽）；volume 不變，地址、通道照舊，重啟後都 ready，CAFECA 的 HTTP 入口仍只收主人。
 - 2026-12-10：主人可以是合約（ERC-1271）的協定部分（主人同意）：`fund(drone)`、協定只有 `fund` 收 nanite（含 view）。三台驗證者依 .149 → .146 → .147 逐台換上 `borgchain/v0.1.0-0f326ee`（sha256 `905679d2…`，`upgrade-c054.sh`）；舊執行檔留在 `bin/borg-chain.prev-c053`。.149 重啟後停了幾個區塊再跟上。Caloud 的跟隨節點換上 c054；瀏覽器列出的節點都是 `v0.1.0-0f326ee`；公開 RPC 對附帶 nanite 的 view 回 `the protocol does not accept value`。drone 的映像還是 c049（drone 端的 ERC-1271 驗簽要等下一次 drone 映像）。
 - 2026-12-09（第二次）：瀏覽器 Borg 頁面第三期（Vinculum）。三台驗證者依 .149 → .146 → .147 逐台換上 `borgchain/v0.1.0-47b7162`（sha256 `1f157047…`，`upgrade-c053.sh`）；舊執行檔留在 `bin/borg-chain.prev-c052`。Caloud 的跟隨節點換上 c053；瀏覽器列出的節點都是 `v0.1.0-47b7162`。上線時測試網還沒有任何 Vinculum 倉庫或認領的單元（第 2 期）。
 - 2026-12-09：瀏覽器 Borg 頁面第二期。三台驗證者依 .149 → .146 → .147 逐台換上 `borgchain/v0.1.0-e5b09ca`（sha256 `9c1dd21c…`，`upgrade-c052.sh`）；舊執行檔留在 `bin/borg-chain.prev-c051`。Caloud 的跟隨節點換上 c052；瀏覽器列出的節點都是 `v0.1.0-e5b09ca`。

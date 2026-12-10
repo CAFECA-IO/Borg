@@ -8,7 +8,7 @@ services:
     volumes:
       - chain2:/data
   drone:
-    image: ghcr.io/cafeca-io/borg-drone:c049
+    image: ghcr.io/cafeca-io/borg-drone:c055
     restart: unless-stopped
     depends_on:
       - node
@@ -35,7 +35,7 @@ services:
   # cafeca-b、cafeca-c 第一次以各自的 nullifier 簽憑證而登記失敗，失敗的交易又被冪等鍵擋住重送（c047 的
   # 鍵只有地址），所以換了新的 volume（cafeca-b2、cafeca-c2）與新的 drone 金鑰。
   cafeca-a:
-    image: ghcr.io/cafeca-io/borg-drone:c049
+    image: ghcr.io/cafeca-io/borg-drone:c055
     restart: unless-stopped
     depends_on:
       - node
@@ -68,7 +68,7 @@ services:
     volumes:
       - cafeca-a:/data
   cafeca-b:
-    image: ghcr.io/cafeca-io/borg-drone:c049
+    image: ghcr.io/cafeca-io/borg-drone:c055
     restart: unless-stopped
     depends_on:
       - node
@@ -80,7 +80,7 @@ services:
     volumes:
       - cafeca-b2:/data
   cafeca-c:
-    image: ghcr.io/cafeca-io/borg-drone:c049
+    image: ghcr.io/cafeca-io/borg-drone:c055
     restart: unless-stopped
     depends_on:
       - node
