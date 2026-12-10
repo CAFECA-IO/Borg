@@ -6,6 +6,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
   && rm -rf /var/lib/apt/lists/*
 COPY droned borg tool git-remote-borg /usr/local/bin/
 COPY drone.sh /opt/borg/drone.sh
+# 模型自己的 tokenizer：drone 以它重算付給 Locutus 的 token 數（build-push.sh 從 assets/tokenizer/qwen35 放進來）
+COPY tokenizer /opt/borg/tokenizer
+ENV BORG_TOKENIZER=/opt/borg/tokenizer
 RUN chmod +x /usr/local/bin/droned /usr/local/bin/borg /usr/local/bin/tool /usr/local/bin/git-remote-borg /opt/borg/drone.sh
 VOLUME /data
 ENTRYPOINT ["/opt/borg/drone.sh"]

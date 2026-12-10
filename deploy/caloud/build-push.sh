@@ -14,6 +14,10 @@ case "$ONLY" in node) FILES=$NODE ;; drone) FILES=$DRONE ;; *) FILES="$NODE $DRO
 for f in $FILES; do
   [ -f "$f" ] || { echo "missing $f"; exit 1; }
 done
+# drone 重算 token 數用的模型 tokenizer（repo 的 assets/tokenizer/qwen35）
+if [ "$ONLY" != node ]; then
+  rm -rf drone/tokenizer && mkdir -p drone/tokenizer && cp ../../assets/tokenizer/qwen35/* drone/tokenizer/
+fi
 [ "$ONLY" = drone ] || docker buildx build --platform linux/amd64 -t "$REPO/borg-node:$TAG" node --push
 [ "$ONLY" = node ] || docker buildx build --platform linux/amd64 -t "$REPO/borg-drone:$TAG" drone --push
 echo "pushed $TAG (${ONLY:-node and drone})"

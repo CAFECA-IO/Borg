@@ -69,7 +69,7 @@
 | Locutus 傳輸 `/borg/locutus/1`、回覆簽章、交叉比對（2%） | 等 Locutus 節點 L1 |
 | 離線模型在 8 GB 參考設備上的實測、正式選定模型 | 需要實機；模型選定是 M0 決定項 |
 | embedding 接上檢索 | 檢索在 M3（`borg-memory`） |
-| tokenizer 重算用正式 tokenizer | 等 `ModelRegistry`；目前以近似 tokenizer 計算 |
+| tokenizer 重算用正式 tokenizer | 2026-12-10：`borg_llm::bpe::BpeTokenizer`（Qwen3.5 的 BPE ＋ 對話模板），與 Strata 對照實作的數字一致；檔案隨 drone 映像發布，`ModelRegistry` 上線後改從鏈上取得 |
 | 指令簽章驗證、`check` 運算式求值、`fs.allow` | 排在 M2（指令引擎與裁決者） |
 | 30 天後加密推送事件日誌到 Vinculum | 等 Vinculum（M3） |
 | Docker 執行世界 provider | 由 `borg-host`（DRONE 設計）提供，D1 |

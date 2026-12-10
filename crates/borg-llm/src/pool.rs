@@ -83,6 +83,17 @@ pub trait Locutus: Send {
 /// 重算 token 數。正式版用 `ModelRegistry` 登記的 tokenizer；開發模式以近似值代替。
 pub trait Tokenizer: Send {
     fn count(&self, text: &str) -> u64;
+    /// 一個對話請求（system、user、`response_format` 的 Schema）在伺服器端變成的提示詞：
+    /// （system 那一輪為止的 token 數, 全部的 token 數）。預設只數兩段文字本身。
+    fn count_chat(
+        &self,
+        system: &str,
+        user: &str,
+        _schema: Option<&serde_json::Value>,
+    ) -> (u64, u64) {
+        let prefix = self.count(system);
+        (prefix, prefix + self.count(user))
+    }
 }
 
 /// 開發用的近似 tokenizer：ASCII 約 4 字元一個 token，其他字元（例如中文）一字一個 token。
@@ -394,18 +405,15 @@ impl Pool {
     }
 
     fn count(&self, req: &LlmRequest, reply: &str) -> TokenCount {
-        let join = |ss: &[Section]| {
-            ss.iter()
-                .map(|s| s.text.as_str())
-                .collect::<Vec<_>>()
-                .join("\n")
-        };
-        let prefix = self.tokenizer.count(&join(req.prompt.prefix()));
-        let rest = self.tokenizer.count(&join(req.prompt.rest()))
-            + crate::IMAGE_TOKENS * req.images.len() as u64;
+        // 數的是實際送出的內容（http::chat_body）：段落以標題接起、開頭放 system、其餘放 user
+        let system = crate::http::join(req.prompt.prefix());
+        let user = crate::http::join(req.prompt.rest());
+        let (prefix, total) = self
+            .tokenizer
+            .count_chat(&system, &user, req.schema.as_ref());
         TokenCount {
             prefix,
-            total_in: prefix + rest,
+            total_in: total + crate::IMAGE_TOKENS * req.images.len() as u64,
             out: self.tokenizer.count(reply),
         }
     }

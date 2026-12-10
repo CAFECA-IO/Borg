@@ -15,7 +15,7 @@ use borg_exec::tls::{LocalCa, TlsMitm};
 use borg_exec::{CancelToken, ExecReport, RunSpec};
 use borg_kernel::{Kernel, KernelConfig};
 use borg_llm::http::HttpLocutus;
-use borg_llm::pool::{ApproxTokenizer, Pool};
+use borg_llm::pool::{ApproxTokenizer, Pool, Tokenizer};
 use borg_llm::Route;
 use borg_organs::{Executor, LocalExecutor, SandboxExecutor};
 use borg_rpc::auth::Key;
@@ -697,7 +697,18 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
     };
 
     // Locutus
-    let mut pool = Pool::new(Box::new(ApproxTokenizer));
+    // 用模型自己的 tokenizer 重算 token 數（LOCUTUS §3）；載入失敗時退回近似值，照常啟動
+    let tokenizer: Box<dyn Tokenizer> = match cfg.tokenizer_dir() {
+        Some(dir) => match borg_llm::bpe::BpeTokenizer::load(&dir) {
+            Ok(t) => Box::new(t),
+            Err(e) => {
+                eprintln!("droned: tokenizer: {e}; counting tokens with the approximation");
+                Box::new(ApproxTokenizer)
+            }
+        },
+        None => Box::new(ApproxTokenizer),
+    };
+    let mut pool = Pool::new(tokenizer);
     pool.attempt_timeout = Duration::from_secs(cfg.locutus_timeout_s.max(10));
     pool.failover_budget = pool.attempt_timeout;
     for l in &cfg.locutus {

@@ -2,7 +2,7 @@
 
 > **這份文件隨時更新**：完成一項工作、改變計畫、遇到阻礙或做了決定時，在同一個 commit 裡更新這裡。
 > 里程碑的驗收細節在 `docs/*-STATUS.md`，階段計畫在 `docs/PHASE-*-PLAN.md`。
-> 最後更新：2026-12-07
+> 最後更新：2026-12-10
 
 ## 1. 總覽
 
@@ -43,6 +43,7 @@
 
 | 日期 | 內容 | commit |
 |---|---|---|
+| 2026-12-10 | drone 以模型自己的 tokenizer 重算付給 Locutus 的 token 數：`borg_llm::bpe`（Qwen3.5 byte-level BPE、`qwen35` 前切分），數伺服器實際的提示詞（ChatML、思考說明、`response_format` 的 Schema 約 1,470 token）；與 Strata 對照實作 33 段文字、6 個請求（含真實 drone 請求）完全一致。近似值少算的主要是 Schema，不是文字本身。drone 映像附 `/opt/borg/tokenizer`（`BORG_TOKENIZER`）；設定 `tokenizer = 目錄` | 本次 |
 | 2026-12-10 | drone 映像的啟動腳本讀 `OWNER`、`BORG_CAFECA_URL`：自己的電腦上一個 `docker run` 就能以 CAFECA 的憑證登記、開啟對話（`deploy/caloud/README.md`）；主人的 HTTP 入口預設只收主人 | 本次 |
 | 2026-12-10 | 經 CAFECA 登記主人與對話（CAFECA `docs/borg-drone-inbox.md`）：`borg-bin::cafeca`（drone 簽章長輪詢 `cafeca_inbox`、訊息成為主人任務或補充指示、任務結束 `cafeca_reply`、紅色生存警戒）、`droned init --cafeca`、`droned cafeca URL|off`、`BORG_CAFECA_URL`；簽章與 CAFECA 實作以測試向量對過。上線要平台 `admin issuer` 加入 CAFECA 的發行者 | 本次 |
 | 2026-12-10 | 主人可以是 BorgChain 上的智能合約（ERC-1271，主人決定，CAFECA 的 Passkey 主人）：RPC 簽章不符時替有角色的合約地址問 `isValidSignature`；`borg --as`；協定新增 `fund(drone)`、只有 `fund` 收 nanite（含 view）；參考合約 `BorgOwnerAccount`（Passkey 經 P256VERIFY、工作階段金鑰、代送 `execute`）。協定修改要換驗證者執行檔，待主人同意 | 本次 |
@@ -131,7 +132,7 @@
 
 - 主人是合約帳戶（2026-12-10）：協定的 `fund` 與附帶 nanite 的檢查已在測試網生效（0f326ee）；Caloud 的 drone 已換 c055（drone 端 ERC-1271）；CAFECA 端要為主人在 BorgChain 建合約帳戶（與 CAFECA v2 計畫 I-1 衝突，由 CAFECA 決定範圍）並提供代送。
 - 經濟：上游 Boltchain 的出塊獎勵在 BorgChain 上仍有效（測試網每期 14,400 nanite 給驗證者）；主人決定測試網保留，主網前改為 CHAIN.md 的「驗證者分發行的 5%」。
-- Locutus 付款：drone 以 `ApproxTokenizer` 估輸入 token，比 Qwen 實際少約一半（對話模板與 tokenizer）；要改用登記模型的 tokenizer。在那之前 L1 容許少付 50%。
+- Locutus 付款：drone 已改用模型的 tokenizer 重算（2026-12-10，映像 c058 起）；Caloud 的 drone 換上新映像後，L1 的 `payment_tolerance_pct` 可從 50 降回 20（要主人同意改 .147 的設定）。
 - Locutus 付款：drone 的推論通道只押 1 nanite，只在啟動時補押金，而且只能從餘額補（成熟期預支只在開通道時用）；餘額 0 的 drone 用完 1 nanite 就停（約 60 次請求），剩下的預支用不到。要讓通道在執行中補押金，並決定預支怎麼分次使用。
 - 測試網：.146、.149 的視覺 Locutus 隨重灌消失，尚未重建。L1 已是付費模式（引導 Locutus），Caloud 的 drone 以推論通道付費。
 - nanite 的尺度：再生費約為推論成本的 260 倍（2026-11-06 留下），待主人決定；思考津貼已確定維持 0.25。

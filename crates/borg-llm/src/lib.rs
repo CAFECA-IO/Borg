@@ -8,6 +8,7 @@
 //!
 //! 推論請求的選擇、故障轉移與送出在 [`pool`]；開發用的 HTTP 後端在 [`http`]。
 
+pub mod bpe;
 pub mod http;
 #[cfg(feature = "offline-llama")]
 pub mod llama;

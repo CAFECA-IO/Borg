@@ -68,7 +68,7 @@ impl HttpLocutus {
     }
 }
 
-fn join(sections: &[Section]) -> String {
+pub(crate) fn join(sections: &[Section]) -> String {
     sections
         .iter()
         .map(|s| format!("## {}\n{}", s.name, s.text))

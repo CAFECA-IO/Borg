@@ -74,7 +74,7 @@ drone 每一步都重送大致相同的開頭：平台與主人指令的摘要�
 每一步都發一筆鏈上交易不可行（一個 drone 一天上千步，免費配額 50 筆）。改用付款通道：
 
 1. **開通道**（`InferChannel`，協定模組）：drone 把一筆 nanite 鎖進對某個 Locutus 的通道。鎖定是協定託管，不是轉出，不受轉出下限限制。
-2. **每次回覆簽一張憑證**：憑證寫「這個通道累計付多少」。金額由 Kernel 自己算：用登記模型的 tokenizer（檔案很小，在 `ModelRegistry`）重算輸入與輸出的 token 數，乘以登記價格；Locutus 回報的數字比 Kernel 算的多時，Kernel 只依自己的數字簽，並記一次懷疑（§6）。
+2. **每次回覆簽一張憑證**：憑證寫「這個通道累計付多少」。金額由 Kernel 自己算：用登記模型的 tokenizer（檔案很小，在 `ModelRegistry`）重算輸入與輸出的 token 數，乘以登記價格；Locutus 回報的數字比 Kernel 算的多時，Kernel 只依自己的數字簽，並記一次懷疑（§6）。輸入數的是伺服器實際送進模型的提示詞（PLAN 0.72）：對話模板的特殊 token、思考模式加在 system 開頭的說明、`response_format` 加在 system 結尾的格式要求與 Schema 都算；訊息裡看起來像特殊 token 的文字當一般文字。模板的這些細節隨 tokenizer 一起登記（`chat.json`）。`ModelRegistry` 上線前，tokenizer 放在 repo 的 `assets/tokenizer/` 並隨 drone 映像發布（`docs/decisions/2026-12-10-model-tokenizer.md`）。
 3. **兌付**：Locutus 每期結算時用最新的憑證兌付一次。
 4. **關閉**：drone 可以隨時申請關閉，24 小時後未兌付的餘額退回。
 5. **推理 token**（PLAN 0.69）：思考模型的推理內容也是輸出、要付費。drone 的請求要求附上推理內容，Locutus 把它放進簽章的回覆，Kernel 連同答案一起重算輸出 token 並付費；推理內容不給模型看、不進日誌。舊版 drone 不要求，回覆與簽章和以前一樣。實測（2026-12-08，Qwen3.8-Flash-Next）推理佔輸出的 86–94%；沒有附上時 drone 只付了應付的約 38%。

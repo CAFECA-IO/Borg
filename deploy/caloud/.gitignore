@@ -6,3 +6,4 @@ drone/borg
 drone/tool
 drone/git-remote-borg
 node/dbip-country-lite.csv.gz
+drone/tokenizer/

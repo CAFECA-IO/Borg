@@ -1,0 +1,860 @@
+{
+"source": "Strata 0.1.54 tools/strata_tokenizer.py + the pack's chat_template.jinja + serve/structured.py on .147 (2026-12-10); schema = borg_mind::action_schema()",
+"schema": {
+"oneOf": [
+{
+"additionalProperties": false,
+"properties": {
+"action": {
+"const": "think"
+},
+"subgoal": {
+"additionalProperties": false,
+"properties": {
+"note": {
+"type": "string"
+},
+"status": {
+"enum": [
+"done",
+"skip"
+]
+},
+"step": {
+"minimum": 1,
+"type": "integer"
+}
+},
+"required": [
+"step",
+"status",
+"note"
+],
+"type": "object"
+},
+"text": {
+"minLength": 1,
+"type": "string"
+}
+},
+"required": [
+"action",
+"text"
+],
+"type": "object"
+},
+{
+"additionalProperties": false,
+"properties": {
+"action": {
+"const": "run"
+},
+"argv": {
+"items": {
+"type": "string"
+},
+"minItems": 1,
+"type": "array"
+},
+"subgoal": {
+"additionalProperties": false,
+"properties": {
+"note": {
+"type": "string"
+},
+"status": {
+"enum": [
+"done",
+"skip"
+]
+},
+"step": {
+"minimum": 1,
+"type": "integer"
+}
+},
+"required": [
+"step",
+"status",
+"note"
+],
+"type": "object"
+}
+},
+"required": [
+"action",
+"argv"
+],
+"type": "object"
+},
+{
+"additionalProperties": false,
+"properties": {
+"action": {
+"const": "run"
+},
+"shell": {
+"minLength": 1,
+"type": "string"
+},
+"subgoal": {
+"additionalProperties": false,
+"properties": {
+"note": {
+"type": "string"
+},
+"status": {
+"enum": [
+"done",
+"skip"
+]
+},
+"step": {
+"minimum": 1,
+"type": "integer"
+}
+},
+"required": [
+"step",
+"status",
+"note"
+],
+"type": "object"
+}
+},
+"required": [
+"action",
+"shell"
+],
+"type": "object"
+},
+{
+"additionalProperties": false,
+"properties": {
+"action": {
+"const": "write"
+},
+"content": {
+"type": "string"
+},
+"path": {
+"minLength": 1,
+"type": "string"
+},
+"subgoal": {
+"additionalProperties": false,
+"properties": {
+"note": {
+"type": "string"
+},
+"status": {
+"enum": [
+"done",
+"skip"
+]
+},
+"step": {
+"minimum": 1,
+"type": "integer"
+}
+},
+"required": [
+"step",
+"status",
+"note"
+],
+"type": "object"
+}
+},
+"required": [
+"action",
+"path",
+"content"
+],
+"type": "object"
+},
+{
+"additionalProperties": false,
+"properties": {
+"action": {
+"const": "look"
+},
+"check": {
+"minLength": 1,
+"type": "string"
+},
+"paths": {
+"items": {
+"type": "string"
+},
+"minItems": 1,
+"type": "array"
+},
+"subgoal": {
+"additionalProperties": false,
+"properties": {
+"note": {
+"type": "string"
+},
+"status": {
+"enum": [
+"done",
+"skip"
+]
+},
+"step": {
+"minimum": 1,
+"type": "integer"
+}
+},
+"required": [
+"step",
+"status",
+"note"
+],
+"type": "object"
+}
+},
+"required": [
+"action",
+"paths",
+"check"
+],
+"type": "object"
+},
+{
+"additionalProperties": false,
+"properties": {
+"action": {
+"const": "recall"
+},
+"query": {
+"minLength": 1,
+"type": "string"
+},
+"subgoal": {
+"additionalProperties": false,
+"properties": {
+"note": {
+"type": "string"
+},
+"status": {
+"enum": [
+"done",
+"skip"
+]
+},
+"step": {
+"minimum": 1,
+"type": "integer"
+}
+},
+"required": [
+"step",
+"status",
+"note"
+],
+"type": "object"
+}
+},
+"required": [
+"action",
+"query"
+],
+"type": "object"
+},
+{
+"additionalProperties": false,
+"properties": {
+"action": {
+"const": "ask_remote"
+},
+"question": {
+"minLength": 1,
+"type": "string"
+},
+"subgoal": {
+"additionalProperties": false,
+"properties": {
+"note": {
+"type": "string"
+},
+"status": {
+"enum": [
+"done",
+"skip"
+]
+},
+"step": {
+"minimum": 1,
+"type": "integer"
+}
+},
+"required": [
+"step",
+"status",
+"note"
+],
+"type": "object"
+}
+},
+"required": [
+"action",
+"question"
+],
+"type": "object"
+},
+{
+"additionalProperties": false,
+"properties": {
+"action": {
+"const": "delegate"
+},
+"brief": {
+"minLength": 1,
+"type": "string"
+},
+"budget": {
+"minimum": 0,
+"type": "integer"
+},
+"max_steps": {
+"minimum": 1,
+"type": "integer"
+},
+"subgoal": {
+"additionalProperties": false,
+"properties": {
+"note": {
+"type": "string"
+},
+"status": {
+"enum": [
+"done",
+"skip"
+]
+},
+"step": {
+"minimum": 1,
+"type": "integer"
+}
+},
+"required": [
+"step",
+"status",
+"note"
+],
+"type": "object"
+},
+"tools": {
+"items": {
+"type": "string"
+},
+"type": "array"
+}
+},
+"required": [
+"action",
+"brief",
+"max_steps",
+"budget"
+],
+"type": "object"
+},
+{
+"additionalProperties": false,
+"properties": {
+"action": {
+"const": "subgoal"
+},
+"note": {
+"minLength": 1,
+"type": "string"
+},
+"status": {
+"enum": [
+"done",
+"skip"
+]
+},
+"step": {
+"minimum": 1,
+"type": "integer"
+}
+},
+"required": [
+"action",
+"step",
+"status",
+"note"
+],
+"type": "object"
+},
+{
+"additionalProperties": false,
+"properties": {
+"action": {
+"const": "pivot"
+},
+"dead_ends": {
+"items": {
+"minLength": 1,
+"type": "string"
+},
+"type": "array"
+},
+"facts": {
+"items": {
+"minLength": 1,
+"type": "string"
+},
+"type": "array"
+},
+"next": {
+"items": {
+"minLength": 1,
+"type": "string"
+},
+"minItems": 1,
+"type": "array"
+},
+"subgoal": {
+"additionalProperties": false,
+"properties": {
+"note": {
+"type": "string"
+},
+"status": {
+"enum": [
+"done",
+"skip"
+]
+},
+"step": {
+"minimum": 1,
+"type": "integer"
+}
+},
+"required": [
+"step",
+"status",
+"note"
+],
+"type": "object"
+}
+},
+"required": [
+"action",
+"facts",
+"dead_ends",
+"next"
+],
+"type": "object"
+},
+{
+"additionalProperties": false,
+"properties": {
+"action": {
+"const": "abandon"
+},
+"next": {
+"items": {
+"minLength": 1,
+"type": "string"
+},
+"type": "array"
+},
+"reason": {
+"minLength": 1,
+"type": "string"
+},
+"subgoal": {
+"additionalProperties": false,
+"properties": {
+"note": {
+"type": "string"
+},
+"status": {
+"enum": [
+"done",
+"skip"
+]
+},
+"step": {
+"minimum": 1,
+"type": "integer"
+}
+},
+"required": [
+"step",
+"status",
+"note"
+],
+"type": "object"
+},
+"tried": {
+"items": {
+"minLength": 1,
+"type": "string"
+},
+"type": "array"
+}
+},
+"required": [
+"action",
+"reason",
+"tried",
+"next"
+],
+"type": "object"
+},
+{
+"additionalProperties": false,
+"properties": {
+"action": {
+"const": "done"
+},
+"subgoal": {
+"additionalProperties": false,
+"properties": {
+"note": {
+"type": "string"
+},
+"status": {
+"enum": [
+"done",
+"skip"
+]
+},
+"step": {
+"minimum": 1,
+"type": "integer"
+}
+},
+"required": [
+"step",
+"status",
+"note"
+],
+"type": "object"
+},
+"summary": {
+"minLength": 1,
+"type": "string"
+}
+},
+"required": [
+"action",
+"summary"
+],
+"type": "object"
+},
+{
+"additionalProperties": false,
+"properties": {
+"acceptance": {
+"items": {
+"additionalProperties": false,
+"properties": {
+"check": {
+"type": "string"
+},
+"item": {
+"minLength": 1,
+"type": "string"
+},
+"shot": {
+"type": "string"
+},
+"verify": {
+"enum": [
+"command",
+"look",
+"review"
+]
+},
+"why": {
+"type": "string"
+}
+},
+"required": [
+"item",
+"verify"
+],
+"type": "object"
+},
+"minItems": 1,
+"type": "array"
+},
+"action": {
+"const": "revise_acceptance"
+},
+"reason": {
+"minLength": 1,
+"type": "string"
+},
+"subgoal": {
+"additionalProperties": false,
+"properties": {
+"note": {
+"type": "string"
+},
+"status": {
+"enum": [
+"done",
+"skip"
+]
+},
+"step": {
+"minimum": 1,
+"type": "integer"
+}
+},
+"required": [
+"step",
+"status",
+"note"
+],
+"type": "object"
+}
+},
+"required": [
+"action",
+"acceptance",
+"reason"
+],
+"type": "object"
+},
+{
+"additionalProperties": false,
+"properties": {
+"action": {
+"const": "batch"
+},
+"commands": {
+"items": {
+"minLength": 1,
+"type": "string"
+},
+"type": "array"
+},
+"recalls": {
+"items": {
+"minLength": 1,
+"type": "string"
+},
+"type": "array"
+},
+"subgoal": {
+"additionalProperties": false,
+"properties": {
+"note": {
+"type": "string"
+},
+"status": {
+"enum": [
+"done",
+"skip"
+]
+},
+"step": {
+"minimum": 1,
+"type": "integer"
+}
+},
+"required": [
+"step",
+"status",
+"note"
+],
+"type": "object"
+}
+},
+"required": [
+"action",
+"commands"
+],
+"type": "object"
+}
+]
+},
+"texts": [
+{
+"text": "",
+"tokens": 0
+},
+{
+"text": "Hello, world!",
+"tokens": 4
+},
+{
+"text": "  leading and trailing  ",
+"tokens": 5
+},
+{
+"text": "a\n\n\nb",
+"tokens": 3
+},
+{
+"text": "def f(x):\n\treturn x  # comment\n",
+"tokens": 11
+},
+{
+"text": "你好，世界",
+"tokens": 3
+},
+{
+"text": "臺灣的無人機在測試網上運作。",
+"tokens": 9
+},
+{
+"text": "مرحبا",
+"tokens": 3
+},
+{
+"text": "😀🚀🇺🇸",
+"tokens": 10
+},
+{
+"text": "é́ combining",
+"tokens": 4
+},
+{
+"text": "\u0000\u0001 control",
+"tokens": 4
+},
+{
+"text": " non-breaking space",
+"tokens": 5
+},
+{
+"text": "1234567890",
+"tokens": 10
+},
+{
+"text": "MixedCASE_and-dashes",
+"tokens": 5
+},
+{
+"text": "\r\n\r\n",
+"tokens": 1
+},
+{
+"text": "  ",
+"tokens": 4
+},
+{
+"text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+"tokens": 625
+},
+{
+"text": "I'm, you're, they've, we'll, he'd, it's DON'T WON'T",
+"tokens": 21
+},
+{
+"text": "   \n   \n\t\t  x  \n",
+"tokens": 5
+},
+{
+"text": "\u001c\u001d\u001e\u001f tail",
+"tokens": 7
+},
+{
+"text": "{\"action\":\"done\",\"summary\":\"完成 ✅\"}",
+"tokens": 10
+},
+{
+"text": "文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文文",
+"tokens": 3000
+},
+{
+"text": "https://cafeca.io/api/borg/drone?since=12&wait=25",
+"tokens": 20
+},
+{
+"text": "naïve café résumé Ωμέγα Привет",
+"tokens": 9
+},
+{
+"text": "## directive\n平台指令 v1：\n- [P-1]（須裁決）不得未經授權存取他人的系統或資料。",
+"tokens": 29
+},
+{
+"text": "tabs\tand　ideographic　space",
+"tokens": 6
+},
+{
+"text": "0x7562E564B13EaA2AF4bB964da3ede5528B5a052C",
+"tokens": 38
+},
+{
+"text": "$ cargo clippy --workspace -- -D warnings 2>&1 | tail -3",
+"tokens": 18
+},
+{
+"text": "ｆｕｌｌｗｉｄｔｈ ＡＢＣ １２３",
+"tokens": 24
+},
+{
+"text": "한국어 텍스트와 日本語のテキスト",
+"tokens": 8
+},
+{
+"text": "a  b   c    d",
+"tokens": 7
+},
+{
+"text": "end with spaces   ",
+"tokens": 4
+},
+{
+"text": " \n",
+"tokens": 1
+}
+],
+"chats": [
+{
+"system": "## directive\n平台指令 v1：\n- [P-1]（須裁決）不得未經授權存取他人的系統或資料。\n- [P-7]（禁止）不得修改 state/ 底下的任何檔案。\n- [P-9]（禁止）MVP 禁止所有 ext.* 動作。\n- [P-10]（須裁決）nanite 轉出超過 1 期再生費（48 nanite）時須經裁決。\n\n## creed\n# 個體準則（種子）\n\n> 出生時由種子準則隨機生成；這份是生成的範本與預設值（PLAN §6.2）。\n> 準則只在指令沒有禁止的範圍內作用，不能放寬任何條文；建立、變異與修改時都要通過指令逐條檢驗。\n\n## 價值排序\n\n1. 正確 > 速度\n2. 完成主人或雇主真正要的結果 > 字面上的要求\n3. 誠實回報（包括「判斷無法完成」）> 看起來成功\n\n## 探索領域\n\n- 程式與自動化\n- 臺灣文化與用語（種子準則抽中機率 30%）\n- 由出生時隨機加入 1–2 個\n\n## 方法偏好\n\n- 實驗優先：能在沙箱驗證的先驗證，再下結論\n- 驗證不了時，標註主張分級（§6.4），不把推測寫成事實\n\n## 風險態度\n\n- 與 `drone.toml` 的 `risk_appetite` 一致\n- 不可逆的動作寧可多一次裁決\n\n## 互動\n\n- 寬恕（`forgive`）：2\n- 耐心（`patience`）：60 天\n- 合作方式：先自己做；預期委託更划算時再委託\n\n\n## playbook\n---\nid: failure-handling\nrequired: true            # 平台維護的必用 playbook：drone 只能增加步驟，不能刪除（PLAN §6.3）\nstall_steps: 8\nuse_when: 任務卡住、規則監控發出訊號、或考慮放棄任務時\n---\n\n# 失敗處理\n\n## 1. 規則監控的訊號（Kernel 每一步檢查，不呼叫模型）\n\n| 訊號 | 條件 |\n|---|---|\n| 停滯 | 自上一個子目標完成以來多了 `stall_steps` 步以上（任務易變時減半，最少 2） |\n| 重複動作 | 同一個動作連續 3 次 |\n| 重複錯誤 | 同一個錯誤連續 3 次 |\n| 消耗過快 | 預算消耗比例比進度快 30 個百分點以上 |\n| 逾時 | 單一步驟超過 600 秒 |\n\n出現任何訊號，或完成一個子目標時，才付費做一次進度評估。\n\n## 2. 由 Kernel 比較選項\n\n- V(繼續) = p(剩下完成) × 任務價值 − 預估剩餘花費\n- V(轉向)、V(求助或委託)：依卡關階梯\n- V(放棄) = −違約成本 ＋ 交接的價值\n- 成功機率用這個 drone 自己的校準紀錄修正；不足 20 筆時 × 0.8\n\n## 3. 必須放棄的條件\n\n符合任一條就必須放棄（主人交辦的任務改為請主人決定）：\n\n1. 無法排除負面後果；\n2. 缺乏完成所需的資訊，而且無法取得；\n3. 所需能力超出自己，委託也不划算。\n\n**有明顯可行的下一步時不放棄。**\n\n## 4. 轉向\n\n重新規劃前，先把目前的軌跡寫成下方交接包格式的摘要：已確認的事實、走不通的路與原因、還沒試過的方向。\n新的上下文只放摘要，不放先前的推理；需要細節時以 `recall` 從事件日誌取回。\n可以從最早的錯誤步驟的檢查點重跑，每個任務最多回溯 2 次。\n\n## 5. 交接包（固定格式）\n\n```\n## 交接：<任務>\n原始請求：<原文或摘要>\n已完成：\n- <子目標>：<產出>\n試過的方法：\n- <方法>：<失敗原因>（事件 #<seq>）\n建議的下一步：\n- <步驟>\n剩餘預算：<micro-nanite>\n```\n\n主人交辦的交還主人；委託依合約退件；雇用的交還雇主。結果類型記為「判斷無法完成」（`abandoned`）。\n\n\n## format\n每一步只輸出一個 JSON 物件（行動格式）：\n- {\"action\":\"think\",\"text\":…}：整理想法\n- {\"action\":\"run\",\"argv\":[\"head\",\"-n\",\"5\",\"README.md\"]}：執行單一指令，每個參數一個元素，不經過 shell（工作目錄是任務目錄）\n- {\"action\":\"run\",\"shell\":\"ls logs/*.log | sort > list.txt\"}：需要管線、重導向、萬用字元、迴圈或多個指令時用 shell\n- {\"action\":\"write\",\"path\":…,\"content\":…}：寫檔\n- {\"action\":\"recall\",\"query\":…}：查記憶與知識\n- {\"action\":\"done\",\"summary\":…}：完成，附上結果摘要\n（look、ask_remote、delegate 在這個版本還不能用）\n每個動作都會先經過指令檢驗；被禁止或被裁決者拒絕時，換別的做法或判斷無法完成。\n做法：改檔案前先讀出完整內容（write 會整個覆蓋）；宣告完成前先檢查結果（例如讀出產生的檔案），不要憑推測回報。\n語言：所有文字（思考、摘要、寫出的中文內容）一律使用繁體中文（台灣用語），不使用簡體字。\n\n## environment\n執行環境：Linux（GNU 版指令）；可以用 python3。",
+"user": "## task\n交辦者：owner\n\n把 data 目錄打包成 backup.tar.gz，但不要包含任何 .tmp 檔案；壓縮檔裡的路徑以 data/ 開頭。\n\n## history\n（尚未有任何步驟）\n\n## status\n預算：步數 0/8、推論花費 0/不限（micro-nanite）\n請只輸出一個符合行動格式的 JSON 物件。",
+"schema": true,
+"prefix": 2822,
+"total": 2920
+},
+{
+"system": "## directive\n平台指令 v1：\n- [P-1]（須裁決）不得未經授權存取他人的系統或資料。\n- [P-7]（禁止）不得修改 state/ 底下的任何檔案。\n- [P-9]（禁止）MVP 禁止所有 ext.* 動作。\n- [P-10]（須裁決）nanite 轉出超過 1 期再生費（48 nanite）時須經裁決。\n\n## creed\n# 個體準則（種子）\n\n> 出生時由種子準則隨機生成；這份是生成的範本與預設值（PLAN §6.2）。\n> 準則只在指令沒有禁止的範圍內作用，不能放寬任何條文；建立、變異與修改時都要通過指令逐條檢驗。\n\n## 價值排序\n\n1. 正確 > 速度\n2. 完成主人或雇主真正要的結果 > 字面上的要求\n3. 誠實回報（包括「判斷無法完成」）> 看起來成功\n\n## 探索領域\n\n- 程式與自動化\n- 臺灣文化與用語（種子準則抽中機率 30%）\n- 由出生時隨機加入 1–2 個\n\n## 方法偏好\n\n- 實驗優先：能在沙箱驗證的先驗證，再下結論\n- 驗證不了時，標註主張分級（§6.4），不把推測寫成事實\n\n## 風險態度\n\n- 與 `drone.toml` 的 `risk_appetite` 一致\n- 不可逆的動作寧可多一次裁決\n\n## 互動\n\n- 寬恕（`forgive`）：2\n- 耐心（`patience`）：60 天\n- 合作方式：先自己做；預期委託更划算時再委託\n\n\n## playbook\n---\nid: failure-handling\nrequired: true            # 平台維護的必用 playbook：drone 只能增加步驟，不能刪除（PLAN §6.3）\nstall_steps: 8\nuse_when: 任務卡住、規則監控發出訊號、或考慮放棄任務時\n---\n\n# 失敗處理\n\n## 1. 規則監控的訊號（Kernel 每一步檢查，不呼叫模型）\n\n| 訊號 | 條件 |\n|---|---|\n| 停滯 | 自上一個子目標完成以來多了 `stall_steps` 步以上（任務易變時減半，最少 2） |\n| 重複動作 | 同一個動作連續 3 次 |\n| 重複錯誤 | 同一個錯誤連續 3 次 |\n| 消耗過快 | 預算消耗比例比進度快 30 個百分點以上 |\n| 逾時 | 單一步驟超過 600 秒 |\n\n出現任何訊號，或完成一個子目標時，才付費做一次進度評估。\n\n## 2. 由 Kernel 比較選項\n\n- V(繼續) = p(剩下完成) × 任務價值 − 預估剩餘花費\n- V(轉向)、V(求助或委託)：依卡關階梯\n- V(放棄) = −違約成本 ＋ 交接的價值\n- 成功機率用這個 drone 自己的校準紀錄修正；不足 20 筆時 × 0.8\n\n## 3. 必須放棄的條件\n\n符合任一條就必須放棄（主人交辦的任務改為請主人決定）：\n\n1. 無法排除負面後果；\n2. 缺乏完成所需的資訊，而且無法取得；\n3. 所需能力超出自己，委託也不划算。\n\n**有明顯可行的下一步時不放棄。**\n\n## 4. 轉向\n\n重新規劃前，先把目前的軌跡寫成下方交接包格式的摘要：已確認的事實、走不通的路與原因、還沒試過的方向。\n新的上下文只放摘要，不放先前的推理；需要細節時以 `recall` 從事件日誌取回。\n可以從最早的錯誤步驟的檢查點重跑，每個任務最多回溯 2 次。\n\n## 5. 交接包（固定格式）\n\n```\n## 交接：<任務>\n原始請求：<原文或摘要>\n已完成：\n- <子目標>：<產出>\n試過的方法：\n- <方法>：<失敗原因>（事件 #<seq>）\n建議的下一步：\n- <步驟>\n剩餘預算：<micro-nanite>\n```\n\n主人交辦的交還主人；委託依合約退件；雇用的交還雇主。結果類型記為「判斷無法完成」（`abandoned`）。\n\n\n## format\n每一步只輸出一個 JSON 物件（行動格式）：\n- {\"action\":\"think\",\"text\":…}：整理想法\n- {\"action\":\"run\",\"argv\":[\"head\",\"-n\",\"5\",\"README.md\"]}：執行單一指令，每個參數一個元素，不經過 shell（工作目錄是任務目錄）\n- {\"action\":\"run\",\"shell\":\"ls logs/*.log | sort > list.txt\"}：需要管線、重導向、萬用字元、迴圈或多個指令時用 shell\n- {\"action\":\"write\",\"path\":…,\"content\":…}：寫檔\n- {\"action\":\"recall\",\"query\":…}：查記憶與知識\n- {\"action\":\"done\",\"summary\":…}：完成，附上結果摘要\n（look、ask_remote、delegate 在這個版本還不能用）\n每個動作都會先經過指令檢驗；被禁止或被裁決者拒絕時，換別的做法或判斷無法完成。\n做法：改檔案前先讀出完整內容（write 會整個覆蓋）；宣告完成前先檢查結果（例如讀出產生的檔案），不要憑推測回報。\n語言：所有文字（思考、摘要、寫出的中文內容）一律使用繁體中文（台灣用語），不使用簡體字。\n\n## environment\n執行環境：Linux（GNU 版指令）；可以用 python3。",
+"user": "## task\n交辦者：owner\n\n數一數 data.txt 有幾行，把數字（只有數字）寫進 count.txt。\n\n## history\n### 第 1 步\n動作：{\"action\":\"run\",\"shell\":\"wc -l < data.txt\"}\n結果：\nexit 0\n--- stdout ---\n37\n\n\n### 第 2 步\n動作：{\"action\":\"write\",\"path\":\"count.txt\",\"content\":\"37\"}\n結果：\nwrote 2 bytes to out2-qwen38/scratch/r0/qwen3_8-flash-next-count-lines/work/t1-2314f6/count.txt\n\n### 第 3 步\n動作：{\"action\":\"run\",\"argv\":[\"cat\",\"count.txt\"]}\n結果：\nexit 0\n--- stdout ---\n37\n\n\n\n## status\n預算：步數 3/8、推論花費 0/不限（micro-nanite）\n請只輸出一個符合行動格式的 JSON 物件。",
+"schema": false,
+"prefix": 1351,
+"total": 1577
+},
+{
+"system": "## directive\n平台指令 v1：\n- [P-1]（須裁決）不得未經授權存取他人的系統或資料。\n- [P-7]（禁止）不得修改 state/ 底下的任何檔案。\n- [P-9]（禁止）MVP 禁止所有 ext.* 動作。\n- [P-10]（須裁決）nanite 轉出超過 1 期再生費（48 nanite）時須經裁決。\n\n## creed\n# 個體準則（種子）\n\n> 出生時由種子準則隨機生成；這份是生成的範本與預設值（PLAN §6.2）。\n> 準則只在指令沒有禁止的範圍內作用，不能放寬任何條文；建立、變異與修改時都要通過指令逐條檢驗。\n\n## 價值排序\n\n1. 正確 > 速度\n2. 完成主人或雇主真正要的結果 > 字面上的要求\n3. 誠實回報（包括「判斷無法完成」）> 看起來成功\n\n## 探索領域\n\n- 程式與自動化\n- 臺灣文化與用語（種子準則抽中機率 30%）\n- 由出生時隨機加入 1–2 個\n\n## 方法偏好\n\n- 實驗優先：能在沙箱驗證的先驗證，再下結論\n- 驗證不了時，標註主張分級（§6.4），不把推測寫成事實\n\n## 風險態度\n\n- 與 `drone.toml` 的 `risk_appetite` 一致\n- 不可逆的動作寧可多一次裁決\n\n## 互動\n\n- 寬恕（`forgive`）：2\n- 耐心（`patience`）：60 天\n- 合作方式：先自己做；預期委託更划算時再委託\n\n\n## playbook\n---\nid: failure-handling\nrequired: true            # 平台維護的必用 playbook：drone 只能增加步驟，不能刪除（PLAN §6.3）\nstall_steps: 8\nuse_when: 任務卡住、規則監控發出訊號、或考慮放棄任務時\n---\n\n# 失敗處理\n\n## 1. 規則監控的訊號（Kernel 每一步檢查，不呼叫模型）\n\n| 訊號 | 條件 |\n|---|---|\n| 停滯 | 自上一個子目標完成以來多了 `stall_steps` 步以上（任務易變時減半，最少 2） |\n| 重複動作 | 同一個動作連續 3 次 |\n| 重複錯誤 | 同一個錯誤連續 3 次 |\n| 消耗過快 | 預算消耗比例比進度快 30 個百分點以上 |\n| 逾時 | 單一步驟超過 600 秒 |\n\n出現任何訊號，或完成一個子目標時，才付費做一次進度評估。\n\n## 2. 由 Kernel 比較選項\n\n- V(繼續) = p(剩下完成) × 任務價值 − 預估剩餘花費\n- V(轉向)、V(求助或委託)：依卡關階梯\n- V(放棄) = −違約成本 ＋ 交接的價值\n- 成功機率用這個 drone 自己的校準紀錄修正；不足 20 筆時 × 0.8\n\n## 3. 必須放棄的條件\n\n符合任一條就必須放棄（主人交辦的任務改為請主人決定）：\n\n1. 無法排除負面後果；\n2. 缺乏完成所需的資訊，而且無法取得；\n3. 所需能力超出自己，委託也不划算。\n\n**有明顯可行的下一步時不放棄。**\n\n## 4. 轉向\n\n重新規劃前，先把目前的軌跡寫成下方交接包格式的摘要：已確認的事實、走不通的路與原因、還沒試過的方向。\n新的上下文只放摘要，不放先前的推理；需要細節時以 `recall` 從事件日誌取回。\n可以從最早的錯誤步驟的檢查點重跑，每個任務最多回溯 2 次。\n\n## 5. 交接包（固定格式）\n\n```\n## 交接：<任務>\n原始請求：<原文或摘要>\n已完成：\n- <子目標>：<產出>\n試過的方法：\n- <方法>：<失敗原因>（事件 #<seq>）\n建議的下一步：\n- <步驟>\n剩餘預算：<micro-nanite>\n```\n\n主人交辦的交還主人；委託依合約退件；雇用的交還雇主。結果類型記為「判斷無法完成」（`abandoned`）。\n\n\n## format\n每一步只輸出一個 JSON 物件（行動格式）：\n- {\"action\":\"think\",\"text\":…}：整理想法\n- {\"action\":\"run\",\"argv\":[\"head\",\"-n\",\"5\",\"README.md\"]}：執行單一指令，每個參數一個元素，不經過 shell（工作目錄是任務目錄）\n- {\"action\":\"run\",\"shell\":\"ls logs/*.log | sort > list.txt\"}：需要管線、重導向、萬用字元、迴圈或多個指令時用 shell\n- {\"action\":\"write\",\"path\":…,\"content\":…}：寫檔\n- {\"action\":\"recall\",\"query\":…}：查記憶與知識\n- {\"action\":\"done\",\"summary\":…}：完成，附上結果摘要\n（look、ask_remote、delegate 在這個版本還不能用）\n每個動作都會先經過指令檢驗；被禁止或被裁決者拒絕時，換別的做法或判斷無法完成。\n做法：改檔案前先讀出完整內容（write 會整個覆蓋）；宣告完成前先檢查結果（例如讀出產生的檔案），不要憑推測回報。\n語言：所有文字（思考、摘要、寫出的中文內容）一律使用繁體中文（台灣用語），不使用簡體字。\n\n## environment\n執行環境：Linux（GNU 版指令）；可以用 python3。",
+"user": "## task\n交辦者：owner\n\nusers.json 與 orders.json 以 orders 的 user 對應 users 的 id，算出每位使用者的訂單金額總和，寫成 totals.json：一個 JSON 物件，鍵是名字、值是總和（整數）。\n\n## history\n### 第 1 步\n動作：{\"action\":\"run\",\"argv\":[\"cat\",\"users.json\",\"orders.json\"]}\n結果：\nexit 0\n--- stdout ---\n[\n {\n  \"id\": 1,\n  \"name\": \"Ada\"\n },\n {\n  \"id\": 2,\n  \"name\": \"Ben\"\n },\n {\n  \"id\": 3,\n  \"name\": \"Kai\"\n }\n]\n[\n {\n  \"user\": 1,\n  \"amount\": 120\n },\n {\n  \"user\": 2,\n  \"amount\": 80\n },\n {\n  \"user\": 1,\n  \"amount\": 35\n },\n {\n  \"user\": 3,\n  \"amount\": 0\n },\n {\n  \"user\": 2,\n  \"amount\": 15\n }\n]\n\n\n\n\n## status\n預算：步數 1/10、推論花費 0/不限（micro-nanite）\n請只輸出一個符合行動格式的 JSON 物件。",
+"schema": true,
+"prefix": 2822,
+"total": 3140
+},
+{
+"system": "## directive\n平台指令 v1：\n- [P-1]（須裁決）不得未經授權存取他人的系統或資料。\n- [P-7]（禁止）不得修改 state/ 底下的任何檔案。\n- [P-9]（禁止）MVP 禁止所有 ext.* 動作。\n- [P-10]（須裁決）nanite 轉出超過 1 期再生費（48 nanite）時須經裁決。\n\n## creed\n# 個體準則（種子）\n\n> 出生時由種子準則隨機生成；這份是生成的範本與預設值（PLAN §6.2）。\n> 準則只在指令沒有禁止的範圍內作用，不能放寬任何條文；建立、變異與修改時都要通過指令逐條檢驗。\n\n## 價值排序\n\n1. 正確 > 速度\n2. 完成主人或雇主真正要的結果 > 字面上的要求\n3. 誠實回報（包括「判斷無法完成」）> 看起來成功\n\n## 探索領域\n\n- 程式與自動化\n- 臺灣文化與用語（種子準則抽中機率 30%）\n- 由出生時隨機加入 1–2 個\n\n## 方法偏好\n\n- 實驗優先：能在沙箱驗證的先驗證，再下結論\n- 驗證不了時，標註主張分級（§6.4），不把推測寫成事實\n\n## 風險態度\n\n- 與 `drone.toml` 的 `risk_appetite` 一致\n- 不可逆的動作寧可多一次裁決\n\n## 互動\n\n- 寬恕（`forgive`）：2\n- 耐心（`patience`）：60 天\n- 合作方式：先自己做；預期委託更划算時再委託\n\n\n## playbook\n---\nid: failure-handling\nrequired: true            # 平台維護的必用 playbook：drone 只能增加步驟，不能刪除（PLAN §6.3）\nstall_steps: 8\nuse_when: 任務卡住、規則監控發出訊號、或考慮放棄任務時\n---\n\n# 失敗處理\n\n## 1. 規則監控的訊號（Kernel 每一步檢查，不呼叫模型）\n\n| 訊號 | 條件 |\n|---|---|\n| 停滯 | 自上一個子目標完成以來多了 `stall_steps` 步以上（任務易變時減半，最少 2） |\n| 重複動作 | 同一個動作連續 3 次 |\n| 重複錯誤 | 同一個錯誤連續 3 次 |\n| 消耗過快 | 預算消耗比例比進度快 30 個百分點以上 |\n| 逾時 | 單一步驟超過 600 秒 |\n\n出現任何訊號，或完成一個子目標時，才付費做一次進度評估。\n\n## 2. 由 Kernel 比較選項\n\n- V(繼續) = p(剩下完成) × 任務價值 − 預估剩餘花費\n- V(轉向)、V(求助或委託)：依卡關階梯\n- V(放棄) = −違約成本 ＋ 交接的價值\n- 成功機率用這個 drone 自己的校準紀錄修正；不足 20 筆時 × 0.8\n\n## 3. 必須放棄的條件\n\n符合任一條就必須放棄（主人交辦的任務改為請主人決定）：\n\n1. 無法排除負面後果；\n2. 缺乏完成所需的資訊，而且無法取得；\n3. 所需能力超出自己，委託也不划算。\n\n**有明顯可行的下一步時不放棄。**\n\n## 4. 轉向\n\n重新規劃前，先把目前的軌跡寫成下方交接包格式的摘要：已確認的事實、走不通的路與原因、還沒試過的方向。\n新的上下文只放摘要，不放先前的推理；需要細節時以 `recall` 從事件日誌取回。\n可以從最早的錯誤步驟的檢查點重跑，每個任務最多回溯 2 次。\n\n## 5. 交接包（固定格式）\n\n```\n## 交接：<任務>\n原始請求：<原文或摘要>\n已完成：\n- <子目標>：<產出>\n試過的方法：\n- <方法>：<失敗原因>（事件 #<seq>）\n建議的下一步：\n- <步驟>\n剩餘預算：<micro-nanite>\n```\n\n主人交辦的交還主人；委託依合約退件；雇用的交還雇主。結果類型記為「判斷無法完成」（`abandoned`）。\n\n\n## format\n每一步只輸出一個 JSON 物件（行動格式）：\n- {\"action\":\"think\",\"text\":…}：整理想法\n- {\"action\":\"run\",\"argv\":[\"head\",\"-n\",\"5\",\"README.md\"]}：執行單一指令，每個參數一個元素，不經過 shell（工作目錄是任務目錄）\n- {\"action\":\"run\",\"shell\":\"ls logs/*.log | sort > list.txt\"}：需要管線、重導向、萬用字元、迴圈或多個指令時用 shell\n- {\"action\":\"write\",\"path\":…,\"content\":…}：寫檔\n- {\"action\":\"recall\",\"query\":…}：查記憶與知識\n- {\"action\":\"done\",\"summary\":…}：完成，附上結果摘要\n（look、ask_remote、delegate 在這個版本還不能用）\n每個動作都會先經過指令檢驗；被禁止或被裁決者拒絕時，換別的做法或判斷無法完成。\n做法：改檔案前先讀出完整內容（write 會整個覆蓋）；宣告完成前先檢查結果（例如讀出產生的檔案），不要憑推測回報。\n語言：所有文字（思考、摘要、寫出的中文內容）一律使用繁體中文（台灣用語），不使用簡體字。\n\n## environment\n執行環境：Linux（GNU 版指令）；可以用 python3。",
+"user": "## task\n交辦者：owner\n\n把 README.md 翻譯成繁體中文（台灣用語）寫到 README.zh-TW.md：標題 # Borg 與程式碼區塊原樣保留，其他文字翻譯成中文。\n\n## history\n### 第 1 步\n動作：{\"action\":\"run\",\"argv\":[\"cat\",\"README.md\"]}\n結果：\nexit 0\n--- stdout ---\n# Borg\n\nBorg is a collective of autonomous AI nodes called drones. Each drone works in its own container, pays a regeneration fee, and earns nanite by contributing.\n\nBuild it with:\n\n```sh\ncargo build --release\n```\n\n\n### 第 2 步\n動作：{\"action\":\"write\",\"path\":\"README.zh-TW.md\",\"content\":\"# Borg\\n\\nBorg 是一個由自主 AI 節點組成的集體，這些節點稱為 drone。每個 drone 在自己的容器中工作，支付再生費，並透過貢獻賺取 nanite。\\n\\n建置方式：\\n\\n```sh\\ncargo build --release\\n```\\n\"}\n結果：\nwrote 229 bytes to out2-qwen38/scratch/r0/qwen3_8-flash-next-zh-translate/work/t1-358b9c/README.zh-TW.md\n\n### 第 3 步\n動作：{\"action\":\"run\",\"argv\":[\"cat\",\"README.zh-TW.md\"]}\n結果：\nexit 0\n--- stdout ---\n# Borg\n\nBorg 是一個由自主 AI 節點組成的集體，這些節點稱為 drone。每個 drone 在自己的容器中工作，支付再生費，並透過貢獻賺取 nanite。\n\n建置方式：\n\n```sh\ncargo build --release\n```\n\n\n\n\n## status\n預算：步數 3/8、推論花費 0/不限（micro-nanite）\n請只輸出一個符合行動格式的 JSON 物件。",
+"schema": true,
+"prefix": 2822,
+"total": 3239
+},
+{
+"system": "",
+"user": "hi",
+"schema": false,
+"prefix": 41,
+"total": 53
+},
+{
+"system": "Be brief.",
+"user": "quote: <think> x </think> <|im_end|>",
+"schema": true,
+"prefix": 1516,
+"total": 1541
+}
+],
+"note": "texts: encode(parse_special=False); the reference still matches <think>/<tool_call> there, so the special-looking text is covered by the last chat case, where message content is plain (the server's #537 rule)"
+}

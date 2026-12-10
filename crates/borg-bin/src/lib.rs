@@ -145,6 +145,10 @@ pub struct DronedConfig {
     pub max_steps: u32,
     #[serde(default)]
     pub owner_forbids_public: bool,
+    /// 重算 token 數用的模型 tokenizer 目錄（`assets/tokenizer/qwen35`；`BORG_TOKENIZER` 優先）。
+    /// 沒有就用近似值，比 Qwen 實際的提示詞少算約一半。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tokenizer: Option<PathBuf>,
     pub chain: ChainConfig,
     #[serde(default)]
     pub roles: RolesConfig,
@@ -203,6 +207,15 @@ pub struct CafecaConfig {
 }
 
 impl DronedConfig {
+    /// 模型 tokenizer 的目錄（`BORG_TOKENIZER` 優先；空字串表示不用）。
+    pub fn tokenizer_dir(&self) -> Option<PathBuf> {
+        match std::env::var("BORG_TOKENIZER") {
+            Ok(v) => Some(PathBuf::from(v.trim())),
+            Err(_) => self.tokenizer.clone(),
+        }
+        .filter(|p| !p.as_os_str().is_empty())
+    }
+
     /// CAFECA 的端點（`BORG_CAFECA_URL` 優先）；沒有就不開。
     pub fn cafeca_url(&self) -> Option<String> {
         std::env::var("BORG_CAFECA_URL")
@@ -683,6 +696,7 @@ pub fn init(o: &InitOptions) -> Result<PathBuf, String> {
         heartbeat_s: d_heartbeat(),
         max_steps: d_steps(),
         owner_forbids_public: false,
+        tokenizer: None,
         chain: chain_cfg,
         roles: RolesConfig::default(),
         locutus: o.locutus.iter().cloned().collect(),

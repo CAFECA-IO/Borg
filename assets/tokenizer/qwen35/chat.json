@@ -1,0 +1,8 @@
+{
+ "template": "chatml",
+ "system_preamble": "Reasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.",
+ "schema_directive": "OUTPUT FORMAT REQUIREMENT: Return exactly one JSON object matching the JSON Schema below. No Markdown, headings, code fences, commentary, or text outside the JSON. Use every required field, correct types, and only allowed fields. Put all requested writing inside the appropriate JSON string fields.\nJSON Schema:\n",
+ "generation": "<think>\n",
+ "specials": ["<|im_start|>", "<|im_end|>", "<think>", "</think>"],
+ "source": "Strata 0.1.54: the pack's chat_template.jinja (reasoning_effort unset = xhigh, enable_thinking unset) and serve/structured.py prepare_format (json_schema, no tools)"
+}
