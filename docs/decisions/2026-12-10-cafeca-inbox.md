@@ -10,6 +10,7 @@
 3. `droned init --owner <主人合約> --chain devnet --chain-url <RPC> --credential … --nullifier … --cafeca https://cafeca.io/api/borg/drone`：
    drone 以憑證在鏈上登記（主人＝主人合約），並開啟 CAFECA 對話。
    已初始化的 drone 用 `droned cafeca <URL>`（`off` 停用）；換主人仍要平台的 `reassignOwner`。
+   容器（`borg-drone` 映像 c057 起）：`-e OWNER=… -e CREDENTIAL=… -e NULLIFIER=… -e BORG_CAFECA_URL=…`，第一次啟動自動做以上的事（`deploy/caloud/README.md`）。
 4. **前提**：平台以 `borg-chain admin issuer <CAFECA 的發行者地址>` 把 CAFECA 加進發行者清單，憑證才有效。
 
 ## 與主人對話（`borg-bin::cafeca`）

@@ -34,3 +34,24 @@ docker login ghcr.io
 ## 部署
 
 `compose.yml` 是給 Caloud `create_app` 的內容（只能用 image 與具名 volume）。App 的環境變數：`GENESIS_GZ_B64`（`gzip -9n -c genesis.json | base64 -w0`）、`BOOTNODES`（逗號分隔）、`LOCUTUS_URL`、`LOCUTUS_OPERATOR`、之後的 `CREDENTIAL`、`NULLIFIER`。目前的 App 是 `borg-testnet`（`docs/TESTNET.md`「Caloud」）。drone 第一次啟動時印出地址後等待；平台在 .147 以發行者金鑰簽憑證、撥款後，把 `CREDENTIAL`、`NULLIFIER` 放進 App 的環境變數重新部署，drone 就在鏈上登記並開始運作。
+
+## 在自己的電腦上跑 drone，經 CAFECA 登記主人（2026-12-10）
+
+1. CAFECA「設定 → Borg drone」建立主人合約（需完成實名 L2，Passkey 確認）。
+2. 取得 drone 地址（第一次啟動產生金鑰後等待憑證）：
+   ```sh
+   docker volume create my-drone
+   docker run --rm -v my-drone:/data --entrypoint droned ghcr.io/cafeca-io/borg-drone:<標籤> key --root /data/drone
+   ```
+3. 在 CAFECA 貼上地址申請主人身分憑證，取得主人合約（`--owner`）、`--credential`、`--nullifier`。
+4. 啟動（第一次啟動時在鏈上登記並啟用，之後直接執行）：
+   ```sh
+   docker run -d --name my-drone --restart unless-stopped -v my-drone:/data \
+     -e CHAIN_URL=https://borg-rpc.caloud.tw \
+     -e OWNER=<主人合約> -e CREDENTIAL=<憑證> -e NULLIFIER=<nullifier> \
+     -e BORG_CAFECA_URL=https://cafeca.io/api/borg/drone \
+     ghcr.io/cafeca-io/borg-drone:<標籤>
+   ```
+   drone 以自己的金鑰到 CAFECA 取主人的訊息、回覆（`docs/decisions/2026-12-10-cafeca-inbox.md`），不必對外開放網址。
+   經公開 RPC 時，RPC 前的過濾擋掉少數節點功能（例如代管資料塊）；要完整功能請自己跑 `borg-node` 並把 `CHAIN_URL` 指向它。
+
