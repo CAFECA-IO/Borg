@@ -99,6 +99,30 @@ pub fn sign_credential(
     Ok(out)
 }
 
+/// The issuer that signed an owner credential (65 bytes, v = 27/28 or 0/1).
+pub fn credential_signer(
+    chain_id: u64,
+    drone: &Addr,
+    owner: &Addr,
+    nullifier: &[u8; 32],
+    sig: &[u8],
+) -> Result<Addr, String> {
+    use k256::ecdsa::{RecoveryId, Signature, VerifyingKey};
+    if sig.len() != 65 {
+        return Err(format!("credential: {} bytes, expected 65", sig.len()));
+    }
+    let d = credential_digest(chain_id, drone, owner, nullifier);
+    let s = Signature::from_slice(&sig[..64]).map_err(|e| format!("credential: {e}"))?;
+    let v = if sig[64] >= 27 { sig[64] - 27 } else { sig[64] };
+    let rec = RecoveryId::from_byte(v).ok_or("credential: bad recovery id")?;
+    let vk =
+        VerifyingKey::recover_from_prehash(&d, &s, rec).map_err(|e| format!("credential: {e}"))?;
+    let p = vk.to_encoded_point(false);
+    Ok(eth::keccak(&p.as_bytes()[1..])[12..]
+        .try_into()
+        .expect("20 bytes"))
+}
+
 /// 推論通道憑證的摘要（與協定 `locutus::voucher_digest` 相同）：`累計` 以 wei 計。
 pub fn voucher_digest(chain_id: u64, channel: u64, cumulative_wei: u128) -> [u8; 32] {
     let mut b = b"BORG-VOUCHER\0".to_vec();
@@ -294,6 +318,19 @@ impl RpcChain {
         };
         c.chain_id = hex_u128(&c.rpc("eth_chainId", json!([]))?)? as u64;
         Ok(c)
+    }
+
+    /// Whether `a` may sign owner credentials: the protocol's issuer (`roles()`) or one added with
+    /// `setIssuer` (`isIssuer`).
+    pub fn is_issuer(&self, a: &Addr) -> Result<bool, ChainError> {
+        let r = self.call_contract(&PROTOCOL, eth::selector("roles()").to_vec())?;
+        if r.len() >= 64 && r[44..64] == a[..] {
+            return Ok(true);
+        }
+        let mut data = eth::selector("isIssuer(address)").to_vec();
+        data.extend_from_slice(&eth::word_addr(a));
+        let r = self.call_contract(&PROTOCOL, data)?;
+        Ok(r.len() >= 32 && r[31] == 1)
     }
 
     pub fn address(&self) -> Addr {
@@ -1410,5 +1447,26 @@ impl Chain for RpcChain {
             block: r.u64(1).map_err(bad)?,
             text: r.string(2).map_err(bad)?,
         }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_credential_names_its_signer() {
+        let k = key_from_hex(DEV_ISSUER_KEY).unwrap();
+        let (d, o, n) = ([1u8; 20], [2u8; 20], [3u8; 32]);
+        let sig = sign_credential(&k, 7, &d, &o, &n).unwrap();
+        assert_eq!(
+            credential_signer(7, &d, &o, &n, &sig).unwrap(),
+            eth::address_of(&k)
+        );
+        assert_ne!(
+            credential_signer(8, &d, &o, &n, &sig).unwrap(),
+            eth::address_of(&k)
+        );
+        assert!(credential_signer(7, &d, &o, &n, &sig[..64]).is_err());
     }
 }

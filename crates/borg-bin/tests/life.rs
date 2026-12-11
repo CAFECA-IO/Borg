@@ -445,7 +445,8 @@ fn life_on_an_accelerated_devnet() {
         f.funded as u128 * WEI_PER_MICRO,
         "{page}"
     );
-    assert!(http_get(explorer_port, "/borg").contains("Borg 瀏覽器"));
+    // 2026-12-08 起 /borg 是統一的瀏覽器頁面（explorer phase 2）
+    assert!(http_get(explorer_port, "/borg").contains("BorgChain Explorer"));
     // 貢獻者只有一開始平台撥的 144，之後的收入都是自己的
     assert_eq!(w.funded, 144 * NANITE, "{w:?}");
     assert_eq!((f.status, f.debt), (2, 0), "{f:?}");

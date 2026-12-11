@@ -43,7 +43,7 @@
 
 | 日期 | 內容 | commit |
 |---|---|---|
-| 2026-12-11 | 規劃：啟動 drone 時加入主人（輸入主人地址請主人同意，或 console 顯示 QR code 讓主人掃描），發行者（CAFECA）當配對中繼、drone 驗證憑證後自己登記；無主 drone 的 `claimOwner` 要改協定（`docs/PAIRING-PLAN.md`，待主人決定 §7） | 本次 |
+| 2026-12-11 | 配對加入主人 第一步（`docs/PAIRING-PLAN.md` 第 2 版，主人決定）：`droned pair` 輸入主人地址請主人同意，或在 console 顯示 QR code；發行者（CAFECA）當中繼，drone 驗證憑證（鏈上的發行者、主人、鏈）後自己登記、開啟對話；狀態檔接續；`drone.sh` 沒有憑證時自動配對；規格 `docs/spec/pairing.md` 給 CAFECA 實作；PLAN 0.73。開發鏈上測試通過 | 本次 |
 | 2026-12-10 | 測試網：Caloud 的 drone 換 c058；L1 容許少付調回 20%；`drone`（0x58f1…）的主人設為 0x7F8B…80f6（主人決定，新增 `borg-chain admin reassign-owner`） | 本次 |
 | 2026-12-10 | drone 以模型自己的 tokenizer 重算付給 Locutus 的 token 數：`borg_llm::bpe`（Qwen3.5 byte-level BPE、`qwen35` 前切分），數伺服器實際的提示詞（ChatML、思考說明、`response_format` 的 Schema 約 1,470 token）；與 Strata 對照實作 33 段文字、6 個請求（含真實 drone 請求）完全一致。近似值少算的主要是 Schema，不是文字本身。drone 映像附 `/opt/borg/tokenizer`（`BORG_TOKENIZER`）；設定 `tokenizer = 目錄` | 本次 |
 | 2026-12-10 | drone 映像的啟動腳本讀 `OWNER`、`BORG_CAFECA_URL`：自己的電腦上一個 `docker run` 就能以 CAFECA 的憑證登記、開啟對話（`deploy/caloud/README.md`）；主人的 HTTP 入口預設只收主人 | 本次 |
@@ -134,6 +134,7 @@
 
 - 主人是合約帳戶（2026-12-10）：協定的 `fund` 與附帶 nanite 的檢查已在測試網生效（0f326ee）；Caloud 的 drone 已換 c058（c055 起 drone 端 ERC-1271）；CAFECA 端要為主人在 BorgChain 建合約帳戶（與 CAFECA v2 計畫 I-1 衝突，由 CAFECA 決定範圍）並提供代送。
 - 經濟：上游 Boltchain 的出塊獎勵在 BorgChain 上仍有效（測試網每期 14,400 nanite 給驗證者）；主人決定測試網保留，主網前改為 CHAIN.md 的「驗證者分發行的 5%」。
+- 配對加入主人：CAFECA 要依 `docs/spec/pairing.md` 實作三個方法、配對頁與通知（P1'）；第二步 `claimOwner` 與第 2 版憑證要升級驗證者（P2）。
 - Locutus 付款：drone 已改用模型的 tokenizer 重算（2026-12-10，c058），L1 的容許少付已調回 20%。還在用 c057 以前映像的 drone（例如主人自己電腦上的）會少付約一半，欠款超過 0.2 nanite 後被 L1 拒絕，要換新映像。
 - Locutus 付款：drone 的推論通道只押 1 nanite，只在啟動時補押金，而且只能從餘額補（成熟期預支只在開通道時用）；餘額 0 的 drone 用完 1 nanite 就停（約 60 次請求），剩下的預支用不到。要讓通道在執行中補押金，並決定預支怎麼分次使用。
 - 測試網：.146、.149 的視覺 Locutus 隨重灌消失，尚未重建。L1 已是付費模式（引導 Locutus），Caloud 的 drone 以推論通道付費。

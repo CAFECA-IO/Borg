@@ -33,9 +33,27 @@ docker login ghcr.io
 
 ## 部署
 
-`compose.yml` 是給 Caloud `create_app` 的內容（只能用 image 與具名 volume）。App 的環境變數：`GENESIS_GZ_B64`（`gzip -9n -c genesis.json | base64 -w0`）、`BOOTNODES`（逗號分隔）、`LOCUTUS_URL`、`LOCUTUS_OPERATOR`、之後的 `CREDENTIAL`、`NULLIFIER`。目前的 App 是 `borg-testnet`（`docs/TESTNET.md`「Caloud」）。drone 第一次啟動時印出地址後等待；平台在 .147 以發行者金鑰簽憑證、撥款後，把 `CREDENTIAL`、`NULLIFIER` 放進 App 的環境變數重新部署，drone 就在鏈上登記並開始運作。
+`compose.yml` 是給 Caloud `create_app` 的內容（只能用 image 與具名 volume）。App 的環境變數：`GENESIS_GZ_B64`（`gzip -9n -c genesis.json | base64 -w0`）、`BOOTNODES`（逗號分隔）、`LOCUTUS_URL`、`LOCUTUS_OPERATOR`、之後的 `CREDENTIAL`、`NULLIFIER`。目前的 App 是 `borg-testnet`（`docs/TESTNET.md`「Caloud」）。drone 第一次啟動時，有 `CREDENTIAL`、`NULLIFIER` 就直接在鏈上登記；沒有就進入配對（c059 起，有 `OWNER` 時請主人同意，否則在紀錄印 QR code）。
 
-## 在自己的電腦上跑 drone，經 CAFECA 登記主人（2026-12-10）
+## 在自己的電腦上跑 drone，配對加入主人（2026-12-11，c059 起）
+
+不必複製憑證：啟動時請主人同意，或讓主人掃 QR code（`docs/spec/pairing.md`）。主人要先在 CAFECA「設定 → 區塊鏈智能代理」建立主人合約。
+
+```sh
+# 輸入主人地址：主人在 CAFECA 的通知裡同意
+docker run -d --name my-drone --restart unless-stopped -v my-drone:/data \
+  -e CHAIN_URL=https://borg-rpc.caloud.tw -e OWNER=<主人合約> -e PAIR_LABEL=<名稱> \
+  ghcr.io/cafeca-io/borg-drone:<標籤>
+
+# 掃 QR code：不給 OWNER，QR code 印在 docker logs（或用 -it 在終端機看，也可以在提示時輸入主人地址）
+docker run -it --name my-drone --restart unless-stopped -v my-drone:/data \
+  -e CHAIN_URL=https://borg-rpc.caloud.tw ghcr.io/cafeca-io/borg-drone:<標籤>
+```
+
+主人同意後，drone 驗證憑證（簽章者在鏈上的發行者清單、主人與鏈都對）、在鏈上登記、開啟與主人的對話，並送一則「已加入」。
+以 QR 配對、沒有終端機時，加入後在紀錄中醒目印出主人；不是你的話請在 CAFECA 停止對話，或請平台改派。
+
+## 在自己的電腦上跑 drone，以發行者簽好的憑證登記（2026-12-10）
 
 1. CAFECA「設定 → Borg drone」建立主人合約（需完成實名 L2，Passkey 確認）。
 2. 取得 drone 地址（第一次啟動產生金鑰後等待憑證）：

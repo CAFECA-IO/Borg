@@ -52,6 +52,7 @@ hex = "0.4.3"
 base64 = "0.22"
 fancy-regex = "0.14"
 flate2 = "1"
+qrcode = { version = "0.14", default-features = false }
 thiserror = "2.0.21"
 toml = "1.1.8"
 borg-types = { path = "crates/borg-types" }

@@ -99,4 +99,5 @@ drone 是用戶端：以 `drone.key` 簽章呼叫 CAFECA 的 `POST /api/borg/dro
 網域字串換成 `cafeca-drone-v1`（`auth::message_in`、`Key::sign_in`）。方法：`cafeca_inbox`（`since`、`wait` ≤ 25）、
 `cafeca_reply`（`text` ≤ 4,000 字、`kind` = `reply`／`alert`、`reply_to`）。droned 的處理方式見 `docs/decisions/2026-12-10-cafeca-inbox.md`；
 設定 `[cafeca] url` 或 `BORG_CAFECA_URL`；命令列 `droned init … --cafeca URL`、`droned cafeca URL|off`。
+新的 drone 加入主人的配對方法（`cafeca_pair_open`、`cafeca_pair_wait`、`cafeca_pair_cancel`）見 `docs/spec/pairing.md`。
 

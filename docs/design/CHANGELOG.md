@@ -76,6 +76,7 @@
 - **0.70**（2026-12-10）：§11.2 主人可以是 BorgChain 上的智能合約，RPC 以 ERC-1271 問合約驗簽（主人決定；CAFECA 的 Passkey 主人）。
 - **0.71**（2026-12-10）：§11.4 drone 經 CAFECA 與主人對話（CAFECA `docs/borg-drone-inbox.md`）：drone 簽章去取訊息、以主人任務處理、回覆與紅色警戒；`droned init --cafeca`、`droned cafeca`。
 - **0.72**（2026-12-10）：LOCUTUS §3 Kernel 重算的輸入是伺服器實際送進模型的提示詞：模型的 tokenizer 加上對話模板、思考模式的說明與 `response_format` 附加的 Schema（以前的近似值只數訊息文字，約少一半）。`ModelRegistry` 上線前，tokenizer 隨 drone 映像發布。
+- **0.73**（2026-12-11）：§11.4 配對加入主人（`docs/PAIRING-PLAN.md`，主人決定）：輸入主人地址或掃 QR code，發行者當中繼、Passkey 同意、drone 驗證憑證後自己登記；第二步新增 `claimOwner` 與有到期時間的第 2 版憑證。
 
 ## 鏈設計（`CHAIN.md`）
 

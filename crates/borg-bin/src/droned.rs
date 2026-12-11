@@ -31,6 +31,8 @@ usage:
               [--chain devnet --chain-url URL [--credential 0xSIG --nullifier 0x…]]   (testnet: issuer-signed credential)
               [--cafeca https://cafeca.io/api/borg/drone]   (talk with the owner through CAFECA)
   droned cafeca <URL>|off [--config FILE]                   (an initialized drone: talk with the owner through CAFECA)
+  droned pair --chain-url URL [--root DIR] [--owner 0xADDR] [--url URL] [--label NAME] [--no-qr] [--confirm]
+                                                            (join an owner: they approve, or scan the QR code)
   droned key [--root DIR]                                   (create the drone key, print its address; for the credential)
   droned run [--config FILE]
   droned sandbox-check [--config FILE]
@@ -61,6 +63,7 @@ fn main() -> ExitCode {
         }
         Some("init") => cmd_init(&args[1..]),
         Some("cafeca") => cmd_cafeca(&args[1..]),
+        Some("pair") => cmd_pair(&args[1..]),
         Some("id") => cmd_id(&args[1..]),
         Some("key") => {
             let root = flag(&args[1..], "--root")
@@ -228,6 +231,70 @@ fn cmd_init(args: &[String]) -> Result<(), String> {
     );
     println!("config: {}", path.display());
     println!("next: droned run --config {}", path.display());
+    Ok(())
+}
+
+/// `droned pair`：新的 drone 經發行者（CAFECA）加入主人（`docs/spec/pairing.md`）。主人同意、drone 驗證憑證後，
+/// 等同帶憑證的 `droned init`，並開啟與主人的對話。
+fn cmd_pair(args: &[String]) -> Result<(), String> {
+    use borg_bin::pair;
+    let root = flag(args, "--root")
+        .map(PathBuf::from)
+        .unwrap_or_else(default_root);
+    if root.join("droned.toml").exists() {
+        return Err(format!(
+            "{} is already initialized; pairing is for a new drone",
+            root.display()
+        ));
+    }
+    let chain_url = flag(args, "--chain-url").ok_or("--chain-url URL (the chain's JSON-RPC)")?;
+    let url = flag(args, "--url")
+        .or_else(|| std::env::var("BORG_PAIR_URL").ok())
+        .filter(|u| !u.trim().is_empty())
+        .unwrap_or_else(|| pair::DEFAULT_URL.into());
+    if !url.starts_with("https://") && !url.starts_with("http://127.0.0.1") {
+        return Err(format!("{url}: the issuer's endpoint must be https"));
+    }
+    let key = drone_key(&root)?;
+    let chain =
+        borg_chain::RpcChain::connect(&chain_url, borg_chain::rpc::key_from_hex(&key.to_hex())?)
+            .map_err(|e| format!("{chain_url}: {e}"))?;
+    let mut o = pair::Options::new(&root, &url, chain.address());
+    o.mode = flag(args, "--owner").map(pair::Mode::Owner);
+    if let Some(l) = flag(args, "--label") {
+        o.label = pair::clean_label(&l);
+    }
+    o.qr = !args.iter().any(|a| a == "--no-qr");
+    o.confirm = args.iter().any(|a| a == "--confirm");
+    let client = borg_bin::cafeca::Client::new(
+        &url,
+        Key::from_hex(&key.to_hex()).map_err(|e| e.to_string())?,
+    );
+    println!("drone address: {}", key.address());
+    let a = pair::run(&o, &client, &chain, &mut pair::Tty)?;
+    let addr = key.address();
+    cmd_init(&[
+        "--root".into(),
+        root.display().to_string(),
+        "--drone-id".into(),
+        addr,
+        "--owner".into(),
+        a.owner.clone(),
+        "--chain".into(),
+        "devnet".into(),
+        "--chain-url".into(),
+        chain_url,
+        "--credential".into(),
+        a.credential.clone(),
+        "--nullifier".into(),
+        a.nullifier.clone(),
+        "--cafeca".into(),
+        url,
+    ])?;
+    println!("{}", pair::joined_notice(&a));
+    if let Err(e) = pair::greet(&client, &o.label) {
+        eprintln!("droned: could not greet the owner yet ({e}); the inbox starts with droned run");
+    }
     Ok(())
 }
 

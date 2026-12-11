@@ -41,6 +41,7 @@ thiserror.workspace = true
 k256.workspace = true
 toml.workspace = true
 ureq.workspace = true
+qrcode.workspace = true
 
 [features]
 # 內嵌 llama.cpp 的離線後備模型（需要 cmake 與 C++ 編譯器）；macOS 用 metal

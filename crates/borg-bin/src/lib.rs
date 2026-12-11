@@ -7,6 +7,7 @@ pub mod erc1271;
 pub mod genome;
 pub mod hire;
 pub mod jury;
+pub mod pair;
 pub mod toolpkg;
 pub mod units;
 
