@@ -2,7 +2,7 @@
 
 > **這份文件隨時更新**：完成一項工作、改變計畫、遇到阻礙或做了決定時，在同一個 commit 裡更新這裡。
 > 里程碑的驗收細節在 `docs/*-STATUS.md`，階段計畫在 `docs/PHASE-*-PLAN.md`。
-> 最後更新：2026-12-10
+> 最後更新：2026-12-11
 
 ## 1. 總覽
 
@@ -43,6 +43,7 @@
 
 | 日期 | 內容 | commit |
 |---|---|---|
+| 2026-12-11 | 規劃：啟動 drone 時加入主人（輸入主人地址請主人同意，或 console 顯示 QR code 讓主人掃描），發行者（CAFECA）當配對中繼、drone 驗證憑證後自己登記；無主 drone 的 `claimOwner` 要改協定（`docs/PAIRING-PLAN.md`，待主人決定 §7） | 本次 |
 | 2026-12-10 | 測試網：Caloud 的 drone 換 c058；L1 容許少付調回 20%；`drone`（0x58f1…）的主人設為 0x7F8B…80f6（主人決定，新增 `borg-chain admin reassign-owner`） | 本次 |
 | 2026-12-10 | drone 以模型自己的 tokenizer 重算付給 Locutus 的 token 數：`borg_llm::bpe`（Qwen3.5 byte-level BPE、`qwen35` 前切分），數伺服器實際的提示詞（ChatML、思考說明、`response_format` 的 Schema 約 1,470 token）；與 Strata 對照實作 33 段文字、6 個請求（含真實 drone 請求）完全一致。近似值少算的主要是 Schema，不是文字本身。drone 映像附 `/opt/borg/tokenizer`（`BORG_TOKENIZER`）；設定 `tokenizer = 目錄` | 本次 |
 | 2026-12-10 | drone 映像的啟動腳本讀 `OWNER`、`BORG_CAFECA_URL`：自己的電腦上一個 `docker run` 就能以 CAFECA 的憑證登記、開啟對話（`deploy/caloud/README.md`）；主人的 HTTP 入口預設只收主人 | 本次 |
