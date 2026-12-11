@@ -7,7 +7,7 @@
 //! borg-chain genesis --validators 4 --out borg-4v.json   # HotStuff validators (C1.5)
 //! borg-chain validator --genesis borg-4v.json --key v0.key --account-key 0x… [--beacon-share 1:0x…]
 //! borg-chain dev-keys
-//! borg-chain credential --drone 0x… --owner 0x… --nullifier 0x… [--issuer-key keys/issuer.json --chain-id N]
+//! borg-chain credential --drone 0x… --owner 0x… --nullifier 0x… [--issuer-key keys/issuer.json --chain-id N] [--expires-block B]
 //! borg-chain admin --key keys/platform.json --seal keys/password.seal issuer 0x… [--off]
 //! borg-chain admin --key keys/platform.json --seal keys/password.seal reassign-owner DRONE OWNER --nullifier 0x… --credential 0x…
 //! borg-chain beacon-deal --seed TEXT --members 4 --threshold 3
@@ -112,6 +112,10 @@ enum Command {
         /// Chain id.
         #[arg(long, default_value_t = DEV_CHAIN_ID)]
         chain_id: u64,
+        /// Version 2: valid up to this block. Prints 73 bytes (the signature, then the block as
+        /// 8 big-endian bytes), as `register`, `reassignOwner` and `droned` take it.
+        #[arg(long)]
+        expires_block: Option<u64>,
     },
     /// Deals threshold-BLS beacon shares (bootstrap: the platform is the dealer). Prints JSON for
     /// `setBeaconCommittee` and each member's secret share.
@@ -582,7 +586,7 @@ fn main() -> Result<()> {
             println!("protocol {}", borg_protocol::PROTOCOL);
             println!("chain id {DEV_CHAIN_ID}");
         }
-        Command::Credential { issuer_key, drone, owner, nullifier, chain_id } => {
+        Command::Credential { issuer_key, drone, owner, nullifier, chain_id, expires_block } => {
             let issuer = match issuer_key {
                 Some(k) => key_arg(&k, seal, plaintext_ok(chain_id))?,
                 None => {
@@ -593,8 +597,18 @@ fn main() -> Result<()> {
                     key(DEV_ISSUER_KEY)
                 }
             };
-            let sig = borg_protocol::sign_credential(&issuer, chain_id, drone, owner, nullifier)
-                .map_err(anyhow::Error::msg)?;
+            let sig = match expires_block {
+                Some(b) => {
+                    let mut s = borg_protocol::sign_credential_v2(
+                        &issuer, chain_id, drone, owner, nullifier, b,
+                    )
+                    .map_err(anyhow::Error::msg)?;
+                    s.extend_from_slice(&b.to_be_bytes());
+                    s
+                }
+                None => borg_protocol::sign_credential(&issuer, chain_id, drone, owner, nullifier)
+                    .map_err(anyhow::Error::msg)?,
+            };
             println!("0x{}", hex::encode(sig));
         }
         Command::BeaconDeal { seed, members, threshold } => {

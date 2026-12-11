@@ -22,7 +22,8 @@
 | 雇主任務用雇用通道付推論費 | `Pool::hire`（`HireChannels`）、`Pool::hire_mode`、`Channel::add_deposit` | `borg-llm::pool` |
 | 遮蔽 secret | `SecretVault` | `borg-llm` |
 | 新的 drone 配對加入主人（主人地址、QR code；驗證發行者的憑證） | `pair::run`、`pair::verify`、`pair::qr_text`；`droned pair` | `borg-bin::pair` |
-| 驗證主人身分憑證 | `rpc::credential_signer`、`RpcChain::is_issuer` | `borg-chain` |
+| 驗證主人身分憑證（第 1、2 版） | `rpc::credential_signer`、`rpc::credential_expiry`、`rpc::sign_credential_v2`、`RpcChain::is_issuer` | `borg-chain` |
+| 無主 drone 綁定主人 | `TxKind::ClaimOwner`（協定 `claimOwner`） | `borg-chain` |
 | 重算 token 數（模型的 tokenizer ＋ 伺服器的提示詞） | `BpeTokenizer::load`（`assets/tokenizer/qwen35`）、`Tokenizer::count_chat`；沒有檔案時 `ApproxTokenizer` | `borg-llm::bpe`、`borg-llm::pool` |
 | 送出前分類與路由（私有、遠端） | `route`、`Route` | `borg-llm` |
 | embedding | `LlamaEmbedder`（本機）、`borg-memory::embed::Http` | `borg-llm`、`borg-memory` |

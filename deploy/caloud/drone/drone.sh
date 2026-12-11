@@ -57,4 +57,11 @@ operator = "${LOCUTUS_OPERATOR:-}"
 TOML
   fi
 fi
+# 已初始化但無主的 drone 有 OWNER 時：背景配對，主人同意後以 claimOwner 綁定（配對第二步；有主人時立即結束）
+if [ -n "${OWNER:-}" ]; then
+  set -- --root "$R" --chain-url "$CHAIN" --owner "$OWNER" --if-ownerless --no-qr
+  [ -n "${PAIR_URL:-}" ] && set -- "$@" --url "$PAIR_URL"
+  [ -n "${PAIR_LABEL:-}" ] && set -- "$@" --label "$PAIR_LABEL"
+  droned pair "$@" < /dev/null &
+fi
 exec droned run --config "$R/droned.toml"

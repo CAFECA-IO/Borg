@@ -127,6 +127,10 @@ pub enum Status {
 pub trait Issuers {
     fn chain_id(&self) -> u64;
     fn is_issuer(&self, a: &Addr) -> Result<bool, String>;
+    /// The chain's height (version-2 credentials expire after a block); 0 when unknown.
+    fn head(&self) -> u64 {
+        0
+    }
 }
 
 impl Issuers for borg_chain::RpcChain {
@@ -135,6 +139,9 @@ impl Issuers for borg_chain::RpcChain {
     }
     fn is_issuer(&self, a: &Addr) -> Result<bool, String> {
         borg_chain::RpcChain::is_issuer(self, a).map_err(|e| e.to_string())
+    }
+    fn head(&self) -> u64 {
+        borg_chain::Chain::height(self)
     }
 }
 
@@ -401,6 +408,11 @@ pub fn verify(
     let n = h32(nullifier, "nullifier")?;
     let sig = hex::decode(credential.trim().trim_start_matches("0x"))
         .map_err(|e| format!("credential: {e}"))?;
+    if let Some(exp) = borg_chain::rpc::credential_expiry(&sig) {
+        if issuers.head() > exp {
+            return Err(format!("the credential expired at block {exp}"));
+        }
+    }
     let signer = borg_chain::rpc::credential_signer(chain, drone, &o, &n, &sig)?;
     if !issuers.is_issuer(&signer)? {
         return Err(format!(

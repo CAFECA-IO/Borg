@@ -8,7 +8,7 @@
 //! ```
 
 use borg_bin::{default_root, init, key_path, DronedConfig, InitOptions, LocutusConfig};
-use borg_chain::{Chain, MockChain, RpcChain};
+use borg_chain::{Chain, MockChain, RpcChain, Tx, TxKind};
 use borg_exec::proxy::{Cidr, Credential, ProxyPolicy};
 use borg_exec::sandbox::{Sandbox, SandboxConfig};
 use borg_exec::tls::{LocalCa, TlsMitm};
@@ -32,7 +32,9 @@ usage:
               [--cafeca https://cafeca.io/api/borg/drone]   (talk with the owner through CAFECA)
   droned cafeca <URL>|off [--config FILE]                   (an initialized drone: talk with the owner through CAFECA)
   droned pair --chain-url URL [--root DIR] [--owner 0xADDR] [--url URL] [--label NAME] [--no-qr] [--confirm]
-                                                            (join an owner: they approve, or scan the QR code)
+                                                            (join an owner: they approve, or scan the QR code;
+                                                             an initialized ownerless drone claims the owner:
+                                                             --chain-url from the config, --if-ownerless)
   droned key [--root DIR]                                   (create the drone key, print its address; for the credential)
   droned run [--config FILE]
   droned sandbox-check [--config FILE]
@@ -241,13 +243,17 @@ fn cmd_pair(args: &[String]) -> Result<(), String> {
     let root = flag(args, "--root")
         .map(PathBuf::from)
         .unwrap_or_else(default_root);
-    if root.join("droned.toml").exists() {
-        return Err(format!(
-            "{} is already initialized; pairing is for a new drone",
-            root.display()
-        ));
-    }
-    let chain_url = flag(args, "--chain-url").ok_or("--chain-url URL (the chain's JSON-RPC)")?;
+    let cfg_path = root.join("droned.toml");
+    // 已初始化的 drone：無主時以第 2 版憑證 claimOwner（配對第二步）；有主人時不能配對
+    let initialized = cfg_path.exists();
+    let chain_url = match (flag(args, "--chain-url"), initialized) {
+        (Some(u), _) => u,
+        (None, true) => DronedConfig::load(&cfg_path)?
+            .chain
+            .url
+            .ok_or("this drone is not on a chain (chain.url)")?,
+        (None, false) => return Err("--chain-url URL (the chain's JSON-RPC)".into()),
+    };
     let url = flag(args, "--url")
         .or_else(|| std::env::var("BORG_PAIR_URL").ok())
         .filter(|u| !u.trim().is_empty())
@@ -256,9 +262,29 @@ fn cmd_pair(args: &[String]) -> Result<(), String> {
         return Err(format!("{url}: the issuer's endpoint must be https"));
     }
     let key = drone_key(&root)?;
-    let chain =
+    let mut chain =
         borg_chain::RpcChain::connect(&chain_url, borg_chain::rpc::key_from_hex(&key.to_hex())?)
             .map_err(|e| format!("{chain_url}: {e}"))?;
+    if initialized {
+        let a = chain
+            .protocol_account(&chain.address())
+            .map_err(|e| e.to_string())?;
+        if a.kind == 0 {
+            return Err(format!(
+                "{} is initialized but the drone is not registered on {chain_url}",
+                root.display()
+            ));
+        }
+        if let Some(o) = a.owner {
+            if args.iter().any(|a| a == "--if-ownerless") {
+                return Ok(());
+            }
+            return Err(format!(
+                "the drone already has an owner ({}); only the platform reassigns an owner",
+                borg_chain::eth::addr_hex(&o)
+            ));
+        }
+    }
     let mut o = pair::Options::new(&root, &url, chain.address());
     o.mode = flag(args, "--owner").map(pair::Mode::Owner);
     if let Some(l) = flag(args, "--label") {
@@ -273,24 +299,80 @@ fn cmd_pair(args: &[String]) -> Result<(), String> {
     println!("drone address: {}", key.address());
     let a = pair::run(&o, &client, &chain, &mut pair::Tty)?;
     let addr = key.address();
-    cmd_init(&[
-        "--root".into(),
-        root.display().to_string(),
-        "--drone-id".into(),
-        addr,
-        "--owner".into(),
-        a.owner.clone(),
-        "--chain".into(),
-        "devnet".into(),
-        "--chain-url".into(),
-        chain_url,
-        "--credential".into(),
-        a.credential.clone(),
-        "--nullifier".into(),
-        a.nullifier.clone(),
-        "--cafeca".into(),
-        url,
-    ])?;
+    if initialized {
+        let cred = hex::decode(a.credential.trim_start_matches("0x")).map_err(|e| e.to_string())?;
+        if borg_chain::rpc::credential_expiry(&cred).is_none() {
+            return Err(format!(
+                "{url} signed a version-1 credential; an ownerless drone claims an owner only with version 2 \
+                 (the issuer signs it once the chain supports credentialVersion 2)"
+            ));
+        }
+        let nullifier: [u8; 32] = hex::decode(a.nullifier.trim_start_matches("0x"))
+            .ok()
+            .and_then(|v| v.try_into().ok())
+            .ok_or("nullifier: not 32 bytes of hex")?;
+        // 執行中的 droned 用同一把金鑰送交易，nonce 可能相撞：沒等到收據就以同一個冪等鍵重送（只會執行一次），
+        // 以鏈上的主人為準
+        let want = borg_chain::eth::parse_addr(&a.owner)?;
+        let mut last = String::new();
+        for attempt in 0..4 {
+            if attempt > 0 {
+                std::thread::sleep(Duration::from_secs(3));
+            }
+            let r = chain.submit(
+                Tx {
+                    from: chain.address_hex(),
+                    idem_key: borg_types::sha256_parts(&[
+                        b"claimOwner",
+                        addr.as_bytes(),
+                        a.credential.as_bytes(),
+                    ]),
+                    kind: TxKind::ClaimOwner {
+                        owner: a.owner.clone(),
+                        nullifier: borg_types::Hash32(nullifier),
+                        credential: a.credential.clone(),
+                    },
+                },
+                0,
+            );
+            let now = chain
+                .protocol_account(&chain.address())
+                .ok()
+                .and_then(|x| x.owner);
+            if now == Some(want) {
+                last.clear();
+                break;
+            }
+            last = match r {
+                Ok(r) if !r.ok => return Err(format!("claimOwner failed: {}", r.detail)),
+                Ok(_) => "the owner did not change".into(),
+                Err(e) => e.to_string(),
+            };
+        }
+        if !last.is_empty() {
+            return Err(format!("claimOwner: {last}"));
+        }
+        set_cafeca(&cfg_path, &url)?;
+    } else {
+        cmd_init(&[
+            "--root".into(),
+            root.display().to_string(),
+            "--drone-id".into(),
+            addr,
+            "--owner".into(),
+            a.owner.clone(),
+            "--chain".into(),
+            "devnet".into(),
+            "--chain-url".into(),
+            chain_url,
+            "--credential".into(),
+            a.credential.clone(),
+            "--nullifier".into(),
+            a.nullifier.clone(),
+            "--cafeca".into(),
+            url,
+        ])?;
+    }
     println!("{}", pair::joined_notice(&a));
     if let Err(e) = pair::greet(&client, &o.label) {
         eprintln!("droned: could not greet the owner yet ({e}); the inbox starts with droned run");
@@ -1021,50 +1103,105 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
         Duration::from_secs(cfg.heartbeat_s.max(1)),
         kc.state_dir.join("events.jsonl"),
     );
-    let server_owner = owner.clone();
     let handle = Arc::new(handle);
-    // 經 CAFECA 與主人對話（CAFECA docs/borg-drone-inbox.md）：drone 自己去取訊息、回覆，不必對外開放網址
-    if let Some(url) = cfg.cafeca_url() {
-        let key = drone_key(&cfg.root)?;
-        let (h, state, events) = (
-            handle.clone(),
+    // 經 CAFECA 與主人對話（CAFECA docs/borg-drone-inbox.md）：drone 自己去取訊息、回覆，不必對外開放網址。
+    // 執行中才配對到主人（claimOwner）時，設定檔多了 [cafeca]，由下面的主人監看啟動
+    let cafeca_on = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let start_cafeca = {
+        let (root, h, on) = (cfg.root.clone(), handle.clone(), cafeca_on.clone());
+        let (state, events) = (
             kc.state_dir.join("cafeca.json"),
             kc.state_dir.join("events.jsonl"),
         );
-        eprintln!("droned: cafeca: talking with the owner through {url}");
-        std::thread::spawn(move || borg_bin::cafeca::run(url, key, h, state, events));
+        move |url: String| -> Result<(), String> {
+            if on.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                return Ok(());
+            }
+            let key = drone_key(&root)?;
+            let (h, state, events) = (h.clone(), state.clone(), events.clone());
+            eprintln!("droned: cafeca: talking with the owner through {url}");
+            std::thread::spawn(move || borg_bin::cafeca::run(url, key, h, state, events));
+            Ok(())
+        }
+    };
+    if let Some(url) = cfg.cafeca_url() {
+        start_cafeca(url)?;
     }
-    let server = Arc::new(Server::new(
-        handle,
-        Roles {
-            platform: cfg.roles.platform.clone(),
-            owner,
-            employers: vec![],
-            host: cfg.roles.host.clone(),
-        },
-    ));
+    // 執行中會變的角色：主人（claimOwner、平台改派）與雇主（按天雇用）
+    let live = Arc::new(std::sync::Mutex::new((owner.clone(), Vec::<String>::new())));
+    let roles_now = {
+        let (base, live) = (cfg.roles.clone(), live.clone());
+        move || {
+            let l = live.lock().unwrap_or_else(|e| e.into_inner());
+            Roles {
+                platform: base.platform.clone(),
+                owner: l.0.clone(),
+                employers: l.1.clone(),
+                host: base.host.clone(),
+            }
+        }
+    };
+    let server = Arc::new(Server::new(handle, roles_now()));
     // 按天雇用（PLAN §7.6）：邀約、雇用通道、每日工作報告；雇用中把雇主設成 RPC 的雇主角色
     if let (Some(url), true) = (cfg.chain.url.clone(), cfg.chain.commission_poll_s > 0) {
         let (root, key) = (cfg.root.clone(), drone_key(&cfg.root)?.to_hex());
         let every = Duration::from_secs(cfg.chain.commission_poll_s);
-        let (server, base) = (server.clone(), cfg.roles.clone());
-        let owner_now = server_owner.clone();
+        let (server, live, roles_now) = (server.clone(), live.clone(), roles_now.clone());
         std::thread::spawn(move || loop {
             match borg_bin::hire::sync(&root, &url, &key, &paid_ops, &hire_channels) {
                 Ok(r) => {
                     for l in r.log {
                         eprintln!("droned: hire: {l}");
                     }
-                    server.set_roles(Roles {
-                        platform: base.platform.clone(),
-                        owner: owner_now.clone(),
-                        employers: r.employer.into_iter().collect(),
-                        host: base.host.clone(),
-                    });
+                    live.lock().unwrap_or_else(|e| e.into_inner()).1 =
+                        r.employer.into_iter().collect();
+                    server.set_roles(roles_now());
                 }
                 Err(e) => eprintln!("droned: hire: {e}"),
             }
             std::thread::sleep(every);
+        });
+    }
+    // 主人監看（配對第二步）：主人不是設定檔指定的時候，每分鐘讀一次鏈上的主人；變了（claimOwner、平台改派）
+    // 就換 RPC 的主人角色，設定檔有 [cafeca] 而收件匣還沒開時開啟，不必重啟
+    if let (Some(url), None) = (cfg.chain.url.clone(), cfg.roles.owner.clone()) {
+        let (key, id) = (drone_key(&cfg.root)?.to_hex(), cfg.drone_id.clone());
+        let (server, live, path) = (server.clone(), live.clone(), config_path(args));
+        let every = Duration::from_secs(cfg.heartbeat_s.clamp(30, 300));
+        std::thread::spawn(move || {
+            let mut chain: Option<RpcChain> = None;
+            loop {
+                std::thread::sleep(every);
+                if chain.is_none() {
+                    chain = borg_chain::rpc::key_from_hex(&key)
+                        .ok()
+                        .and_then(|k| RpcChain::connect(&url, k).ok());
+                }
+                let Some(c) = chain.as_ref() else { continue };
+                let Some(acct) = c.account(&id) else {
+                    chain = None;
+                    continue;
+                };
+                let now = acct.owner.map(|o| o.to_lowercase());
+                let changed = {
+                    let mut l = live.lock().unwrap_or_else(|e| e.into_inner());
+                    let before = l.0.as_ref().map(|o| o.to_lowercase());
+                    (before != now).then(|| l.0 = now.clone()).is_some()
+                };
+                if !changed {
+                    continue;
+                }
+                eprintln!(
+                    "droned: owner is now {}",
+                    now.as_deref().unwrap_or("nobody (ownerless)")
+                );
+                server.set_roles(roles_now());
+                if let Some(u) = DronedConfig::load(&path).ok().and_then(|c| c.cafeca_url()) {
+                    if let Err(e) = start_cafeca(u) {
+                        eprintln!("droned: cafeca: {e}");
+                    }
+                }
+            }
         });
     }
     // 合約帳戶的主人（ERC-1271，2026-12-10 主人決定）：簽章不是這個地址的 secp256k1 簽章時，問鏈上的合約

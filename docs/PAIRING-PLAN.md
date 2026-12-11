@@ -125,7 +125,7 @@ Caloud 的 `drone` 這類已登記、無主的 drone，憑證到手後不能再 
 
 - `claimOwner(address owner, bytes32 nullifier, uint64 expiresAt, bytes credential)`：只限 drone 本身送出、目前無主、沒有進行中的雇用（`Hire`）；
   檢查與登記相同（憑證、封禁、每日新 drone 上限），寫入主人編號、清掉控制者，事件 `OwnerClaimed`。
-- **憑證第 2 版，加上到期時間**：
+- **憑證第 2 版，加上到期時間**（實作：到期以**區塊高度**計，因為協定在 precompile 內拿不到區塊時間；24 小時＝14,400 個區塊。定案的格式見規格 §4）：
   `credential_digest_v2 = keccak256("borg-owner-credential-v2" ‖ chainId ‖ drone ‖ owner ‖ nullifier ‖ uint64 expiresAt)`。
   - `claimOwner` 只接受第 2 版、且 `block.timestamp ≤ expiresAt`。否則 drone 之後若又變成無主（例如平台撤銷），可以拿很久以前的舊憑證綁回原主人，即使那位會員已經刪除帳號。
   - `register` 同時接受第 1 版（相容）與第 2 版；發行者在協定升級後改簽第 2 版，有效期 24 小時（配對核准後 drone 會立即登記）。
@@ -161,7 +161,7 @@ Caloud 的 `drone` 這類已登記、無主的 drone，憑證到手後不能再 
 |---|---|---|---|---|
 | P1 | `docs/spec/pairing.md`；`borg-bin::pair`（兩種方式、QR、狀態檔接續、憑證驗證、登記、收件匣）；`drone.sh`；測試 | 2.5 天 | — | ✅ 2026-12-11 |
 | P1' | CAFECA：三個方法與限速、配對頁（登入保留 code、建立主人合約、Passkey 同意）、系統通知與待處理清單、稽核、隱私權告知、測試 | 2 天 | P1 的規格 | 待 CAFECA |
-| P2 | 協定 `claimOwner`、憑證第 2 版、droned 執行中換主人；CHAIN 版本、驗證者升級；CAFECA 改簽第 2 版 | 2.5 天 | 主人同意改協定（已同意） | ⏳ |
+| P2 | 協定 `claimOwner`、憑證第 2 版、droned 執行中換主人；CHAIN 版本、驗證者升級；CAFECA 改簽第 2 版 | 2.5 天 | 主人同意改協定（已同意） | ◐ 程式與測試完成（2026-12-11），待驗證者升級、CAFECA |
 | P3 | 測試網：新映像、Caloud 的 `drone` 改用 `claimOwner`、以實機跑兩種方式 | 0.5 天 | P1'、P2 | ⏳ |
 
 ## 7. 主人的決定（2026-12-11，採用建議）

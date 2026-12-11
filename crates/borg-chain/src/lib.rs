@@ -64,6 +64,13 @@ pub enum TxKind {
         credential: String,
         node_id: String,
     },
+    /// 無主的 drone 以配對得到的第 2 版憑證綁定主人（`claimOwner`，配對第二步）。`credential` 是 73 個
+    /// 位元組的 hex：發行者簽章，接著 8 個位元組的到期區塊。
+    ClaimOwner {
+        owner: String,
+        nullifier: Hash32,
+        credential: String,
+    },
     /// 讀到有效的平台指令後啟動：開始心跳與成熟期（CHAIN.md §4.8）。
     Activate,
     /// 平台改派 drone 的主人（`new_owner = None` 表示成為無主 drone）。舊主人的控制權與主人指令立即失效
@@ -366,6 +373,14 @@ impl MockChain {
                     },
                 );
                 Ok(format!("registered {}", tx.from))
+            }
+            TxKind::ClaimOwner { owner, .. } => {
+                let a = self.s.accounts.get_mut(&tx.from).ok_or("unknown account")?;
+                if a.owner.is_some() {
+                    return Err("the drone already has an owner".into());
+                }
+                a.owner = Some(owner.clone());
+                Ok(format!("owner {owner}"))
             }
             TxKind::Activate => {
                 self.s.accounts.get(&tx.from).ok_or("unknown account")?;

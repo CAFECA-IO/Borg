@@ -125,6 +125,7 @@
 - **0.44**（2026-12-06）：委託的交付加密（§4.1）：一次性金鑰、封給委託方的節點 id、仲裁時封給陪審；`nodeIdOf`、`commissionTimesOf` 檢視；`setNodeId` 免費（`docs/decisions/2026-12-06-commissions.md`，主人決定）。
 - **0.45**（2026-12-06）：雇用通道與 drone 自己的通道並存、再呼叫是補錢；`hireChannelId`、`hireScopeOf`；每日工作報告作為雇用爭議的證據（§4.12，`docs/decisions/2026-12-06-hire.md`，主人決定）。
 - **0.46**（2026-12-10）：主人可以是智能合約（ERC-1271）；新增 `fund(drone)`（合約錢包的撥款計入 `fundingOf`）；協定呼叫只有 `fund` 能附帶 nanite，附帶 nanite 的 view 也拒絕（§4.3，`docs/decisions/2026-12-10-owner-contract-erc1271.md`，主人決定）。
+- **0.47**（2026-12-11）：配對第二步：已登記的無主 drone 以 `claimOwner` 自己綁定主人，只接受第 2 版主人身分憑證（加上到期區塊；協定拿不到區塊時間，以高度計）；`register`、`reassignOwner` 接受兩版；`credentialVersion()`（§4.3，`docs/decisions/2026-12-11-pairing.md`，主人決定）。
 
 ## Hive 設計（`HIVE.md`）
 

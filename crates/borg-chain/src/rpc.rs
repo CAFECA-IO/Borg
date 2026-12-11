@@ -99,7 +99,50 @@ pub fn sign_credential(
     Ok(out)
 }
 
-/// The issuer that signed an owner credential (65 bytes, v = 27/28 or 0/1).
+/// Version 2 of the credential digest (with an expiry block; pairing step 2).
+pub fn credential_digest_v2(
+    chain_id: u64,
+    drone: &Addr,
+    owner: &Addr,
+    nullifier: &[u8; 32],
+    expires_block: u64,
+) -> [u8; 32] {
+    let mut b = b"borg-owner-credential-v2".to_vec();
+    b.extend_from_slice(&eth::word_u128(chain_id as u128));
+    b.extend_from_slice(drone);
+    b.extend_from_slice(owner);
+    b.extend_from_slice(nullifier);
+    b.extend_from_slice(&expires_block.to_be_bytes());
+    eth::keccak(&b)
+}
+
+/// A version-2 credential as `register` and `claimOwner` take it: 65 bytes of signature, then the
+/// expiry block (8 bytes, big-endian).
+pub fn sign_credential_v2(
+    issuer: &SigningKey,
+    chain_id: u64,
+    drone: &Addr,
+    owner: &Addr,
+    nullifier: &[u8; 32],
+    expires_block: u64,
+) -> Result<Vec<u8>, String> {
+    let d = credential_digest_v2(chain_id, drone, owner, nullifier, expires_block);
+    let (sig, rec) = issuer
+        .sign_prehash_recoverable(&d)
+        .map_err(|e| e.to_string())?;
+    let mut out = sig.to_bytes().to_vec();
+    out.push(27 + rec.to_byte());
+    out.extend_from_slice(&expires_block.to_be_bytes());
+    Ok(out)
+}
+
+/// The expiry block of a version-2 credential (73 bytes); `None` for version 1.
+pub fn credential_expiry(sig: &[u8]) -> Option<u64> {
+    (sig.len() == 73).then(|| u64::from_be_bytes(sig[65..].try_into().expect("8 bytes")))
+}
+
+/// The issuer that signed an owner credential: version 1 (65 bytes, v = 27/28 or 0/1) or version 2
+/// (73 bytes, the signature and the expiry block).
 pub fn credential_signer(
     chain_id: u64,
     drone: &Addr,
@@ -108,10 +151,16 @@ pub fn credential_signer(
     sig: &[u8],
 ) -> Result<Addr, String> {
     use k256::ecdsa::{RecoveryId, Signature, VerifyingKey};
-    if sig.len() != 65 {
-        return Err(format!("credential: {} bytes, expected 65", sig.len()));
-    }
-    let d = credential_digest(chain_id, drone, owner, nullifier);
+    let d = match credential_expiry(sig) {
+        Some(exp) => credential_digest_v2(chain_id, drone, owner, nullifier, exp),
+        None if sig.len() == 65 => credential_digest(chain_id, drone, owner, nullifier),
+        None => {
+            return Err(format!(
+                "credential: {} bytes, expected 65 or 73",
+                sig.len()
+            ))
+        }
+    };
     let s = Signature::from_slice(&sig[..64]).map_err(|e| format!("credential: {e}"))?;
     let v = if sig[64] >= 27 { sig[64] - 27 } else { sig[64] };
     let rec = RecoveryId::from_byte(v).ok_or("credential: bad recovery id")?;
@@ -1385,6 +1434,35 @@ impl Chain for RpcChain {
                     true,
                 )
             }
+            TxKind::ClaimOwner {
+                owner,
+                nullifier,
+                credential,
+            } => {
+                let o = eth::parse_addr(owner).map_err(err)?;
+                let cred = hex::decode(credential.trim_start_matches("0x")).map_err(err)?;
+                if cred.len() != 73 {
+                    return Err(err(format!(
+                        "claimOwner takes a version-2 credential (73 bytes), got {}",
+                        cred.len()
+                    )));
+                }
+                let exp = u64::from_be_bytes(cred[65..].try_into().expect("8 bytes"));
+                (
+                    p,
+                    0,
+                    eth::call(
+                        "claimOwner(address,bytes32,uint64,bytes)",
+                        &[
+                            Abi::addr(&o),
+                            Abi::Word(nullifier.0),
+                            Abi::Word(eth::word_u128(exp as u128)),
+                            Abi::Bytes(cred[..65].to_vec()),
+                        ],
+                    ),
+                    true,
+                )
+            }
             TxKind::ReassignOwner {
                 drone,
                 new_owner,
@@ -1468,5 +1546,17 @@ mod tests {
             eth::address_of(&k)
         );
         assert!(credential_signer(7, &d, &o, &n, &sig[..64]).is_err());
+        let v2 = sign_credential_v2(&k, 7, &d, &o, &n, 500).unwrap();
+        assert_eq!(credential_expiry(&v2), Some(500));
+        assert_eq!(
+            credential_signer(7, &d, &o, &n, &v2).unwrap(),
+            eth::address_of(&k)
+        );
+        let mut later = v2.clone();
+        later[72] = 0xff; // 改了到期區塊，簽章就對不上
+        assert_ne!(
+            credential_signer(7, &d, &o, &n, &later).unwrap(),
+            eth::address_of(&k)
+        );
     }
 }

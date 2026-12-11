@@ -15,6 +15,10 @@ alloy_sol_types::sol! {
         function fund(address drone) external payable;
         function anchor(bytes32 head, uint64 events) external;
         function reassignOwner(address drone, address newOwner, bytes32 nullifier, bytes credential) external;
+        // An ownerless drone binds an owner with a version-2 credential (pairing, 2026-12-11).
+        function claimOwner(address owner, bytes32 nullifier, uint64 expiresBlock, bytes credential) external;
+        // 2: owner credentials may carry an expiry block (version 2).
+        function credentialVersion() external view returns (uint8);
         // Directives.
         function publishDirective(uint8 kind, address drone, uint64 version, string text) external;
         function revokeDirective(uint8 kind, address drone) external;
@@ -201,6 +205,7 @@ alloy_sol_types::sol! {
         function releasedShare(bytes32 repo, uint8 index) external view returns (bytes);
 
         event Registered(address indexed drone, uint64 ownerId);
+        event OwnerClaimed(address indexed drone, uint64 ownerId);
         event Activated(address indexed drone, uint64 epoch);
         event Anchored(address indexed drone, bytes32 head, uint64 events);
         event DirectivePublished(uint8 kind, address indexed drone, uint64 version);

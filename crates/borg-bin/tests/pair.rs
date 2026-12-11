@@ -25,6 +25,19 @@ impl Issuers for Chain {
     fn is_issuer(&self, a: &Addr) -> Result<bool, String> {
         Ok(*a == self.0)
     }
+    fn head(&self) -> u64 {
+        1_000
+    }
+}
+
+fn credential_v2(chain: u64, drone: &Addr, owner: &str, exp: u64) -> String {
+    let k = key_from_hex(DEV_ISSUER_KEY).unwrap();
+    let n: [u8; 32] = hex::decode(&NULLIFIER[2..]).unwrap().try_into().unwrap();
+    let o = eth::parse_addr(owner).unwrap();
+    format!(
+        "0x{}",
+        hex::encode(borg_chain::rpc::sign_credential_v2(&k, chain, drone, &o, &n, exp).unwrap())
+    )
 }
 
 fn issuer() -> Addr {
@@ -355,6 +368,36 @@ fn forged_approvals_are_refused() {
 }
 
 #[test]
+fn version_2_credentials_count_until_they_expire() {
+    // 第 2 版（有到期區塊）：還沒到期就接受
+    let key = Key::generate().unwrap();
+    let drone = eth::parse_addr(&key.address()).unwrap();
+    let ok = credential_v2(CHAIN, &drone, OWNER, 2_000);
+    assert!(pair::verify(
+        &drone,
+        Some(OWNER),
+        OWNER,
+        NULLIFIER,
+        &ok,
+        None,
+        &Chain(issuer())
+    )
+    .is_ok());
+    let old = credential_v2(CHAIN, &drone, OWNER, 999);
+    let e = pair::verify(
+        &drone,
+        Some(OWNER),
+        OWNER,
+        NULLIFIER,
+        &old,
+        None,
+        &Chain(issuer()),
+    )
+    .unwrap_err();
+    assert!(e.contains("expired"), "{e}");
+}
+
+#[test]
 fn an_address_that_is_not_an_owner_points_to_the_qr_code() {
     let key = Key::generate().unwrap();
     let drone = eth::parse_addr(&key.address()).unwrap();
@@ -415,7 +458,6 @@ fn the_console_chooses_and_can_refuse_a_qr_owner() {
 /// 需要 `borg-chain` 執行檔：`BORG_CHAIN_BIN=chain/target/release/borg-chain cargo test -p borg-bin --test pair`。
 #[test]
 fn droned_pair_registers_the_drone_on_the_devnet() {
-    use borg_chain::RpcChain;
     use std::process::{Command, Stdio};
     let Ok(bin) = std::env::var("BORG_CHAIN_BIN") else {
         eprintln!("BORG_CHAIN_BIN not set; skipping");
@@ -431,57 +473,8 @@ fn droned_pair_registers_the_drone_on_the_devnet() {
                 .join(p)
         }
     };
-    struct Kill(std::process::Child);
-    impl Drop for Kill {
-        fn drop(&mut self) {
-            let _ = self.0.kill();
-            let _ = self.0.wait();
-        }
-    }
     let dir = root("devnet");
-    let genesis = dir.join("genesis.json");
-    assert!(Command::new(&bin)
-        .args([
-            "genesis",
-            "--epoch-slots",
-            "4",
-            "--slot-seconds",
-            "1",
-            "--out"
-        ])
-        .arg(&genesis)
-        .status()
-        .unwrap()
-        .success());
-    let port = TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
-    let chain_url = format!("http://127.0.0.1:{port}");
-    let _node = Kill(
-        Command::new(&bin)
-            .args(["devnet", "--no-p2p", "--block-time", "1", "--rpc"])
-            .arg(format!("127.0.0.1:{port}"))
-            .arg("--genesis")
-            .arg(&genesis)
-            .arg("--datadir")
-            .arg(dir.join("data"))
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .unwrap(),
-    );
-    let t0 = std::time::Instant::now();
-    let watcher = loop {
-        match RpcChain::connect(&chain_url, key_from_hex(&"22".repeat(32)).unwrap()) {
-            Ok(c) => break c,
-            Err(_) if t0.elapsed() < Duration::from_secs(30) => {
-                std::thread::sleep(Duration::from_millis(200))
-            }
-            Err(e) => panic!("devnet did not start: {e}"),
-        }
-    };
+    let (_node, chain_url, watcher) = start_devnet(&bin, &dir);
     let chain_id = watcher.chain_id();
     let replies = Arc::new(Mutex::new(Vec::<String>::new()));
     let r2 = replies.clone();
@@ -544,4 +537,217 @@ fn droned_pair_registers_the_drone_on_the_devnet() {
         .output()
         .unwrap();
     assert!(!again.status.success());
+}
+
+struct Kill(std::process::Child);
+impl Drop for Kill {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+fn chain_bin() -> Option<PathBuf> {
+    let Ok(bin) = std::env::var("BORG_CHAIN_BIN") else {
+        eprintln!("BORG_CHAIN_BIN not set; skipping");
+        return None;
+    };
+    let p = PathBuf::from(&bin);
+    Some(if p.is_absolute() {
+        p
+    } else {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join(p)
+    })
+}
+
+/// A one-validator devnet: (its process, RPC URL, a read-only client).
+fn start_devnet(
+    bin: &std::path::Path,
+    dir: &std::path::Path,
+) -> (Kill, String, borg_chain::RpcChain) {
+    use std::process::{Command, Stdio};
+    let genesis = dir.join("genesis.json");
+    assert!(Command::new(bin)
+        .args([
+            "genesis",
+            "--epoch-slots",
+            "4",
+            "--slot-seconds",
+            "1",
+            "--out"
+        ])
+        .arg(&genesis)
+        .stdout(Stdio::null())
+        .status()
+        .unwrap()
+        .success());
+    let port = TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let url = format!("http://127.0.0.1:{port}");
+    let node = Kill(
+        Command::new(bin)
+            .args(["devnet", "--no-p2p", "--block-time", "1", "--rpc"])
+            .arg(format!("127.0.0.1:{port}"))
+            .arg("--genesis")
+            .arg(&genesis)
+            .arg("--datadir")
+            .arg(dir.join("data"))
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let t0 = std::time::Instant::now();
+    loop {
+        match borg_chain::RpcChain::connect(&url, key_from_hex(&"22".repeat(32)).unwrap()) {
+            Ok(c) => return (node, url, c),
+            Err(_) if t0.elapsed() < Duration::from_secs(30) => {
+                std::thread::sleep(Duration::from_millis(200))
+            }
+            Err(e) => panic!("devnet did not start: {e}"),
+        }
+    }
+}
+
+/// Pairing step 2 on a real devnet: an ownerless drone that is already running pairs with an
+/// owner (`droned pair --owner`), claims it with a version-2 credential (`claimOwner`), and the
+/// running droned takes the new owner and opens the inbox without a restart.
+#[test]
+fn a_running_ownerless_drone_claims_its_owner() {
+    use borg_chain::Chain;
+    use std::process::{Command, Stdio};
+    let Some(bin) = chain_bin() else { return };
+    let dir = root("claim");
+    let (_node, chain_url, watcher) = start_devnet(&bin, &dir);
+    let chain_id = watcher.chain_id();
+    let droned = env!("CARGO_BIN_EXE_droned");
+    let r = dir.join("drone");
+    // An ownerless drone (the development issuer's credential for owner 0).
+    let out = Command::new(droned)
+        .args(["key", "--root"])
+        .arg(&r)
+        .output()
+        .unwrap();
+    let addr = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+    let drone = eth::parse_addr(&addr).unwrap();
+    let k = key_from_hex(DEV_ISSUER_KEY).unwrap();
+    let zero_cred =
+        hex::encode(sign_credential(&k, chain_id, &drone, &[0u8; 20], &[0u8; 32]).unwrap());
+    let ok = Command::new(droned)
+        .args([
+            "init",
+            "--chain",
+            "devnet",
+            "--chain-url",
+            &chain_url,
+            "--credential",
+            &zero_cred,
+        ])
+        .args(["--nullifier", &format!("0x{}", "00".repeat(32)), "--root"])
+        .arg(&r)
+        .output()
+        .unwrap();
+    assert!(
+        ok.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ok.stderr)
+    );
+    assert_eq!(watcher.account(&addr).unwrap().owner, None);
+    let cfg = r.join("droned.toml");
+    let t = std::fs::read_to_string(&cfg).unwrap();
+    let t: String = t
+        .lines()
+        .map(|l| {
+            if l.starts_with("heartbeat_s") {
+                "heartbeat_s = 30".to_owned()
+            } else {
+                l.to_owned()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    std::fs::write(&cfg, t + "\n").unwrap();
+    let log = dir.join("run.log");
+    let _run = Kill(
+        Command::new(droned)
+            .args(["run", "--config"])
+            .arg(&cfg)
+            .stdout(Stdio::null())
+            .stderr(std::fs::File::create(&log).unwrap())
+            .spawn()
+            .unwrap(),
+    );
+    let head = watcher.height();
+    let url = issuer_server(Box::new(move |m, _, who| match m {
+        "cafeca_pair_open" => json!({"result": {"pair": "c2", "expires_at": 4_000_000_000u64}}),
+        "cafeca_pair_wait" => {
+            let d = eth::parse_addr(who).unwrap();
+            json!({"result": {"status": "approved", "owner": OWNER, "nullifier": NULLIFIER,
+                "credential": credential_v2(chain_id, &d, OWNER, head + 1_000), "chain_id": chain_id}})
+        }
+        _ => json!({"result": {"ok": true, "messages": [], "next": 0}}),
+    }));
+    let out = Command::new(droned)
+        .args(["pair", "--owner", OWNER, "--url", &url, "--no-qr", "--root"])
+        .arg(&r)
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(out.status.success(), "{text}");
+    assert_eq!(
+        watcher.account(&addr).unwrap().owner.as_deref(),
+        Some(OWNER)
+    );
+    assert_eq!(
+        borg_bin::DronedConfig::load(&cfg)
+            .unwrap()
+            .cafeca
+            .map(|c| c.url),
+        Some(url.clone())
+    );
+    // 已有主人：不能再配對；--if-ownerless 安靜結束
+    let again = Command::new(droned)
+        .args(["pair", "--owner", OWNER, "--url", &url, "--root"])
+        .arg(&r)
+        .output()
+        .unwrap();
+    assert!(!again.status.success());
+    let quiet = Command::new(droned)
+        .args([
+            "pair",
+            "--owner",
+            OWNER,
+            "--url",
+            &url,
+            "--if-ownerless",
+            "--root",
+        ])
+        .arg(&r)
+        .output()
+        .unwrap();
+    assert!(quiet.status.success());
+    // 執行中的 droned 換上新主人、開啟收件匣
+    let t0 = std::time::Instant::now();
+    let mut seen = String::new();
+    while t0.elapsed() < Duration::from_secs(120) {
+        seen = std::fs::read_to_string(&log).unwrap_or_default();
+        if seen.contains(&format!("owner is now {OWNER}"))
+            && seen.contains("talking with the owner")
+        {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    assert!(seen.contains(&format!("owner is now {OWNER}")), "{seen}");
+    assert!(seen.contains("talking with the owner"), "{seen}");
 }

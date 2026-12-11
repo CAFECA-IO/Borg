@@ -162,6 +162,40 @@ pub fn credential_digest(chain_id: u64, drone: Address, owner: Address, nullifie
     keccak256(&b)
 }
 
+/// Version 2 of the credential digest (pairing, 2026-12-11): the credential expires after block
+/// `expires_block`. `claimOwner` takes only this version; `register` and `reassignOwner` take it
+/// as 73 bytes, the signature followed by `expires_block` (8 bytes, big-endian).
+pub fn credential_digest_v2(
+    chain_id: u64,
+    drone: Address,
+    owner: Address,
+    nullifier: B256,
+    expires_block: u64,
+) -> B256 {
+    let mut b = Vec::with_capacity(24 + 32 + 20 + 20 + 32 + 8);
+    b.extend_from_slice(b"borg-owner-credential-v2");
+    b.extend_from_slice(&U256::from(chain_id).to_be_bytes::<32>());
+    b.extend_from_slice(drone.as_slice());
+    b.extend_from_slice(owner.as_slice());
+    b.extend_from_slice(nullifier.as_slice());
+    b.extend_from_slice(&expires_block.to_be_bytes());
+    keccak256(&b)
+}
+
+/// Signs a version-2 credential: 65 bytes, as `claimOwner` takes it (append `expires_block` as 8
+/// big-endian bytes for `register`).
+pub fn sign_credential_v2(
+    issuer_key: &[u8; 32],
+    chain_id: u64,
+    drone: Address,
+    owner: Address,
+    nullifier: B256,
+    expires_block: u64,
+) -> Result<Vec<u8>, String> {
+    let d = credential_digest_v2(chain_id, drone, owner, nullifier, expires_block);
+    Ok(sign_digest(issuer_key, d)?.to_vec())
+}
+
 /// Signs a credential (development issuer, tests and tooling): 65 bytes `r ‖ s ‖ v` (v = 27/28).
 pub fn sign_credential(
     issuer_key: &[u8; 32],
@@ -442,7 +476,16 @@ pub(crate) fn check_credential(
     nullifier: B256,
     credential: &[u8],
 ) -> Result<Address, String> {
-    let digest = credential_digest(chain_id, drone, owner, nullifier);
+    let (credential, digest) = if credential.len() == 65 + 8 {
+        // Version 2: the signature, then the expiry block.
+        let exp = u64::from_be_bytes(credential[65..].try_into().expect("8 bytes"));
+        if st.get_u64(slot("block", &[]))? > exp {
+            return Err("owner credential expired".into());
+        }
+        (&credential[..65], credential_digest_v2(chain_id, drone, owner, nullifier, exp))
+    } else {
+        (credential, credential_digest(chain_id, drone, owner, nullifier))
+    };
     let issuer = issuer(st)?;
     match recover(credential, digest) {
         Some(a) if a == issuer && !issuer.is_zero() => Ok(a),
@@ -769,6 +812,7 @@ impl BorgProtocol {
                     replacedBy: replaced,
                 })
             }
+            Call::credentialVersion(_) => I::credentialVersionCall::abi_encode_returns(&2u8),
             Call::isIssuer(c) => {
                 let ok = (c.issuer == issuer(st)? && !c.issuer.is_zero())
                     || st.get_u64(slot("owner.issuerOk", &[c.issuer.as_slice()]))? != 0;
@@ -985,6 +1029,38 @@ impl BorgProtocol {
                 st.set_acct(r.drone, Field::LimitDayOwner, U256::ZERO)?;
                 Ok(G_WRITE * 3)
             }
+            Call::claimOwner(r) => {
+                if !is_drone(st)? {
+                    return Err("only a drone claims an owner".into());
+                }
+                if st.acct_u64(me, Field::OwnerId)? != 0 {
+                    return Err("the drone already has an owner".into());
+                }
+                if r.owner.is_zero() {
+                    return Err("no owner".into());
+                }
+                if st.acct_u64(me, Field::Hired)? != 0 {
+                    return Err("the drone is hired; claim an owner after the hire ends".into());
+                }
+                if r.credential.len() != 65 {
+                    return Err(
+                        "claimOwner takes a version-2 credential (65 bytes and expiresBlock)"
+                            .into(),
+                    );
+                }
+                let mut v2 = r.credential.to_vec();
+                v2.extend_from_slice(&r.expiresBlock.to_be_bytes());
+                let iss = check_credential(st, c.chain_id, me, r.owner, r.nullifier, &v2)?;
+                let id = bind_owner(st, r.owner, r.nullifier)?;
+                note_issuer(st, id, iss)?;
+                count_new_drone(st, id)?;
+                st.set_acct_u64(me, Field::OwnerId, id)?;
+                st.set_addr(store::acct(me, Field::Controller), Address::ZERO)?;
+                st.set_acct(me, Field::LimitTxOwner, U256::ZERO)?;
+                st.set_acct(me, Field::LimitDayOwner, U256::ZERO)?;
+                log(st, &I::OwnerClaimed { drone: me, ownerId: id });
+                Ok(G_WRITE * 4)
+            }
             Call::publishDirective(r) => {
                 self.directive_auth(st, me, r.kind, r.drone)?;
                 if r.text.len() > MAX_DIRECTIVE_BYTES {
@@ -1181,6 +1257,8 @@ impl ProtocolHooks for BorgProtocol {
             // node id that deliveries are encrypted to (§4.1).
             Some(s) if s == I::setNodeIdCall::SELECTOR => kind == KIND_DRONE as u64,
             Some(s) if s == I::recuseCall::SELECTOR => kind == KIND_DRONE as u64,
+            // An ownerless drone binding the owner it paired with (2026-12-11).
+            Some(s) if s == I::claimOwnerCall::SELECTOR => kind == KIND_DRONE as u64,
             _ => false,
         };
         let free = tx.max_fee_per_gas == 0
