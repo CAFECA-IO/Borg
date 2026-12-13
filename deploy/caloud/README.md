@@ -1,4 +1,11 @@
-# Caloud 部署（BorgChain 測試網的跟隨節點＋一隻 drone）
+# Caloud 部署（BorgChain 測試網的節點＋drone）
+
+> **2026-12-13 起 `node` 是驗證者**，持有全部 4 個席位（`docs/decisions/2026-12-13-caloud-validators.md`）。換創世的步驟：
+> 1. 主人的電腦：`(cd chain && cargo build --release -p borg-node) && deploy/caloud/platform-keys.sh`，產生平台與發行者金鑰（keystore，自己備份），印出 `PLATFORM=`、`ISSUER=`。
+> 2. Caloud：App `borg-testnet` 換上這個目錄的 `compose.yml`（平台與發行者的地址已寫在裡面；`GENESIS_GZ_B64`、`BOOTNODES` 不再使用），重新部署。
+> 3. `node` 第一次啟動在 volume `chain3` 產生驗證者金鑰與創世檔後開始出塊；log 有創世檔的 sha256 與 `GENESIS_GZ_B64`。
+>
+> 下面「跟隨節點」的說明是 12-13 之前的做法；`node.sh` 沒有 `VALIDATOR_SEATS` 時仍是跟隨模式。
 
 > 2026-12-07 建立。主人決定：drone 改由 Caloud（Cafeca 的容器托管）部署；區塊瀏覽器與 RPC 對外公開。
 

@@ -2,7 +2,7 @@
 
 > **這份文件隨時更新**：完成一項工作、改變計畫、遇到阻礙或做了決定時，在同一個 commit 裡更新這裡。
 > 里程碑的驗收細節在 `docs/*-STATUS.md`，階段計畫在 `docs/PHASE-*-PLAN.md`。
-> 最後更新：2026-12-11
+> 最後更新：2026-12-13
 
 ## 1. 總覽
 
@@ -43,6 +43,7 @@
 
 | 日期 | 內容 | commit |
 |---|---|---|
+| 2026-12-13 | 測試網停止：.147、.149 重灌，3 個驗證者席位與平台、發行者、L1 的金鑰遺失（區塊 88,185）。主人決定驗證者全放 Caloud、換創世、重新產生平台與發行者金鑰（`docs/decisions/2026-12-13-caloud-validators.md`）；`node.sh` 的驗證者模式、`compose.yml`、`platform-keys.sh` 已備妥，**尚未部署** | 本次 |
 | 2026-12-11 | 測試網：三個驗證者換上 0011f44（配對第二步生效，`credentialVersion()` = 2）；Caloud 節點映像 c061 已備妥待推送 | 本次 |
 | 2026-12-11 | 配對第二步：協定 `claimOwner`（無主 drone 以第 2 版憑證自己綁定主人）、第 2 版憑證（到期以區塊高度計）、`credentialVersion()`；`droned pair` 對已初始化的無主 drone 送 `claimOwner`，執行中的 droned 一分鐘內換上新主人、開啟收件匣；CHAIN 0.47；規格第 2 版（定案，附測試向量）。驗證者升級待主人確認 | 本次 |
 | 2026-12-11 | 配對加入主人 第一步（`docs/PAIRING-PLAN.md` 第 2 版，主人決定）：`droned pair` 輸入主人地址請主人同意，或在 console 顯示 QR code；發行者（CAFECA）當中繼，drone 驗證憑證（鏈上的發行者、主人、鏈）後自己登記、開啟對話；狀態檔接續；`drone.sh` 沒有憑證時自動配對；規格 `docs/spec/pairing.md` 給 CAFECA 實作；PLAN 0.73。開發鏈上測試通過 | 本次 |
@@ -134,6 +135,7 @@
 ## 4. 阻礙與待主人處理
 
 
+- 測試網（2026-12-13）：三台實體機器的鏈已停，新鏈在 Caloud（驗證者全在 `node`）。要重做：信標發牌、金鑰託管、Collective 模型、平台指令 v1、`locutus.free`；Kernel 的 `sig::platform_root` 換成新的平台地址並重建 drone 映像；Caloud 的 4 隻 drone 換 volume 重新登記；L1 Locutus 與 sinobee.ai 的供應重建；節點映像換上 `0011f44` 之後的版本。
 - 主人是合約帳戶（2026-12-10）：協定的 `fund` 與附帶 nanite 的檢查已在測試網生效（0f326ee）；Caloud 的 drone 已換 c058（c055 起 drone 端 ERC-1271）；CAFECA 端要為主人在 BorgChain 建合約帳戶（與 CAFECA v2 計畫 I-1 衝突，由 CAFECA 決定範圍）並提供代送。
 - 經濟：上游 Boltchain 的出塊獎勵在 BorgChain 上仍有效（測試網每期 14,400 nanite 給驗證者）；主人決定測試網保留，主網前改為 CHAIN.md 的「驗證者分發行的 5%」。
 - 配對加入主人：CAFECA 要依 `docs/spec/pairing.md` 實作三個方法、配對頁與通知（P1'）；第二步 `claimOwner` 與第 2 版憑證已在三個驗證者生效（0011f44）；Caloud 的跟隨節點要換 c061 映像，換版前不要送 `claimOwner` 或第 2 版憑證。

@@ -2,6 +2,8 @@
 
 > 2026-11-09 建立。三台實體機器組成的輕量 BorgChain，給 Locutus 節點登記、drone 與 Vinculum 的實機測試用。開發用，不放有價值的東西。2026-11-09 起金鑰都是 keystore、密碼封存在各機器的 TPM（PLAN §11.5，見「金鑰」一節），命令列上沒有任何祕密。
 
+> **2026-12-13：以下三台實體機器的測試網已經停止。** .147 與 .149 重灌，3 個驗證者席位、平台、發行者與 L1 的金鑰遺失，鏈停在區塊 88,185。主人決定驗證者全部改放 Caloud 並換創世（`docs/decisions/2026-12-13-caloud-validators.md`）：Caloud App `borg-testnet` 的 `node` 持有全部 4 個席位，第一次啟動自己產生驗證者金鑰與創世檔；平台與發行者金鑰重新產生、放在主人的電腦（`deploy/caloud/platform-keys.sh`）：平台 `0xD587908cD9D72EB33C1A81F701ADB55f12a53854`、發行者 `0x17F9eFB6778abf0CE77aA733bF0AFb5216b72dc3`。這次只恢復鏈、瀏覽器與 RPC；信標、平台設定、drone 與 Locutus 尚未重建。下面的內容是 12-13 之前的紀錄。
+
 ## 組成
 
 | 項目 | 值 |
