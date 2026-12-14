@@ -73,7 +73,7 @@
   <!-- 鏈 -->
   <rect x="24" y="436" width="912" height="160" rx="16" fill="#f2f0ff" stroke="#6b5bd6" stroke-width="1.6"/>
   <text class="t" x="44" y="466">BorgChain</text>
-  <text class="s" x="140" y="466">6 秒一個區塊、HotStuff 最終性；nanite 是原生代幣（協定在 0x…b046）</text>
+  <text class="s" x="140" y="466">6 秒一個區塊、HotStuff 最終性；BOLT 是原生代幣（協定在 0x…b046）</text>
   <g class="c">
     <rect x="44" y="482" width="208" height="46" rx="9" fill="#fff" stroke="#b3aaf0"/><text x="58" y="510">生命：再生費、成熟期、死亡</text>
     <rect x="264" y="482" width="208" height="46" rx="9" fill="#fff" stroke="#b3aaf0"/><text x="278" y="510">身份獎勵：貢獻訓練資料</text>

@@ -370,7 +370,7 @@ const T = {
     "role.from": "發出", "role.to": "接收", "role.created": "建立", "role.token": "代幣", "role.tokenContract": "代幣合約",
     "v.list": "驗證者", "v.id": "編號", "v.owner": "擁有者", "v.stake": "質押", "v.status": "狀態", "v.rewards": "累積獎勵",
     "v.seats": "本週期席位", "v.peer": "歷史資料節點", "v.committees": "委員會席位（近 10 個週期）",
-    "v.audits": "儲存抽查", "v.none": "尚無驗證者。質押至少 64 nanite 即可註冊。", "v.fee": "收款地址", "v.pubkey": "BLS 公鑰",
+    "v.audits": "儲存抽查", "v.none": "尚無驗證者。質押至少 64 BOLT 即可註冊。", "v.fee": "收款地址", "v.pubkey": "BLS 公鑰",
     "st.active": "運作中", "st.exiting": "退出中", "st.slashed": "已罰扣", "st.withdrawn": "已提領", "st.none": "—",
     "au.pending": "待定", "au.passed": "通過", "au.failed": "失敗",
     "e.range": "區塊範圍", "e.mode": "模式", "e.committee": "委員會", "e.index": "週期索引", "e.audits": "儲存抽查任務",
@@ -387,8 +387,8 @@ const T = {
     "cv.find": "查詢證書", "cv.find.ph": "輸入 16 碼證書代碼，例如 7K3M-9XQ2-P4TA-1HVB", "cv.find.go": "查詢", "cv.find.bad": "證書代碼是 16 個英文字母與數字",
     "cv.new": "建立證書", "cv.drop": "拖入檔案，或", "cv.pick": "選擇檔案", "cv.files": "{n} 個檔案 · {size}",
     "cv.public": "公開原始檔案，任何人都能從證書頁下載", "cv.public.h": "不公開時只保存證據（雜湊），費用較低。",
-    "cv.fee": "費用 {fee} nanite，由 {n} 位儲存提供者各保存一份到 {until}", "cv.fee.none": "目前沒有儲存提供者開放空間，暫時無法建立證書",
-    "cv.pay": "以 CAFECA 付款並建立", "cv.confirm": "確認付款 {fee} nanite", "cv.https": "建立證書需要安全連線（HTTPS），請改用 {url}。查詢與驗證不受影響。",
+    "cv.fee": "費用 {fee} BOLT，由 {n} 位儲存提供者各保存一份到 {until}", "cv.fee.none": "目前沒有儲存提供者開放空間，暫時無法建立證書",
+    "cv.pay": "以 CAFECA 付款並建立", "cv.confirm": "確認付款 {fee} BOLT", "cv.https": "建立證書需要安全連線（HTTPS），請改用 {url}。查詢與驗證不受影響。",
     "cv.s.hash": "計算檔案指紋…", "cv.s.signin": "請在 CAFECA 視窗中登入…", "cv.s.upload": "上傳公開檔案… {p}%", "cv.s.prepare": "準備保存委託…",
     "cv.s.ready": "已連接 CAFECA：{acct}。按下方按鈕付款。", "cv.s.pay": "請在 CAFECA 視窗中確認付款…", "cv.s.wait": "等待上鏈…", "cv.s.fail": "付款沒有完成：{e}",
     "cv.adv": "以證明檔進階驗證", "cv.back": "回到存證",
@@ -473,7 +473,7 @@ const T = {
     "role.from": "Sent", "role.to": "Received", "role.created": "Created", "role.token": "Token", "role.tokenContract": "Token contract",
     "v.list": "Validators", "v.id": "ID", "v.owner": "Owner", "v.stake": "Stake", "v.status": "Status", "v.rewards": "Rewards",
     "v.seats": "Seats this epoch", "v.peer": "History peer", "v.committees": "Committee seats (last 10 epochs)",
-    "v.audits": "Storage audits", "v.none": "No validators yet. Stake at least 64 nanite to register.", "v.fee": "Fee recipient", "v.pubkey": "BLS public key",
+    "v.audits": "Storage audits", "v.none": "No validators yet. Stake at least 64 BOLT to register.", "v.fee": "Fee recipient", "v.pubkey": "BLS public key",
     "st.active": "Active", "st.exiting": "Exiting", "st.slashed": "Slashed", "st.withdrawn": "Withdrawn", "st.none": "—",
     "au.pending": "Pending", "au.passed": "Passed", "au.failed": "Failed",
     "e.range": "Blocks", "e.mode": "Mode", "e.committee": "Committee", "e.index": "Epoch index", "e.audits": "Storage audit tasks",
@@ -490,8 +490,8 @@ const T = {
     "cv.find": "Find a certificate", "cv.find.ph": "16-character code, e.g. 7K3M-9XQ2-P4TA-1HVB", "cv.find.go": "Find", "cv.find.bad": "A code is 16 letters and digits",
     "cv.new": "Create a certificate", "cv.drop": "Drop files here, or", "cv.pick": "choose files", "cv.files": "{n} file(s) · {size}",
     "cv.public": "Make the files public: anyone can download them from the certificate", "cv.public.h": "Otherwise only the evidence (hashes) is kept, for a lower fee.",
-    "cv.fee": "Fee {fee} nanite; {n} storage providers each keep a copy until {until}", "cv.fee.none": "No storage provider offers space right now, so certificates cannot be created",
-    "cv.pay": "Pay with CAFECA and create", "cv.confirm": "Confirm payment of {fee} nanite", "cv.https": "Creating a certificate needs a secure (HTTPS) connection: use {url}. Finding and checking work here.",
+    "cv.fee": "Fee {fee} BOLT; {n} storage providers each keep a copy until {until}", "cv.fee.none": "No storage provider offers space right now, so certificates cannot be created",
+    "cv.pay": "Pay with CAFECA and create", "cv.confirm": "Confirm payment of {fee} BOLT", "cv.https": "Creating a certificate needs a secure (HTTPS) connection: use {url}. Finding and checking work here.",
     "cv.s.hash": "Hashing files…", "cv.s.signin": "Sign in in the CAFECA window…", "cv.s.upload": "Uploading public files… {p}%", "cv.s.prepare": "Preparing the storage deal…",
     "cv.s.ready": "Connected to CAFECA: {acct}. Press the button below to pay.", "cv.s.pay": "Confirm the payment in the CAFECA window…", "cv.s.wait": "Waiting for the block…", "cv.s.fail": "The payment did not go through: {e}",
     "cv.adv": "Advanced: verify with a proof file", "cv.back": "Back to records",
@@ -595,7 +595,7 @@ function nanite(w, digits = 4) {
   const i = a / WEI; const f = a % WEI;
   let fs = f.toString().padStart(18, "0").slice(0, digits).replace(/0+$/, "");
   const is = i.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  return (neg ? "-" : "") + is + (fs ? "." + fs : "") + " nanite";
+  return (neg ? "-" : "") + is + (fs ? "." + fs : "") + " BOLT";
 }
 function gwei(w) {
   const v = Number(BigInt(w)) / 1e9;
@@ -649,7 +649,7 @@ function phaseCard(s) {
   const stage = s.stage;
   const cls = (st) => (st === stage ? "cur" : (stage === "pos" || (stage === "checkpoints" && st === "mining")) ? "done" : "");
   const tag = (st, sched) => st === stage ? `<span class="badge acc">${t("phase.now")}</span>` : cls(st) === "done" ? `<span class="badge ok">${t("phase.done")}</span>` : sched != null ? `<span class="badge warn">${t("phase.sched", { e: sched })}</span>` : "";
-  const nanite = (v) => num(v) + " nanite";
+  const nanite = (v) => num(v) + " BOLT";
   const skipB = p.posEpoch != null && (p.checkpointEpoch == null || p.checkpointEpoch >= p.posEpoch);
   return `<div class="card phase"><h2>${t("phase.title")}</h2><div class="steps">
     <div class="step ${cls("mining")}"><h3>${t("phase.a")} ${tag("mining")}</h3><p>${t("phase.a.d")}</p></div>
@@ -1143,7 +1143,7 @@ function showReport(r) {
 // ---------- evidence certificates (ADR 0016) ----------
 const cstate = { files: [], public: false, quote: null, status: "", busy: false, channel: null, prepared: null, sdk: null };
 const bytesFmt = (n) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${(n / 1024).toFixed(1)} KB` : n < 1 << 30 ? `${(n / 1048576).toFixed(1)} MB` : `${(n / 1073741824).toFixed(2)} GB`);
-const naniteFmt = (w) => nanite(w, 4).replace(" nanite", "");
+const naniteFmt = (w) => nanite(w, 4).replace(" BOLT", "");
 const dayOf = (ts) => new Date(ts * 1000).toLocaleDateString(lang === "zh" ? "zh-TW" : "en-US", { year: "numeric", month: "long", day: "numeric" });
 let certInfo = null; // status.certificates: { contract, wallet }
 async function certConfig() {
@@ -1343,7 +1343,7 @@ function pay(cfg) {
   cstate.busy = true;
   const p = cstate.prepared;
   setStatus(t("cv.s.pay"));
-  const desc = { title: lang === "zh" ? "建立 BorgChain 存證證書" : "Create a BorgChain certificate", detail: `${p.count} ${lang === "zh" ? "個檔案" : "file(s)"} · ${V.formatCode(V.encodeCode(p.code))} · ${naniteFmt(p.quote.cost)} nanite${cstate.public ? (lang === "zh" ? " · 公開原始檔案" : " · public files") : ""}` };
+  const desc = { title: lang === "zh" ? "建立 BorgChain 存證證書" : "Create a BorgChain certificate", detail: `${p.count} ${lang === "zh" ? "個檔案" : "file(s)"} · ${V.formatCode(V.encodeCode(p.code))} · ${naniteFmt(p.quote.cost)} BOLT${cstate.public ? (lang === "zh" ? " · 公開原始檔案" : " · public files") : ""}` };
   cstate.channel.sendCalls([{ to: cfg.contract, value: p.quote.cost, data: p.data }], desc)
     .then(async (r) => {
       if (r && r.success === false) throw new Error("reverted");
@@ -1591,7 +1591,7 @@ function renderAsk(cfg, d) {
     const cmd = (c) => `<div class="cmd"><code>${esc(c)}</code>${copyBtn(c)}</div>`;
     box.innerHTML = `<div class="card-h"><h2>${tr("發出推論工作", "Ask a model")}</h2></div>
       <div class="ask-empty"><div class="ask-empty-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9.5 9.5h5v5h-5zM9 2.5V6M15 2.5V6M9 18v3.5M15 18v3.5M2.5 9H6M2.5 15H6M18 9h3.5M18 15h3.5"/></svg></div>
-        <div><h3>${esc(why)}</h3><p class="muted">${!cfg ? tr("可以用命令列發出工作：", "You can post jobs from the command line:") : tr("有 GPU 的機器可以成為執行者，不需要先持有 nanite：", "A machine with a GPU can become a provider, no nanite needed:")}</p>
+        <div><h3>${esc(why)}</h3><p class="muted">${!cfg ? tr("可以用命令列發出工作：", "You can post jobs from the command line:") : tr("有 GPU 的機器可以成為執行者，不需要先持有 BOLT：", "A machine with a GPU can become a provider, no BOLT needed:")}</p>
         ${!cfg ? cmd("borgchain job post --wallet me.json --model <id> --prompt \"…\" --price-in 0.01 --price-out 0.03 --wait")
           : (!d.models.length ? cmd("borgchain model register --wallet me.json --name \"Qwen2.5-7B-Instruct Q4_K_M\" --weights <CID> --runtime \"llama.cpp\" --parameters 7.6e9 --vram 6144") : "")
             + cmd("borgchain provider register --wallet me.json --node-key data/node.key --relay https://<中繼節點>")
@@ -1620,8 +1620,8 @@ function renderAsk(cfg, d) {
         <details class="adv" ${saved.open ? "open" : ""}><summary>${tr("進階設定", "Advanced")}<span class="muted" id="advsum"></span></summary>
           <div class="adv-grid">
             <label class="jf"><span>${tr("執行者", "Provider")}</span><select id="jprov"><option value="">${tr("自動選擇（經驗最多）", "Automatic (most experienced)")}</option>${provs.map((p) => `<option value="${p.address}" ${adv.provider === p.address ? "selected" : ""}>${short(p.address, 8, 6)} · ${p.jobsDone} ${tr("件完成", "done")}</option>`).join("")}</select></label>
-            <label class="jf"><span>${tr("每千 token 價格（輸入，nanite）", "Price / 1k input tokens (nanite)")}</span><input id="jpin" inputmode="decimal" value="${esc(priceIn)}"></label>
-            <label class="jf"><span>${tr("每千 token 價格（輸出，nanite）", "Price / 1k output tokens (nanite)")}</span><input id="jpout" inputmode="decimal" value="${esc(priceOut)}"></label>
+            <label class="jf"><span>${tr("每千 token 價格（輸入，BOLT）", "Price / 1k input tokens (BOLT)")}</span><input id="jpin" inputmode="decimal" value="${esc(priceIn)}"></label>
+            <label class="jf"><span>${tr("每千 token 價格（輸出，BOLT）", "Price / 1k output tokens (BOLT)")}</span><input id="jpout" inputmode="decimal" value="${esc(priceOut)}"></label>
             <label class="jf"><span>${tr("回覆長度上限（token）", "Answer length limit (tokens)")}</span><input id="jmout" inputmode="numeric" value="${esc(adv.maxOut || "1000")}"></label>
           </div>
           <div class="hint" style="margin-top:8px">${model.priceIn ? tr("價格預設為這個模型最近成交的中位數。", "Prices default to this model's recent median.") : tr("這個模型還沒有成交紀錄，價格為預設值。", "No deals for this model yet; prices are defaults.")}</div>
@@ -1645,11 +1645,11 @@ function renderAsk(cfg, d) {
       const maxIn = BigInt(Math.max(256, promptLen() * 2 + 64));
       const value = (maxIn * pin) / 1000n + (maxOut * pout) / 1000n;
       jstate.cost = { pin, pout, maxIn, maxOut, value };
-      text = `${tr("最多", "Up to")} <b>${naniteFmt(value.toString())} nanite</b> <span class="muted">· ${tr("依實際 token 數結算，未用完的退回", "you pay for tokens used; the rest comes back")}</span>`;
+      text = `${tr("最多", "Up to")} <b>${naniteFmt(value.toString())} BOLT</b> <span class="muted">· ${tr("依實際 token 數結算，未用完的退回", "you pay for tokens used; the rest comes back")}</span>`;
     } catch (e) { jstate.cost = null; text = `<span style="color:var(--bad)">${esc(e.message)}</span>`; }
     $("jcost").innerHTML = text;
     const pv = $("jprov").value;
-    $("advsum").textContent = ` · ${pv ? short(pv, 6, 4) : tr("自動", "auto")} · ${$("jpin").value} / ${$("jpout").value} nanite`;
+    $("advsum").textContent = ` · ${pv ? short(pv, 6, 4) : tr("自動", "auto")} · ${$("jpin").value} / ${$("jpout").value} BOLT`;
     $("jgo").disabled = jstate.busy || !jstate.cost || !$("jprompt").value.trim();
   };
   const remember = () => {
@@ -1707,7 +1707,7 @@ async function postJob(cfg, d, model, provs, provider) {
     const now = BigInt(Math.floor(Date.now() / 1000));
     calls.push({ to: d.contract, value: value.toString(), data: calldata("post(address,uint64,bytes,uint128,uint128,uint64,uint64,uint64,uint64,uint128)", [provider, BigInt(model.id), V.toHex(V.cidBytes(sealed.envelope.cid)), pin, pout, maxIn, maxOut, now + 3600n, 1800n, 0n]) });
     setAsk(2, t("cv.s.pay"));
-    const r = await ch.sendCalls(calls, { title: tr("發出 AI 推論工作", "Post an AI inference job"), detail: `${model.name} · ${tr("最多", "up to")} ${naniteFmt(value.toString())} nanite` });
+    const r = await ch.sendCalls(calls, { title: tr("發出 AI 推論工作", "Post an AI inference job"), detail: `${model.name} · ${tr("最多", "up to")} ${naniteFmt(value.toString())} BOLT` });
     if (r && r.success === false) throw new Error("reverted");
     setAsk(2, tr("已付款，等待上鏈…", "Paid; waiting for the block…"));
     for (let i = 0; i < 60; i++) {
@@ -1763,7 +1763,7 @@ async function pageJob(id) {
     if (mine && cfg && j.state === "delivered") actions.push(`<button class="btn acc" data-act="settle">${tr("確認並付款", "Approve and pay")}</button>`);
     if (mine && cfg && late) actions.push(`<button class="btn acc" data-act="refund">${tr("取回託管款", "Get the escrow back")}</button>`);
     else if (mine && cfg && j.state === "open") actions.push(`<button class="btn" data-act="refund">${tr("取消工作並退款", "Cancel and refund")}</button>`);
-    if (mine && cfg && bal > 0n && !actions.length) actions.push(`<button class="btn acc" data-act="withdraw">${tr("提領", "Withdraw")} ${naniteFmt(bal.toString())} nanite</button>`);
+    if (mine && cfg && bal > 0n && !actions.length) actions.push(`<button class="btn acc" data-act="withdraw">${tr("提領", "Withdraw")} ${naniteFmt(bal.toString())} BOLT</button>`);
     $app.innerHTML = `<h1>${tr("推論工作", "Inference job")} #${j.id} ${jobBadge(j.state)}</h1>
       <div class="card"><ol class="flow">${flow.map(([k, l], i) => `<li class="${i < at || (i === at && (j.state === "settled" || j.state === "refunded")) ? "done" : i === at ? "cur" : ""}"><span class="n">${i < at || (i === at && at === 3) ? "✓" : i + 1}</span>${i === 3 && end ? end : i === 2 && j.state === "disputed" ? end : l}</li>`).join("")}</ol>
         <div class="flow-note muted">${
@@ -1777,7 +1777,7 @@ async function pageJob(id) {
       </div>
       <div class="grid two" style="margin-top:16px">
         <div class="card"><div class="card-h"><h2>${tr("提示", "Prompt")}</h2></div><div class="msg" id="jin">${mine ? `<span class="muted">${t("loading")}</span>` : `<span class="muted">${tr("已加密，只有發出者與執行者讀得到。", "Encrypted: only the requester and the provider can read it.")}</span>`}</div></div>
-        <div class="card"><div class="card-h"><h2>${tr("回覆", "Answer")}</h2>${paid !== null ? `<span class="hint">${num(j.tokensIn)} + ${num(j.tokensOut)} tokens · ${naniteFmt(paid.toString())} nanite</span>` : ""}</div><div class="msg" id="jout">${
+        <div class="card"><div class="card-h"><h2>${tr("回覆", "Answer")}</h2>${paid !== null ? `<span class="hint">${num(j.tokensIn)} + ${num(j.tokensOut)} tokens · ${naniteFmt(paid.toString())} BOLT</span>` : ""}</div><div class="msg" id="jout">${
           !j.output ? `<span class="muted">${j.state === "refunded" ? "—" : tr("等待執行者交付…", "Waiting for the provider…")}</span>`
           : mine ? `<span class="muted">${t("loading")}</span>` : `<span class="muted">${tr("已加密，只有發出者讀得到。", "Encrypted: only the requester can read it.")}</span>`}</div></div>
       </div>

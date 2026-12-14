@@ -19,7 +19,7 @@
 
 | 舊名 | 新名 | 程式與參數 |
 |---|---|---|
-| honey | **nanite** | 代幣單位，「48 nanite」 |
+| honey | **BOLT** | 原生幣種的單位，「48 BOLT」（2026-12-14 起；之前稱 nanite）。程式、參數、合約與命令列裡的名稱仍是 `nanite`／`NANITE`，設計文件也還沒改（`docs/decisions/2026-12-14-bolt-unit.md`） |
 | 生命費 | **再生費** | `life.fee` → `regen.fee`、`life.death` → `regen.death`；`Life` 合約 → `Regen` |
 | 生命模組 | 再生模組 | |
 | 新生期 | **成熟期** | `life.newborn` → `regen.maturation` |

@@ -55,7 +55,7 @@
   <!-- 鏈狀態 -->
   <rect x="24" y="346" width="912" height="232" rx="16" fill="#f6f8fc" stroke="#c9d3e6"/>
   <text class="t" x="44" y="374">鏈上的狀態（EVM Osaka）</text>
-  <text class="s" x="230" y="374">nanite 是原生代幣（18 位小數）；創世總量 17,000，之後由身份獎勵與驗證者獎勵發行</text>
+  <text class="s" x="230" y="374">BOLT 是原生代幣（18 位小數）；創世總量 17,000，之後由身份獎勵與驗證者獎勵發行</text>
 
   <rect x="44" y="390" width="268" height="172" rx="12" fill="#fff" stroke="#b5bfcd"/>
   <text class="t" x="58" y="414">上游的系統合約</text>

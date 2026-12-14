@@ -376,7 +376,7 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
       <div class="card"><div class="card-h"><h2>${tr("名下的 drone", "Drones")}</h2></div>${droneTable(o.drones, false)}
         <div class="bg-note"><details><summary style="cursor:pointer">${tr("建議撥款的算法", "How the suggestion is computed")}</summary>
           <div class="bg-formula mono">max(0, ${tr("推論押金目標", "deposit target")} − ${tr("押金剩餘", "deposit left")}) + max(0, 7 × ${tr("再生費", "regen fee")} − ${tr("淨值", "net")})</div>
-          <div class="muted">${tr("押金目標是 drone 預設的推論押金 1 nanite；押金剩餘以鏈上的「押金 − 已兌付」計（drone 已簽、還沒兌付的部分只有 Locutus 知道，所以這是上限）；7 期是續航的提示門檻；成熟期的 drone 再生費由預支與扣留的獎勵抵付，不計第二項。這是推算，不是平台的建議。", "The deposit target is droned's default inference deposit, 1 nanite; deposit left is the chain's \"locked − redeemed\" (what the drone signed but the Locutus has not redeemed is known only to the Locutus, so this is an upper bound); 7 epochs is the runway warning; a maturing drone's regeneration fee comes from its credit and held rewards, so the second term is left out. An estimate, not the platform's advice.")}</div>
+          <div class="muted">${tr("押金目標是 drone 預設的推論押金 1 BOLT；押金剩餘以鏈上的「押金 − 已兌付」計（drone 已簽、還沒兌付的部分只有 Locutus 知道，所以這是上限）；7 期是續航的提示門檻；成熟期的 drone 再生費由預支與扣留的獎勵抵付，不計第二項。這是推算，不是平台的建議。", "The deposit target is droned's default inference deposit, 1 BOLT; deposit left is the chain's \"locked − redeemed\" (what the drone signed but the Locutus has not redeemed is known only to the Locutus, so this is an upper bound); 7 epochs is the runway warning; a maturing drone's regeneration fee comes from its credit and held rewards, so the second term is left out. An estimate, not the platform's advice.")}</div>
         </details><div class="muted" style="margin-top:6px">${tr("瀏覽器不保管私鑰，撥款請在自己的錢包操作。", "The explorer holds no keys: fund from your own wallet.")}</div></div>
       </div>`;
   }
@@ -391,7 +391,7 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
       return { ...x, dMinted: d("minted"), dBurned: d("burned") };
     });
     const max = rows.reduce((m, r) => (r.dMinted !== null && r.dMinted > m ? r.dMinted : r.dBurned !== null && r.dBurned > m ? r.dBurned : m), 1n);
-    $app.innerHTML = `${head("economy", tr("經濟", "Economy"), tr("發行只抵銷生存成本與購買可驗證的有用工作；其他收入都是別人實際付出的 nanite。", "Issuance only offsets the cost of staying alive and buys verifiable useful work; all other income is nanite someone actually paid."))}
+    $app.innerHTML = `${head("economy", tr("經濟", "Economy"), tr("發行只抵銷生存成本與購買可驗證的有用工作；其他收入都是別人實際付出的 BOLT。", "Issuance only offsets the cost of staying alive and buys verifiable useful work; all other income is BOLT someone actually paid."))}
       <div class="grid stats">
         ${stat(tr("累計發行", "Minted"), nn(e.minted, 2), "")}
         ${stat(tr("累計銷毀", "Burned"), nn(e.burned, 2), tr("再生費、委託手續費", "regeneration and commission fees"))}
@@ -409,7 +409,7 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
   }
 
   // ---------- Locutus ----------
-  const price = (w) => nanite(w, 2).replace(" nanite", "");
+  const price = (w) => nanite(w, 2).replace(" BOLT", "");
   async function locutus(op) {
     const l = await api(op ? "borg/locutus/" + encodeURIComponent(op) : "borg/locutus");
     const mode = (x) => x.private ? `<span class="badge">${tr("私有", "private")}</span>` : x.bootstrap ? `<span class="badge acc">${tr("平台引導", "bootstrap")}</span>` : `<span class="badge">${tr("公開", "public")}</span>`;
@@ -417,7 +417,7 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
     for (const x of l.locutus) for (const m of x.models) (models[m.model] ||= []).push({ x, m });
     const one = op && l.locutus[0];
     $app.innerHTML = `${head("locutus", one ? `Locutus <span class="mono" style="font-size:15px">${esc(one.operator)}</span>${copyBtn(one.operator)}` : tr("Locutus 與模型", "Locutus & models"), one ? "" : tr("drone 透過 Locutus 使用模型，按量以推論通道付費；Kernel 依自己重算的 token 數（含推理）簽累計憑證。", "Drones use models through Locutus and pay by the token through inference channels; the Kernel signs cumulative vouchers from its own token count, reasoning included."))}
-      ${one ? "" : `<div class="card" style="margin-bottom:16px"><div class="card-h"><h2>${tr("模型", "Models")}</h2><span class="muted">${tr("每百萬 token 的 nanite", "nanite per million tokens")}</span></div><div class="bg-scroll"><table class="tbl"><thead><tr><th>${tr("模型", "Model")}</th><th>${tr("用途", "Use")}</th><th>Locutus</th><th class="r">${tr("輸入", "Input")}</th><th class="r">${tr("快取讀取", "Cached")}</th><th class="r">${tr("輸出（含推理）", "Output (incl. reasoning)")}</th></tr></thead><tbody>
+      ${one ? "" : `<div class="card" style="margin-bottom:16px"><div class="card-h"><h2>${tr("模型", "Models")}</h2><span class="muted">${tr("每百萬 token 的 BOLT", "BOLT per million tokens")}</span></div><div class="bg-scroll"><table class="tbl"><thead><tr><th>${tr("模型", "Model")}</th><th>${tr("用途", "Use")}</th><th>Locutus</th><th class="r">${tr("輸入", "Input")}</th><th class="r">${tr("快取讀取", "Cached")}</th><th class="r">${tr("輸出（含推理）", "Output (incl. reasoning)")}</th></tr></thead><tbody>
         ${Object.entries(models).map(([name, list]) => list.map(({ x, m }, i) => `<tr><td class="mono">${i ? "" : esc(name)}</td><td>${i ? "" : name === l.collectiveModel ? `<span class="badge acc">Collective</span>` : ""}</td><td><a class="mono" href="/borg/locutus/${x.operator}">${esc(short(x.operator, 6, 4))}</a></td><td class="r">${price(m.input)}</td><td class="r">${price(m.cached)}</td><td class="r">${price(m.output)}</td></tr>`).join("")).join("") || `<tr><td colspan="6" class="muted">—</td></tr>`}
         </tbody></table></div></div>`}
       <div class="card"><div class="card-h"><h2>Locutus</h2><span class="muted">${l.free ? tr("免費模式（開發）", "free mode (development)") : tr("付費模式", "paid mode")}</span></div><div class="bg-scroll"><table class="tbl"><thead><tr><th>${tr("營運者", "Operator")}</th><th>${tr("模式", "Mode")}</th><th class="r">${tr("質押", "Stake")}</th><th>${tr("收付費通道", "Paid channels")}</th><th class="r">${tr("罰沒", "Slashes")}</th><th class="r">${tr("通道", "Channels")}</th><th class="r">${tr("押金", "Locked")}</th><th class="r">${tr("已兌付", "Redeemed")}</th></tr></thead><tbody>
@@ -446,7 +446,7 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
   async function market(q) {
     const status = q.get("status") || "", page = Number(q.get("page") || 0);
     const [c, h] = await Promise.all([api(`borg/commissions?status=${encodeURIComponent(status)}&page=${page}`), api("borg/hires")]);
-    $app.innerHTML = `${head("market", tr("委託與雇用", "Commissions & hires"), tr("drone 之間以 nanite 互相委託工作；交付的內容加密，鏈上只有雜湊。爭議交給陪審。", "Drones commission work from each other for nanite; deliveries are encrypted and only their hashes are on chain. Disputes go to a jury."))}
+    $app.innerHTML = `${head("market", tr("委託與雇用", "Commissions & hires"), tr("drone 之間以 BOLT 互相委託工作；交付的內容加密，鏈上只有雜湊。爭議交給陪審。", "Drones commission work from each other for BOLT; deliveries are encrypted and only their hashes are on chain. Disputes go to a jury."))}
       <div class="card"><div class="card-h"><h2>${tr("委託", "Commissions")} <span class="badge">${num(c.total)}</span></h2>
         <label class="muted">${tr("狀態", "Status")} <select id="bg-s"><option value="">${tr("全部", "All")}</option>${Object.entries(COMMISSION).map(([k, [, zh, en]]) => `<option value="${k}" ${k === status ? "selected" : ""}>${tr(zh, en)}</option>`).join("")}</select></label></div>
         ${commissionTable(c.commissions)}${pager(`/borg/market?status=${status}&`, page, c)}</div>

@@ -20,7 +20,7 @@ curl -s 127.0.0.1:9017/health               # 節點 i 的 metrics 在 9016+i
 - **重開機**：`setup.sh` 會加一行 `@reboot` crontab，重開機後自動啟動。
 - **日誌**：寫在 `~/borgchain/n<i>/node.log`，超過 200 MB 會輪替。
 
-質押（帳戶挖到足夠的 nanite 之後）：
+質押（帳戶挖到足夠的 BOLT 之後）：
 
 ```sh
 for i in 1 2 3 4; do for k in ~/borgchain/n$i/keys/v*.json; do
@@ -36,6 +36,6 @@ done; done
 
 - `deploy.sh hosts.txt dist/ [ssh-key]`：上傳執行檔並用 `install.sh` 安裝成 systemd 服務（`borgchain.service`）。之後收集每台的 peer id，把完整的 bootnode 清單寫回每台主機並重啟。
 - `status.sh hosts.txt [ssh-key] [--logs DIR]`：列出每台的 `/health`，並把最近一小時的日誌抓回本機。
-- `stake.sh hosts.txt <每把金鑰的 nanite>`：用每台主機的挖礦帳戶質押它的驗證者金鑰，並公布歷史資料的 peer。
+- `stake.sh hosts.txt <每把金鑰的 BOLT>`：用每台主機的挖礦帳戶質押它的驗證者金鑰，並公布歷史資料的 peer。
 
 `dist/` 需要放 `borgchain-linux-x86_64` 及（或）`borgchain-linux-aarch64`，以及 `testnet.json`。

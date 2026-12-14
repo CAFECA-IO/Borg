@@ -1,13 +1,13 @@
 # BorgChain
 
-**把閒置的機器變成收入：出租算力與儲存空間，以 nanite 結算。**
+**把閒置的機器變成收入：出租算力與儲存空間，以 BOLT 結算。**
 
 BorgChain 是一條相容 EVM（Osaka）的公開鏈，區塊與資料都存放在 IPFS 上。除了一般的智能合約，鏈上內建兩個租賃市場：
 
 - **儲存租賃（SwarmStorage）**：付費請多個節點保存你的加密檔案，節點要持續接受抽查，保存失敗會被罰款並換人。
 - **算力租賃（ComputeMarket 與 TEE Agent 租用）**：付費請別人的機器跑 AI 推論，或在經過證明的可信執行環境裡長時間執行一個 AI Agent；執行者看不到內容，交付結果依規則結算。
 
-兩個市場都讓「有機器、沒有 nanite」的人也能加入：註冊可以只簽名、由別人代送；押金從收入中逐步累積，不必先付。
+兩個市場都讓「有機器、沒有 BOLT」的人也能加入：註冊可以只簽名、由別人代送；押金從收入中逐步累積，不必先付。
 
 - 設計決策紀錄：[`docs/adr/`](docs/adr/)
 - 里程碑進度：[`docs/milestones.md`](docs/milestones.md)
@@ -28,7 +28,7 @@ BorgChain 是 Borg 的經濟與身分層：drone 的生命、身份獎勵、委�
 | 區塊鏈瀏覽器 | <https://borg-explorer.caloud.tw>（Borg 的頁面在 [`/borg`](https://borg-explorer.caloud.tw/borg)：drone 的狀態、餘額、生命續航；協定的期數與參數） |
 | JSON-RPC | `https://borg-rpc.caloud.tw`（`eth_*` 與 `borgchain_*`；節點上沒有帳戶與管理方法，交易要自己簽好再送） |
 | chain id | 28222 |
-| 原生代幣 | nanite（18 位小數；創世總量 17,000，之後由身份獎勵與驗證者獎勵發行） |
+| 原生代幣 | BOLT（18 位小數；創世總量 17,000，之後由身份獎勵與驗證者獎勵發行） |
 | 驗證者 | .146、.147（2 席）、.149，HotStuff，6 秒一塊 |
 
 ```sh
@@ -49,7 +49,7 @@ Borg 自己的程式只有 `crates/borg-protocol` 與 `crates/borg-node`（`borg
 **委託者**
 
 1. 檔案在你的電腦上用 [`borgchain-vault`](crates/vault) 加密：分塊加密、Reed-Solomon 容錯（預設 4 + 2）、只有你的金鑰能解開。保存者與審計者只看得到密文。
-2. 你指定副本數（1–16）、保存期間與願意付的單價（nanite / GiB / epoch），款項預付進合約託管。
+2. 你指定副本數（1–16）、保存期間與願意付的單價（BOLT / GiB / epoch），款項預付進合約託管。
 3. 合約從開放報價、價格與容量符合的提供者中隨機抽出保存者。他們從你的節點取走資料，之後每個完整的 epoch 領一次款；保存結束後，剩餘款項退還給你。
 4. 可以延長、提前取消，或在任何節點取回檔案。
 
@@ -62,7 +62,7 @@ borgchain storage get --wallet me.json 0 --out report.pdf
 
 **提供者**
 
-- 驗證者，以及不需質押的存儲提供者（`wallet storage-register`，沒有 nanite 時可以只簽名、請別人代送）都能開放報價：
+- 驗證者，以及不需質押的存儲提供者（`wallet storage-register`，沒有 BOLT 時可以只簽名、請別人代送）都能開放報價：
 
   ```sh
   borgchain storage offer --wallet me.json --id <提供者 id> --capacity 102400 --price 0.2
@@ -71,7 +71,7 @@ borgchain storage get --wallet me.json 0 --out report.pdf
   ```
 
 - 節點自動取得並保存分配到的資料。
-- 未質押的提供者：每筆收入先扣 20% 累積押金（上限 64 nanite）；可承接的未付款項最多是 5 nanite + 10 × 押金。
+- 未質押的提供者：每筆收入先扣 20% 累積押金（上限 64 BOLT）；可承接的未付款項最多是 5 BOLT + 10 × 押金。
 
 **如何確認資料真的還在**
 
@@ -79,7 +79,7 @@ borgchain storage get --wallet me.json 0 --out report.pdf
 - 小組三分之二簽章的結果寫上鏈：
   - **通過**：照常領款。
   - **失敗**：驗證者罰 1% 質押，未質押者燒 10% 押金並停權；這份副本上次領款之後的款項不付，合約立即抽新的保存者接手。
-- 同一套抽查也保護鏈本身的歷史：舊 epoch 由 16 位驗證者與 16 位未質押提供者保存，通過抽查的人平分每塊 1 nanite 的存儲獎勵。
+- 同一套抽查也保護鏈本身的歷史：舊 epoch 由 16 位驗證者與 16 位未質押提供者保存，通過抽查的人平分每塊 1 BOLT 的存儲獎勵。
 
 ## 算力租賃
 
@@ -89,16 +89,16 @@ borgchain storage get --wallet me.json 0 --out report.pdf
 
 - 委託者存入託管款，選模型（`ModelRegistry` 登記的權重、tokenizer、執行環境）與每千個 token 的單價；可以指定執行者，或開放任何執行者承接。
 - 輸入輸出用 borgchain-vault 加密，只有委託者與承接的執行者讀得到。開放承接的工作先只加密給委託者自己，有人接單後委託者的監看程式把執行者加為收件人（不必重新上傳）。
-- **執行者不需要 nanite**：登記、接單、交付都只簽名，由任何開了中繼的節點代送（`--relay-wallet`）；中繼費從工作款項裡付，登記費從第一筆收入償還。
-- 執行者用任何 OpenAI 相容的後端（llama.cpp、Ollama、vLLM）執行，結果附上每個 token 的 log-probability；收入先扣 20% 累積押金到 64 nanite，接單上限 5 nanite + 10 × 押金。
+- **執行者不需要 BOLT**：登記、接單、交付都只簽名，由任何開了中繼的節點代送（`--relay-wallet`）；中繼費從工作款項裡付，登記費從第一筆收入償還。
+- 執行者用任何 OpenAI 相容的後端（llama.cpp、Ollama、vLLM）執行，結果附上每個 token 的 log-probability；收入先扣 20% 累積押金到 64 BOLT，接單上限 5 BOLT + 10 × 押金。
 - 樂觀結算：委託者核可，或爭議窗口過後任何人都能結算。
-- 爭議時付 1 nanite 押金；驗證小組成員用自己的後端以貪婪解碼重跑，比對 token、top-k 重疊與 log-probability 差距（模型被換掉、輸出被竄改都會被抓到），三分之二同意後裁決寫上鏈。執行者錯了罰押金 10%，7 天沒有裁決視為執行者勝。
+- 爭議時付 1 BOLT 押金；驗證小組成員用自己的後端以貪婪解碼重跑，比對 token、top-k 重疊與 log-probability 差距（模型被換掉、輸出被竄改都會被抓到），三分之二同意後裁決寫上鏈。執行者錯了罰押金 10%，7 天沒有裁決視為執行者勝。
 - 瀏覽器的「AI 推論」頁列出模型、執行者與工作；有設定 CAFECA 錢包的節點可以直接在網頁上發出工作：提示在瀏覽器內加密（borgchain-vault WASM），以 CAFECA 付款，結果也在瀏覽器內解密。
 
 ```sh
 # 模型（任何人都能登記）
 borgchain model register --wallet me.json --name "Qwen2.5-7B-Instruct Q4_K_M" --weights <CID> --runtime "llama.cpp b4500" --parameters 7.6e9 --vram 6144
-# 執行者：零 nanite，經中繼登記與交付
+# 執行者：零 BOLT，經中繼登記與交付
 borgchain provider register --wallet me.json --node-key data/node.key --relay http://<中繼節點>:8545
 borgchain provider run --wallet me.json --backend http://127.0.0.1:8080 --model 1=qwen2.5-7b --open --relay http://<中繼節點>:8545
 # 委託者：不指定執行者就是開放承接；--wait 會等結果並在有人接單時分享輸入
@@ -140,8 +140,8 @@ borgchain lease verify 1 && borgchain lease deliver 1 --file api-key.txt
 ## 為什麼能做到
 
 - **資料在 IPFS 上**：區塊、快照、使用者檔案都是以 CID 定址的 IPFS 區塊。任何 IPFS 節點都能取得並驗證，不必信任提供資料的人。
-- **CPU 就能開始**：鏈從 RandomBORG 挖礦開始（CPU 友善），不需要先有 nanite；質押足夠之後，先由委員會確認挖出的區塊，再自動切換到 PoS（ADR 0007）。
-- **公平發行**：沒有創世分配、沒有特殊錢包。每塊 32 nanite（共識 31 + 存儲 1），每 4 年減半，最後固定為每塊 2 nanite，沒有總量上限（ADR 0012）。
+- **CPU 就能開始**：鏈從 RandomBORG 挖礦開始（CPU 友善），不需要先有 BOLT；質押足夠之後，先由委員會確認挖出的區塊，再自動切換到 PoS（ADR 0007）。
+- **公平發行**：沒有創世分配、沒有特殊錢包。每塊 32 BOLT（共識 31 + 存儲 1），每 4 年減半，最後固定為每塊 2 BOLT，沒有總量上限（ADR 0012）。
 - **沒有管理員**：系統合約不可升級、沒有暫停鍵，規則只能靠硬分叉修改（ADR 0008）。
 - **小機器也能跑**：節點的目標硬體是樹莓派級（4 核 ARM、4 GB RAM、128 GB SSD）；舊的歷史分散保存，新節點從快照起步。
 
@@ -156,7 +156,7 @@ borgchain lease verify 1 && borgchain lease deliver 1 --file api-key.txt
 | 儲存層：epoch 索引、狀態快照、檢查點同步、修剪、歷史抽查、IPFS 閘道 | 完成 |
 | 發行改制：固定區塊獎勵、未質押存儲提供者 | 完成 |
 | **SwarmStorage：付費保存使用者資料** | **完成**；測試網第 2401 塊啟用 |
-| **ComputeMarket：AI 推論市場** | **完成**：零 nanite 執行者中繼、開放承接、`ModelRegistry`、log-probability 判定、瀏覽器頁面（CAFECA 發出工作）；測試網第 233401 塊啟用 |
+| **ComputeMarket：AI 推論市場** | **完成**：零 BOLT 執行者中繼、開放承接、`ModelRegistry`、log-probability 判定、瀏覽器頁面（CAFECA 發出工作）；測試網第 233401 塊啟用 |
 | borgchain-vault：加密分片格式（Rust 與 WASM） | 完成 |
 | 內建區塊鏈瀏覽器（繁中 / 英文） | 完成；「網路」頁顯示線上節點的軟體版本與國家分布 |
 | 存證與託管證據驗證（瀏覽器 `/verify`，ADR 0015） | 完成 |
@@ -175,7 +175,7 @@ borgchain lease verify 1 && borgchain lease deliver 1 --file api-key.txt
    - 第二期：保管小組（租用者離線也能自動搬家）、SEV-SNP；第三期：GPU 機密運算
 3. **SwarmStorage 補強**：刪除已結束委託的資料、依金額加權抽查、提供者拒收、副本分散到不同機器
 4. **網路與維運**（M6）：測試網觀察一週（含 PoS 轉換與外部節點）、Helia 停止送 want 的問題、修剪改成事件驅動、簽名發布與自動更新、可重現建置、樹莓派 7 天基準
-5. **主網前**：外部稽核、參數定案（以 nanite 計價的各種門檻與押金）、bug bounty、主網 genesis 與 bootstrap 節點；Uniswap v4 主網授權（BUSL-1.1）
+5. **主網前**：外部稽核、參數定案（以 BOLT 計價的各種門檻與押金）、bug bounty、主網 genesis 與 bootstrap 節點；Uniswap v4 主網授權（BUSL-1.1）
 
 ## 快速開始
 
@@ -188,7 +188,7 @@ cargo run --release -p borgchain -- bench           # 區塊執行基準
 
 devnet 的使用方式（MetaMask、Foundry）見 [`docs/devnet.md`](docs/devnet.md)；加入公開測試網見 [`docs/testnet.md`](docs/testnet.md)。
 
-### 沒有 nanite，只有一台機器
+### 沒有 BOLT，只有一台機器
 
 ```sh
 borgchain wallet new --out me.json
@@ -197,7 +197,7 @@ borgchain mine --genesis genesis/testnet.json --datadir data --beneficiary <地�
 # 2. 成為存儲提供者：只簽名，交給任何人代送
 borgchain wallet storage-register --wallet me.json --node-key data/node.key --signed
 borgchain validator --genesis genesis/testnet.json --datadir data --storage-account <地址>
-# 3. 有了 nanite 之後：質押成為驗證者（至少 64 nanite），或開放儲存報價
+# 3. 有了 BOLT 之後：質押成為驗證者（至少 64 BOLT），或開放儲存報價
 borgchain wallet stake --wallet me.json --key validator-key.json --amount 64
 borgchain storage offer --wallet me.json --id <提供者 id> --capacity 102400 --price 0.2
 ```
@@ -209,7 +209,7 @@ cargo run --release -p borgchain -- mine --genesis genesis/pow-dev.json --datadi
   --beneficiary 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266
 ```
 
-`pow-dev.json` 有 2 位驗證者共質押 128 nanite 並維持 2 個 epoch（64 塊）就進入階段 B，3 位共 192 nanite 再維持 2 個 epoch 就切換到 PoS。驗證者用 `validator --genesis genesis/pow-dev.json --key <金鑰> [--mine --beneficiary <地址>]` 參與。主網礦工可加 `--randomx-fast`（每把金鑰 2 GiB 記憶體，雜湊快約 8 倍）與 `--mining-threads`。
+`pow-dev.json` 有 2 位驗證者共質押 128 BOLT 並維持 2 個 epoch（64 塊）就進入階段 B，3 位共 192 BOLT 再維持 2 個 epoch 就切換到 PoS。驗證者用 `validator --genesis genesis/pow-dev.json --key <金鑰> [--mine --beneficiary <地址>]` 參與。主網礦工可加 `--randomx-fast`（每把金鑰 2 GiB 記憶體，雜湊快約 8 倍）與 `--mining-threads`。
 
 ### 成為驗證者
 
