@@ -1,6 +1,6 @@
 # 計畫：供應 AIHub 的 Locutus 節點映像
 
-> 2026-12-17，第 3 版：改以 Strata 官方的 Docker 映像為基底、填入 Qwen4 Ultra 的檔案與 sha256（§9）；主人決定不沿用之前的 `borg-locutus-strata` 映像。第 1 期完成；第 2 期剩建置與推送映像；**Strata 的預設檔還沒在有 GPU 的機器上執行過**（`deploy/locutus/README.md`）。§6 的五點都已決定。
+> 2026-12-17，第 3 版：改以 Strata 官方的 Docker 映像為基底、填入 Qwen4 Ultra 的檔案與 sha256（§9）；主人決定不沿用之前的 `borg-locutus-strata` 映像。第 1 期完成；第 2 期完成：映像 `l001` 已推送並公開，`mock` 在 Docker 裡走通（2026-12-17）；**Strata 的預設檔還沒在有 GPU 的機器上執行過**（`deploy/locutus/README.md`）。§6 的五點都已決定。
 > 需求：`docs/reference/REF-aihub-locutus-requirements-2026-12-16.md`（AIHub 提出，R1–R9）。
 > 相關：`docs/spec/locutus-platform-link.md`、`docs/design/LOCUTUS.md` §13.1、`docs/design/PLAN.md` §11.5、`docs/decisions/2026-12-16-platform-link-hub-check.md`。
 > Strata 的資料來自它公開的說明（<https://raw.githubusercontent.com/Niko1221/Strata/master/docs/DETAILS.md>，2026-12-15 的版本）；標「待實測」的都還沒有在機器上驗證。

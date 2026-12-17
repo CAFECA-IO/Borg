@@ -1,7 +1,7 @@
 # 供應平台的 Locutus 節點映像
 
 > 2026-12-16 建立。計畫與現況：`docs/AIHUB-LOCUTUS-PLAN.md`；協定：`docs/spec/locutus-platform-link.md`。
-> **現況（2026-12-17）：`mock` 預設檔已在本機走完（握手、三種格式、收據、SIGTERM、降權、後端金鑰、下載與核對）。映像本身還沒建置過；`qwen4-35b-a3b` 預設檔的檔案清單與 sha256 已填，但沒有在有 GPU 的機器上執行過。**
+> **現況（2026-12-17）：`mock` 預設檔已在本機走完（握手、三種格式、收據、SIGTERM、降權、後端金鑰、下載與核對）。映像 `l001` 已建置、推送並公開，`mock` 在 Docker 裡走通（主人的 Mac，amd64 模擬：握手與三種格式的收據）；`qwen4-35b-a3b` 預設檔的檔案清單與 sha256 已填，但沒有在有 GPU 的機器上執行過。**
 
 映像 `ghcr.io/cafeca-io/borg-locutus:<標籤>`（`l001` 起）以 Strata 官方的 CUDA 13 映像為基底（`ghcr.io/niko1221/strata:0.2.33-cuda13`，以摘要固定），加上 `locutusd`、測試用的假後端與啟動腳本。節點只供應一個平台：主動連到平台的集線器，不聽任何對外的埠，不接 BorgChain。
 
@@ -105,7 +105,6 @@ docker login ghcr.io          # GitHub 帳號，權杖要有 write:packages
 
 ## 還沒驗證的
 
-- 映像的建置（基底映像裡有沒有 `curl`、`setpriv`、`useradd`；Dockerfile 假設有 `tini` 與 `/opt/strata/entrypoint.sh`，這兩個來自 Strata 的 Dockerfile）。
 - `MODEL_PATH` 指到我們下載的資料夾時，Strata 是否還要另外下載東西（例如 tokenizer）。
 - 顯示記憶體上限：以 `STRATA_SET` 的 `vram-reserve-mib` 傳給引擎，是否生效、40 GB 下的實際用量；`LOCUTUS_STRATA_SET` 可以不重建映像就補設定。
 - `CONTEXT` 是每個槽位還是合計；閒置時是否會卸載模型。
