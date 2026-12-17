@@ -14,6 +14,8 @@
 //! key_file     = "locutus.key"                     # 帳戶金鑰：v3 keystore（init 產生，權限 600）
 //! # password_seal = "password.seal"                 # 封存在本機 TPM 的 keystore 密碼（borg-chain seal-password）；
 //!                                                   # 沒有時在終端機輸入。明文 hex 只在開發鏈或沒有 chain_url 時接受（PLAN §11.5）
+//! # password_env = "LOCUTUS_KEYSTORE_PASSWORD"      # 容器內沒有 TPM 與終端機時：keystore 密碼取自這個環境變數。
+//!                                                   # 只有沒有 chain_url 的節點可以用（只供應平台）；用了就不接受明文金鑰
 //! listen       = ["/ip4/0.0.0.0/tcp/4710"]
 //! announce     = "/ip4/211.22.118.147/tcp/4710"     # 登記到鏈上的位址（會加上 /p2p/<節點 ID>）
 //! model        = "qwen3.8-flash-next-iq3_s"          # 服務的模型 id
@@ -25,11 +27,15 @@
 //! # private_owner = "0x…"                           # 私有模式：只服務這個主人的 drone
 //! # chain_url = "http://127.0.0.1:8545"              # register 與私有模式查主人用
 //! # allow     = ["0x…"]                             # 送出者白名單（不經鏈；空的話不限制）
-//! # [platform]                                      # 成為平台（sinobee.ai）的模型供應節點（spec/locutus-platform-link.md）
-//! # url     = "wss://sinobee.ai/locutus/link"       # 節點主動連到平台；平台後台登錄這個節點的地址後才派單
+//! # [platform]                                      # 成為平台的模型供應節點（spec/locutus-platform-link.md）
+//! # url     = "wss://platform.example/locutus/link" # 節點主動連到平台；平台後台登錄這個節點的地址後才派單
+//! # hub     = "platform.example"                    # 集線器的名稱；不寫的話是 url 的主機名稱，名稱不符就不簽
 //! # slots   = 1                                     # 後端同時處理幾個請求
 //! # formats = ["openai", "anthropic"]               # 後端支援的格式（Strata 兩種都有；Ollama 只有 openai）
 //! # context = 65536
+//! # wait_ready = true                               # 後端就緒才連平台，連線中後端停了就斷線（不能和 [on_demand] 一起用）
+//! # ready_match = "loaded"                          # 就緒檢查：GET {backend_url}/models 含這段文字（不寫的話成功就算）
+//! # stop_grace_s = 30                               # 收到 SIGTERM 後等進行中的請求幾秒，逾時的回 fail
 //! # [on_demand]                                     # 有請求才啟動後端、閒置後停止（釋出顯示記憶體）
 //! # start = "sudo /srv/strata/start.sh"
 //! # stop  = "sudo /srv/strata/stop.sh"
@@ -67,6 +73,9 @@ struct Cfg {
     key_file: PathBuf,
     #[serde(default)]
     password_seal: Option<PathBuf>,
+    /// keystore 密碼取自這個環境變數（PLAN §11.5 的例外：沒有 TPM 與終端機的容器、只供應平台的節點）。
+    #[serde(default)]
+    password_env: Option<String>,
     listen: Vec<String>,
     #[serde(default)]
     announce: Option<String>,
@@ -104,15 +113,18 @@ struct Cfg {
     /// 按需載入：有請求才啟動後端，閒置後停止（釋出顯示記憶體）。
     #[serde(default)]
     on_demand: Option<borg_locutus::ondemand::OnDemandConfig>,
-    /// 平台連線：成為平台（sinobee.ai）模型轉接的供應節點（spec/locutus-platform-link.md）。
+    /// 平台連線：成為平台模型轉接的供應節點（spec/locutus-platform-link.md）。
     #[serde(default)]
     platform: Option<PlatformCfg>,
 }
 
 #[derive(Deserialize)]
 struct PlatformCfg {
-    /// 集線器位址，例如 `wss://sinobee.ai/locutus/link`。
+    /// 集線器位址，由平台公布，例如 `wss://<平台>/locutus/link`。
     url: String,
+    /// 集線器的名稱（challenge 的 `hub`）；不寫的話是 `url` 的主機名稱。名稱不符時節點不簽 hello。
+    #[serde(default)]
+    hub: Option<String>,
     /// 同時處理幾個請求（後端的並行數；Strata 預設 1）。
     #[serde(default = "one")]
     slots: usize,
@@ -125,6 +137,58 @@ struct PlatformCfg {
     /// 後端需要的金鑰（Strata `--api-key`）；也可以用環境變數 `LOCUTUS_BACKEND_KEY`。
     #[serde(default)]
     backend_key: Option<String>,
+    /// 後端就緒才連平台；連線中後端停了就斷線，就緒後再連。
+    #[serde(default)]
+    wait_ready: bool,
+    /// 就緒檢查：`GET {backend_url}/models` 成功，且回應包含這段文字（有設定時）。
+    #[serde(default)]
+    ready_match: Option<String>,
+    /// 收到 SIGTERM／SIGINT 後等進行中的請求幾秒（預設 30）。
+    #[serde(default = "default_grace")]
+    stop_grace_s: u64,
+}
+
+fn default_grace() -> u64 {
+    30
+}
+
+/// 就緒檢查：`GET {backend_url}/models` 成功，且回應包含 `want`（有的話）。後端要金鑰時帶上 `key`。
+fn models_probe(
+    backend_url: &str,
+    want: Option<String>,
+    key: Option<String>,
+) -> impl Fn() -> bool + Send + Sync {
+    let url = format!("{}/models", backend_url.trim_end_matches('/'));
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(5)))
+        .build()
+        .into();
+    move || {
+        let mut req = agent.get(&url);
+        if let Some(k) = &key {
+            req = req.header("authorization", &format!("Bearer {k}"));
+        }
+        let Ok(mut r) = req.call() else {
+            return false;
+        };
+        let body = r.body_mut().read_to_string().unwrap_or_default();
+        want.as_deref().is_none_or(|w| body.contains(w))
+    }
+}
+
+/// 等 SIGTERM 或 SIGINT。
+fn wait_for_signal() -> Result<(), String> {
+    use tokio::signal::unix::{signal, SignalKind};
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| e.to_string())?;
+    rt.block_on(async {
+        let mut term = signal(SignalKind::terminate()).map_err(|e| e.to_string())?;
+        let mut int = signal(SignalKind::interrupt()).map_err(|e| e.to_string())?;
+        tokio::select! { _ = term.recv() => {}, _ = int.recv() => {} }
+        Ok(())
+    })
 }
 
 fn one() -> usize {
@@ -165,8 +229,26 @@ fn rel(base: &Path, p: &Path) -> PathBuf {
     }
 }
 
-fn password(cfg: &Cfg, base: &Path) -> Option<PathBuf> {
-    cfg.password_seal.as_ref().map(|s| rel(base, s))
+/// keystore 密碼的來源。環境變數只給沒有 `chain_url` 的節點：這把金鑰不持有鏈上的資產，只簽 hello 與收據。
+fn with_password<T>(
+    cfg: &Cfg,
+    base: &Path,
+    f: impl FnOnce(&borg_keystore::Password) -> Result<T, String>,
+) -> Result<T, String> {
+    if let Some(name) = &cfg.password_env {
+        if cfg.chain_url.is_some() {
+            return Err(
+                "password_env is only for nodes without chain_url (PLAN §11.5); use password_seal"
+                    .into(),
+            );
+        }
+        if cfg.password_seal.is_some() {
+            return Err("set password_seal or password_env, not both".into());
+        }
+        return f(&borg_keystore::Password::Env(name));
+    }
+    let seal = cfg.password_seal.as_ref().map(|s| rel(base, s));
+    f(&borg_keystore::Password::from_seal(seal.as_deref()))
 }
 
 /// Plaintext key files: without a chain (development) or on a development chain only.
@@ -193,14 +275,18 @@ fn key(cfg: &Cfg, base: &Path) -> Result<Key, String> {
     let p = rel(base, &cfg.key_file);
     let text = std::fs::read_to_string(&p)
         .map_err(|e| format!("{}: {e} (run locutusd init)", p.display()))?;
-    let plain = !borg_keystore::is_keystore(&text) && plaintext_ok(cfg)?;
+    // 用環境變數的密碼時一律要 keystore，不接受明文金鑰檔
+    let plain =
+        cfg.password_env.is_none() && !borg_keystore::is_keystore(&text) && plaintext_ok(cfg)?;
     drop(text);
-    let seal = password(cfg, base);
-    let k = borg_keystore::load_secret(
-        &p,
-        &borg_keystore::Password::from_seal(seal.as_deref()),
-        plain,
-    )?;
+    let k = with_password(cfg, base, |pw| borg_keystore::load_secret(&p, pw, plain))?;
+    if let Some(name) = &cfg.password_env {
+        // 讀完就從自己的環境拿掉，之後啟動的子程序拿不到
+        std::env::remove_var(name);
+        eprintln!(
+            "warning: the keystore password comes from the environment; this key is not hardware-protected"
+        );
+    }
     Key::from_hex(&hex::encode(*k)).map_err(|e| e.to_string())
 }
 
@@ -211,8 +297,9 @@ fn init(args: &[String]) -> Result<(), String> {
         let k = Key::generate().map_err(|e| e.to_string())?;
         let secret = unhex(&k.to_hex())?;
         let addr = hex::decode(k.address().trim_start_matches("0x")).map_err(|e| e.to_string())?;
-        let pw = borg_keystore::Password::from_seal(password(&cfg, &base).as_deref())
-            .get(&format!("new key {}", p.display()))?;
+        let pw = with_password(&cfg, &base, |pw| {
+            pw.get(&format!("new key {}", p.display()))
+        })?;
         let v = borg_keystore::v3::encrypt(
             &secret,
             &addr,
@@ -369,23 +456,21 @@ fn run(args: &[String]) -> Result<(), String> {
     if let Some(e) = &cfg.reasoning_effort {
         backend = backend.with_reasoning_effort(e.clone());
     }
+    // 後端的金鑰（平台連線與就緒檢查用）：`[platform] backend_key` 或環境變數 `LOCUTUS_BACKEND_KEY`
+    let backend_key: Option<String> = cfg
+        .platform
+        .as_ref()
+        .and_then(|p| p.backend_key.clone())
+        .or_else(|| std::env::var("LOCUTUS_BACKEND_KEY").ok());
     let mut on_demand_ctl: Option<Arc<borg_locutus::ondemand::Control>> = None;
     let backend: Box<dyn borg_llm::pool::Locutus> = match &cfg.on_demand {
         None => Box::new(backend),
         Some(od) => {
-            let url = format!("{}/models", cfg.backend_url.trim_end_matches('/'));
-            let want = od.ready_match.clone();
-            let agent: ureq::Agent = ureq::Agent::config_builder()
-                .timeout_global(Some(Duration::from_secs(5)))
-                .build()
-                .into();
-            let probe: borg_locutus::ondemand::Probe = Box::new(move || {
-                let Ok(mut r) = agent.get(&url).call() else {
-                    return false;
-                };
-                let body = r.body_mut().read_to_string().unwrap_or_default();
-                want.as_deref().is_none_or(|w| body.contains(w))
-            });
+            let probe: borg_locutus::ondemand::Probe = Box::new(models_probe(
+                &cfg.backend_url,
+                od.ready_match.clone(),
+                backend_key.clone(),
+            ));
             let ctl = borg_locutus::ondemand::Control::new(
                 od.clone(),
                 probe,
@@ -551,9 +636,20 @@ fn run(args: &[String]) -> Result<(), String> {
     if cfg.announce.is_some() {
         println!("  endpoint  {}", endpoint(&cfg, &k)?);
     }
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let mut link_thread = None;
+    let mut grace = Duration::ZERO;
     if let Some(p) = &cfg.platform {
+        if p.wait_ready && cfg.on_demand.is_some() {
+            return Err(
+                "[platform] wait_ready cannot be used with [on_demand] (the backend is stopped while idle)"
+                    .into(),
+            );
+        }
+        grace = Duration::from_secs(p.stop_grace_s);
         let link = borg_locutus::link::LinkConfig {
             url: p.url.clone(),
+            hub: p.hub.clone(),
             models: vec![borg_locutus::link::ModelInfo {
                 id: cfg.model.clone(),
                 sha256: cfg.model_sha256.clone(),
@@ -565,12 +661,18 @@ fn run(args: &[String]) -> Result<(), String> {
             }],
             slots: p.slots.max(1),
             backend_url: cfg.backend_url.clone(),
-            backend_key: p
-                .backend_key
-                .clone()
-                .or_else(|| std::env::var("LOCUTUS_BACKEND_KEY").ok()),
+            backend_key: backend_key.clone(),
             timeout: Duration::from_secs(cfg.timeout_s.max(600)),
             agent: format!("locutusd/{}", env!("CARGO_PKG_VERSION")),
+            ready: p.wait_ready.then(|| {
+                Arc::new(models_probe(
+                    &cfg.backend_url,
+                    p.ready_match.clone(),
+                    backend_key.clone(),
+                )) as borg_locutus::link::Ready
+            }),
+            stop: stop.clone(),
+            grace,
         };
         let (srv, hub) = (server.clone(), p.url.clone());
         let on_usage: borg_locutus::link::OnUsage = Arc::new(move |i, o| {
@@ -578,17 +680,25 @@ fn run(args: &[String]) -> Result<(), String> {
                 s.meter_platform(&hub, i, o);
             }
         });
-        borg_locutus::link::spawn(
+        link_thread = Some(borg_locutus::link::spawn(
             link,
             k256::ecdsa::SigningKey::from_slice(&k.secret_bytes()).map_err(|e| e.to_string())?,
             on_demand_ctl.clone(),
             Some(on_usage),
-        );
+        ));
         println!("  platform  {} ({} slot(s))", p.url, p.slots.max(1));
     }
-    loop {
-        std::thread::park();
+    // 收到 SIGTERM／SIGINT：平台連線收尾（等進行中的請求最多 stop_grace_s 秒），然後結束
+    wait_for_signal()?;
+    eprintln!("locutusd: stopping");
+    stop.store(true, std::sync::atomic::Ordering::SeqCst);
+    if let Some(t) = link_thread {
+        let until = std::time::Instant::now() + grace + Duration::from_secs(5);
+        while !t.is_finished() && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(100));
+        }
     }
+    Ok(())
 }
 
 fn unhex(h: &str) -> Result<Vec<u8>, String> {

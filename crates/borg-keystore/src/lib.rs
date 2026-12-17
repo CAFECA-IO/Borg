@@ -108,7 +108,14 @@ pub enum Password<'a> {
     Sealed(&'a Path),
     /// Asked on the terminal.
     Prompt,
+    /// From the named environment variable: only for containers with no TPM and no terminal, and
+    /// only for keys that hold nothing on a chain (PLAN §11.5, the platform-only Locutus node).
+    /// The caller decides whether that applies.
+    Env(&'a str),
 }
+
+/// Shortest password accepted from an environment variable.
+pub const ENV_PASSWORD_MIN: usize = 16;
 
 impl Password<'_> {
     /// From an optional `--seal` file: the sealed password, or else the terminal.
@@ -119,6 +126,15 @@ impl Password<'_> {
     pub fn get(&self, what: &str) -> Result<Zeroizing<String>, String> {
         match self {
             Password::Sealed(p) => SealedPassword::open(p),
+            Password::Env(name) => {
+                let v = Zeroizing::new(std::env::var(name).unwrap_or_default());
+                if v.len() < ENV_PASSWORD_MIN {
+                    return Err(format!(
+                        "{what} is encrypted: set {name} to its password (at least {ENV_PASSWORD_MIN} characters)"
+                    ));
+                }
+                Ok(v)
+            }
             Password::Prompt => {
                 use std::io::IsTerminal;
                 if !std::io::stdin().is_terminal() {
@@ -214,6 +230,21 @@ pub fn is_keystore(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_password_from_the_environment_must_be_set_and_long_enough() {
+        let name = "BORG_KS_TEST_PASSWORD_ENV";
+        std::env::remove_var(name);
+        assert!(Password::Env(name).get("k").unwrap_err().contains(name));
+        std::env::set_var(name, "short");
+        assert!(Password::Env(name).get("k").is_err());
+        std::env::set_var(name, "0123456789abcdef0123");
+        assert_eq!(
+            &**Password::Env(name).get("k").unwrap(),
+            "0123456789abcdef0123"
+        );
+        std::env::remove_var(name);
+    }
 
     #[test]
     fn plaintext_is_for_dev_chains_only() {

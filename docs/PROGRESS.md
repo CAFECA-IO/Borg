@@ -2,7 +2,7 @@
 
 > **這份文件隨時更新**：完成一項工作、改變計畫、遇到阻礙或做了決定時，在同一個 commit 裡更新這裡。
 > 里程碑的驗收細節在 `docs/*-STATUS.md`，階段計畫在 `docs/PHASE-*-PLAN.md`。
-> 最後更新：2026-12-14
+> 最後更新：2026-12-15
 
 ## 1. 總覽
 
@@ -43,6 +43,18 @@
 
 | 日期 | 內容 | commit |
 |---|---|---|
+| 2026-12-17 | AIHub 計畫第 3 版（`docs/AIHUB-LOCUTUS-PLAN.md` §9）：節點映像改以 Strata 官方的 `ghcr.io/niko1221/strata:0.2.33-cuda13` 為基底；`qwen4-35b-a3b` 預設檔填入 Ultra、PLE-Q8_0、MTP 的檔案與 sha256（模型的 `sha256` 是 `8fad4007…596e`）；`locutusd` 降為使用者 `locutus`、後端以每次啟動的隨機金鑰保護、就緒檢查帶金鑰；`mock` 以啟動腳本重跑通過。主人決定不沿用之前的 `borg-locutus-strata`。**映像沒有建置過，Strata 的預設檔沒有在有 GPU 的機器上執行過** | 本次 |
+| 2026-12-16 | AIHub 計畫（主人決定三項，`docs/decisions/2026-12-16-locutus-keystore-password-env.md`；PLAN 0.74）：`borg-keystore` 的密碼來源加上環境變數，`locutusd` 的 `password_env` 只給沒有 `chain_url` 的節點、不接受明文金鑰；節點映像的檔案 `deploy/locutus/`（Dockerfile、啟動腳本、預設檔 `mock` 與 `qwen4-35b-a3b`、`examples/mock_backend.rs`）；規格寫入模型 `sha256` 的定義。`mock` 以啟動腳本在本機走完握手、三種格式、收據與 SIGTERM；**映像沒有建置過，Strata 的預設檔沒有執行過、檔案清單與 sha256 未填** | 本次 |
+| 2026-12-16 | AIHub 計畫第 1 期（§3 第 2–6 點）：`locutusd` 的平台連線加上 `wait_ready`（後端就緒才連線、停了就斷線）、SIGTERM 收尾（`stop_grace_s`）、取消後不再送訊框、Anthropic 格式的預設思考等級；修正回應超過 8 MiB 時收據的用量是 0。tokio 開 `signal`（`Cargo.lock` 多一個 `signal-hook-registry`）。`borg-locutus` 的 fmt、clippy、測試通過，其他 crate 未重跑；keystore 密碼來源等主人決定 | 本次 |
+| 2026-12-16 | 計畫：供應 AIHub 的 Locutus 節點映像（`docs/AIHUB-LOCUTUS-PLAN.md`，分 5 期，待主人決定 §6）；AIHub 的需求存在 `docs/reference/REF-aihub-locutus-requirements-2026-12-16.md`。可行、協定不用改；`locutusd` 要補 6 處（含現有的錯誤：回應超過 8 MiB 時收據的用量是 0）。只有計畫，尚未實作 | 本次 |
+| 2026-12-16 | 平台連線改為通用（主人決定，`docs/decisions/2026-12-16-platform-link-hub-check.md`）：規格、`LOCUTUS.md` §13.1、`L1-STATUS.md` 與 `borg-locutus` 的註解不再單指 sinobee.ai，規格 §5、§6 標為參考實作；協定 `borg-locutus-link/1` 的訊框不變。`locutusd` 只簽給自己設定的平台（`[platform] hub`，沒設定時是連線位址的主機名稱；名稱不符不簽）。`borg-locutus` 的 fmt、clippy、測試通過，其他 crate 未重跑 | 本次 |
+| 2026-12-15 | AIHub 自助開通的程式（`borg-bin::aihub`、`[[locutus]] provision = "aihub"`、`droned aihub`、`tests/aihub.rs`）；`HttpLocutus` 對不能放進標頭的 API 金鑰給明確的錯誤（評估時遇到）。**尚未編譯與測試**；儲值由主人代為處理 | 本次 |
+| 2026-12-15 | 主人決定：採用質押輪替、回覆 Caloud（`docs/spec/caloud-reply-from-borg.md`）、AIHub 自助開通。新增規格草稿 `docs/spec/aihub.md`、模型評估腳本 `scripts/eval/aihub-models.sh`（都還沒執行或實作）。發現 AIHub 的儲值在新鏈上不能用、最低儲值約 1,000 BOLT | 本次 |
+| 2026-12-15 | 計畫第 3 版（主人決定：接受一個驗證者一個專案、專屬 IP 共 4 個、Locutus 改用 AIHub 不架節點）：測試網分散席位建議以質押輪替、4 個 IP 先演練後正式；drone 的推論接 AIHub（`https://aihub.caloud.tw/v1`，現有的 HTTP Locutus 設定即可）；對協定的影響待主人確認（計畫 §6、§8） | 本次 |
+| 2026-12-15 | Caloud 回覆需求（`docs/reference/REF-caloud-reply-2026-12-15.md`）：不做跨 Runner 的內網、一個環境在同一台 Runner、專屬 IP 尚未啟用、最大的 GPU 16 GB。計畫改為第 2 版（`docs/CALOUD-NET-PLAN.md`）：一個節點一個專案、以專屬 IP 互連、創世檔提交進倉庫、`/healthz`、先停後啟；待主人決定 §8 | 本次 |
+| 2026-12-15 | 主人決定四項（`docs/decisions/2026-12-15-caloud-project.md`）：專案放 `deploy/net/<網路>`、測試網等 volume 搬遷、各節點獨立建立金鑰、p2p 對外走 Caloud 開埠。`node.sh` 的「一批節點」模式改成各節點在自己的 volume 產生金鑰、只交換公開資料；計畫與需求文件（第 2 版）同步修訂 | 本次 |
+| 2026-12-15 | 計畫：以 Caloud 的專案（不是 App）部署 BorgChain 網路（`docs/CALOUD-NET-PLAN.md`，分 5 期，待主人決定 §6）；給 Caloud 的需求文件（`docs/spec/caloud-requirements.md`，R1–R13） | 本次 |
+| 2026-12-15 | 架設網路的腳本與 README：`deploy/caloud/net.sh`（一次部署一批節點成為新網路；`node.sh` 的「一批節點」模式）、`deploy/caloud/join.sh`（一個節點加入指定網路）；`compose.yml` 的 `node` 帶入同一份 `node.sh`。只以假的執行檔測過，尚未實機驗證；分散到不同主機與從外部加入 Caloud 上的網路還做不到 | 本次 |
 | 2026-12-14 | 原生幣種的單位改為 BOLT（主人決定，`docs/decisions/2026-12-14-bolt-unit.md`）：README、總覽圖與瀏覽器畫面改寫；程式、參數、合約與命令列的名稱不變；設計文件與節點輸出尚未改，瀏覽器要下一版節點映像才生效 | 本次 |
 | 2026-12-13 | 測試網停止：.147、.149 重灌，3 個驗證者席位與平台、發行者、L1 的金鑰遺失（區塊 88,185）。主人決定驗證者全放 Caloud、換創世、重新產生平台與發行者金鑰（`docs/decisions/2026-12-13-caloud-validators.md`）；`node.sh` 的驗證者模式、`compose.yml`、`platform-keys.sh` 已備妥，**尚未部署** | 本次 |
 | 2026-12-11 | 測試網：三個驗證者換上 0011f44（配對第二步生效，`credentialVersion()` = 2）；Caloud 節點映像 c061 已備妥待推送 | 本次 |
@@ -136,12 +148,15 @@
 ## 4. 阻礙與待主人處理
 
 
+- Caloud 專案部署（2026-12-15）：測試網的 volume `chain3` 沒有備份，要請 Admin 手動備份金鑰與創世檔；專屬 IP（R3）尚未在正式環境啟用，多專案的網路與外部節點加入要等它；Qwen4-35B-A3B Ultra 在 Caloud 現有的 GPU（16 GB）放不下，主人決定改用 AIHub：登記的 Locutus 才有的功能（簽章、付款通道、稽核、前沿檢查）在測試網要先停用，Collective 模型要重新指定。
 - 測試網（2026-12-13）：三台實體機器的鏈已停，新鏈在 Caloud（驗證者全在 `node`）。要重做：信標發牌、金鑰託管、Collective 模型、平台指令 v1、`locutus.free`；Kernel 的 `sig::platform_root` 換成新的平台地址並重建 drone 映像；Caloud 的 4 隻 drone 換 volume 重新登記；L1 Locutus 與 sinobee.ai 的供應重建；節點映像換上 `0011f44` 之後的版本。
 - 主人是合約帳戶（2026-12-10）：協定的 `fund` 與附帶 nanite 的檢查已在測試網生效（0f326ee）；Caloud 的 drone 已換 c058（c055 起 drone 端 ERC-1271）；CAFECA 端要為主人在 BorgChain 建合約帳戶（與 CAFECA v2 計畫 I-1 衝突，由 CAFECA 決定範圍）並提供代送。
 - 經濟：上游 Boltchain 的出塊獎勵在 BorgChain 上仍有效（測試網每期 14,400 nanite 給驗證者）；主人決定測試網保留，主網前改為 CHAIN.md 的「驗證者分發行的 5%」。
 - 配對加入主人：CAFECA 要依 `docs/spec/pairing.md` 實作三個方法、配對頁與通知（P1'）；第二步 `claimOwner` 與第 2 版憑證已在三個驗證者生效（0011f44）；Caloud 的跟隨節點要換 c061 映像，換版前不要送 `claimOwner` 或第 2 版憑證。
 - Locutus 付款：drone 已改用模型的 tokenizer 重算（2026-12-10，c058），L1 的容許少付已調回 20%。還在用 c057 以前映像的 drone（例如主人自己電腦上的）會少付約一半，欠款超過 0.2 nanite 後被 L1 拒絕，要換新映像。
 - Locutus 付款：drone 的推論通道只押 1 nanite，只在啟動時補押金，而且只能從餘額補（成熟期預支只在開通道時用）；餘額 0 的 drone 用完 1 nanite 就停（約 60 次請求），剩下的預支用不到。要讓通道在執行中補押金，並決定預支怎麼分次使用。
+- AIHub 的 Locutus 節點（2026-12-16）：要主人做的：建置並推送 `borg-locutus:l001`、在 GitHub 把它設成 Public（`deploy/locutus/README.md`；需要主人的 GHCR 登入）。實測只在 `cafeca-aihub-001` 做（主人決定，2026-12-17），要等映像推送、AIHub 放進 compose 之後。與 AIHub 的需求不符的兩點（容器以 root 啟動、後端聽所有位址但有金鑰）要告訴 AIHub。Strata 在 40 GB 上限與 gVisor 內的行為都還沒實測。
+- 平台連線（2026-12-16）：新版 `locutusd` 會核對集線器的名稱。sinobee.ai 的集線器實際送出的 `hub` 還沒確認；重建供應 sinobee.ai 的節點時，名稱若不是 `sinobee.ai` 要在 `[platform]` 加 `hub`，否則連不上。
 - 測試網：.146、.149 的視覺 Locutus 隨重灌消失，尚未重建。L1 已是付費模式（引導 Locutus），Caloud 的 drone 以推論通道付費。
 - nanite 的尺度：再生費約為推論成本的 260 倍（2026-11-06 留下），待主人決定；思考津貼已確定維持 0.25。
 - 法務：Qwen3.8 授權能否用於商業服務；第三方 Locutus 營運者的隱私、分潤與稽核。

@@ -17,7 +17,7 @@
 | 鏈上登記 | `locutusd register`：`registerLocutus` ＋ `setModel`（端點是含 `/p2p/<節點 ID>` 的 multiaddr） | 開發鏈既有的 Registry 測試 |
 | droned 自動發現 | Registry 上的 libp2p 端點 → `P2pLocutus`（以登記的營運者地址驗證）；HTTP 端點照舊 | 編譯與既有的 devnet 測試 |
 | 交叉比對 2% | 池每 50 個步驟請求另送一個 Locutus 比對；不一致時兩者各記一次懷疑；Kernel 記錄 `CrossCheck` 事件與比對的推論費用 | `pool::crosschecks_compare_another_locutus_and_record_disagreement` |
-| 平台供應節點 | `[platform]`：節點以 WebSocket 主動連到平台（sinobee.ai）的 Locutus 集線器，以 EIP-191 簽 challenge 證明地址（平台只接受後台登錄的地址）；派來的 OpenAI／Anthropic 請求原樣交給後端、串流原樣送回，結束時送簽章收據（請求雜湊、模型、token）；可取消、自動重連；`listen = []` 時只供應平台。規格 `docs/spec/locutus-platform-link.md` | `tests/link.rs`（握手與 viem 產生的簽章相同、串流與 UTF-8 邊界、收據、取消、拒絕後重連、後端不通）；與 SinoBee.ai 的集線器實測（見下） |
+| 平台供應節點 | `[platform]`：節點以 WebSocket 主動連到平台的 Locutus 集線器（任何執行這個協定的平台，sinobee.ai 是第一個），以 EIP-191 簽 challenge 證明地址（平台只接受後台登錄的地址；集線器的名稱與 `[platform] hub` 或連線位址的主機名稱不符時不簽）；派來的 OpenAI／Anthropic 請求原樣交給後端、串流原樣送回，結束時送簽章收據（請求雜湊、模型、token）；可取消、自動重連；選用的 `wait_ready`（後端就緒才連線、停了就斷線）；收到 SIGTERM 時收尾（進行中的請求最多等 `stop_grace_s` 秒）；`listen = []` 時只供應平台。規格 `docs/spec/locutus-platform-link.md` | `tests/link.rs`（握手與 viem 產生的簽章相同、不簽別的集線器的 challenge、後端就緒才連線、收尾、超過 8 MiB 的串流的用量、兩種格式的預設思考等級、串流與 UTF-8 邊界、收據、取消、拒絕後重連、後端不通）；與 SinoBee.ai 的集線器實測（見下） |
 | 按需載入 | `[on_demand]`：有請求才以 `start` 啟動後端、等 `GET /models` 就緒；閒置 `idle_s` 秒（沒有進行中的請求，`activity_file` 也沒被寫）就以 `stop` 停止，釋出顯示記憶體 | `ondemand::tests`（啟動一次、閒置停止、再請求重啟；節點外的使用延後停止；一直不就緒是錯誤） |
 | 評估 | `borg-eval --p2p NAME=MULTIADDR@OPERATOR#MODEL`；`--vision` 也接受 p2p 端點；`--vision` 可以多個（依序）；每次重複一把 drone 金鑰（冪等重送以送出者區分）；`BORG_EVAL_KEY` 可列多把（白名單用） | `harness.rs` `factories_see_which_repeat_they_run_in` |
 

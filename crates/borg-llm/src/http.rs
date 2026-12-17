@@ -57,8 +57,9 @@ impl HttpLocutus {
         self
     }
 
+    /// 前後的空白與換行會去掉（從檔案或環境變數讀來的金鑰常帶換行）。
     pub fn with_api_key(mut self, key: impl Into<String>) -> HttpLocutus {
-        self.api_key = Some(key.into());
+        self.api_key = Some(key.into().trim().to_owned());
         self
     }
 
@@ -188,6 +189,14 @@ impl Locutus for HttpLocutus {
             .header("Content-Type", "application/json")
             .header("Idempotency-Key", &req.idem_key.to_hex());
         if let Some(k) = &self.api_key {
+            // HTTP 標頭只能放可見的 ASCII：範例裡的「…」、全形字元或夾在中間的空白都會讓請求送不出去
+            if k.is_empty() || !k.bytes().all(|b| b.is_ascii_graphic()) {
+                return Err(LocutusError::Rejected(
+                    "the API key is empty or has characters that cannot go in an HTTP header \
+                     (a placeholder such as \"sk-…\", a quote or a space?): check the key's environment variable"
+                        .into(),
+                ));
+            }
             r = r.header("Authorization", &format!("Bearer {k}"));
         }
         let mut resp = r.send(body.as_bytes()).map_err(|e| match e {

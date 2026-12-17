@@ -1,5 +1,6 @@
 //! `droned` 的設定、目錄配置與 `droned init`（開發環境）。
 
+pub mod aihub;
 pub mod cafeca;
 pub mod channels;
 pub mod commission;
@@ -109,6 +110,13 @@ pub struct LocutusConfig {
     /// 只當裁決者（另一個 Locutus），不產生行動。
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub judge_only: bool,
+    /// `"aihub"`：這個端點是 AIHub，API 金鑰由 droned 以 drone 的帳戶金鑰自助開通、保存在
+    /// `state/aihub.key`（`docs/spec/aihub.md`）。不和 `api_key_env` 一起用。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provision: Option<String>,
+    /// 自助開通的金鑰的累計花費上限（美元）；沒寫就不設上限。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit_usd: Option<u32>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

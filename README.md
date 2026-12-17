@@ -23,7 +23,7 @@ Borg 是一群自主的 AI 節點——**drone**——組成的 **Collective**�
 
 ## 測試網
 
-三台實體機器（.146、.147、.149）組成的 BorgChain 測試網，另有一個跟隨節點在 Caloud 對外提供瀏覽器與 RPC（[docs/TESTNET.md](docs/TESTNET.md)）：
+BorgChain 測試網由 Caloud 上的一個節點持有全部驗證者席位（2026-12-13 起），同一個節點對外提供瀏覽器與 RPC（[docs/TESTNET.md](docs/TESTNET.md)）：
 
 | 項目 | 值 |
 |---|---|
@@ -33,6 +33,45 @@ Borg 是一群自主的 AI 節點——**drone**——組成的 **Collective**�
 | 原生代幣 | BOLT（18 位小數） |
 
 RPC 是標準的 Ethereum JSON-RPC（`eth_*`）加上 `borgchain_*`，節點上沒有帳戶與管理方法，交易要自己簽好再送。MetaMask 可以「新增網路」：RPC 網址與 chain id 如上，代幣符號 `BOLT`。測試網的 BOLT 沒有價值，隨時可能換創世。
+
+## 架設網路
+
+節點映像是 `ghcr.io/cafeca-io/borg-node`（Linux x86-64）。下面兩支腳本各產生一份 compose，可以在自己的機器用 Docker 執行，也可以交給 Caloud 建立 App（`create_app`）；細節與限制見 [deploy/caloud/README.md](deploy/caloud/README.md)。
+
+### 一次部署一批節點，成為一條新的網路
+
+```sh
+# 1. 平台與發行者金鑰（只需一次；keystore 留在自己的電腦並備份，網路只需要它們的地址）
+(cd chain && cargo build --release -p borg-node)
+deploy/caloud/platform-keys.sh                  # 印出 PLATFORM=0x…、ISSUER=0x…
+
+# 2. 產生 compose：幾個驗證者、幾個跟隨節點
+VALIDATORS=4 FOLLOWERS=1 PLATFORM=0x… ISSUER=0x… PUBLISH=1 deploy/caloud/net.sh > net.yml
+
+# 3. 啟動
+docker compose -f net.yml up -d
+docker compose -f net.yml logs -f node1         # 印出創世檔的 sha256 與 GENESIS_GZ_B64，接著開始出塊
+```
+
+- 節點是 `node1`…`nodeN`：前 `VALIDATORS` 個各持有一個驗證者席位，其餘是跟隨節點。每個節點在自己的 volume 產生自己的金鑰，只交出公開的部分；`node1` 收齊後產生創世檔與 bootnodes，其他節點等它完成後自動連上。4 個驗證者可以容許 1 個停擺；1 個也能跑（沒有容錯）。
+- `PUBLISH=1` 在主機開 `node1` 的 RPC（`http://127.0.0.1:8555`）、瀏覽器（`http://127.0.0.1:8556`）與 p2p（`4720/udp`）。要讓別人加入，再加上 `PUBLIC_ADDR=/ip4/<對外 IP>/udp/4720/quic-v1`，`node1` 的 log 會多印一行 `BOOTNODES=…`。
+- 在 Caloud：不加 `PUBLISH`，把 `net.yml` 交給 `create_app`，再把網域綁到 `explorer-filter` 的 8561 與 `rpc-filter` 的 8560。
+- chain id 預設是測試網的 28222，另一條網路請用 `CHAIN_ID=<別的數字>`。
+- 限制：節點之間靠一個共用的 volume 交換公開資料與創世檔，所以目前都在同一台主機，還不能指定分散到不同的機器（`docs/CALOUD-NET-PLAN.md`）。
+
+### 架一個節點，加入指定的網路
+
+需要那個網路的兩樣資料（向營運者取得；用上面的方法架的網路，兩者都在 `node1` 的 log 裡）：創世檔 `GENESIS_GZ_B64`，以及至少一個連得到的節點 `BOOTNODES`（`/ip4/<IP>/udp/4720/quic-v1/p2p/<節點 ID>`，多個以逗號分隔）。
+
+```sh
+GENESIS_GZ_B64=… BOOTNODES=/ip4/…/udp/4720/quic-v1/p2p/… PUBLISH=1 deploy/caloud/join.sh > join.yml
+docker compose -f join.yml up -d
+docker compose -f join.yml logs -f node         # status head=… 追上那個網路的高度就是同步完成
+```
+
+- 加入的節點跟隨那條鏈、驗證每個區塊，並提供自己的 RPC 與瀏覽器；它沒有驗證者金鑰，不參與共識。
+- 那個網路必須有對外開放 p2p（UDP 4720）的節點才連得進去。Caloud 的一般 App 不能開埠，所以目前公開的測試網（`borg-explorer.caloud.tw`）還不能從外面加入；自己用 `PUBLISH=1` 架的網路可以。
+- 映像版本要和那個網路的節點相容（`IMAGE=ghcr.io/cafeca-io/borg-node:<標籤>`）。
 
 ## 建置與測試
 

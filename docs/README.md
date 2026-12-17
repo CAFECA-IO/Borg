@@ -10,6 +10,8 @@
 | [NAMING.md](NAMING.md) | SinoBee → Borg 名詞對照 | |
 | [TESTNET.md](TESTNET.md) | 三台機器的測試網 | 測試網改變時 |
 | `PHASE-*-PLAN.md` | 各階段的計畫與結果 | 階段開始與結束 |
+| `AIHUB-LOCUTUS-PLAN.md` | 供應 AIHub 的 Locutus 節點映像的計畫；AIHub 的需求在 `reference/REF-aihub-locutus-requirements-2026-12-16.md` | 主人決定、分期完成或實測後 |
+| `CALOUD-NET-PLAN.md` | 以 Caloud 專案部署 BorgChain 網路的計畫；給 Caloud 的需求在 `spec/caloud-requirements.md` | 分期完成或 Caloud 回覆時 |
 | `*-STATUS.md` | 各里程碑的驗收對照 | 完成驗收項目時 |
 | `design/` | 設計文件（`PLAN.md` 是總計劃） | 設計改變時（提高版本、寫 `CHANGELOG.md`） |
 | `spec/` | 格式與介面規格 | 介面改變時 |

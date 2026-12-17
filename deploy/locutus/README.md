@@ -1,0 +1,113 @@
+# 供應平台的 Locutus 節點映像
+
+> 2026-12-16 建立。計畫與現況：`docs/AIHUB-LOCUTUS-PLAN.md`；協定：`docs/spec/locutus-platform-link.md`。
+> **現況（2026-12-17）：`mock` 預設檔已在本機走完（握手、三種格式、收據、SIGTERM、降權、後端金鑰、下載與核對）。映像本身還沒建置過；`qwen4-35b-a3b` 預設檔的檔案清單與 sha256 已填，但沒有在有 GPU 的機器上執行過。**
+
+映像 `ghcr.io/cafeca-io/borg-locutus:<標籤>`（`l001` 起）以 Strata 官方的 CUDA 13 映像為基底（`ghcr.io/niko1221/strata:0.2.33-cuda13`，以摘要固定），加上 `locutusd`、測試用的假後端與啟動腳本。節點只供應一個平台：主動連到平台的集線器，不聽任何對外的埠，不接 BorgChain。
+
+## 環境變數
+
+| 變數 | 必填 | 說明 |
+|---|---|---|
+| `LOCUTUS_HUB` | 是 | 集線器位址，`ws://` 或 `wss://` |
+| `LOCUTUS_HUB_NAME` | 否 | 集線器自稱的名稱（challenge 的 `hub`）。不設的話是 `LOCUTUS_HUB` 的主機名稱；名稱不符時節點不簽、連不上 |
+| `LOCUTUS_MODEL` | 是 | 模型預設檔 id（`presets/` 的檔名）；不在清單或顯示記憶體不夠時啟動失敗，不自動降級 |
+| `LOCUTUS_KEYSTORE_PASSWORD` | 是 | 節點金鑰 keystore 的密碼，至少 16 個字元。用平台的加密變數注入；只交給 `locutusd`，後端拿不到 |
+| `LOCUTUS_SLOTS` | 否 | 同時處理的請求數，預設 2（後端的並行槽位與 hello 的 `slots`） |
+| `LOCUTUS_CONTEXT` | 否 | 每個槽位的上下文長度，預設 262144 |
+| `LOCUTUS_VRAM_MB` | 否 | 顯示記憶體上限；沒設定時用 `CALOUD_GPU_MEMORY_MB`，都沒有就用整張卡 |
+| `LOCUTUS_REASONING` | 否 | 請求沒指定時的預設思考等級：`none`、`low`、`medium`、`high`，預設 `low` |
+| `LOCUTUS_TIMEOUT_S` | 否 | 單一請求上限，預設 1800 |
+| `LOCUTUS_STOP_GRACE_S` | 否 | 收到 SIGTERM 後等進行中的請求幾秒，預設 30；容器的停止寬限要比它長 |
+
+## compose 要設的
+
+Strata 的要求（它的 Docker 說明）：
+
+```yaml
+    ulimits: { memlock: -1 }     # 引擎會鎖定大量記憶體
+    shm_size: 2g
+    stop_grace_period: 3m        # 卸載模型要時間；要比 LOCUTUS_STOP_GRACE_S 加兩分鐘長
+    # 不要設記憶體上限：引擎依主機的記憶體規劃，會載入數十 GB
+```
+
+主機的 NVIDIA 驅動要 580 以上。
+
+## 資料（`/data`，具名 volume）
+
+- `node/`：`key.json`（節點金鑰，v3 keystore）、`meter.json`（用量）、`locutus.toml`（每次啟動由變數重新產生）。
+- `models/<預設檔>/`：權重。
+- `Strata-data/`、`state/` 等：Strata 自己的資料（準備好的模型包、設定）。
+
+容器以 root 啟動：Strata 的映像需要 root 才能用 GPU 裝置與鎖定記憶體。`locutusd` 由啟動腳本降為使用者 `locutus`（uid 10001），`node/` 歸它；後端拿不到 keystore 的密碼。後端在容器內聽所有位址，由每次啟動隨機產生的金鑰保護，只有後端與 `locutusd` 知道。
+
+- 第一次啟動自動產生金鑰；每次啟動在 log 印出 `locutus: node 0x…`，管理者把這個地址登錄到平台後臺。
+- **volume 遺失等於換一個地址，要重新登錄。** 備份只需要 `node/key.json`：它是加密的，可以直接複製出來保存；還原時放回 `/data/node/key.json`，並用同一個 `LOCUTUS_KEYSTORE_PASSWORD`。密碼換了就打不開。
+- 權重已在 volume 時不重新下載；每次啟動都核對 sha256，不符就不啟動。
+
+## 模型的 `sha256`（hello 與收據裡的 `model_sha256`）
+
+檔案清單的雜湊：每個檔案一行 `<檔名> <sha256>`（一個空白、小寫十六進位、行尾換行），依檔名的位元組順序排序，整份文字的 sha256。啟動時 log 會印出來。沒有檔案的預設檔（`mock`）是預設檔 id 的 sha256。
+
+## 預設檔
+
+| id | 後端 | 狀態 |
+|---|---|---|
+| `mock` | 映像內的假後端（`examples/mock_backend.rs`），不需要 GPU、不下載 | 可用：給平台測試集線器 |
+| `qwen4-35b-a3b` | Strata 的 Ultra 檔 | 檔案與 sha256 已固定；**沒有在有 GPU 的機器上執行過** |
+
+`qwen4-35b-a3b` 的檔案（Hugging Face `strata-engine/Qwen4-35B-A3B-Strata`，固定在版本 `7075570a`，合計約 50.2 GB）：
+
+| 檔案 | 大小 | sha256 |
+|---|---|---|
+| `Qwen4-35B-A3B-Ultra.strata` | 28.08 GB | `63c6473c4e561457590e9b209ad6b0366011a60fdec12f6d74781e2bb2205438` |
+| `Qwen4-35B-A3B-PLE-Q8_0.gguf`（n-gram 嵌入表，放主機記憶體） | 21.76 GB | `d40e5a44c5859d1a9c215c219feb1108d212898f8f3b74565703e3147d7bbf56` |
+| `Qwen4-35B-A3B-MTP.strata`（草稿層） | 0.38 GB | `a88c15d27b271bb379ff03755c49bea761d5c17ec55ddb0b3ef36e1a3eebcbc2` |
+
+這份清單的雜湊，也就是節點宣告的模型 `sha256`：`8fad4007831dc25c77bdb328873213bee0217c2f0cf89ec2b79c6c75e327596e`。
+
+新增模型：加一個 `presets/<id>.sh`（檔案清單、最低顯示記憶體、最大上下文、`preset_start`），出新標籤。
+
+檔案清單的寫法：`PRESET_FILES` 每行「檔名 sha256 網址」。還不知道 sha256 時先寫 `TODO`，以 `LOCUTUS_PIN=1` 啟動一次會印出算好的幾行；貼回去之前要和來源公布的 sha256 對過。
+
+## 用 `mock` 測集線器
+
+```yaml
+services:
+  locutus:
+    image: ghcr.io/cafeca-io/borg-locutus:l001
+    environment:
+      LOCUTUS_HUB: ws://gateway:8080/locutus/link
+      LOCUTUS_HUB_NAME: aihub.caloud.tw      # 集線器自稱的名稱；和位址的主機名稱相同時可以不寫
+      LOCUTUS_MODEL: mock
+      LOCUTUS_KEYSTORE_PASSWORD: ${LOCUTUS_KEYSTORE_PASSWORD}
+    volumes:
+      - locutus:/data
+volumes:
+  locutus:
+```
+
+假後端回固定的內容：一般對話、串流、有 `tools` 時的工具呼叫、有 `response_format` 時的 JSON、Anthropic 格式，都帶 `usage`。`MOCK_DELAY_MS` 調大可以測取消。
+
+## 建映像
+
+```sh
+cargo zigbuild --release --target x86_64-unknown-linux-gnu.2.31 -p borg-locutus --bin locutusd --example mock_backend
+cp target/x86_64-unknown-linux-gnu/release/locutusd deploy/locutus/
+cp target/x86_64-unknown-linux-gnu/release/examples/mock_backend deploy/locutus/mock-backend
+cd deploy/locutus
+docker login ghcr.io          # GitHub 帳號，權杖要有 write:packages
+./build-push.sh l001
+```
+
+- 推送後到 GitHub 的 Packages 把 `borg-locutus` 設成 Public，Caloud 才拉得到。
+- 換 Strata 的版本：`STRATA_IMAGE=ghcr.io/niko1221/strata:<版本>-cuda13@sha256:<摘要> ./build-push.sh <新標籤>`，並重跑驗收。
+
+## 還沒驗證的
+
+- 映像的建置（基底映像裡有沒有 `curl`、`setpriv`、`useradd`；Dockerfile 假設有 `tini` 與 `/opt/strata/entrypoint.sh`，這兩個來自 Strata 的 Dockerfile）。
+- `MODEL_PATH` 指到我們下載的資料夾時，Strata 是否還要另外下載東西（例如 tokenizer）。
+- 顯示記憶體上限：以 `STRATA_SET` 的 `vram-reserve-mib` 傳給引擎，是否生效、40 GB 下的實際用量；`LOCUTUS_STRATA_SET` 可以不重建映像就補設定。
+- `CONTEXT` 是每個槽位還是合計；閒置時是否會卸載模型。
+- gVisor 內的 `nvidia-smi`、`memlock`、root。
+- 對真的 Strata：串流的 `usage`、思考 token 的計法、Anthropic 格式的預設思考等級。

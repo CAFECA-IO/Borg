@@ -1,5 +1,5 @@
 //! 平台連線（`borg-locutus-link/1`，`docs/spec/locutus-platform-link.md`）：讓 Locutus 節點成為平台
-//! （https://sinobee.ai）模型轉接的供應節點。
+//! 模型轉接的供應節點。平台是任何執行這個協定的集線器（sinobee.ai 是第一個）。
 //!
 //! 節點主動以 WebSocket 連到平台的集線器並保持連線，所以不用開對外的埠。集線器派來的請求是 OpenAI／Anthropic
 //! 格式的原文，節點原樣交給自己的後端（例如 Strata），串流原樣送回，結束時附上簽章的收據。
@@ -50,10 +50,15 @@ pub struct ModelInfo {
     pub reasoning_effort: Option<String>,
 }
 
-#[derive(Clone, Debug)]
+/// 後端是否就緒（`GET {backend_url}/models`；測試時換成假的）。
+pub type Ready = Arc<dyn Fn() -> bool + Send + Sync>;
+
+#[derive(Clone)]
 pub struct LinkConfig {
-    /// 集線器的位址，例如 `wss://sinobee.ai/locutus/link`。
+    /// 集線器的位址，由平台公布，例如 `wss://<平台>/locutus/link`。
     pub url: String,
+    /// 預期的集線器名稱（challenge 的 `hub`）；`None` 時是 `url` 的主機名稱。
+    pub hub: Option<String>,
     pub models: Vec<ModelInfo>,
     pub slots: usize,
     /// 後端的 OpenAI 相容根位址，例如 `http://127.0.0.1:8080/v1`。
@@ -63,10 +68,32 @@ pub struct LinkConfig {
     /// 單一請求的上限（含串流）。
     pub timeout: Duration,
     pub agent: String,
+    /// 有設定時，後端就緒才連集線器；連線中連續 [`READY_MISSES`] 次檢查不到就斷線，就緒後再連。
+    pub ready: Option<Ready>,
+    /// 設為 true 時收尾：不再接新的請求，等進行中的請求最多 `grace`，然後關閉連線、不再重連。
+    pub stop: Arc<AtomicBool>,
+    pub grace: Duration,
 }
+
+/// 連線中連續幾次檢查不到後端才算停了（後端忙碌時單次檢查可能逾時）。
+pub const READY_MISSES: u32 = 3;
+/// 就緒檢查的間隔。
+const READY_POLL: Duration = Duration::from_secs(2);
+/// 連線中多久看一次後端與收尾的狀態。
+const TICK: Duration = Duration::from_millis(250);
 
 /// 用量回報給呼叫端（寫進節點的計量）。
 pub type OnUsage = Arc<dyn Fn(u64, u64) + Send + Sync>;
+
+/// 預期的集線器名稱：設定的 `hub`，沒設定時是 `url` 的主機名稱（不含埠）。
+pub fn expected_hub(cfg: &LinkConfig) -> Option<String> {
+    cfg.hub.clone().or_else(|| {
+        cfg.url
+            .parse::<tokio_tungstenite::tungstenite::http::Uri>()
+            .ok()
+            .and_then(|u| u.host().map(str::to_owned))
+    })
+}
 
 /// hello 簽署的文字。
 pub fn hello_message(hub: &str, nonce: &str, address: &str, ts: u64) -> String {
@@ -103,40 +130,102 @@ fn now_s() -> u64 {
 /// 從後端的回應文字找出用量：非串流的 `usage`，或串流中最後一個帶用量的事件。
 /// OpenAI：`prompt_tokens`／`completion_tokens`；Anthropic：`input_tokens`（含快取）／`output_tokens`。
 pub fn usage_of(text: &str) -> (u64, u64) {
-    let mut out = (0, 0);
-    let mut take = |v: &Value| {
-        let u = v
-            .get("usage")
-            .or_else(|| v.get("message").and_then(|m| m.get("usage")));
-        let Some(u) = u else { return };
-        let n = |k: &str| u.get(k).and_then(Value::as_u64);
-        if let Some(p) = n("prompt_tokens") {
-            out.0 = p;
+    let mut s = UsageScan::default();
+    s.feed(text);
+    s.finish()
+}
+
+/// 邊讀邊找用量：串流的用量在最後一個事件，回應再長也不能漏掉。
+/// 逐行看 SSE 的 `data:`；整份是一個 JSON（非串流）時在結束時解析，只保留前 [`UsageScan::WHOLE`] 位元組。
+#[derive(Default)]
+pub struct UsageScan {
+    whole: String,
+    whole_cut: bool,
+    line: String,
+    line_cut: bool,
+    out: (u64, u64),
+}
+
+impl UsageScan {
+    /// 非串流回應最多保留多少來解析；單行超過這個長度也放棄那一行。
+    const WHOLE: usize = 8 << 20;
+
+    pub fn feed(&mut self, chunk: &str) {
+        if !self.whole_cut {
+            if self.whole.len() + chunk.len() <= Self::WHOLE {
+                self.whole.push_str(chunk);
+            } else {
+                self.whole_cut = true;
+                self.whole = String::new();
+            }
         }
-        if let Some(o) = n("completion_tokens") {
-            out.1 = o;
+        let mut rest = chunk;
+        while let Some(i) = rest.find('\n') {
+            if !self.line_cut {
+                self.line.push_str(&rest[..i]);
+                let line = std::mem::take(&mut self.line);
+                self.take_line(&line);
+            }
+            self.line.clear();
+            self.line_cut = false;
+            rest = &rest[i + 1..];
         }
-        if let Some(i) = n("input_tokens") {
-            out.0 = i
-                + n("cache_read_input_tokens").unwrap_or(0)
-                + n("cache_creation_input_tokens").unwrap_or(0);
-        }
-        if let Some(o) = n("output_tokens") {
-            out.1 = o;
-        }
-    };
-    if let Ok(v) = serde_json::from_str::<Value>(text) {
-        take(&v);
-        return out;
-    }
-    for line in text.lines() {
-        if let Some(d) = line.strip_prefix("data:") {
-            if let Ok(v) = serde_json::from_str::<Value>(d.trim()) {
-                take(&v);
+        if !self.line_cut {
+            if self.line.len() + rest.len() <= Self::WHOLE {
+                self.line.push_str(rest);
+            } else {
+                self.line_cut = true;
+                self.line.clear();
             }
         }
     }
-    out
+
+    fn take_line(&mut self, line: &str) {
+        let Some(d) = line.strip_prefix("data:") else {
+            return;
+        };
+        if !d.contains("usage") {
+            return;
+        }
+        if let Ok(v) = serde_json::from_str::<Value>(d.trim()) {
+            take_usage(&v, &mut self.out);
+        }
+    }
+
+    pub fn finish(mut self) -> (u64, u64) {
+        if !self.whole_cut {
+            if let Ok(v) = serde_json::from_str::<Value>(&self.whole) {
+                let mut out = (0, 0);
+                take_usage(&v, &mut out);
+                return out;
+            }
+        }
+        let line = std::mem::take(&mut self.line);
+        self.take_line(&line);
+        self.out
+    }
+}
+
+fn take_usage(v: &Value, out: &mut (u64, u64)) {
+    let u = v
+        .get("usage")
+        .or_else(|| v.get("message").and_then(|m| m.get("usage")));
+    let Some(u) = u else { return };
+    let n = |k: &str| u.get(k).and_then(Value::as_u64);
+    if let Some(p) = n("prompt_tokens") {
+        out.0 = p;
+    }
+    if let Some(o) = n("completion_tokens") {
+        out.1 = o;
+    }
+    if let Some(i) = n("input_tokens") {
+        out.0 = i
+            + n("cache_read_input_tokens").unwrap_or(0)
+            + n("cache_creation_input_tokens").unwrap_or(0);
+    }
+    if let Some(o) = n("output_tokens") {
+        out.1 = o;
+    }
 }
 
 /// 一個進行中的請求。
@@ -154,12 +243,13 @@ impl Jobs {
     }
 }
 
-/// 連線一次直到斷線（回傳原因）。
+/// 連線一次直到斷線（回傳原因）。`Ok` 只在收尾完成時回傳。`down` 是後端連續檢查不到的旗標。
 async fn session(
     cfg: &LinkConfig,
     key: &SigningKey,
     ctl: Option<Arc<Control>>,
     on_usage: Option<OnUsage>,
+    down: &AtomicBool,
 ) -> Result<(), String> {
     let (ws, _) = tokio_tungstenite::connect_async(cfg.url.as_str())
         .await
@@ -182,6 +272,13 @@ async fn session(
         ch["hub"].as_str().unwrap_or("").to_owned(),
         ch["nonce"].as_str().unwrap_or("").to_owned(),
     );
+    // 只簽給設定的平台。別的平台轉來的 challenge 不簽，否則對方能拿這個簽章冒充節點去那個平台接單。
+    let want = expected_hub(cfg).ok_or_else(|| format!("no host name in {}", cfg.url))?;
+    if !hub.eq_ignore_ascii_case(&want) {
+        return Err(format!(
+            "the hub calls itself {hub:?}, expected {want:?}; not signing (set [platform] hub if that is the platform's name)"
+        ));
+    }
     let ts = now_s();
     let sig = personal_sign(key, &hello_message(&hub, &nonce, &address, ts));
     let hello = json!({
@@ -212,14 +309,47 @@ async fn session(
     // 2. 派單：工作執行緒經 `out` 送訊框，連線在這裡寫出
     let (out_tx, mut out_rx) = mpsc::unbounded_channel::<String>();
     let jobs = Arc::new(Jobs::default());
+    let mut tick = tokio::time::interval(TICK);
+    let mut last_frame = tokio::time::Instant::now();
+    // 收尾：`Some(期限)` 之後不接新的請求
+    let mut draining: Option<tokio::time::Instant> = None;
     loop {
         tokio::select! {
-            msg = tokio::time::timeout(IDLE, rx.next()) => {
+            _ = tick.tick() => {
+                if last_frame.elapsed() > IDLE {
+                    return Err("hub silent for 60 s".into());
+                }
+                if down.load(Ordering::SeqCst) {
+                    return Err("backend stopped".into());
+                }
+                if draining.is_none() && cfg.stop.load(Ordering::SeqCst) {
+                    eprintln!("locutusd: stopping; {} request(s) in flight", jobs.len());
+                    draining = Some(tokio::time::Instant::now() + cfg.grace);
+                }
+                if let Some(deadline) = draining {
+                    let late = tokio::time::Instant::now() >= deadline;
+                    if late {
+                        // 逾時：停掉剩下的請求，各回一個 fail（工作執行緒看到取消後不再送訊框）
+                        let left: Vec<String> = jobs.0.lock().map(|mut m| {
+                            m.drain().map(|(id, j)| { j.cancel.store(true, Ordering::SeqCst); id }).collect()
+                        }).unwrap_or_default();
+                        for id in left {
+                            let f = json!({"t":"fail","id":id,"status":503,"message":"node shutting down"});
+                            let _ = tx.send(Message::text(f.to_string())).await;
+                        }
+                    }
+                    if late || (jobs.len() == 0 && out_rx.is_empty()) {
+                        let _ = tx.send(Message::Close(None)).await;
+                        return Ok(());
+                    }
+                }
+            }
+            msg = rx.next() => {
+                last_frame = tokio::time::Instant::now();
                 let msg = match msg {
-                    Err(_) => return Err("hub silent for 60 s".into()),
-                    Ok(None) => return Err("hub closed the link".into()),
-                    Ok(Some(Err(e))) => return Err(e.to_string()),
-                    Ok(Some(Ok(m))) => m,
+                    None => return Err("hub closed the link".into()),
+                    Some(Err(e)) => return Err(e.to_string()),
+                    Some(Ok(m)) => m,
                 };
                 let text = match msg {
                     Message::Text(t) => t.to_string(),
@@ -228,6 +358,11 @@ async fn session(
                 };
                 let Ok(v) = serde_json::from_str::<Value>(&text) else { continue };
                 match v["t"].as_str() {
+                    Some("job") if draining.is_some() => {
+                        if let Some(id) = v["id"].as_str() {
+                            fail(&out_tx, id, 503, "node shutting down");
+                        }
+                    }
                     Some("job") => start_job(cfg, key, &v, &jobs, &out_tx, ctl.clone(), on_usage.clone()),
                     Some("cancel") => {
                         if let Some(id) = v["id"].as_str() {
@@ -348,7 +483,9 @@ fn run_job(
         c.done();
     }
     if let Err(e) = result {
-        fail(out, id, 502, &e);
+        if !cancel.load(Ordering::SeqCst) {
+            fail(out, id, 502, &e);
+        }
     }
 }
 
@@ -373,10 +510,7 @@ fn forward(
     // 平台用宣告的 id；後端的模型名稱不同時改寫，請求沒指定思考程度時加上節點的預設
     // （收據的請求雜湊仍是收到的原文）
     let rename = !info.backend.is_empty() && info.backend != info.id;
-    let effort = info
-        .reasoning_effort
-        .as_ref()
-        .filter(|_| path == "chat/completions");
+    let effort = info.reasoning_effort.as_ref();
     let rewritten;
     let body_out = if rename || effort.is_some() {
         let mut v: Value = serde_json::from_str(body).map_err(|e| e.to_string())?;
@@ -384,9 +518,7 @@ fn forward(
             v["model"] = Value::String(info.backend.clone());
         }
         if let Some(e) = effort {
-            if v.get("reasoning_effort").is_none() && v.get("reasoning").is_none() {
-                v["reasoning_effort"] = Value::String(e.clone());
-            }
+            default_effort(&mut v, path, e);
         }
         rewritten = v.to_string();
         rewritten.as_str()
@@ -407,18 +539,26 @@ fn forward(
         .and_then(|v| v.to_str().ok())
         .unwrap_or("application/json")
         .to_owned();
+    // 取消之後不再送這個 id 的訊框（已經交給連線的除外）
+    let cancelled = || cancel.load(Ordering::SeqCst);
+    if cancelled() {
+        return Ok(());
+    }
     let _ = out.send(json!({"t":"head","id":id,"status":status,"type":ctype}).to_string());
     let mut reader = resp.into_body().into_reader();
     let mut buf = [0u8; 16 * 1024];
     let mut pending: Vec<u8> = Vec::new();
-    let mut all = String::new();
+    let mut scan = UsageScan::default();
     loop {
-        if cancel.load(Ordering::SeqCst) {
+        if cancelled() {
             return Ok(()); // 集線器取消：不送 end
         }
         let n = reader.read(&mut buf).map_err(|e| e.to_string())?;
         if n == 0 {
             break;
+        }
+        if cancelled() {
+            return Ok(());
         }
         pending.extend_from_slice(&buf[..n]);
         // 只送完整的 UTF-8，跨讀取邊界的多位元組字留到下一次
@@ -429,18 +569,17 @@ fn forward(
         if valid > 0 {
             let chunk = String::from_utf8_lossy(&pending[..valid]).into_owned();
             pending.drain(..valid);
-            if all.len() < 8 << 20 {
-                all.push_str(&chunk);
-            }
+            scan.feed(&chunk);
             let _ = out.send(json!({"t":"data","id":id,"chunk":chunk}).to_string());
         }
     }
     if !pending.is_empty() {
         let chunk = String::from_utf8_lossy(&pending).into_owned();
-        all.push_str(&chunk);
+        scan.feed(&chunk);
         let _ = out.send(json!({"t":"data","id":id,"chunk":chunk}).to_string());
     }
-    let (prompt, output) = if status < 300 { usage_of(&all) } else { (0, 0) };
+    let usage = scan.finish();
+    let (prompt, output) = if status < 300 { usage } else { (0, 0) };
     if let Some(f) = on_usage {
         f(prompt, output);
     }
@@ -462,11 +601,51 @@ fn forward(
         "id": id, "request": request, "model": info.id, "model_sha256": info.sha256,
         "prompt": prompt, "output": output, "address": address, "sig": sig,
     });
+    if cancelled() {
+        return Ok(());
+    }
     let _ = out.send(json!({"t":"end","id":id,"receipt":receipt}).to_string());
     Ok(())
 }
 
-/// 在背景保持連線：斷線後 1、2、4… 秒（最多 60 秒）重連。永不返回。
+/// 請求沒有指定思考程度時，加上節點的預設（`none`、`low`、`medium`、`high`）。
+/// OpenAI 格式是 `reasoning_effort`；Anthropic 格式是 `output_config.effort`，`none` 是 `thinking: disabled`
+/// （Strata 的 `/v1/messages` 接受的寫法）。
+pub fn default_effort(v: &mut Value, path: &str, effort: &str) {
+    if path == "messages" {
+        let has_effort = v
+            .get("output_config")
+            .and_then(|o| o.get("effort"))
+            .is_some();
+        if v.get("thinking").is_some() || has_effort {
+            return;
+        }
+        if effort == "none" {
+            v["thinking"] = json!({"type": "disabled"});
+        } else {
+            if !v.get("output_config").is_some_and(Value::is_object) {
+                v["output_config"] = json!({});
+            }
+            v["output_config"]["effort"] = Value::String(effort.to_owned());
+        }
+    } else if v.get("reasoning_effort").is_none() && v.get("reasoning").is_none() {
+        v["reasoning_effort"] = Value::String(effort.to_owned());
+    }
+}
+
+/// 等 `d`，收尾旗標設了就提早回來（回傳是否該停）。
+fn pause(stop: &AtomicBool, d: Duration) -> bool {
+    let until = std::time::Instant::now() + d;
+    while std::time::Instant::now() < until {
+        if stop.load(Ordering::SeqCst) {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(100).min(d));
+    }
+    stop.load(Ordering::SeqCst)
+}
+
+/// 在背景保持連線：斷線後 1、2、4… 秒（最多 60 秒）重連。`cfg.stop` 設了之後收尾並返回。
 pub fn spawn(
     cfg: LinkConfig,
     key: SigningKey,
@@ -478,18 +657,55 @@ pub fn spawn(
             .enable_all()
             .build()
             .expect("tokio runtime");
+        // 後端的看門狗：連線中連續檢查不到就設 `down`，連線看到後斷線
+        let down = Arc::new(AtomicBool::new(false));
+        if let Some(ready) = cfg.ready.clone() {
+            let (down, stop) = (down.clone(), cfg.stop.clone());
+            std::thread::spawn(move || {
+                let mut misses = 0u32;
+                while !pause(&stop, READY_POLL) {
+                    misses = if ready() { 0 } else { misses + 1 };
+                    down.store(misses >= READY_MISSES, Ordering::SeqCst);
+                }
+            });
+        }
         let mut wait = 1u64;
+        let mut waiting = false;
         loop {
+            if cfg.stop.load(Ordering::SeqCst) {
+                return;
+            }
+            // 後端就緒才連集線器（載入中不宣告可用）
+            if let Some(ready) = &cfg.ready {
+                if !ready() {
+                    if !waiting {
+                        eprintln!("locutusd: platform link: waiting for the backend");
+                        waiting = true;
+                    }
+                    pause(&cfg.stop, READY_POLL);
+                    continue;
+                }
+                if waiting {
+                    eprintln!("locutusd: backend ready");
+                }
+                waiting = false;
+                down.store(false, Ordering::SeqCst);
+            }
             let started = std::time::Instant::now();
-            let r = rt.block_on(session(&cfg, &key, ctl.clone(), on_usage.clone()));
-            if let Err(e) = r {
-                eprintln!("locutusd: platform link: {e}; retrying in {wait} s");
+            match rt.block_on(session(&cfg, &key, ctl.clone(), on_usage.clone(), &down)) {
+                Ok(()) => {
+                    eprintln!("locutusd: platform link closed");
+                    return;
+                }
+                Err(e) => eprintln!("locutusd: platform link: {e}; retrying in {wait} s"),
             }
             // 連線維持過一段時間才算恢復正常，退避重新從 1 秒開始
             if started.elapsed() > Duration::from_secs(120) {
                 wait = 1;
             }
-            std::thread::sleep(Duration::from_secs(wait));
+            if pause(&cfg.stop, Duration::from_secs(wait)) {
+                return;
+            }
             wait = (wait * 2).min(60);
         }
     })

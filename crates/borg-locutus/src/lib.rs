@@ -5,7 +5,7 @@
 //!   `borg_llm::pool::Locutus`（例如接 Strata 或 llama.cpp 的 OpenAI 相容端點）。
 //! - [`p2p`]：libp2p 傳輸。
 //! - [`client`]：drone 端的 `P2pLocutus`。
-//! - [`link`]：平台連線，讓節點成為平台（sinobee.ai）模型轉接的供應節點。
+//! - [`link`]：平台連線，讓節點成為平台模型轉接的供應節點。
 //! - `locutusd`：節點執行檔（`init`、`register`、`run`）。
 
 pub mod audit;

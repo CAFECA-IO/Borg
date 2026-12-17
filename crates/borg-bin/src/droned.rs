@@ -31,6 +31,7 @@ usage:
               [--chain devnet --chain-url URL [--credential 0xSIG --nullifier 0x…]]   (testnet: issuer-signed credential)
               [--cafeca https://cafeca.io/api/borg/drone]   (talk with the owner through CAFECA)
   droned cafeca <URL>|off [--config FILE]                   (an initialized drone: talk with the owner through CAFECA)
+  droned aihub [--config FILE]                              (the drone's AIHub key, its cap and balance; opens a key if needed)
   droned pair --chain-url URL [--root DIR] [--owner 0xADDR] [--url URL] [--label NAME] [--no-qr] [--confirm]
                                                             (join an owner: they approve, or scan the QR code;
                                                              an initialized ownerless drone claims the owner:
@@ -67,6 +68,7 @@ fn main() -> ExitCode {
         Some("cafeca") => cmd_cafeca(&args[1..]),
         Some("pair") => cmd_pair(&args[1..]),
         Some("id") => cmd_id(&args[1..]),
+        Some("aihub") => cmd_aihub(&args[1..]),
         Some("key") => {
             let root = flag(&args[1..], "--root")
                 .map(PathBuf::from)
@@ -192,6 +194,8 @@ fn cmd_init(args: &[String]) -> Result<(), String> {
             vision: false,
             operator: None,
             judge_only: false,
+            provision: None,
+            limit_usd: None,
         }),
         _ => None,
     };
@@ -598,6 +602,32 @@ fn drone_key(root: &std::path::Path) -> Result<Key, String> {
     Ok(k)
 }
 
+/// `droned aihub [--config FILE]`: the drone's AIHub key (opening one if needed), its cap and balance.
+fn cmd_aihub(args: &[String]) -> Result<(), String> {
+    let cfg = DronedConfig::load(&config_path(args))?;
+    let l = cfg
+        .locutus
+        .iter()
+        .find(|l| l.provision.as_deref() == Some("aihub"))
+        .ok_or("no [[locutus]] with provision = \"aihub\" in the configuration")?;
+    let (k, new) = borg_bin::aihub::ensure_key(
+        &l.url,
+        &drone_key(&cfg.root)?,
+        &cfg.root.join("state").join("aihub.key"),
+        l.limit_usd,
+    )
+    .map_err(|e| e.to_string())?;
+    let info = borg_bin::aihub::Client::new(&l.url)
+        .key_info(&k)
+        .map_err(|e| e.to_string())?;
+    let usd = |v: Option<f64>| v.map_or("none".to_owned(), |v| format!("{v:.2} USD"));
+    println!("account {}", info.account);
+    println!("key     {}{}", info.prefix, if new { " (new)" } else { "" });
+    println!("limit   {}", usd(info.limit_usd));
+    println!("balance {}", usd(info.balance_usd));
+    Ok(())
+}
+
 fn cmd_id(args: &[String]) -> Result<(), String> {
     let cfg = DronedConfig::load(&config_path(args))?;
     let key = drone_key(&cfg.root)?;
@@ -919,10 +949,41 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
         if let Some(e) = &l.reasoning_effort {
             h = h.with_reasoning_effort(e.clone());
         }
-        if let Some(env) = &l.api_key_env {
-            if let Ok(k) = std::env::var(env) {
-                pool.vault.add(env.clone(), k.clone());
+        match l.provision.as_deref() {
+            // AIHub：以 drone 的帳戶金鑰自助開通 API 金鑰（docs/spec/aihub.md）
+            Some("aihub") => {
+                if l.api_key_env.is_some() {
+                    return Err(format!(
+                        "locutus {}: provision and api_key_env cannot both be set",
+                        l.id
+                    ));
+                }
+                let (k, new) = borg_bin::aihub::ensure_key(
+                    &l.url,
+                    &drone_key(&cfg.root)?,
+                    &cfg.root.join("state").join("aihub.key"),
+                    l.limit_usd,
+                )
+                .map_err(|e| format!("locutus {}: {e}", l.id))?;
+                if new {
+                    eprintln!("droned: Locutus {}: opened an AIHub key for this drone", l.id);
+                }
+                pool.vault.add("AIHUB_API_KEY", k.clone());
                 h = h.with_api_key(k);
+            }
+            Some(other) => {
+                return Err(format!(
+                    "locutus {}: unknown provision '{other}' (expected aihub)",
+                    l.id
+                ))
+            }
+            None => {
+                if let Some(env) = &l.api_key_env {
+                    if let Ok(k) = std::env::var(env) {
+                        pool.vault.add(env.clone(), k.clone());
+                        h = h.with_api_key(k);
+                    }
+                }
             }
         }
         pool.add(Box::new(h), None);

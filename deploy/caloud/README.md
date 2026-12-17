@@ -80,3 +80,10 @@ docker run -it --name my-drone --restart unless-stopped -v my-drone:/data \
    drone 以自己的金鑰到 CAFECA 取主人的訊息、回覆（`docs/decisions/2026-12-10-cafeca-inbox.md`），不必對外開放網址。
    經公開 RPC 時，RPC 前的過濾擋掉少數節點功能（例如代管資料塊）；要完整功能請自己跑 `borg-node` 並把 `CHAIN_URL` 指向它。
 
+## 一批節點與加入網路（2026-12-15）
+
+- `net.sh`：產生一次架起一批節點的 compose（`VALIDATORS`、`FOLLOWERS`、`PLATFORM`、`ISSUER`…，說明在檔頭）。節點用 `node/node.sh` 的「一批節點」模式：每個節點在自己的 volume 產生金鑰（BLS、帳戶、p2p 身分；主人決定 2026-12-15 各節點獨立建立金鑰），把公開的部分寫到共用 volume `net` 的 `pub/<i>`；`node1`（`NET_INIT=1`）等全部到齊後產生創世檔與 bootnodes（`/dns4/node<i>/udp/4720/quic-v1/p2p/<ID>`），其他節點等 `net/ready` 出現後啟動。
+- `join.sh`：產生加入指定網路的跟隨節點的 compose（`GENESIS_GZ_B64`、`BOOTNODES`）。
+- 兩者都把這個目錄的 `node/node.sh` 與 `rpc-filter/filter.py` 帶進 compose（映像裡的腳本可能比較舊），所以公開的 `c054` 映像就能用。
+- **還沒實機驗證**：腳本只以假的 `borg-chain` 測過流程與參數。多個驗證者容器之間以服務名稱（`/dns4/…`）互連、4 個節點各持一席的共識，要第一次實際啟動才知道。
+- 限制：一批節點靠共用的 volume 交換公開資料，所以在同一個 App、同一台主機；Caloud 的一般 App 不能開 p2p 的埠，所以架在 Caloud 的網路目前無法從外面加入（需要平台提供開埠或跨主機網路，或節點改用能經 HTTPS 入口的 WebSocket 傳輸）。驗證者以質押加入既有網路的流程還沒有命令列。

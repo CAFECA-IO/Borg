@@ -1,10 +1,10 @@
-//! 平台連線的現場探針：扮演集線器（只用於測試，不是正式的集線器；正式的在 SinoBee.ai `scripts/locutus-hub.ts`）。
+//! 平台連線的現場探針：扮演集線器（只用於測試，不是正式的集線器；正式的集線器由各平台實作，參考實作在 SinoBee.ai `scripts/locutus-hub.ts`）。
 //!
 //! 在節點的機器上執行：等一個節點連上、驗證它的 hello，然後派送幾個請求，印出回應與收據的檢查結果。
 //!
 //!     cargo run --release --example link_probe -- 127.0.0.1:18026 <模型 id>
 //!
-//! 節點的 locutus.toml：`[platform] url = "ws://127.0.0.1:18026/link"`。
+//! 節點的 locutus.toml：`[platform] url = "ws://127.0.0.1:18026/link"`、`hub = "probe"`（探針自稱 `probe`）。
 
 use borg_locutus::link::{hello_message, receipt_message};
 use borg_locutus::proto::personal_recover;

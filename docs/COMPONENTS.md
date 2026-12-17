@@ -36,6 +36,7 @@
 | 合約帳戶的簽章（ERC-1271：有角色的合約地址以 `isValidSignature` 驗） | `auth::verify_with`、`ContractSignatures`、`Server::set_contract_signatures`、`Key::sign_as`；droned 的鏈上查詢 `erc1271::ChainSignatures` | `borg-rpc`、`borg-bin` |
 | 主人的參考合約帳戶（Passkey、工作階段金鑰、代送 `execute`） | `BorgOwnerAccount` | `chain/contracts/src/BorgOwnerAccount.sol` |
 | 經 CAFECA 與主人對話（簽章長輪詢、訊息→主人任務、回覆、警戒） | `cafeca::run`、`cafeca::step`、`cafeca::Client`；簽章 `auth::message_in`、`Key::sign_in` | `borg-bin::cafeca`、`borg-rpc` |
+| drone 向 AIHub 自助開通 API 金鑰（EIP-4361 登入、金鑰檔、餘額） | `aihub::ensure_key`、`aihub::provision`、`aihub::Client`（`borg-bin`）；簽章 `borg_locutus::proto::personal_sign` | `borg-bin::aihub`、`borg-locutus` |
 | 解析模型的行動 | `ModelAction`、`action_schema` | `borg-mind::action` |
 | 經驗條目（試用、升級、期限、重測、上下文段落） | `experience::Entry`、`context_section` | `borg-mind::experience` |
 | 上下文預算：token 估算、標頭截斷、歷史壓縮、找出用過的工具 | `context::Budget`、`estimate_tokens`、`fit_header`、`compress_history`、`tools_used`、`clip_middle` | `borg-mind::context` |
@@ -97,7 +98,7 @@
 | 學習議程的建立、練習與評分 | `Kernel::create_learning_agenda`、`learning_agendas`、`practice_history` | `borg-kernel::learning` |
 | 修改基因組（修正閘門）、修改後的判斷與退回、失敗的重現 | `Kernel::apply_change`、`review_changes`、`reproduce_failures` | `borg-kernel::gate`、`failure` |
 | 決策紀錄（從日誌推導）、錯誤的出現紀錄、提案 | `Kernel::decision_log`、`occurrences`、`proposals` | `borg-kernel::decisions`、`lessons` |
-| 金鑰保存：TPM 封存密碼、v3 keystore、載入金鑰（正式鏈拒絕明文）、行程保護 | `SealedPassword`、`Sealed`、`v3::encrypt`／`decrypt`、`load_secret`、`Password`、`allow_plaintext`、`harden_process`、`write_new_private` | `borg-keystore`（鏈的 workspace 以路徑使用） |
+| 金鑰保存：TPM 封存密碼、v3 keystore、載入金鑰（正式鏈拒絕明文）、行程保護；密碼來源 `Password`：TPM 封存、終端機、環境變數（只給不接鏈的 Locutus 節點，PLAN §11.5） | `SealedPassword`、`Sealed`、`v3::encrypt`／`decrypt`、`load_secret`、`Password`、`allow_plaintext`、`harden_process`、`write_new_private` | `borg-keystore`（鏈的 workspace 以路徑使用） |
 | 工具發布、安裝、勘誤 | `toolpkg::publish`／`install`／`check_errata` | `borg-bin` |
 
 ## 2. 鏈（`chain/`）

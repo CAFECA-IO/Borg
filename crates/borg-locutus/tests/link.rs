@@ -7,7 +7,7 @@ use k256::ecdsa::SigningKey;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio_tungstenite::tungstenite::Message;
@@ -20,6 +20,7 @@ const VIEM_SIG: &str = "0xe09cd565ce33333abf11e4226d416831fbc0830a25dd0fcb03decb
 fn hello_signature_matches_viem() {
     let key = SigningKey::from_slice(&hex::decode(HARDHAT0).unwrap()).unwrap();
     let addr = "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266";
+    // 簽章是以這個集線器名稱產生的固定向量，名稱不能換
     let msg = hello_message("sinobee.ai", "00ff", addr, 1793700000);
     assert_eq!(personal_sign(&key, &msg), VIEM_SIG);
     assert_eq!(personal_recover(&msg, VIEM_SIG).unwrap(), addr);
@@ -37,6 +38,59 @@ fn usage_is_read_from_plain_and_streamed_answers() {
     let anth = "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":5,\"cache_read_input_tokens\":10,\"output_tokens\":1}}}\n\nevent: message_delta\ndata: {\"type\":\"message_delta\",\"usage\":{\"output_tokens\":9}}\n\n";
     assert_eq!(link::usage_of(anth), (15, 9));
     assert_eq!(link::usage_of("not json"), (0, 0));
+}
+
+#[test]
+fn usage_at_the_end_of_a_very_long_stream_is_found() {
+    // 超過 8 MiB 的串流，用量在最後一個事件；分段的邊界落在行的中間
+    let event = "data: {\"choices\":[{\"delta\":{\"content\":\"好\"}}]}\n\n";
+    let mut text = event.repeat((9 << 20) / event.len() + 1);
+    text.push_str("data: {\"choices\":[],\"usage\":{\"prompt_tokens\":21,\"completion_tokens\":65536}}\n\ndata: [DONE]\n\n");
+    assert_eq!(link::usage_of(&text), (21, 65536));
+    let mut scan = link::UsageScan::default();
+    let mut rest = text.as_str();
+    while !rest.is_empty() {
+        let mut cut = rest.len().min(16 * 1024 + 7);
+        while !rest.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        scan.feed(&rest[..cut]);
+        rest = &rest[cut..];
+    }
+    assert_eq!(scan.finish(), (21, 65536));
+}
+
+#[test]
+fn the_default_reasoning_effort_is_added_in_each_format_only_when_the_request_has_none() {
+    let effort = |path: &str, body: Value, e: &str| {
+        let mut v = body;
+        link::default_effort(&mut v, path, e);
+        v
+    };
+    assert_eq!(
+        effort("chat/completions", json!({"model":"m"}), "low")["reasoning_effort"],
+        "low"
+    );
+    assert_eq!(
+        effort(
+            "chat/completions",
+            json!({"reasoning_effort":"high"}),
+            "low"
+        )["reasoning_effort"],
+        "high"
+    );
+    // Anthropic 格式：output_config.effort；none 是關閉思考；請求自己指定時不動
+    let v = effort("messages", json!({"output_config":{"format":"x"}}), "low");
+    assert_eq!(v["output_config"], json!({"format":"x","effort":"low"}));
+    assert!(v.get("reasoning_effort").is_none());
+    assert_eq!(
+        effort("messages", json!({}), "none")["thinking"],
+        json!({"type":"disabled"})
+    );
+    let own = json!({"thinking":{"type":"enabled","budget_tokens":2048}});
+    assert_eq!(effort("messages", own.clone(), "low"), own);
+    let own = json!({"output_config":{"effort":"high"}});
+    assert_eq!(effort("messages", own.clone(), "none"), own);
 }
 
 /// 假的後端：每個連線回一段 SSE；`slow` 時每個 chunk 間隔 200 ms（給取消測試用）。回傳收到的請求本文。
@@ -115,12 +169,16 @@ fn model() -> ModelInfo {
 fn cfg(url: String, backend_url: String) -> LinkConfig {
     LinkConfig {
         url,
+        hub: Some("hub.test".into()),
         models: vec![model()],
         slots: 1,
         backend_url,
         backend_key: None,
         timeout: Duration::from_secs(30),
         agent: "locutusd/test".into(),
+        ready: None,
+        stop: Arc::new(AtomicBool::new(false)),
+        grace: Duration::from_secs(10),
     }
 }
 
@@ -298,6 +356,189 @@ async fn a_cancelled_job_stops_reading_the_backend_and_sends_no_receipt() {
     }
     // 節點停止讀取並關閉連線，後端寫不出去
     assert!(closed.load(Ordering::SeqCst) >= 1, "backend kept streaming");
+}
+
+#[test]
+fn the_expected_hub_is_the_configured_name_or_the_host_of_the_url() {
+    let mut c = cfg(
+        "wss://platform.example:8443/locutus/link".into(),
+        String::new(),
+    );
+    assert_eq!(link::expected_hub(&c).as_deref(), Some("hub.test"));
+    c.hub = None;
+    assert_eq!(link::expected_hub(&c).as_deref(), Some("platform.example"));
+    c.url = "ws://127.0.0.1:10026/link".into();
+    assert_eq!(link::expected_hub(&c).as_deref(), Some("127.0.0.1"));
+    c.url = "not a url".into();
+    assert_eq!(link::expected_hub(&c), None);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_node_does_not_sign_a_challenge_for_another_hub() {
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("ws://{}/link", l.local_addr().unwrap());
+    link::spawn(
+        cfg(url, "http://127.0.0.1:9/v1".into()),
+        SigningKey::from_slice(&[9u8; 32]).unwrap(),
+        None,
+        None,
+    );
+    // 第一次：轉來別的平台的 challenge。節點不簽，直接斷線
+    let (s, _) = l.accept().await.unwrap();
+    let mut ws = tokio_tungstenite::accept_async(s).await.unwrap();
+    send(
+        &mut ws,
+        json!({"t":"challenge","v":1,"nonce":"9a9a","hub":"other.test"}),
+    )
+    .await;
+    let next = tokio::time::timeout(Duration::from_secs(5), ws.next())
+        .await
+        .expect("node dropped the link");
+    assert!(
+        !matches!(next, Some(Ok(Message::Text(_)))),
+        "node answered a challenge for another hub: {next:?}"
+    );
+    drop(ws);
+    // 重連後名稱相符，照常簽 hello
+    let (_ws, hello) = tokio::time::timeout(Duration::from_secs(5), accept(&l))
+        .await
+        .expect("node reconnected");
+    assert_eq!(hello["t"], "hello");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_node_links_only_while_its_backend_is_ready() {
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("ws://{}/link", l.local_addr().unwrap());
+    let up = Arc::new(AtomicBool::new(false));
+    let mut c = cfg(url, "http://127.0.0.1:9/v1".into());
+    let u2 = up.clone();
+    c.ready = Some(Arc::new(move || u2.load(Ordering::SeqCst)));
+    link::spawn(c, SigningKey::from_slice(&[9u8; 32]).unwrap(), None, None);
+    // 後端還在載入：不連集線器
+    assert!(
+        tokio::time::timeout(Duration::from_millis(1500), l.accept())
+            .await
+            .is_err(),
+        "node linked before its backend was ready"
+    );
+    // 就緒後連上
+    up.store(true, Ordering::SeqCst);
+    let (mut ws, hello) = tokio::time::timeout(Duration::from_secs(5), accept(&l))
+        .await
+        .expect("node linked once ready");
+    assert_eq!(hello["t"], "hello");
+    send(&mut ws, json!({"t":"welcome","label":"n"})).await;
+    // 後端停了：連續幾次檢查不到之後斷線，而且不再連回來
+    up.store(false, Ordering::SeqCst);
+    let closed = tokio::time::timeout(Duration::from_secs(12), async {
+        loop {
+            match ws.next().await {
+                None | Some(Err(_)) | Some(Ok(Message::Close(_))) => break,
+                _ => {}
+            }
+        }
+    })
+    .await;
+    assert!(closed.is_ok(), "node stayed linked with its backend down");
+    assert!(
+        tokio::time::timeout(Duration::from_millis(1500), l.accept())
+            .await
+            .is_err(),
+        "node relinked with its backend down"
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_stopping_node_finishes_its_job_refuses_new_ones_and_closes() {
+    let (backend_url, _, _) = backend(true);
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("ws://{}/link", l.local_addr().unwrap());
+    let c = cfg(url, backend_url);
+    let stop = c.stop.clone();
+    let t = link::spawn(c, SigningKey::from_slice(&[8u8; 32]).unwrap(), None, None);
+    let (mut ws, _) = accept(&l).await;
+    send(&mut ws, json!({"t":"welcome","label":"n"})).await;
+    let body = json!({"model":"qwen-test","stream":true,"messages":[]}).to_string();
+    send(
+        &mut ws,
+        json!({"t":"job","id":"s1","path":"chat/completions","body":body}),
+    )
+    .await;
+    assert_eq!(recv(&mut ws).await["t"], "head");
+    stop.store(true, Ordering::SeqCst);
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    send(
+        &mut ws,
+        json!({"t":"job","id":"s2","path":"chat/completions","body":body}),
+    )
+    .await;
+    // 新的請求被拒絕；進行中的照常結束並附收據；然後節點關閉連線
+    let (mut refused, mut ended) = (false, false);
+    loop {
+        let m = tokio::time::timeout(Duration::from_secs(10), ws.next())
+            .await
+            .expect("frame in time");
+        let Some(Ok(Message::Text(t))) = m else { break };
+        let v: Value = serde_json::from_str(&t).unwrap();
+        match (v["t"].as_str(), v["id"].as_str()) {
+            (Some("fail"), Some("s2")) => {
+                assert_eq!(v["status"], 503);
+                refused = true;
+            }
+            (Some("end"), Some("s1")) => {
+                assert_eq!(v["receipt"]["output"], 4);
+                ended = true;
+            }
+            (Some("fail"), Some("s1")) => panic!("the job in flight was failed: {v}"),
+            _ => {}
+        }
+    }
+    assert!(refused && ended, "refused {refused}, ended {ended}");
+    // 不再重連，背景執行緒結束
+    let done = tokio::time::Instant::now() + Duration::from_secs(3);
+    while !t.is_finished() && tokio::time::Instant::now() < done {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(t.is_finished(), "the link thread kept running after stop");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_stopping_node_fails_what_is_left_when_the_grace_runs_out() {
+    let (backend_url, _, _) = backend(true);
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("ws://{}/link", l.local_addr().unwrap());
+    let mut c = cfg(url, backend_url);
+    c.grace = Duration::from_millis(100);
+    let stop = c.stop.clone();
+    link::spawn(c, SigningKey::from_slice(&[8u8; 32]).unwrap(), None, None);
+    let (mut ws, _) = accept(&l).await;
+    send(&mut ws, json!({"t":"welcome","label":"n"})).await;
+    let body = json!({"model":"qwen-test","stream":true,"messages":[]}).to_string();
+    send(
+        &mut ws,
+        json!({"t":"job","id":"g1","path":"chat/completions","body":body}),
+    )
+    .await;
+    assert_eq!(recv(&mut ws).await["t"], "head");
+    stop.store(true, Ordering::SeqCst);
+    let mut failed = false;
+    loop {
+        let m = tokio::time::timeout(Duration::from_secs(5), ws.next())
+            .await
+            .expect("frame in time");
+        let Some(Ok(Message::Text(t))) = m else { break };
+        let v: Value = serde_json::from_str(&t).unwrap();
+        assert_ne!(v["t"], "end", "a receipt after the grace ran out");
+        if v["t"] == "fail" {
+            assert_eq!(
+                (v["id"].as_str(), v["status"].as_u64()),
+                (Some("g1"), Some(503))
+            );
+            failed = true;
+        }
+    }
+    assert!(failed, "no fail for the job that was cut off");
 }
 
 #[tokio::test(flavor = "current_thread")]
