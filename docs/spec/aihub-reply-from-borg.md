@@ -6,7 +6,7 @@
 
 ## 1. 映像
 
-- `ghcr.io/cafeca-io/borg-locutus:l001`（linux/amd64）。以 Strata 官方的 `ghcr.io/niko1221/strata:0.2.33-cuda13` 為基底，加上 `locutusd`、啟動腳本與測試用的假後端。
+- `ghcr.io/cafeca-io/borg-locutus:l002`（linux/amd64；`l001` 的健康檢查要等模型載入完成，第一次下載時部署會逾時，請不要用）。以 Strata 官方的 `ghcr.io/niko1221/strata:0.2.33-cuda13` 為基底，加上 `locutusd`、啟動腳本與測試用的假後端。
 - 協定不變。`locutusd` 這一版多了：後端就緒才連線、SIGTERM 收尾、取消後不再送訊框、集線器名稱的檢查（§3）。
 
 ## 2. 與需求不同的地方
@@ -41,7 +41,7 @@
 
 ## 4. 對需求 §5 六題的回覆
 
-1. **映像名稱、標籤、時間**：`ghcr.io/cafeca-io/borg-locutus:l001`，已推送。
+1. **映像名稱、標籤、時間**：`ghcr.io/cafeca-io/borg-locutus:l002`。
 2. **keystore 密碼的來源**（R5）：環境變數 `LOCUTUS_KEYSTORE_PASSWORD`。這是 Borg PLAN §11.5 的例外，只給不接 BorgChain 的節點（`docs/decisions/2026-12-16-locutus-keystore-password-env.md`）。
    - 第一次啟動自動產生金鑰；每次啟動 log 有一行 `locutus: node 0x…`，把這個地址登錄到後臺。
    - 備份：volume 裡的 `node/key.json`。它是加密的，可以直接複製保存；還原時放回原位，並用同一個密碼。volume 遺失又沒有備份，就是換一個地址。
@@ -72,7 +72,7 @@
 ## 6. 建議的啟動順序
 
 1. 先以 `LOCUTUS_MODEL=mock` 啟動：確認集線器、`LOCUTUS_HUB_NAME`、後臺登錄的地址、派單與收據。
-2. 換成 `qwen4-35b-a3b`（同一個 volume，地址不變）。第一次要下載約 50 GB，下載與載入期間容器是 `starting`，節點不連集線器。
+2. 換成 `qwen4-35b-a3b`（同一個 volume，地址不變）。第一次要下載約 50 GB。下載與載入期間健康檢查仍是 healthy（它只表示流程還活著），節點不連集線器；載入完成時 log 有一行 `locutus: backend ready`，節點才連上。就緒請看後臺的節點連線，不要看健康檢查。
 
 ## 7. 請 AIHub 在實測時回報
 

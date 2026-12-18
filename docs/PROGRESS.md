@@ -43,6 +43,7 @@
 
 | 日期 | 內容 | commit |
 |---|---|---|
+| 2026-12-18 | 節點映像的健康檢查改為存活檢查（主人要求）：下載權重與載入模型期間也回報 healthy，避免部署等待逾時；後端或 `locutusd` 結束才 unhealthy；就緒改看 log 的 `locutus: backend ready` 與節點是否連上集線器。`entry.sh`、`healthcheck.sh`、`Dockerfile`（start-period 30 秒）、`build-push.sh` 預設標籤 `l002`。以啟動腳本測過各階段（下載中、載入中、就緒、後端被殺）；**`l002` 還沒建置** | 本次 |
 | 2026-12-17 | 映像 `l001` 已設成 Public（匿名拉得到，摘要 `sha256:8ab3587b…99f9`）。主人在自己的 Mac 以 Docker 跑 `mock`（amd64 模擬）：`link_probe` 收到 hello、簽章正確，OpenAI 串流與非串流、Anthropic 串流三個請求的收據都正確。健康檢查與 `docker stop` 還沒回報 | 本次 |
 | 2026-12-17 | 主人建置並推送 `ghcr.io/cafeca-io/borg-locutus:l001`（推送當下匿名還拉不到，要在 GitHub 的 Packages 設成 Public）；給 AIHub 的回覆草稿 `docs/spec/aihub-reply-from-borg.md`（待主人確認） | 本次 |
 | 2026-12-17 | AIHub 計畫第 3 版（`docs/AIHUB-LOCUTUS-PLAN.md` §9）：節點映像改以 Strata 官方的 `ghcr.io/niko1221/strata:0.2.33-cuda13` 為基底；`qwen4-35b-a3b` 預設檔填入 Ultra、PLE-Q8_0、MTP 的檔案與 sha256（模型的 `sha256` 是 `8fad4007…596e`）；`locutusd` 降為使用者 `locutus`、後端以每次啟動的隨機金鑰保護、就緒檢查帶金鑰；`mock` 以啟動腳本重跑通過。主人決定不沿用之前的 `borg-locutus-strata`。**映像沒有建置過，Strata 的預設檔沒有在有 GPU 的機器上執行過** | 本次 |
@@ -157,7 +158,7 @@
 - 配對加入主人：CAFECA 要依 `docs/spec/pairing.md` 實作三個方法、配對頁與通知（P1'）；第二步 `claimOwner` 與第 2 版憑證已在三個驗證者生效（0011f44）；Caloud 的跟隨節點要換 c061 映像，換版前不要送 `claimOwner` 或第 2 版憑證。
 - Locutus 付款：drone 已改用模型的 tokenizer 重算（2026-12-10，c058），L1 的容許少付已調回 20%。還在用 c057 以前映像的 drone（例如主人自己電腦上的）會少付約一半，欠款超過 0.2 nanite 後被 L1 拒絕，要換新映像。
 - Locutus 付款：drone 的推論通道只押 1 nanite，只在啟動時補押金，而且只能從餘額補（成熟期預支只在開通道時用）；餘額 0 的 drone 用完 1 nanite 就停（約 60 次請求），剩下的預支用不到。要讓通道在執行中補押金，並決定預支怎麼分次使用。
-- AIHub 的 Locutus 節點（2026-12-16）：映像 `borg-locutus:l001` 已推送並公開，`mock` 在主人的 Mac 以 Docker 走通；要主人做的：確認給 AIHub 的回覆（`docs/spec/aihub-reply-from-borg.md`）後交給 AIHub。實測只在 `cafeca-aihub-001` 做（主人決定，2026-12-17），要等映像推送、AIHub 放進 compose 之後。與 AIHub 的需求不符的兩點（容器以 root 啟動、後端聽所有位址但有金鑰）要告訴 AIHub。Strata 在 40 GB 上限與 gVisor 內的行為都還沒實測。
+- AIHub 的 Locutus 節點（2026-12-16）：映像 `borg-locutus:l001` 已推送並公開，`mock` 在主人的 Mac 以 Docker 走通；健康檢查改過之後要主人重新建置並推送 `l002`（AIHub 用 `l002`）。要主人做的：確認給 AIHub 的回覆（`docs/spec/aihub-reply-from-borg.md`）後交給 AIHub。實測只在 `cafeca-aihub-001` 做（主人決定，2026-12-17），要等映像推送、AIHub 放進 compose 之後。與 AIHub 的需求不符的兩點（容器以 root 啟動、後端聽所有位址但有金鑰）要告訴 AIHub。Strata 在 40 GB 上限與 gVisor 內的行為都還沒實測。
 - 平台連線（2026-12-16）：新版 `locutusd` 會核對集線器的名稱。sinobee.ai 的集線器實際送出的 `hub` 還沒確認；重建供應 sinobee.ai 的節點時，名稱若不是 `sinobee.ai` 要在 `[platform]` 加 `hub`，否則連不上。
 - 測試網：.146、.149 的視覺 Locutus 隨重灌消失，尚未重建。L1 已是付費模式（引導 Locutus），Caloud 的 drone 以推論通道付費。
 - nanite 的尺度：再生費約為推論成本的 260 倍（2026-11-06 留下），待主人決定；思考津貼已確定維持 0.25。

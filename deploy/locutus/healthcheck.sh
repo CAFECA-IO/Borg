@@ -1,4 +1,10 @@
 #!/bin/sh
-# 就緒：後端回應 /v1/models（帶這次啟動的金鑰），而且 locutusd 還在。
-curl -fs -m 5 -o /dev/null -H "Authorization: Bearer $(cat /tmp/backend.key 2>/dev/null)" http://127.0.0.1:8080/v1/models || exit 1
-kill -0 "$(cat /tmp/locutusd.pid 2>/dev/null)" 2>/dev/null
+# 存活檢查：下載權重與載入模型期間也回報正常，部署不會因為等待逾時而失敗。流程壞了才不正常。
+# 這不是就緒判斷：節點在後端就緒之後才連集線器，log 這時有一行 "locutus: backend ready"。
+case "$(cat /tmp/locutus.phase 2>/dev/null)" in
+  setup) exit 0 ;;   # 核對設定、下載與核對權重、產生金鑰
+  run)               # 後端與 locutusd 都還在（後端可能還在載入模型）
+    kill -0 "$(cat /tmp/backend.pid 2>/dev/null)" 2>/dev/null \
+      && kill -0 "$(cat /tmp/locutusd.pid 2>/dev/null)" 2>/dev/null ;;
+  *) exit 1 ;;
+esac

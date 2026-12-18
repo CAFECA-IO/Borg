@@ -20,6 +20,16 @@
 | `LOCUTUS_TIMEOUT_S` | 否 | 單一請求上限，預設 1800 |
 | `LOCUTUS_STOP_GRACE_S` | 否 | 收到 SIGTERM 後等進行中的請求幾秒，預設 30；容器的停止寬限要比它長 |
 
+## 健康檢查
+
+映像的 `HEALTHCHECK` 是**存活檢查**，不是就緒判斷（`l002` 起）：
+
+- 下載權重、核對 sha256、產生金鑰、載入模型期間都回報 healthy，部署不會因為等待逾時而失敗。
+- 只有流程壞了才 unhealthy：啟動腳本沒在跑，或後端、`locutusd` 其中一個結束了（這時容器也會自己以非 0 結束）。
+- 就緒要看別的：後端就緒時 log 有一行 `locutus: backend ready`，節點這時才連集線器；平台後臺看到節點連線就是就緒。
+
+`l001` 的健康檢查要等模型載入完成才 healthy（最多等 2 小時），第一次下載約 50 GB 時部署會等到逾時。
+
 ## compose 要設的
 
 Strata 的要求（它的 Docker 說明）：
@@ -75,7 +85,7 @@ Strata 的要求（它的 Docker 說明）：
 ```yaml
 services:
   locutus:
-    image: ghcr.io/cafeca-io/borg-locutus:l001
+    image: ghcr.io/cafeca-io/borg-locutus:l002
     environment:
       LOCUTUS_HUB: ws://gateway:8080/locutus/link
       LOCUTUS_HUB_NAME: aihub.caloud.tw      # 集線器自稱的名稱；和位址的主機名稱相同時可以不寫
@@ -97,7 +107,7 @@ cp target/x86_64-unknown-linux-gnu/release/locutusd deploy/locutus/
 cp target/x86_64-unknown-linux-gnu/release/examples/mock_backend deploy/locutus/mock-backend
 cd deploy/locutus
 docker login ghcr.io          # GitHub 帳號，權杖要有 write:packages
-./build-push.sh l001
+./build-push.sh l002
 ```
 
 - 推送後到 GitHub 的 Packages 把 `borg-locutus` 設成 Public，Caloud 才拉得到。

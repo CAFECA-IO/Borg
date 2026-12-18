@@ -12,7 +12,8 @@ COPY presets /opt/locutus/presets
 RUN chmod +x /usr/local/bin/locutusd /usr/local/bin/mock-backend /opt/locutus/entry.sh /opt/locutus/healthcheck.sh \
   && useradd --uid 10001 --create-home locutus
 VOLUME /data
-HEALTHCHECK --interval=30s --timeout=10s --start-period=2h --retries=3 CMD ["/opt/locutus/healthcheck.sh"]
+# 存活檢查：下載與載入期間也是 healthy（healthcheck.sh）；就緒看節點有沒有連上集線器
+HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 CMD ["/opt/locutus/healthcheck.sh"]
 STOPSIGNAL SIGTERM
 ENTRYPOINT ["/usr/bin/tini", "--", "/opt/locutus/entry.sh"]
 CMD []

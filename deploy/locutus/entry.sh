@@ -14,6 +14,9 @@ DATA=${LOCUTUS_DATA:-/data}
 PRESETS=${LOCUTUS_PRESETS:-/opt/locutus/presets}
 BACKEND_URL=http://127.0.0.1:8080/v1
 die() { echo "locutus: $*" >&2; exit 1; }
+# 健康檢查看這個檔案（healthcheck.sh）：setup 期間（下載、核對、產生金鑰）與載入模型期間都算正常
+rm -f /tmp/locutusd.pid /tmp/backend.pid /tmp/locutus.ready
+echo setup > /tmp/locutus.phase
 num() { case "$2" in ''|*[!0-9]*) die "$1 must be a number, got '$2'" ;; esac; }
 
 HUB=${LOCUTUS_HUB:-}; MODEL=${LOCUTUS_MODEL:-}
@@ -138,6 +141,8 @@ NODE=$!
 unset BACKEND_KEY
 unset LOCUTUS_KEYSTORE_PASSWORD
 echo "$NODE" > /tmp/locutusd.pid
+echo "$BACKEND" > /tmp/backend.pid
+echo run > /tmp/locutus.phase
 
 # SIGTERM：locutusd 先收尾（進行中的請求最多等 LOCUTUS_STOP_GRACE_S 秒），再停後端
 stop() {
@@ -162,6 +167,12 @@ while :; do
     echo "locutus: locutusd exited" >&2
     kill -TERM "$BACKEND" 2>/dev/null || true
     exit 1
+  fi
+  # 後端第一次回應時在 log 記一行（健康檢查不等這個；節點也是這時才連集線器）
+  if [ ! -f /tmp/locutus.ready ] && curl -fs -m 3 -o /dev/null \
+      -H "Authorization: Bearer $(cat /tmp/backend.key 2>/dev/null)" "$BACKEND_URL/models"; then
+    : > /tmp/locutus.ready
+    echo "locutus: backend ready"
   fi
   # 每分鐘看一次顯示記憶體有沒有超過上限
   n=$((n + 1))
