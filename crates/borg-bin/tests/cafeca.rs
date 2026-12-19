@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Talking with the owner through CAFECA (CAFECA `docs/borg-drone-inbox.md`): droned's loop signs
 //! with its own key, takes the owner's message from a stand-in CAFECA, works on it as an owner task
 //! and replies with the task's summary.
@@ -43,7 +44,7 @@ impl Locutus for Done {
     }
 }
 
-/// The address that signed a CAFECA request (the stand-in verifies like CAFECA's drone-auth.ts).
+/// Info: (20261219 - Luphia) The address that signed a CAFECA request (the stand-in verifies like CAFECA's drone-auth.ts).
 fn signer(method: &str, params: &Value, a: &Auth) -> String {
     let msg = borg_rpc::auth::message_in(cafeca::DOMAIN, method, params, a.ts, &a.nonce);
     let b = hex::decode(&a.sig).unwrap();
@@ -102,7 +103,7 @@ fn the_owner_messages_through_cafeca_and_hears_back() {
         events.clone(),
     ));
 
-    // The stand-in CAFECA: one owner message, then nothing; records the replies.
+    // Info: (20261219 - Luphia) The stand-in CAFECA: one owner message, then nothing; records the replies.
     let drone = Key::generate().unwrap();
     let drone_addr = drone.address();
     let replies = Arc::new(Mutex::new(Vec::<Value>::new()));
@@ -165,7 +166,7 @@ fn the_owner_messages_through_cafeca_and_hears_back() {
     assert_eq!(r[0]["text"], "週報已整理好");
     assert_eq!(r[0]["reply_to"], "m1");
     assert_eq!(r[0]["kind"], "reply");
-    // progress is saved after the round: nothing left open, the cursor at the message
+    // Info: (20261219 - Luphia) progress is saved after the round: nothing left open, the cursor at the message
     let mut s = cafeca::State::load(&state);
     for _ in 0..100 {
         if s.open.is_empty() && s.next == 1 {
@@ -175,7 +176,7 @@ fn the_owner_messages_through_cafeca_and_hears_back() {
         s = cafeca::State::load(&state);
     }
     assert_eq!((s.next, s.open.len()), (1, 0));
-    // the message became an owner task (owner_private rules)
+    // Info: (20261219 - Luphia) the message became an owner task (owner_private rules)
     let starts = borg_kernel::daemon::read_events(&events, 0, &["task_start".into()], None, 10);
     assert_eq!(starts.len(), 1);
     let start = serde_json::to_value(&starts[0].body).unwrap();
@@ -186,7 +187,7 @@ fn the_owner_messages_through_cafeca_and_hears_back() {
     );
 }
 
-/// `droned init --cafeca URL` and `droned cafeca URL|off` write the `[cafeca]` table.
+/// Info: (20261219 - Luphia) `droned init --cafeca URL` and `droned cafeca URL|off` write the `[cafeca]` table.
 #[test]
 fn droned_sets_and_clears_the_cafeca_url() {
     let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
@@ -225,6 +226,6 @@ fn droned_sets_and_clears_the_cafeca_url() {
     assert_eq!(text.matches("[cafeca]").count(), 1);
     droned(&["cafeca", "off", "--config", c]);
     assert_eq!(url(&cfg_path), None);
-    // the rest of the file is untouched
+    // Info: (20261219 - Luphia) the rest of the file is untouched
     borg_bin::DronedConfig::load(&cfg_path).unwrap();
 }

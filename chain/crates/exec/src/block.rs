@@ -1,4 +1,4 @@
-//! Block execution: system calls, transactions, receipts and header assembly.
+//! Info: (20261219 - Luphia) Block execution: system calls, transactions, receipts and header assembly.
 
 use crate::{BLOB_TX_TYPE, BlockInput, cfg_env};
 use alloy_consensus::{
@@ -24,46 +24,46 @@ use revm::{
     primitives::hardfork::SpecId,
 };
 
-/// Why a transaction could not be included.
+/// Info: (20261219 - Luphia) Why a transaction could not be included.
 #[derive(Debug, thiserror::Error)]
 pub enum TxRejection {
-    /// Blob transactions are not supported.
+    /// Info: (20261219 - Luphia) Blob transactions are not supported.
     #[error("blob transactions are not supported")]
     Blob,
-    /// Not enough gas left in the block.
+    /// Info: (20261219 - Luphia) Not enough gas left in the block.
     #[error("transaction gas limit {tx} exceeds remaining block gas {remaining}")]
     BlockGasExhausted {
-        /// Transaction gas limit.
+        /// Info: (20261219 - Luphia) Transaction gas limit.
         tx: u64,
-        /// Gas left in the block.
+        /// Info: (20261219 - Luphia) Gas left in the block.
         remaining: u64,
     },
-    /// Including it would exceed the EIP-7934 block size limit.
+    /// Info: (20261219 - Luphia) Including it would exceed the EIP-7934 block size limit.
     #[error("block size limit reached")]
     BlockSize,
-    /// The EVM rejected it (nonce, balance, fee, chain id...).
+    /// Info: (20261219 - Luphia) The EVM rejected it (nonce, balance, fee, chain id...).
     #[error("invalid transaction: {0}")]
     Invalid(InvalidTransaction),
-    /// The installed protocol rejected it before the EVM (Borg patch, [`crate::hooks`]).
+    /// Info: (20261219 - Luphia) The installed protocol rejected it before the EVM (Borg patch, [`crate::hooks`]).
     #[error("protocol: {0}")]
     Protocol(String),
 }
 
-/// Fatal execution error (database or header problems), as opposed to a rejected transaction.
+/// Info: (20261219 - Luphia) Fatal execution error (database or header problems), as opposed to a rejected transaction.
 #[derive(Debug, thiserror::Error)]
 pub enum BlockError<E> {
-    /// Database failure.
+    /// Info: (20261219 - Luphia) Database failure.
     #[error("database: {0}")]
     Database(E),
-    /// A system call failed.
+    /// Info: (20261219 - Luphia) A system call failed.
     #[error("system call to {0} failed")]
     SystemCall(Address),
-    /// Internal EVM error.
+    /// Info: (20261219 - Luphia) Internal EVM error.
     #[error("evm: {0}")]
     Evm(String),
 }
 
-/// Converts a signed transaction into a revm transaction environment.
+/// Info: (20261219 - Luphia) Converts a signed transaction into a revm transaction environment.
 pub fn tx_env(tx: &TxEnvelope, sender: Address) -> Result<TxEnv, TxRejection> {
     if tx.tx_type() == TxType::Eip4844 {
         return Err(TxRejection::Blob);
@@ -89,7 +89,7 @@ pub fn tx_env(tx: &TxEnvelope, sender: Address) -> Result<TxEnv, TxRejection> {
     Ok(env)
 }
 
-/// EIP-1559 base fee of the block after `parent`, floored at the protocol minimum.
+/// Info: (20261219 - Luphia) EIP-1559 base fee of the block after `parent`, floored at the protocol minimum.
 pub fn next_base_fee(parent: &Header, min_base_fee: u64) -> u64 {
     let next = BaseFeeParams::ethereum().next_block_base_fee(
         parent.gas_used,
@@ -99,42 +99,42 @@ pub fn next_base_fee(parent: &Header, min_base_fee: u64) -> u64 {
     next.max(min_base_fee)
 }
 
-/// Header fields decided before execution.
+/// Info: (20261219 - Luphia) Header fields decided before execution.
 #[derive(Debug, Clone)]
 pub struct BlockParams {
-    /// EVM inputs (number, timestamp, beneficiary, gas limit, base fee, prevrandao).
+    /// Info: (20261219 - Luphia) EVM inputs (number, timestamp, beneficiary, gas limit, base fee, prevrandao).
     pub input: BlockInput,
-    /// Hash of the parent block.
+    /// Info: (20261219 - Luphia) Hash of the parent block.
     pub parent_hash: B256,
-    /// Parent QC hash (EIP-4788 slot). Zero until consensus lands in M3.
+    /// Info: (20261219 - Luphia) Parent QC hash (EIP-4788 slot). Zero until consensus lands in M3.
     pub parent_beacon_root: B256,
-    /// Header extra data.
+    /// Info: (20261219 - Luphia) Header extra data.
     pub extra_data: Bytes,
-    /// Header difficulty: the PoW difficulty of a mined block, zero under PoS.
+    /// Info: (20261219 - Luphia) Header difficulty: the PoW difficulty of a mined block, zero under PoS.
     pub difficulty: U256,
-    /// Header nonce: the PoW seal of a mined block (chosen after execution), zero under PoS.
+    /// Info: (20261219 - Luphia) Header nonce: the PoW seal of a mined block (chosen after execution), zero under PoS.
     pub nonce: B64,
 }
 
-/// The output of executing a block, before the state root is known.
+/// Info: (20261219 - Luphia) The output of executing a block, before the state root is known.
 #[derive(Debug)]
 pub struct ExecutedBlock {
-    /// Block parameters.
+    /// Info: (20261219 - Luphia) Block parameters.
     pub params: BlockParams,
-    /// Included transactions.
+    /// Info: (20261219 - Luphia) Included transactions.
     pub transactions: Vec<TxEnvelope>,
-    /// Their senders.
+    /// Info: (20261219 - Luphia) Their senders.
     pub senders: Vec<Address>,
-    /// One receipt per transaction.
+    /// Info: (20261219 - Luphia) One receipt per transaction.
     pub receipts: Vec<ReceiptEnvelope>,
-    /// Total gas used.
+    /// Info: (20261219 - Luphia) Total gas used.
     pub gas_used: u64,
-    /// State changes of this block, with reverts for history.
+    /// Info: (20261219 - Luphia) State changes of this block, with reverts for history.
     pub bundle: BundleState,
 }
 
 impl ExecutedBlock {
-    /// Builds the header once the post-state root is known.
+    /// Info: (20261219 - Luphia) Builds the header once the post-state root is known.
     pub fn header(&self, state_root: B256) -> Header {
         let p = &self.params;
         let bloom = self.receipts.iter().fold(Bloom::ZERO, |mut acc, r| {
@@ -171,7 +171,7 @@ impl ExecutedBlock {
 
 type Db<D> = State<WrapDatabaseRef<D>>;
 
-/// Executes transactions one by one on top of a parent state.
+/// Info: (20261219 - Luphia) Executes transactions one by one on top of a parent state.
 pub struct BlockExecutor<D: DatabaseRef> {
     state: Db<D>,
     params: BlockParams,
@@ -192,14 +192,14 @@ impl<D: DatabaseRef> std::fmt::Debug for BlockExecutor<D> {
     }
 }
 
-/// Upper bound for the header plus list overhead when checking EIP-7934.
+/// Info: (20261219 - Luphia) Upper bound for the header plus list overhead when checking EIP-7934.
 const HEADER_SIZE_ALLOWANCE: usize = 1024;
 
 impl<D: DatabaseRef> BlockExecutor<D>
 where
     D::Error: std::error::Error + Send + Sync + 'static,
 {
-    /// Starts a block and runs the pre-block system calls (EIP-4788, EIP-2935).
+    /// Info: (20261219 - Luphia) Starts a block and runs the pre-block system calls (EIP-4788, EIP-2935).
     pub fn new(db: D, params: BlockParams) -> Result<Self, BlockError<D::Error>> {
         let state = State::builder().with_database_ref(db).with_bundle_update().build();
         let mut this = Self {
@@ -236,6 +236,7 @@ where
         Ok(())
     }
 
+    /// Info: (20261219 - Luphia)
     /// Calls a system contract as the system address (no gas charged to the block, no nonce) and
     /// commits the result. Returns the output; a revert is a fatal block error.
     pub fn system_call_data(
@@ -256,6 +257,7 @@ where
         }
     }
 
+    /// Info: (20261219 - Luphia)
     /// Read-only call against the current block state (nothing is committed). Runs without the
     /// EIP-7825 per-transaction gas cap so views over large validator sets fit.
     pub fn view_call(&mut self, to: Address, data: Bytes) -> Result<Bytes, BlockError<D::Error>> {
@@ -266,6 +268,7 @@ where
         })
     }
 
+    /// Info: (20261219 - Luphia)
     /// Credits newly issued nanite to `to` (epoch emission). Not a transaction; recorded in the
     /// block's state changes.
     pub fn credit(&mut self, to: Address, amount: u128) -> Result<(), BlockError<D::Error>> {
@@ -273,6 +276,7 @@ where
         self.state.increment_balances([(to, amount)]).map_err(db_err)
     }
 
+    /// Info: (20261219 - Luphia)
     /// Irregular state change of a hard fork (ADR 0008 §2): replaces `address`'s code and/or
     /// writes storage slots, before the block's system calls. Recorded in the block's state
     /// changes like any other write.
@@ -306,6 +310,7 @@ where
         Ok(())
     }
 
+    /// Info: (20261219 - Luphia)
     /// Runs the installed protocol's start-of-block hook (Borg patch, [`crate::hooks`]). Call it
     /// after the system calls and before the first transaction.
     pub fn protocol_begin_block(&mut self, epoch_slots: u64) -> Result<(), BlockError<D::Error>> {
@@ -322,28 +327,28 @@ where
             .map_err(BlockError::Evm)
     }
 
-    /// Block parameters.
+    /// Info: (20261219 - Luphia) Block parameters.
     pub fn params(&self) -> &BlockParams {
         &self.params
     }
 
-    /// Gas left in the block.
+    /// Info: (20261219 - Luphia) Gas left in the block.
     pub fn gas_remaining(&self) -> u64 {
         self.params.input.gas_limit - self.gas_used
     }
 
-    /// Number of included transactions.
+    /// Info: (20261219 - Luphia) Number of included transactions.
     pub fn tx_count(&self) -> usize {
         self.transactions.len()
     }
 
-    /// Tries to execute and include `tx`. A rejected transaction leaves the state untouched.
+    /// Info: (20261219 - Luphia) Tries to execute and include `tx`. A rejected transaction leaves the state untouched.
     pub fn add(
         &mut self,
         tx: TxEnvelope,
         signer: Address,
     ) -> Result<Result<&ReceiptEnvelope, TxRejection>, BlockError<D::Error>> {
-        // Borg patch: a rotated key acts for its account (crate::hooks).
+        // Info: (20261219 - Luphia) Borg patch: a rotated key acts for its account (crate::hooks).
         let hooks = crate::hooks::installed();
         let sender = match hooks {
             Some(h) => {
@@ -366,7 +371,7 @@ where
             return Ok(Err(TxRejection::BlockSize));
         }
 
-        // Borg patch: protocol validation before the EVM (crate::hooks).
+        // Info: (20261219 - Luphia) Borg patch: protocol validation before the EVM (crate::hooks).
         let info = crate::hooks::TxInfo {
             hash: *tx.tx_hash(),
             sender,
@@ -389,7 +394,7 @@ where
             },
         };
         if class.free {
-            // System-transaction quota: no gas price for this transaction.
+            // Info: (20261219 - Luphia) System-transaction quota: no gas price for this transaction.
             env.gas_price = 0;
             env.gas_priority_fee = Some(0);
             block.basefee = 0;
@@ -436,7 +441,7 @@ where
         Ok(Ok(self.receipts.last().expect("just pushed")))
     }
 
-    /// Finishes the block and returns its state changes.
+    /// Info: (20261219 - Luphia) Finishes the block and returns its state changes.
     pub fn finish(mut self) -> ExecutedBlock {
         self.state.merge_transitions(BundleRetention::Reverts);
         ExecutedBlock {
@@ -450,7 +455,7 @@ where
     }
 }
 
-/// [`crate::hooks::StateAccess`] over the block's state, outside the EVM (Borg patch).
+/// Info: (20261219 - Luphia) [`crate::hooks::StateAccess`] over the block's state, outside the EVM (Borg patch).
 struct StateDb<'a, D: DatabaseRef>(&'a mut Db<D>);
 
 impl<D: DatabaseRef> StateDb<'_, D>
@@ -526,21 +531,21 @@ where
     }
 }
 
-/// Why a view call failed.
+/// Info: (20261219 - Luphia) Why a view call failed.
 #[derive(Debug)]
 pub enum ViewError<E> {
-    /// Database failure.
+    /// Info: (20261219 - Luphia) Database failure.
     Database(E),
-    /// The call reverted or halted.
+    /// Info: (20261219 - Luphia) The call reverted or halted.
     Reverted,
-    /// Internal EVM error.
+    /// Info: (20261219 - Luphia) Internal EVM error.
     Evm(String),
 }
 
-/// Gas available to a view call.
+/// Info: (20261219 - Luphia) Gas available to a view call.
 pub const VIEW_GAS: u64 = 1 << 40;
 
-/// Read-only call from the system address against `db`, with no gas cap, no fee and no nonce check.
+/// Info: (20261219 - Luphia) Read-only call from the system address against `db`, with no gas cap, no fee and no nonce check.
 pub fn view_call<DB: revm::Database>(
     db: DB,
     input: &BlockInput,
@@ -594,15 +599,15 @@ fn map_evm<E: std::fmt::Debug>(e: EVMError<EvmDatabaseError<E>>) -> BlockError<E
     }
 }
 
-/// Address of a contract created by `sender` with `nonce` (CREATE).
+/// Info: (20261219 - Luphia) Address of a contract created by `sender` with `nonce` (CREATE).
 pub fn create_address(sender: Address, nonce: u64) -> Address {
     sender.create(nonce)
 }
 
-/// Whether a transaction deploys a contract.
+/// Info: (20261219 - Luphia) Whether a transaction deploys a contract.
 pub fn is_create(tx: &TxEnvelope) -> bool {
     matches!(tx.kind(), TxKind::Create)
 }
 
-/// Compile-time guard: BorgChain always runs Osaka.
+/// Info: (20261219 - Luphia) Compile-time guard: BorgChain always runs Osaka.
 const _: () = assert!(matches!(crate::SPEC, SpecId::OSAKA));

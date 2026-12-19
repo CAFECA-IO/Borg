@@ -2,7 +2,7 @@
 
 > **這份文件隨時更新**：完成一項工作、改變計畫、遇到阻礙或做了決定時，在同一個 commit 裡更新這裡。
 > 里程碑的驗收細節在 `docs/*-STATUS.md`，階段計畫在 `docs/PHASE-*-PLAN.md`。
-> 最後更新：2026-12-15
+> 最後更新：2026-12-19
 
 ## 1. 總覽
 
@@ -43,6 +43,7 @@
 
 | 日期 | 內容 | commit |
 |---|---|---|
+| 2026-12-19 | 採用 iSunFA 的 PR 範本與註解格式，既有註解統一署名 Luphia。多行文件與工具指令的寫法見 `DESIGN-LANGUAGE.md` §3.3。 | 本次 |
 | 2026-12-18 | 節點映像的健康檢查改為存活檢查（主人要求）：下載權重與載入模型期間也回報 healthy，避免部署等待逾時；後端或 `locutusd` 結束才 unhealthy；就緒改看 log 的 `locutus: backend ready` 與節點是否連上集線器。`entry.sh`、`healthcheck.sh`、`Dockerfile`（start-period 30 秒）、`build-push.sh` 預設標籤 `l002`。以啟動腳本測過各階段（下載中、載入中、就緒、後端被殺）；**`l002` 還沒建置** | 本次 |
 | 2026-12-17 | 映像 `l001` 已設成 Public（匿名拉得到，摘要 `sha256:8ab3587b…99f9`）。主人在自己的 Mac 以 Docker 跑 `mock`（amd64 模擬）：`link_probe` 收到 hello、簽章正確，OpenAI 串流與非串流、Anthropic 串流三個請求的收據都正確。健康檢查與 `docker stop` 還沒回報 | 本次 |
 | 2026-12-17 | 主人建置並推送 `ghcr.io/cafeca-io/borg-locutus:l001`（推送當下匿名還拉不到，要在 GitHub 的 Packages 設成 Public）；給 AIHub 的回覆草稿 `docs/spec/aihub-reply-from-borg.md`（待主人確認） | 本次 |

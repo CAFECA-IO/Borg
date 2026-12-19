@@ -3,7 +3,7 @@ pragma solidity 0.8.30;
 
 import {BLS} from "../src/BLS.sol";
 
-/// Test-only wrapper exposing the BLS library.
+/// Info: (20261219 - Luphia) Test-only wrapper exposing the BLS library.
 contract BLSHarness {
     function hashToG2(bytes calldata message, bytes calldata dst) external view returns (bytes memory) {
         return BLS.hashToG2(message, dst);

@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! AIHub (<https://aihub.caloud.tw/docs>; `docs/spec/aihub.md`): the drone opens its own API key.
 //!
 //! AIHub is an OpenAI-compatible gateway, so inference goes through `HttpLocutus` unchanged. This
@@ -14,12 +15,12 @@ use serde_json::{json, Value};
 use std::path::Path;
 use std::time::Duration;
 
-/// What follows the domain on the first line of the sign-in message.
+/// Info: (20261219 - Luphia) What follows the domain on the first line of the sign-in message.
 const SIGN_IN_LINE: &str = " wants you to sign in with your Ethereum account:";
 
 #[derive(Debug, thiserror::Error)]
 pub enum AihubError {
-    /// AIHub answered with an error (`code` is its error code, e.g. `too_many_keys`).
+    /// Info: (20261219 - Luphia) AIHub answered with an error (`code` is its error code, e.g. `too_many_keys`).
     #[error("AIHub {status} {code}: {message}")]
     Api {
         status: u16,
@@ -28,14 +29,14 @@ pub enum AihubError {
     },
     #[error("AIHub: {0}")]
     Transport(String),
-    /// The message to sign is not AIHub's sign-in for this drone: nothing was signed.
+    /// Info: (20261219 - Luphia) The message to sign is not AIHub's sign-in for this drone: nothing was signed.
     #[error("AIHub sign-in message refused: {0}")]
     Message(String),
     #[error("{0}")]
     File(String),
 }
 
-/// A key AIHub just issued. `key` is shown this once.
+/// Info: (20261219 - Luphia) A key AIHub just issued. `key` is shown this once.
 #[derive(Clone, Debug, PartialEq)]
 pub struct NewKey {
     pub key: String,
@@ -43,29 +44,30 @@ pub struct NewKey {
     pub account: String,
 }
 
-/// `GET /v1/key`.
+/// Info: (20261219 - Luphia) `GET /v1/key`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct KeyInfo {
     pub name: String,
     pub prefix: String,
     pub account: String,
-    /// `None`: no cap.
+    /// Info: (20261219 - Luphia) `None`: no cap.
     pub limit_usd: Option<f64>,
     pub balance_usd: Option<f64>,
 }
 
 pub struct Client {
-    /// The OpenAI-compatible base, e.g. `https://aihub.caloud.tw/v1` (no trailing slash).
+    /// Info: (20261219 - Luphia) The OpenAI-compatible base, e.g. `https://aihub.caloud.tw/v1` (no trailing slash).
     base: String,
     agent: ureq::Agent,
 }
 
-/// `host[:port]` of a URL: the domain AIHub's sign-in message must name.
+/// Info: (20261219 - Luphia) `host[:port]` of a URL: the domain AIHub's sign-in message must name.
 pub fn domain_of(url: &str) -> String {
     let rest = url.split_once("://").map_or(url, |(_, r)| r);
     rest.split('/').next().unwrap_or_default().to_owned()
 }
 
+/// Info: (20261219 - Luphia)
 /// Accepts only AIHub's sign-in for this address: the first line names `domain`, the second line
 /// is `address`. The drone signs nothing else with its account key here.
 pub fn check_message(message: &str, domain: &str, address: &str) -> Result<(), AihubError> {
@@ -85,7 +87,7 @@ pub fn check_message(message: &str, domain: &str, address: &str) -> Result<(), A
     Ok(())
 }
 
-/// EIP-191 signature of `message` by the drone's account key (`0x` r ‖ s ‖ v, v = 27/28).
+/// Info: (20261219 - Luphia) EIP-191 signature of `message` by the drone's account key (`0x` r ‖ s ‖ v, v = 27/28).
 pub fn sign(key: &Key, message: &str) -> Result<String, AihubError> {
     let sk = k256::ecdsa::SigningKey::from_slice(&key.secret_bytes())
         .map_err(|e| AihubError::Transport(e.to_string()))?;
@@ -113,7 +115,7 @@ impl Client {
         domain_of(&self.base)
     }
 
-    /// The JSON body of a 2xx answer; otherwise AIHub's error.
+    /// Info: (20261219 - Luphia) The JSON body of a 2xx answer; otherwise AIHub's error.
     fn answer(status: u16, text: &str) -> Result<Value, AihubError> {
         let v: Value = serde_json::from_str(text).unwrap_or(Value::Null);
         if (200..300).contains(&status) {
@@ -151,7 +153,7 @@ impl Client {
         Self::answer(status, &text)
     }
 
-    /// `GET /auth/nonce`: the message to sign (valid for five minutes, usable once).
+    /// Info: (20261219 - Luphia) `GET /auth/nonce`: the message to sign (valid for five minutes, usable once).
     pub fn nonce_message(&self, address: &str) -> Result<String, AihubError> {
         let v = self.get(&format!("/auth/nonce?address={address}"), None)?;
         v["data"]["message"]
@@ -160,7 +162,7 @@ impl Client {
             .ok_or_else(|| AihubError::Transport("no message in the nonce answer".into()))
     }
 
-    /// `POST /auth/keys`: exchanges a signed message for a key.
+    /// Info: (20261219 - Luphia) `POST /auth/keys`: exchanges a signed message for a key.
     pub fn create_key(
         &self,
         message: &str,
@@ -197,10 +199,10 @@ impl Client {
         })
     }
 
-    /// `GET /key`: the key's account, cap and balance. A 401 means the key no longer works.
+    /// Info: (20261219 - Luphia) `GET /key`: the key's account, cap and balance. A 401 means the key no longer works.
     pub fn key_info(&self, key: &str) -> Result<KeyInfo, AihubError> {
         let v = self.get("/key", Some(key))?;
-        // AIHub wraps answers in `data`; accept the bare object too.
+        // Info: (20261219 - Luphia) AIHub wraps answers in `data`; accept the bare object too.
         let d = if v["data"].is_object() { &v["data"] } else { &v };
         Ok(KeyInfo {
             name: text_of(d, "name"),
@@ -212,7 +214,7 @@ impl Client {
     }
 }
 
-/// Signs in as the drone and gets a new key named `borg-<first 8 hex digits of its address>`.
+/// Info: (20261219 - Luphia) Signs in as the drone and gets a new key named `borg-<first 8 hex digits of its address>`.
 pub fn provision(client: &Client, key: &Key, limit_usd: Option<u32>) -> Result<NewKey, AihubError> {
     let address = key.address();
     let message = client.nonce_message(&address)?;
@@ -227,6 +229,7 @@ fn save(path: &Path, key: &str) -> Result<(), AihubError> {
     borg_keystore::write_new_private(path, key.as_bytes()).map_err(AihubError::File)
 }
 
+/// Info: (20261219 - Luphia)
 /// The drone's AIHub key: the one in `path` while AIHub still accepts it, otherwise a new one
 /// (kept in `path`, 0600). When AIHub cannot be reached, a key already on disk is used as it is.
 /// Returns the key and whether it was just issued.
@@ -265,7 +268,7 @@ mod tests {
     fn only_a_sign_in_to_this_host_for_this_address_is_signed() {
         let d = "aihub.caloud.tw";
         assert!(check_message(&message(d, ADDR), d, ADDR).is_ok());
-        // the checksummed form of the address is the same address
+        // Info: (20261219 - Luphia) the checksummed form of the address is the same address
         assert!(check_message(&message(d, &ADDR.to_uppercase().replace("0X", "0x")), d, ADDR).is_ok());
         assert!(matches!(
             check_message(&message("evil.example", ADDR), d, ADDR),

@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! ERC-1271 for the RPC (2026-12-10, owner's decision): an owner (or another role holder) whose
 //! address is a contract on BorgChain signs requests in any form its contract accepts (a Passkey
 //! assertion, a session key); droned asks the contract with `isValidSignature` through its chain
@@ -35,8 +36,8 @@ impl ContractSignatures for ChainSignatures {
         let c = g.as_ref().ok_or("no chain")?;
         match c.call_contract(&to, erc1271_calldata(hash, sig)) {
             Ok(out) => Ok(erc1271_accepted(&out)),
-            // A revert (no such function, a signature the contract rejects by reverting) is a no;
-            // anything else (the node unreachable) is an error, and the next call reconnects.
+            // Info: (20261219 - Luphia) A revert (no such function, a signature the contract rejects by reverting) is a no;
+            // Info: (20261219 - Luphia) anything else (the node unreachable) is an error, and the next call reconnects.
             Err(e) if e.to_string().contains("revert") => Ok(false),
             Err(e) => {
                 *g = None;

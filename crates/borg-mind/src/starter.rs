@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 成熟期的入門練習（`kind: starter`；PLAN §5.2、§9.6.2；CHAIN.md §4.6）：種子附帶的題型，題目參數依帳戶與
 //! 日期隨機產生，只在同一帳戶內去重。新 drone 第一天就能產生合格的單元，不需要前沿檢查；成熟期過後就必須
 //! 找前沿或糾錯。
@@ -6,13 +7,13 @@
 
 use borg_types::sha256;
 
-/// 一題入門練習。
+/// Info: (20261219 - Luphia) 一題入門練習。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Exercise {
-    /// 題型名稱（同一題型每天只能交 1 個）。
+    /// Info: (20261219 - Luphia) 題型名稱（同一題型每天只能交 1 個）。
     pub kind: &'static str,
     pub question: String,
-    /// 單元的檢查指令（`{answer_file}` 是寫著答案的檔案）。
+    /// Info: (20261219 - Luphia) 單元的檢查指令（`{answer_file}` 是寫著答案的檔案）。
     pub check: String,
 }
 
@@ -20,7 +21,7 @@ pub const TYPE: &str = "shell";
 pub const DOMAIN: &str = "starter";
 pub const LICENSE: &str = "CC0-1.0";
 
-/// 帳戶 `account` 在第 `day` 天（Unix 秒 ÷ 86,400）的入門練習，每個題型一題。
+/// Info: (20261219 - Luphia) 帳戶 `account` 在第 `day` 天（Unix 秒 ÷ 86,400）的入門練習，每個題型一題。
 pub fn exercises(account: &str, day: u64) -> Vec<Exercise> {
     let seed = |kind: &str| {
         let h =
@@ -102,14 +103,14 @@ pub fn exercises(account: &str, day: u64) -> Vec<Exercise> {
     out
 }
 
-/// 依題目找回今天的練習（題目要逐字相同）。
+/// Info: (20261219 - Luphia) 依題目找回今天的練習（題目要逐字相同）。
 pub fn find(account: &str, day: u64, question: &str) -> Option<Exercise> {
     exercises(account, day)
         .into_iter()
         .find(|e| e.question.trim() == question.trim())
 }
 
-/// 主動議程的說明：今天的入門練習與送出方式。
+/// Info: (20261219 - Luphia) 主動議程的說明：今天的入門練習與送出方式。
 pub fn brief(account: &str, day: u64) -> String {
     let list: Vec<String> = exercises(account, day)
         .iter()
@@ -154,7 +155,7 @@ mod tests {
             Some(a[1].clone())
         );
         assert!(find("0xaa", 20_001, &a[1].question).is_none());
-        // 題型模板鍵彼此不同（本機一天一個模板）
+        // Info: (20261219 - Luphia) 題型模板鍵彼此不同（本機一天一個模板）
         let mut keys: Vec<String> = a
             .iter()
             .map(|e| crate::unit::template_key(&e.question))
@@ -162,7 +163,7 @@ mod tests {
         keys.sort();
         keys.dedup();
         assert_eq!(keys.len(), 5);
-        // 正確的指令通過，錯的不通過
+        // Info: (20261219 - Luphia) 正確的指令通過，錯的不通過
         for e in &a {
             let q = &e.question;
             let num = |after: &str| -> u64 {

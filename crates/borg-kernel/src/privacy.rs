@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 隱私掃描在 Kernel 的部分（PLAN §6.7；規則在 `borg_mind::privacy`）。
 //!
 //! 主人資料的來源：主人或雇主交辦的請求，以及讀過 `fs.allow` 授權路徑的步驟的輸出。秘密：Pool 的
@@ -8,7 +9,7 @@ use crate::Kernel;
 use borg_mind::privacy::{scan, Finding, Sources};
 
 impl Kernel {
-    /// 這個任務的主人資料來源。
+    /// Info: (20261219 - Luphia) 這個任務的主人資料來源。
     pub(crate) fn owner_data(&self, state: &TaskState) -> Vec<String> {
         let mut v = Vec::new();
         if state.from == "owner" || borg_mind::hire::is_employer(&state.from) {
@@ -49,7 +50,7 @@ impl Kernel {
         v
     }
 
-    /// 掃描要送出的文字。
+    /// Info: (20261219 - Luphia) 掃描要送出的文字。
     pub fn privacy_scan(&self, state: &TaskState, text: &str) -> Vec<Finding> {
         let owner = self.owner_data(state);
         let src = Sources {

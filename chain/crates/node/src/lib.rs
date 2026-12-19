@@ -1,12 +1,13 @@
-//! BorgChain node library: devnet producer, follower, benchmarks, used by the `borgchain` binary.
+//! Info: (20261219 - Luphia) BorgChain node library: devnet producer, follower, benchmarks, used by the `borgchain` binary.
 
-/// Version with the source commit, e.g. `0.1.0-9ffeafb` (see `build.rs`).
+/// Info: (20261219 - Luphia) Version with the source commit, e.g. `0.1.0-9ffeafb` (see `build.rs`).
 pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "-", env!("BORGCHAIN_COMMIT"));
 
-/// Client name and version, e.g. `borgchain/v0.1.0-9ffeafb` (explorer, `web3_clientVersion`).
+/// Info: (20261219 - Luphia) Client name and version, e.g. `borgchain/v0.1.0-9ffeafb` (explorer, `web3_clientVersion`).
 pub const CLIENT_VERSION: &str =
     concat!("borgchain/v", env!("CARGO_PKG_VERSION"), "-", env!("BORGCHAIN_COMMIT"));
 
+/// Info: (20261219 - Luphia)
 /// Raises this process's open-file limit to the hard limit (capped at 1,048,576). A node holds a
 /// socket per connection, stream server and client plus its database files; the usual soft
 /// limit of 1,024 is reached long before the hard one (testnet, 2026-10-11). Returns the limit
@@ -15,7 +16,7 @@ pub const CLIENT_VERSION: &str =
 #[allow(unsafe_code)]
 pub fn raise_open_file_limit() -> Option<u64> {
     let mut l = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
-    // SAFETY: getrlimit/setrlimit only read and write the struct passed to them.
+    // Info: (20261219 - Luphia) SAFETY: getrlimit/setrlimit only read and write the struct passed to them.
     if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut l) } != 0 {
         return None;
     }
@@ -23,14 +24,14 @@ pub fn raise_open_file_limit() -> Option<u64> {
     if l.rlim_cur < want {
         let before = l.rlim_cur;
         l.rlim_cur = want;
-        // SAFETY: as above.
+        // Info: (20261219 - Luphia) SAFETY: as above.
         if unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &l) } == 0 {
             tracing::debug!(before, after = want, "raised the open-file limit");
         } else {
             l.rlim_cur = before;
         }
     }
-    #[allow(clippy::unnecessary_cast)] // rlim_t is not u64 everywhere
+    #[allow(clippy::unnecessary_cast)] // Info: (20261219 - Luphia) rlim_t is not u64 everywhere
     let limit = l.rlim_cur as u64;
     if limit < 8192 {
         tracing::warn!(
@@ -41,7 +42,7 @@ pub fn raise_open_file_limit() -> Option<u64> {
     Some(limit)
 }
 
-/// Not needed off Unix.
+/// Info: (20261219 - Luphia) Not needed off Unix.
 #[cfg(not(unix))]
 pub fn raise_open_file_limit() -> Option<u64> {
     None

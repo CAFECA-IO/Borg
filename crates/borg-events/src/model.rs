@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 模型輸入的紀錄、重建與重播所需的查詢（PLAN §10.4）。
 //!
 //! 不變式：送進任何模型的每個輸入都必須能從日誌重建。[`record_request`] 先把每段內容寫進 blob、
@@ -15,7 +16,7 @@ pub struct InputSection {
     pub text: String,
 }
 
-/// 送進模型的完整輸入。
+/// Info: (20261219 - Luphia) 送進模型的完整輸入。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ModelInput {
     pub model: String,
@@ -43,7 +44,7 @@ pub enum ModelLogError {
     NotReconstructible { seq: u64, why: String },
 }
 
-/// 從一筆 `ModelRequest` 事件重建輸入。
+/// Info: (20261219 - Luphia) 從一筆 `ModelRequest` 事件重建輸入。
 pub fn reconstruct(ev: &Event, blobs: &BlobStore) -> Result<ModelInput, ModelLogError> {
     let EventBody::ModelRequest {
         model,
@@ -84,7 +85,7 @@ pub fn reconstruct(ev: &Event, blobs: &BlobStore) -> Result<ModelInput, ModelLog
     Ok(input)
 }
 
-/// 送出前記錄輸入並驗證可以重建。回傳輸入雜湊；錯誤時呼叫者不得送出。
+/// Info: (20261219 - Luphia) 送出前記錄輸入並驗證可以重建。回傳輸入雜湊；錯誤時呼叫者不得送出。
 pub fn record_request(
     log: &mut EventLog,
     blobs: &mut BlobStore,
@@ -176,7 +177,7 @@ pub fn record_tool_result(
     Ok(())
 }
 
-/// 一個任務錄下的模型互動，依時間順序：(輸入雜湊, 輸出)。
+/// Info: (20261219 - Luphia) 一個任務錄下的模型互動，依時間順序：(輸入雜湊, 輸出)。
 pub fn recorded_replies(
     log: &EventLog,
     blobs: &BlobStore,
@@ -199,7 +200,7 @@ pub fn recorded_replies(
     Ok(out)
 }
 
-/// 一個任務錄下的工具結果：(步驟, 冪等鍵, 報告 JSON)。
+/// Info: (20261219 - Luphia) 一個任務錄下的工具結果：(步驟, 冪等鍵, 報告 JSON)。
 pub fn recorded_tool_results(
     log: &EventLog,
     blobs: &BlobStore,
@@ -218,7 +219,7 @@ pub fn recorded_tool_results(
     Ok(out)
 }
 
-/// 檢查日誌中每一個模型請求都能重建；回傳檢查的筆數。
+/// Info: (20261219 - Luphia) 檢查日誌中每一個模型請求都能重建；回傳檢查的筆數。
 pub fn verify_inputs(log: &EventLog, blobs: &BlobStore) -> Result<usize, ModelLogError> {
     let mut n = 0;
     for e in log.events() {
@@ -295,12 +296,12 @@ mod tests {
 
     #[test]
     fn unreconstructible_request_is_refused() {
-        // blob 儲存寫入後讀不回來（例如磁碟損壞）：記錄失敗並拒絕送出
+        // Info: (20261219 - Luphia) blob 儲存寫入後讀不回來（例如磁碟損壞）：記錄失敗並拒絕送出
         let mut log = EventLog::in_memory();
         let dir = std::env::temp_dir().join(format!("borg-model-broken-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let mut blobs = BlobStore::open(&dir).unwrap();
-        // 先寫入一次，再把檔案換成別的內容；第二次寫入時 put 看到檔案已存在不會覆寫
+        // Info: (20261219 - Luphia) 先寫入一次，再把檔案換成別的內容；第二次寫入時 put 看到檔案已存在不會覆寫
         let h = blobs.put(b"rules").unwrap();
         blobs.tamper(&h, b"rulez");
         let r = record_request(&mut log, &mut blobs, 1, "t", &input("x"), None);

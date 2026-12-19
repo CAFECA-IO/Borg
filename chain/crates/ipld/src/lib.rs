@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! IPLD encoding of BorgChain blocks.
 //!
 //! A block is published as three kinds of IPFS blocks:
@@ -26,33 +27,33 @@ use sha2::{Digest, Sha256};
 
 pub use cid::Cid;
 
-/// `eth-block` multicodec.
+/// Info: (20261219 - Luphia) `eth-block` multicodec.
 pub const ETH_BLOCK: u64 = 0x90;
-/// `raw` multicodec.
+/// Info: (20261219 - Luphia) `raw` multicodec.
 pub const RAW: u64 = 0x55;
-/// `dag-cbor` multicodec.
+/// Info: (20261219 - Luphia) `dag-cbor` multicodec.
 pub const DAG_CBOR: u64 = 0x71;
-/// keccak-256 multihash code.
+/// Info: (20261219 - Luphia) keccak-256 multihash code.
 pub const KECCAK_256: u64 = 0x1b;
-/// sha2-256 multihash code.
+/// Info: (20261219 - Luphia) sha2-256 multihash code.
 pub const SHA2_256: u64 = 0x12;
 
-/// Current envelope format version.
+/// Info: (20261219 - Luphia) Current envelope format version.
 pub const ENVELOPE_VERSION: u8 = 1;
 
-/// IPLD errors.
+/// Info: (20261219 - Luphia) IPLD errors.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum IpldError {
-    /// Content does not hash to its CID.
+    /// Info: (20261219 - Luphia) Content does not hash to its CID.
     #[error("content does not match CID {0}")]
     HashMismatch(Cid),
-    /// Codec or hash function not used by BorgChain.
+    /// Info: (20261219 - Luphia) Codec or hash function not used by BorgChain.
     #[error("unsupported CID {0}")]
     Unsupported(Cid),
-    /// Malformed content.
+    /// Info: (20261219 - Luphia) Malformed content.
     #[error("malformed {0}")]
     Malformed(&'static str),
-    /// A required block was not supplied.
+    /// Info: (20261219 - Luphia) A required block was not supplied.
     #[error("missing block {0}")]
     Missing(Cid),
 }
@@ -61,23 +62,23 @@ fn mh(code: u64, digest: &[u8]) -> multihash::Multihash<64> {
     multihash::Multihash::wrap(code, digest).expect("digest fits in 64 bytes")
 }
 
-/// CID of a header, from its block hash.
+/// Info: (20261219 - Luphia) CID of a header, from its block hash.
 pub fn header_cid(block_hash: B256) -> Cid {
     Cid::new_v1(ETH_BLOCK, mh(KECCAK_256, block_hash.as_slice()))
 }
 
-/// Block hash carried by a header CID.
+/// Info: (20261219 - Luphia) Block hash carried by a header CID.
 pub fn block_hash_of(cid: &Cid) -> Option<B256> {
     (cid.codec() == ETH_BLOCK && cid.hash().code() == KECCAK_256 && cid.hash().size() == 32)
         .then(|| B256::from_slice(cid.hash().digest()))
 }
 
-/// CID of `data` under `codec` with sha2-256.
+/// Info: (20261219 - Luphia) CID of `data` under `codec` with sha2-256.
 pub fn sha256_cid(codec: u64, data: &[u8]) -> Cid {
     Cid::new_v1(codec, mh(SHA2_256, &Sha256::digest(data)))
 }
 
-/// Checks that `data` hashes to `cid`. Only the codecs and hashes BorgChain uses are accepted.
+/// Info: (20261219 - Luphia) Checks that `data` hashes to `cid`. Only the codecs and hashes BorgChain uses are accepted.
 pub fn verify(cid: &Cid, data: &[u8]) -> Result<(), IpldError> {
     if data.len() > MAX_IPLD_BLOCK_BYTES {
         return Err(IpldError::Malformed("oversized block"));
@@ -94,22 +95,23 @@ pub fn verify(cid: &Cid, data: &[u8]) -> Result<(), IpldError> {
     }
 }
 
-/// The dag-cbor node that links a block's parts and its parent.
+/// Info: (20261219 - Luphia) The dag-cbor node that links a block's parts and its parent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Envelope {
-    /// Format version.
+    /// Info: (20261219 - Luphia) Format version.
     pub v: u8,
-    /// Block number.
+    /// Info: (20261219 - Luphia) Block number.
     pub height: u64,
-    /// Header CID (its digest is the block hash).
+    /// Info: (20261219 - Luphia) Header CID (its digest is the block hash).
     pub header: Cid,
-    /// Parent block's envelope, `None` for genesis.
+    /// Info: (20261219 - Luphia) Parent block's envelope, `None` for genesis.
     pub parent: Option<Cid>,
-    /// Body chunks in order; empty for a block without transactions.
+    /// Info: (20261219 - Luphia) Body chunks in order; empty for a block without transactions.
     pub chunks: Vec<Cid>,
-    /// Quorum certificate for the parent (from M3; empty before).
+    /// Info: (20261219 - Luphia) Quorum certificate for the parent (from M3; empty before).
     #[serde(with = "serde_bytes")]
     pub qc: Vec<u8>,
+    /// Info: (20261219 - Luphia)
     /// Storage-audit certificates the producer included (ADR 0009). Absent when empty, so
     /// envelopes without audits encode exactly as before.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -117,12 +119,12 @@ pub struct Envelope {
 }
 
 impl Envelope {
-    /// dag-cbor encoding.
+    /// Info: (20261219 - Luphia) dag-cbor encoding.
     pub fn encode(&self) -> Vec<u8> {
         serde_ipld_dagcbor::to_vec(self).expect("envelope serializes")
     }
 
-    /// Decodes dag-cbor.
+    /// Info: (20261219 - Luphia) Decodes dag-cbor.
     pub fn decode(bytes: &[u8]) -> Result<Self, IpldError> {
         let e: Self =
             serde_ipld_dagcbor::from_slice(bytes).map_err(|_| IpldError::Malformed("envelope"))?;
@@ -132,38 +134,38 @@ impl Envelope {
         Ok(e)
     }
 
-    /// Block hash this envelope commits to.
+    /// Info: (20261219 - Luphia) Block hash this envelope commits to.
     pub fn block_hash(&self) -> Option<B256> {
         block_hash_of(&self.header)
     }
 }
 
-/// All IPFS blocks of one chain block.
+/// Info: (20261219 - Luphia) All IPFS blocks of one chain block.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BlockBundle {
-    /// Envelope CID: the block's root in IPFS.
+    /// Info: (20261219 - Luphia) Envelope CID: the block's root in IPFS.
     pub root: Cid,
-    /// The decoded envelope.
+    /// Info: (20261219 - Luphia) The decoded envelope.
     pub envelope: Envelope,
-    /// Header, chunks and envelope as (CID, bytes).
+    /// Info: (20261219 - Luphia) Header, chunks and envelope as (CID, bytes).
     pub blocks: Vec<(Cid, Vec<u8>)>,
 }
 
 impl BlockBundle {
-    /// Total bytes of the body chunks.
+    /// Info: (20261219 - Luphia) Total bytes of the body chunks.
     pub fn body_len(&self) -> usize {
         let chunks: std::collections::HashSet<_> = self.envelope.chunks.iter().collect();
         self.blocks.iter().filter(|(c, _)| chunks.contains(c)).map(|(_, d)| d.len()).sum()
     }
 }
 
-/// RLP list of EIP-2718 transactions (the same bytes the store keeps).
+/// Info: (20261219 - Luphia) RLP list of EIP-2718 transactions (the same bytes the store keeps).
 pub fn encode_body(txs: &[TxEnvelope]) -> Vec<u8> {
     let items: Vec<Bytes> = txs.iter().map(|t| t.encoded_2718().into()).collect();
     alloy_rlp::encode(items)
 }
 
-/// Decodes a body produced by [`encode_body`].
+/// Info: (20261219 - Luphia) Decodes a body produced by [`encode_body`].
 pub fn decode_body(body: &[u8]) -> Result<Vec<TxEnvelope>, IpldError> {
     if body.is_empty() {
         return Ok(Vec::new());
@@ -185,7 +187,7 @@ pub fn decode_body(body: &[u8]) -> Result<Vec<TxEnvelope>, IpldError> {
         .collect()
 }
 
-/// Builds the IPFS representation of a block.
+/// Info: (20261219 - Luphia) Builds the IPFS representation of a block.
 pub fn bundle(
     header: &Header,
     txs: &[TxEnvelope],
@@ -195,7 +197,7 @@ pub fn bundle(
     bundle_with_audits(header, txs, parent, qc, Vec::new())
 }
 
-/// [`bundle`] for a block that carries storage-audit certificates.
+/// Info: (20261219 - Luphia) [`bundle`] for a block that carries storage-audit certificates.
 pub fn bundle_with_audits(
     header: &Header,
     txs: &[TxEnvelope],
@@ -233,17 +235,18 @@ pub fn bundle_with_audits(
     BlockBundle { root, envelope, blocks }
 }
 
-/// A block reassembled from IPFS and checked against its CIDs.
+/// Info: (20261219 - Luphia) A block reassembled from IPFS and checked against its CIDs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DecodedBlock {
-    /// Envelope.
+    /// Info: (20261219 - Luphia) Envelope.
     pub envelope: Envelope,
-    /// Header (its hash equals the envelope's header CID digest).
+    /// Info: (20261219 - Luphia) Header (its hash equals the envelope's header CID digest).
     pub header: Header,
-    /// Transactions.
+    /// Info: (20261219 - Luphia) Transactions.
     pub transactions: Vec<TxEnvelope>,
 }
 
+/// Info: (20261219 - Luphia)
 /// Reassembles a block from its envelope and a lookup for the other parts. Every part is
 /// verified against its CID; the header number must match the envelope height.
 pub fn decode_block(

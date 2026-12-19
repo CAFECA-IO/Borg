@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Kernel 的出口代理（PLAN §10.6「網路」）：沙箱內子程序唯一的對外出口。
 //!
 //! - 只接受工具宣告的網域（完全相同或其子網域）；以 IP 直連時 IP 本身也要宣告。
@@ -16,10 +17,10 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-/// Unix socket 路徑的上限（`sun_path` 108 位元組，留結尾的 0）。
+/// Info: (20261219 - Luphia) Unix socket 路徑的上限（`sun_path` 108 位元組，留結尾的 0）。
 const SUN_MAX: usize = 107;
 
-/// 路徑太長時，改經由 `/proc/self/fd/<目錄 fd>/<檔名>` 存取（Linux）；回傳的 `File` 必須活到操作完成。
+/// Info: (20261219 - Luphia) 路徑太長時，改經由 `/proc/self/fd/<目錄 fd>/<檔名>` 存取（Linux）；回傳的 `File` 必須活到操作完成。
 fn short_path(path: &Path) -> io::Result<(Option<std::fs::File>, PathBuf)> {
     if path.as_os_str().len() <= SUN_MAX {
         return Ok((None, path.to_path_buf()));
@@ -43,19 +44,19 @@ fn short_path(path: &Path) -> io::Result<(Option<std::fs::File>, PathBuf)> {
     Err(io::Error::other("unix socket path too long"))
 }
 
-/// 綁定 Unix socket（路徑太長時也可以）。
+/// Info: (20261219 - Luphia) 綁定 Unix socket（路徑太長時也可以）。
 pub fn bind_unix(path: &Path) -> io::Result<UnixListener> {
     let (_guard, p) = short_path(path)?;
     UnixListener::bind(p)
 }
 
-/// 連到 Unix socket（路徑太長時也可以）。
+/// Info: (20261219 - Luphia) 連到 Unix socket（路徑太長時也可以）。
 pub fn connect_unix(path: &Path) -> io::Result<UnixStream> {
     let (_guard, p) = short_path(path)?;
     UnixStream::connect(p)
 }
 
-/// 一段 CIDR。
+/// Info: (20261219 - Luphia) 一段 CIDR。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Cidr {
     pub addr: IpAddr,
@@ -94,7 +95,7 @@ impl Cidr {
     }
 }
 
-/// IPv4-mapped 的 IPv6 位址轉回 IPv4，避免 `::ffff:127.0.0.1` 繞過檢查。
+/// Info: (20261219 - Luphia) IPv4-mapped 的 IPv6 位址轉回 IPv4，避免 `::ffff:127.0.0.1` 繞過檢查。
 fn normalize(ip: IpAddr) -> IpAddr {
     match ip {
         IpAddr::V6(v6) => v6.to_ipv4_mapped().map(IpAddr::V4).unwrap_or(ip),
@@ -110,7 +111,7 @@ const PRIVATE: &[&str] = &[
     "fc00::/7",
 ];
 
-/// 永遠拒絕的位址（不能被主人授權）。
+/// Info: (20261219 - Luphia) 永遠拒絕的位址（不能被主人授權）。
 fn always_denied(ip: IpAddr, local: &[IpAddr]) -> Option<&'static str> {
     let ip = normalize(ip);
     if local.contains(&ip) {
@@ -146,12 +147,12 @@ fn always_denied(ip: IpAddr, local: &[IpAddr]) -> Option<&'static str> {
     }
 }
 
-/// 本機所有介面的 IP。
+/// Info: (20261219 - Luphia) 本機所有介面的 IP。
 #[allow(unsafe_code)]
 pub fn local_addresses() -> Vec<IpAddr> {
     let mut out = Vec::new();
     #[cfg(unix)]
-    // SAFETY: getifaddrs 配置一串節點，逐一讀取後以 freeifaddrs 釋放；只讀取 AF_INET/AF_INET6 的位址結構。
+    // Info: (20261219 - Luphia) SAFETY: getifaddrs 配置一串節點，逐一讀取後以 freeifaddrs 釋放；只讀取 AF_INET/AF_INET6 的位址結構。
     unsafe {
         let mut head: *mut libc::ifaddrs = std::ptr::null_mut();
         if libc::getifaddrs(&mut head) != 0 {
@@ -182,7 +183,7 @@ pub fn local_addresses() -> Vec<IpAddr> {
     out
 }
 
-/// 名稱解析（可替換，測試時模擬 DNS rebinding）。
+/// Info: (20261219 - Luphia) 名稱解析（可替換，測試時模擬 DNS rebinding）。
 pub trait Resolve: Send + Sync {
     fn resolve(&self, host: &str, port: u16) -> io::Result<Vec<SocketAddr>>;
 }
@@ -195,7 +196,7 @@ impl Resolve for SystemResolver {
     }
 }
 
-/// 一個憑證：子程序只拿到 `placeholder`，送往 `domain` 的 HTTP 請求才換成 `value`。
+/// Info: (20261219 - Luphia) 一個憑證：子程序只拿到 `placeholder`，送往 `domain` 的 HTTP 請求才換成 `value`。
 #[derive(Clone, Debug)]
 pub struct Credential {
     pub placeholder: String,
@@ -205,9 +206,9 @@ pub struct Credential {
 
 #[derive(Clone, Debug, Default)]
 pub struct ProxyPolicy {
-    /// 宣告的網域（或 IP）。
+    /// Info: (20261219 - Luphia) 宣告的網域（或 IP）。
     pub domains: Vec<String>,
-    /// 主人以 `net.allow(cidr:…)` 授權的私有網段。
+    /// Info: (20261219 - Luphia) 主人以 `net.allow(cidr:…)` 授權的私有網段。
     pub allow_cidrs: Vec<Cidr>,
     pub credentials: Vec<Credential>,
 }
@@ -229,7 +230,7 @@ impl ProxyPolicy {
         self.domains.iter().any(|d| host_matches(host, d))
     }
 
-    /// 檢查一個解析出的位址；回傳拒絕原因。
+    /// Info: (20261219 - Luphia) 檢查一個解析出的位址；回傳拒絕原因。
     pub fn check_ip(&self, ip: IpAddr, local: &[IpAddr]) -> Option<String> {
         if let Some(r) = always_denied(ip, local) {
             return Some(r.to_owned());
@@ -246,7 +247,7 @@ impl ProxyPolicy {
     }
 }
 
-/// 代理的一筆決定（Kernel 寫入事件日誌）。
+/// Info: (20261219 - Luphia) 代理的一筆決定（Kernel 寫入事件日誌）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Decision {
     pub host: String,
@@ -266,7 +267,7 @@ struct Shared {
     tls: Option<Arc<crate::tls::TlsMitm>>,
 }
 
-/// 執行中的代理；drop 時停止並移除 socket。
+/// Info: (20261219 - Luphia) 執行中的代理；drop 時停止並移除 socket。
 pub struct EgressProxy {
     path: PathBuf,
     stop: Arc<AtomicBool>,
@@ -275,12 +276,12 @@ pub struct EgressProxy {
 }
 
 impl EgressProxy {
-    /// 在 `path` 建立 Unix socket 並開始服務。
+    /// Info: (20261219 - Luphia) 在 `path` 建立 Unix socket 並開始服務。
     pub fn start(path: &Path, policy: ProxyPolicy) -> io::Result<EgressProxy> {
         Self::start_tls(path, policy, None)
     }
 
-    /// 同 [`EgressProxy::start`]；`tls` 不為空時，對有登記憑證的網域終止 TLS 並替換憑證。
+    /// Info: (20261219 - Luphia) 同 [`EgressProxy::start`]；`tls` 不為空時，對有登記憑證的網域終止 TLS 並替換憑證。
     pub fn start_tls(
         path: &Path,
         policy: ProxyPolicy,
@@ -347,7 +348,7 @@ impl EgressProxy {
 impl Drop for EgressProxy {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
-        let _ = connect_unix(&self.path); // 喚醒 accept
+        let _ = connect_unix(&self.path); // Info: (20261219 - Luphia) 喚醒 accept
         if let Some(h) = self.handle.take() {
             let _ = h.join();
         }
@@ -387,7 +388,7 @@ fn deny(c: &mut UnixStream, why: &str) -> io::Result<()> {
     )
 }
 
-/// 解析 `host:port` 或 `[v6]:port`。
+/// Info: (20261219 - Luphia) 解析 `host:port` 或 `[v6]:port`。
 fn split_host_port(s: &str, default: u16) -> Option<(String, u16)> {
     if let Some(rest) = s.strip_prefix('[') {
         let (h, tail) = rest.split_once(']')?;
@@ -402,7 +403,7 @@ fn split_host_port(s: &str, default: u16) -> Option<(String, u16)> {
     }
 }
 
-/// 檢查並連線；回傳連上的串流或拒絕原因。
+/// Info: (20261219 - Luphia) 檢查並連線；回傳連上的串流或拒絕原因。
 fn connect(sh: &Shared, host: &str, port: u16) -> Result<(TcpStream, SocketAddr), String> {
     let record = |allowed: bool, reason: &str, addr: Option<SocketAddr>| {
         if let Ok(mut d) = sh.decisions.lock() {
@@ -426,7 +427,7 @@ fn connect(sh: &Shared, host: &str, port: u16) -> Result<(TcpStream, SocketAddr)
             return Err("resolution failed".into());
         }
     };
-    // 解析結果只要有一個被禁止就整個拒絕
+    // Info: (20261219 - Luphia) 解析結果只要有一個被禁止就整個拒絕
     for a in &addrs {
         if let Some(why) = (sh.guard)(a.ip()) {
             let why = format!("{} resolves to {}: {why}", host, a.ip());
@@ -486,7 +487,7 @@ fn serve(mut c: UnixStream, sh: &Shared) -> io::Result<()> {
                     .filter(|k| host_matches(&host, &k.domain))
                     .collect();
                 if let (Some(tls), false) = (&sh.tls, creds.is_empty()) {
-                    // 有登記憑證的網域：終止 TLS、替換標頭中的假值
+                    // Info: (20261219 - Luphia) 有登記憑證的網域：終止 TLS、替換標頭中的假值
                     if !rest.is_empty() {
                         return deny(&mut c, "unexpected data before TLS handshake");
                     }
@@ -571,7 +572,7 @@ mod tests {
         out
     }
 
-    /// 回傳收到的請求原文的上游。
+    /// Info: (20261219 - Luphia) 回傳收到的請求原文的上游。
     fn echo_upstream() -> SocketAddr {
         let l = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = l.local_addr().unwrap();
@@ -622,7 +623,7 @@ mod tests {
         }
         assert!(!denied("93.184.216.34"));
         assert!(!denied("192.168.1.20"), "owner-authorized private range");
-        // loopback 與 link-local 不能被授權
+        // Info: (20261219 - Luphia) loopback 與 link-local 不能被授權
         let p2 = ProxyPolicy {
             allow_cidrs: vec![
                 Cidr::parse("127.0.0.0/8").unwrap(),
@@ -672,7 +673,7 @@ mod tests {
         let guard: Guard = Arc::new(move |ip| p2.check_ip(ip, &local));
         let dns = FakeDns(vec![
             ("local.test", vec![IpAddr::V4(Ipv4Addr::LOCALHOST)]),
-            // 第一個答案是公開位址，第二個是 loopback：整個拒絕
+            // Info: (20261219 - Luphia) 第一個答案是公開位址，第二個是 loopback：整個拒絕
             (
                 "rebind.test",
                 vec![
@@ -717,7 +718,7 @@ mod tests {
             }],
             ..ProxyPolicy::default()
         };
-        // 測試用的守衛放行 loopback，模擬「上游是公開位址」
+        // Info: (20261219 - Luphia) 測試用的守衛放行 loopback，模擬「上游是公開位址」
         let guard: Guard = Arc::new(|_| None);
         let dns = FakeDns(vec![
             ("api.test", vec![up.ip()]),
@@ -734,7 +735,7 @@ mod tests {
         assert!(r.starts_with("HTTP/1.1 200"), "{r}");
         assert!(r.contains("GET /v1?q=1 HTTP/1.1"), "origin-form: {r}");
         assert!(r.contains("Bearer real-secret"));
-        // 其他網域拿不到真值
+        // Info: (20261219 - Luphia) 其他網域拿不到真值
         let r = ask(
             &path,
             &format!(
@@ -743,7 +744,7 @@ mod tests {
             ),
         );
         assert!(r.contains("BORG_FAKE_TOKEN_1") && !r.contains("real-secret"));
-        // CONNECT 之後原樣轉送
+        // Info: (20261219 - Luphia) CONNECT 之後原樣轉送
         let mut s = UnixStream::connect(&path).unwrap();
         write!(s, "CONNECT api.test:{} HTTP/1.1\r\n\r\n", up.port()).unwrap();
         let mut buf = [0u8; 128];
@@ -770,7 +771,7 @@ mod tests {
             Arc::new(rustls::crypto::ring::default_provider())
         }
 
-        /// 自簽憑證的 HTTPS 上游：回傳收到的請求原文。
+        /// Info: (20261219 - Luphia) 自簽憑證的 HTTPS 上游：回傳收到的請求原文。
         fn tls_upstream(host: &str) -> (SocketAddr, CertificateDer<'static>) {
             let ck = rcgen::generate_simple_self_signed(vec![host.to_owned()]).unwrap();
             let der = ck.cert.der().clone();
@@ -817,7 +818,7 @@ mod tests {
             (addr, der)
         }
 
-        /// 經代理以 CONNECT 建立 TLS 並送出一個請求；`trust` 是用戶端信任的根憑證。
+        /// Info: (20261219 - Luphia) 經代理以 CONNECT 建立 TLS 並送出一個請求；`trust` 是用戶端信任的根憑證。
         fn https_get(
             proxy: &Path,
             host: &str,
@@ -906,18 +907,18 @@ mod tests {
         fn domains_without_credentials_stay_opaque_tunnels() {
             let (up, up_cert) = tls_upstream("plain.test");
             let (path, _p, ca) = proxy_with("tunnel", up_cert.clone(), up);
-            // 用戶端只信任上游自己的憑證也能連上：代理沒有終止 TLS
+            // Info: (20261219 - Luphia) 用戶端只信任上游自己的憑證也能連上：代理沒有終止 TLS
             let r =
                 https_get(&path, "plain.test", up.port(), up_cert, "BORG_FAKE_TOKEN_9").unwrap();
             assert!(r.contains("Bearer BORG_FAKE_TOKEN_9"), "{r}");
-            // 只信任本機 CA 時握手失敗（證明不是代理簽的）
+            // Info: (20261219 - Luphia) 只信任本機 CA 時握手失敗（證明不是代理簽的）
             assert!(https_get(&path, "plain.test", up.port(), ca.cert_der().clone(), "x").is_err());
         }
 
         #[test]
         fn untrusted_upstream_is_refused() {
             let (up, _real_cert) = tls_upstream("api.test");
-            // 代理只信任另一張不相干的憑證：上游驗證失敗，真值不會送出
+            // Info: (20261219 - Luphia) 代理只信任另一張不相干的憑證：上游驗證失敗，真值不會送出
             let other = rcgen::generate_simple_self_signed(vec!["api.test".to_owned()]).unwrap();
             let (path, _p, ca) = proxy_with("untrusted", other.cert.der().clone(), up);
             let r = https_get(

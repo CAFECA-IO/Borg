@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Optional address index for the block explorer (ADR 0010): for every address, the transactions
 //! that involve it (sender, recipient, created contract, ERC-20/721 `Transfer` party), newest
 //! first. Off unless enabled; kept in step with the chain by `put_block` and
@@ -11,35 +12,35 @@ use alloy_consensus::{ReceiptEnvelope, Transaction as _};
 use alloy_primitives::{Address, B256, b256};
 use libmdbx::{RW, TransactionKind};
 
-/// META: set when the index is enabled (value: the lowest block indexed so far, 8 bytes BE).
+/// Info: (20261219 - Luphia) META: set when the index is enabled (value: the lowest block indexed so far, 8 bytes BE).
 pub(crate) const META_ADDR_INDEX: &[u8] = b"addr_index_from";
 
-/// `Transfer(address,address,uint256)` (ERC-20 and ERC-721).
+/// Info: (20261219 - Luphia) `Transfer(address,address,uint256)` (ERC-20 and ERC-721).
 pub const TRANSFER_TOPIC: B256 =
     b256!("ddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef");
 
-/// How an address is involved in a transaction (bit flags).
+/// Info: (20261219 - Luphia) How an address is involved in a transaction (bit flags).
 pub mod role {
-    /// Sent it.
+    /// Info: (20261219 - Luphia) Sent it.
     pub const FROM: u8 = 1;
-    /// Its recipient.
+    /// Info: (20261219 - Luphia) Its recipient.
     pub const TO: u8 = 2;
-    /// Contract it created.
+    /// Info: (20261219 - Luphia) Contract it created.
     pub const CREATED: u8 = 4;
-    /// Sender or recipient of a token `Transfer` it emitted.
+    /// Info: (20261219 - Luphia) Sender or recipient of a token `Transfer` it emitted.
     pub const TOKEN: u8 = 8;
-    /// Contract that emitted a token `Transfer`.
+    /// Info: (20261219 - Luphia) Contract that emitted a token `Transfer`.
     pub const TOKEN_CONTRACT: u8 = 16;
 }
 
-/// One indexed entry: block, transaction index, roles.
+/// Info: (20261219 - Luphia) One indexed entry: block, transaction index, roles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AddressTx {
-    /// Block number.
+    /// Info: (20261219 - Luphia) Block number.
     pub block: u64,
-    /// Index in the block.
+    /// Info: (20261219 - Luphia) Index in the block.
     pub index: u32,
-    /// [`role`] flags.
+    /// Info: (20261219 - Luphia) [`role`] flags.
     pub roles: u8,
 }
 
@@ -51,7 +52,7 @@ fn key(addr: &Address, block: u64, index: u32) -> [u8; 32] {
     k
 }
 
-/// The (address, roles) pairs of transaction `i` of `block`.
+/// Info: (20261219 - Luphia) The (address, roles) pairs of transaction `i` of `block`.
 fn entries(block: &StoredBlock, receipts: &[ReceiptEnvelope], i: usize) -> Vec<(Address, u8)> {
     let tx = &block.transactions[i];
     let mut out: Vec<(Address, u8)> = Vec::new();
@@ -82,13 +83,14 @@ fn entries(block: &StoredBlock, receipts: &[ReceiptEnvelope], i: usize) -> Vec<(
 }
 
 impl<K: TransactionKind> Tx<'_, K> {
-    /// Whether the address index is enabled; if so, the lowest block it covers.
+    /// Info: (20261219 - Luphia) Whether the address index is enabled; if so, the lowest block it covers.
     pub fn address_index_from(&self) -> Result<Option<u64>> {
         Ok(self
             .get_raw(t::META, META_ADDR_INDEX)?
             .and_then(|v| v.try_into().ok().map(u64::from_be_bytes)))
     }
 
+    /// Info: (20261219 - Luphia)
     /// Transactions involving `addr`, newest first, strictly older than `before` (block, index)
     /// when given; at most `limit`.
     pub fn address_txs(
@@ -101,7 +103,7 @@ impl<K: TransactionKind> Tx<'_, K> {
         let mut c = self.txn.cursor(&tbl)?;
         let (b, i) = before.unwrap_or((u64::MAX, u32::MAX));
         let start = key(addr, b, i);
-        // Position on the first key >= start, then walk backwards.
+        // Info: (20261219 - Luphia) Position on the first key >= start, then walk backwards.
         let mut item = match c.set_range::<Vec<u8>, Vec<u8>>(&start)? {
             Some(_) => c.prev::<Vec<u8>, Vec<u8>>()?,
             None => c.last::<Vec<u8>, Vec<u8>>()?,
@@ -125,6 +127,7 @@ impl<K: TransactionKind> Tx<'_, K> {
 }
 
 impl Tx<'_, RW> {
+    /// Info: (20261219 - Luphia)
     /// Turns the address index on; blocks from now on are indexed as they are stored. Older ones
     /// are added by [`Tx::index_blocks`]. Returns the lowest block covered.
     pub fn enable_address_index(&self) -> Result<u64> {
@@ -165,6 +168,7 @@ impl Tx<'_, RW> {
         Ok(())
     }
 
+    /// Info: (20261219 - Luphia)
     /// Indexes up to `max` stored blocks below the index's lowest block, newest first (so recent
     /// history is searchable soonest). Blocks without a body (pruned, or before a snapshot base)
     /// end the backfill. Returns how many blocks were indexed; 0 means done.

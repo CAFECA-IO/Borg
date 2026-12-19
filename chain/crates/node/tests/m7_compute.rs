@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! ADR 0011 from the command-line side: on a dev PoS chain (7 genesis validators on 3 nodes),
 //! a model is registered and a provider without any nanite registers through a relay (a node with
 //! `borgchain_relay`) and serves jobs with an OpenAI-compatible backend (a mock here). A requester
@@ -43,7 +44,7 @@ fn genesis() -> Genesis {
     g.config.epoch_slots = EPOCH;
     g.config.committee_size = 16;
     g.config.history_recent_epochs = Some(1);
-    // Validator owners pay for their `setPeer` transactions.
+    // Info: (20261219 - Luphia) Validator owners pay for their `setPeer` transactions.
     for i in 0..7 {
         g.alloc.insert(
             owner(i).address(),
@@ -110,6 +111,7 @@ struct Node {
     _dir: tempfile::TempDir,
 }
 
+/// Info: (20261219 - Luphia)
 /// A minimal OpenAI-compatible backend: answers every chat completion with `reply(last message)`
 /// and fixed token counts; `/tokenize` counts words.
 fn mock_backend(reply: fn(&str) -> String) -> String {
@@ -159,8 +161,8 @@ fn mock_backend(reply: fn(&str) -> String) -> String {
                 .as_str()
                 .unwrap()
                 .to_owned();
-            // Tokens: the words of the reply (later ones with their leading space), each very
-            // likely, with two unlikely alternatives.
+            // Info: (20261219 - Luphia) Tokens: the words of the reply (later ones with their leading space), each very
+            // Info: (20261219 - Luphia) likely, with two unlikely alternatives.
             let content = reply(&last);
             let tokens: Vec<String> = content
                 .split(' ')
@@ -214,7 +216,7 @@ async fn a_prompt_is_served_by_a_provider_and_paid() {
     let mut boot: Vec<Multiaddr> = Vec::new();
     let mut rpcs = Vec::new();
     let mut handles = Vec::new();
-    // Verifiers re-run on a backend that answers differently: the provider will be at fault.
+    // Info: (20261219 - Luphia) Verifiers re-run on a backend that answers differently: the provider will be at fault.
     let judge_backend = mock_backend(|_| "a completely unrelated reply about the weather".into());
     for ids in &key_sets {
         let dir = tempfile::tempdir().unwrap();
@@ -247,7 +249,7 @@ async fn a_prompt_is_served_by_a_provider_and_paid() {
             },
         );
         let s = tokio::spawn(storage.clone().run(srx));
-        // The first node relays signed actions, paying gas from validator owner 0's account.
+        // Info: (20261219 - Luphia) The first node relays signed actions, paying gas from validator owner 0's account.
         let relay = rpcs.is_empty().then(|| {
             Arc::new(borgchain::relay::Relay::new(
                 rpc_url.clone(),
@@ -300,7 +302,7 @@ async fn a_prompt_is_served_by_a_provider_and_paid() {
     wait_until("block 1", 60, || nodes.iter().all(|n| head(n) >= 1)).await;
 
     let backend = mock_backend(|last| format!("echo: {last}"));
-    // A provider with no nanite at all.
+    // Info: (20261219 - Luphia) A provider with no nanite at all.
     let provider = PrivateKeySigner::random();
     let requester = funded();
     let relayer = owner(0).address();
@@ -308,7 +310,7 @@ async fn a_prompt_is_served_by_a_provider_and_paid() {
     let (p2, r2, backend1) = (provider.clone(), requester.clone(), backend.clone());
     let milli = U256::from(10u128.pow(15));
     let outcome = tokio::task::spawn_blocking(move || -> anyhow::Result<(u64, serde_json::Value)> {
-        // Model 1 is registered by the requester.
+        // Info: (20261219 - Luphia) Model 1 is registered by the requester.
         let reg = IModelRegistry::registerCall {
             name: "mock model".into(),
             weights: Bytes::from_static(b"\x01\x55\x12\x20mock-weights-cid-mock-weights-cid"),
@@ -318,10 +320,10 @@ async fn a_prompt_is_served_by_a_provider_and_paid() {
             vramMiB: 1,
         };
         borgchain::wallet::send_tx(&req_rpc, &r2, MODELS, U256::ZERO, reg.abi_encode().into())?;
-        // The provider registers through the relay (0.001 nanite, repaid from its first earnings).
+        // Info: (20261219 - Luphia) The provider registers through the relay (0.001 nanite, repaid from its first earnings).
         let relay = (relay_rpc.clone(), milli);
         register_provider(&prov_rpc, &p2, b"provider", Some(&relay))?;
-        // The requester posts a prompt open to any provider, through its own node.
+        // Info: (20261219 - Luphia) The requester posts a prompt open to any provider, through its own node.
         let job = NewJob {
             provider: Address::ZERO,
             model: 1,
@@ -334,8 +336,8 @@ async fn a_prompt_is_served_by_a_provider_and_paid() {
             window: 600,
         };
         let id = post_job(&req_rpc, &r2, &job)?;
-        // The provider takes it through the relay; the requester's watcher shares the input;
-        // the provider runs it and delivers, again through the relay.
+        // Info: (20261219 - Luphia) The provider takes it through the relay; the requester's watcher shares the input;
+        // Info: (20261219 - Luphia) the provider runs it and delivers, again through the relay.
         let watcher = {
             let (req_rpc, r2) = (req_rpc.clone(), r2.clone());
             std::thread::spawn(move || watch_job(&req_rpc, &r2, id, std::time::Duration::from_millis(500)))
@@ -367,8 +369,8 @@ async fn a_prompt_is_served_by_a_provider_and_paid() {
     assert_eq!((j.state, j.tokensIn, j.tokensOut, j.provider), (5, 12, 3, provider.address()));
     let r = view(&c0, COMPUTE, IComputeMarket::relaysCall { id: U256::from(id) });
     assert_eq!((r.acceptRelayer, r.deliverRelayer), (relayer, relayer));
-    // Cost 12 × 1 / 1000 + 3 × 2 / 1000 = 0.018 nanite: 0.002 to the relay for the acceptance and
-    // the receipt, 0.001 repays the registration, 20% of the remaining 0.015 builds the bond.
+    // Info: (20261219 - Luphia) Cost 12 × 1 / 1000 + 3 × 2 / 1000 = 0.018 nanite: 0.002 to the relay for the acceptance and
+    // Info: (20261219 - Luphia) the receipt, 0.001 repays the registration, 20% of the remaining 0.015 builds the bond.
     let cost = U256::from(18) * milli;
     let earned = cost - U256::from(3) * milli;
     let bond = earned * U256::from(2000) / U256::from(10000);
@@ -389,7 +391,7 @@ async fn a_prompt_is_served_by_a_provider_and_paid() {
         "the provider never held nanite"
     );
 
-    // A second job, disputed by the requester.
+    // Info: (20261219 - Luphia) A second job, disputed by the requester.
     let (req_rpc, prov_rpc, relay_rpc) = (rpcs[0].clone(), rpcs[1].clone(), rpcs[0].clone());
     let (p2, r2, backend2) = (provider.clone(), requester.clone(), backend.clone());
     let id2 = tokio::task::spawn_blocking(move || -> anyhow::Result<u64> {
@@ -414,7 +416,7 @@ async fn a_prompt_is_served_by_a_provider_and_paid() {
             }
             std::thread::sleep(std::time::Duration::from_secs(1));
         }
-        // The dispute: 1 nanite deposit, reason encrypted for the requester only.
+        // Info: (20261219 - Luphia) The dispute: 1 nanite deposit, reason encrypted for the requester only.
         let (_, mine) = borgchain::swarm::vault_key(&r2);
         let reason =
             borgchain::compute::seal_and_host(&req_rpc, br#"{"reason": "wrong"}"#, "dispute.json", &[mine])?;
@@ -429,7 +431,7 @@ async fn a_prompt_is_served_by_a_provider_and_paid() {
         view(&c0, COMPUTE, IComputeMarket::disputesCall { id: U256::from(id2) }).panelEpoch != 0
     })
     .await;
-    // The requester shares the files with the panel (once its node heard the verifier keys).
+    // Info: (20261219 - Luphia) The requester shares the files with the panel (once its node heard the verifier keys).
     let (req_rpc, r2) = (rpcs[0].clone(), requester.clone());
     let shared = tokio::task::spawn_blocking(move || {
         for _ in 0..90 {

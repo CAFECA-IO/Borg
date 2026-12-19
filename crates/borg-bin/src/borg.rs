@@ -1,4 +1,4 @@
-//! borg：命令列工具。連到 `droned` 的子命令以 `<root>/owner.key` 簽章（`--root` 或 `$BORG_ROOT`，預設 `~/.borg`）。
+//! Info: (20261219 - Luphia) borg：命令列工具。連到 `droned` 的子命令以 `<root>/owner.key` 簽章（`--root` 或 `$BORG_ROOT`，預設 `~/.borg`）。
 
 use borg_bin::{default_root, key_path, socket_path};
 use borg_directive::{Context, Directive, Engine, Verdict};
@@ -86,7 +86,7 @@ fn log_verify(path: &str) -> Result<(), String> {
         return Err(format!("{path}: no such file"));
     }
     let log = EventLog::open(path).map_err(|e| format!("{path}: {e}"))?;
-    // 同一目錄下有 blobs/ 時，也檢查每個模型輸入都能重建
+    // Info: (20261219 - Luphia) 同一目錄下有 blobs/ 時，也檢查每個模型輸入都能重建
     let blobs_dir = std::path::Path::new(path).with_file_name("blobs");
     if blobs_dir.is_dir() {
         let blobs = BlobStore::open(&blobs_dir).map_err(|e| e.to_string())?;
@@ -109,7 +109,7 @@ fn read(path: &str) -> Result<String, String> {
     std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))
 }
 
-/// 以平台金鑰簽署平台指令（測試網、主網由平台執行；開發鏈用 `sig::dev`）。
+/// Info: (20261219 - Luphia) 以平台金鑰簽署平台指令（測試網、主網由平台執行；開發鏈用 `sig::dev`）。
 fn directive_sign(args: &[&str]) -> Result<(), String> {
     use borg_directive::sig;
     let opt = |n: &str| {
@@ -247,7 +247,7 @@ fn print(v: &Value) {
     println!("{}", serde_json::to_string_pretty(v).unwrap_or_default());
 }
 
-/// 連到 droned 的方式：本機 Unix socket（簽章）、libp2p 以節點 ID 直連，或 HTTP 入口（簽章）。
+/// Info: (20261219 - Luphia) 連到 droned 的方式：本機 Unix socket（簽章）、libp2p 以節點 ID 直連，或 HTTP 入口（簽章）。
 enum Conn {
     Local(Client),
     P2p {
@@ -273,7 +273,7 @@ impl Conn {
     }
 }
 
-/// 經 droned 的 HTTP 入口送一個簽章的 JSON-RPC 請求。
+/// Info: (20261219 - Luphia) 經 droned 的 HTTP 入口送一個簽章的 JSON-RPC 請求。
 fn http_call(
     key: &Key,
     account: Option<&str>,

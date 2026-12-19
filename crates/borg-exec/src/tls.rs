@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 出口代理的 HTTPS 憑證替換（PLAN §10.6「憑證遮蔽」）。
 //!
 //! 子程序只拿到憑證的假值；代理只在 **送往宣告網域、而且這個網域有登記憑證** 的 `CONNECT` 上終止 TLS：
@@ -44,7 +45,7 @@ fn ca_params(name: &str) -> Result<CertificateParams, rcgen::Error> {
     Ok(p)
 }
 
-/// drone 自己的本機 CA。
+/// Info: (20261219 - Luphia) drone 自己的本機 CA。
 pub struct LocalCa {
     pub cert_pem: String,
     cert_der: CertificateDer<'static>,
@@ -84,7 +85,7 @@ impl LocalCa {
         })
     }
 
-    /// 從 `dir` 讀取（不存在就建立）：`ca.key`（0600）與 `ca.pem`。
+    /// Info: (20261219 - Luphia) 從 `dir` 讀取（不存在就建立）：`ca.key`（0600）與 `ca.pem`。
     pub fn load_or_create(dir: &Path, name: &str) -> io::Result<LocalCa> {
         let (kp, cp) = (dir.join("ca.key"), dir.join("ca.pem"));
         if kp.exists() && cp.exists() {
@@ -111,7 +112,7 @@ impl LocalCa {
         &self.cert_der
     }
 
-    /// 某個網域的伺服器憑證（快取）。
+    /// Info: (20261219 - Luphia) 某個網域的伺服器憑證（快取）。
     pub fn leaf(&self, host: &str) -> io::Result<Arc<CertifiedKey>> {
         let host = host.to_ascii_lowercase();
         if let Some(k) = self.cache.lock().map_err(err)?.get(&host) {
@@ -131,7 +132,7 @@ impl LocalCa {
         Ok(ck)
     }
 
-    /// 寫出給子程序用的 CA 清單：系統的根憑證（若有）加上本機 CA。
+    /// Info: (20261219 - Luphia) 寫出給子程序用的 CA 清單：系統的根憑證（若有）加上本機 CA。
     pub fn write_bundle(&self, out: &Path) -> io::Result<()> {
         let mut text = String::new();
         for sys in [
@@ -190,7 +191,7 @@ impl ResolvesServerCert for Resolver {
     }
 }
 
-/// 終止 TLS 並替換憑證。
+/// Info: (20261219 - Luphia) 終止 TLS 並替換憑證。
 pub struct TlsMitm {
     pub ca: Arc<LocalCa>,
     server: Arc<ServerConfig>,
@@ -198,7 +199,7 @@ pub struct TlsMitm {
 }
 
 impl TlsMitm {
-    /// `roots` 是驗證上游伺服器用的根憑證。
+    /// Info: (20261219 - Luphia) `roots` 是驗證上游伺服器用的根憑證。
     pub fn new(ca: Arc<LocalCa>, roots: RootCertStore) -> io::Result<TlsMitm> {
         let mut server = ServerConfig::builder_with_provider(provider())
             .with_safe_default_protocol_versions()
@@ -219,7 +220,7 @@ impl TlsMitm {
         })
     }
 
-    /// 以 webpki 的根憑證驗證上游。
+    /// Info: (20261219 - Luphia) 以 webpki 的根憑證驗證上游。
     pub fn with_webpki_roots(ca: Arc<LocalCa>) -> io::Result<TlsMitm> {
         let roots = RootCertStore {
             roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
@@ -227,7 +228,7 @@ impl TlsMitm {
         Self::new(ca, roots)
     }
 
-    /// 處理一個已回覆 200 的 `CONNECT`：一個請求、替換標頭中的假值、回應原樣轉回。
+    /// Info: (20261219 - Luphia) 處理一個已回覆 200 的 `CONNECT`：一個請求、替換標頭中的假值、回應原樣轉回。
     pub fn intercept(
         &self,
         client: UnixStream,
@@ -243,7 +244,7 @@ impl TlsMitm {
 
         let (head, rest) = read_head(&mut cs)?;
         let head = rewrite_head(&String::from_utf8_lossy(&head), creds);
-        us.write_all(head.as_bytes())?; // 上游憑證驗證失敗時在這裡出錯，連線中斷
+        us.write_all(head.as_bytes())?; // Info: (20261219 - Luphia) 上游憑證驗證失敗時在這裡出錯，連線中斷
         let mut body = BufReader::new(Pre {
             buf: rest,
             pos: 0,
@@ -252,7 +253,7 @@ impl TlsMitm {
         forward_body(&head, &mut body, &mut us)?;
         us.flush()?;
         drop(body);
-        // 回應：讀到上游關閉為止（已強制 Connection: close）
+        // Info: (20261219 - Luphia) 回應：讀到上游關閉為止（已強制 Connection: close）
         let mut buf = [0u8; 16 * 1024];
         loop {
             match us.read(&mut buf) {
@@ -292,7 +293,7 @@ fn read_head(r: &mut impl Read) -> io::Result<(Vec<u8>, Vec<u8>)> {
     }
 }
 
-/// 替換假值、強制 `Connection: close`、移除 `Expect`（避免等待 100-continue）。
+/// Info: (20261219 - Luphia) 替換假值、強制 `Connection: close`、移除 `Expect`（避免等待 100-continue）。
 pub fn rewrite_head(head: &str, creds: &[&Credential]) -> String {
     let mut out = String::with_capacity(head.len() + 32);
     for (i, line) in head.split("\r\n").enumerate() {
@@ -327,7 +328,7 @@ fn header<'a>(head: &'a str, name: &str) -> Option<&'a str> {
     })
 }
 
-/// 轉送請求本文：`Content-Length` 或 chunked。
+/// Info: (20261219 - Luphia) 轉送請求本文：`Content-Length` 或 chunked。
 fn forward_body(head: &str, r: &mut impl BufRead, w: &mut impl Write) -> io::Result<()> {
     if header(head, "transfer-encoding").is_some_and(|v| v.to_ascii_lowercase().contains("chunked"))
     {
@@ -338,7 +339,7 @@ fn forward_body(head: &str, r: &mut impl BufRead, w: &mut impl Write) -> io::Res
             let size = usize::from_str_radix(line.trim().split(';').next().unwrap_or("0"), 16)
                 .map_err(err)?;
             if size == 0 {
-                // trailer，直到空行
+                // Info: (20261219 - Luphia) trailer，直到空行
                 loop {
                     let mut t = String::new();
                     if r.read_line(&mut t)? == 0 {
@@ -358,7 +359,7 @@ fn forward_body(head: &str, r: &mut impl BufRead, w: &mut impl Write) -> io::Res
     Ok(())
 }
 
-/// 先讀已經收到的位元組，再讀底層串流。
+/// Info: (20261219 - Luphia) 先讀已經收到的位元組，再讀底層串流。
 struct Pre<'a, R> {
     buf: Vec<u8>,
     pos: usize,
@@ -399,7 +400,7 @@ mod tests {
         assert!(h.contains("Bearer real"));
         assert!(!h.contains("keep-alive") && !h.contains("Expect"));
         assert!(h.ends_with("Connection: close\r\n\r\n"));
-        // 請求行不替換（避免把假值以外的路徑改壞）
+        // Info: (20261219 - Luphia) 請求行不替換（避免把假值以外的路徑改壞）
         let h = rewrite_head("GET /FAKE_1 HTTP/1.1\r\n\r\n", &[&c]);
         assert!(h.starts_with("GET /FAKE_1 "));
     }

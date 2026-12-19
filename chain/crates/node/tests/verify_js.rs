@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Runs the explorer's evidence verification library (`src/explorer/verify.js`) against
 //! reference vectors from independent implementations (see `verify_js.mjs`). Needs Node.js; the
 //! test is skipped with a message when `node` is not installed.

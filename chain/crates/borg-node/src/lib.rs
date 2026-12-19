@@ -1,4 +1,4 @@
-//! Borg chain node library: development genesis and keys (`docs/design/CHAIN-C0.md`).
+//! Info: (20261219 - Luphia) Borg chain node library: development genesis and keys (`docs/design/CHAIN-C0.md`).
 
 pub mod explorer;
 pub mod index;
@@ -10,69 +10,87 @@ use alloy_primitives::{Address, U256};
 use anyhow::{Context, Result, bail};
 use std::path::PathBuf;
 
+// Info: (20261219 - Luphia)
 /// Development chain id (dev only; the public network registers its own id before launch).
 pub const DEV_CHAIN_ID: u64 = 28221;
 
+// Info: (20261219 - Luphia)
 /// Insecure, publicly known development keys (Hardhat accounts #0 and #1).
 pub const DEV_PLATFORM_KEY: &str =
     "ac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
+// Info: (20261219 - Luphia)
 /// Development owner-credential issuer.
 pub const DEV_ISSUER_KEY: &str = "59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d";
 
+// Info: (20261219 - Luphia)
 /// BorgChain's development genesis, the template of Borg's.
 const DEV_TEMPLATE: &str = include_str!("../../../genesis/dev.json");
 
 #[derive(Debug, Clone, clap::Args)]
 pub struct GenesisArgs {
+    // Info: (20261219 - Luphia)
     /// Output file.
     #[arg(long, default_value = "borg-dev.json")]
     pub out: PathBuf,
+    // Info: (20261219 - Luphia)
     /// Chain id.
     #[arg(long, default_value_t = DEV_CHAIN_ID)]
     pub chain_id: u64,
+    // Info: (20261219 - Luphia)
     /// Blocks per epoch (one regen settlement per epoch; 14400 × 6 s = one day).
     #[arg(long, default_value_t = 14400)]
     pub epoch_slots: u64,
+    // Info: (20261219 - Luphia)
     /// Seconds per slot.
     #[arg(long, default_value_t = 6)]
     pub slot_seconds: u64,
+    // Info: (20261219 - Luphia)
     /// Platform address (default: the development platform key).
     #[arg(long)]
     pub platform: Option<Address>,
+    // Info: (20261219 - Luphia)
     /// Owner-credential issuer (default: the development issuer key).
     #[arg(long)]
     pub issuer: Option<Address>,
+    // Info: (20261219 - Luphia)
     /// Protocol parameter override, `name=value` (values in wei for amounts, e.g.
     /// `regen.fee=60000000000000000000`; counts and epochs as integers). Repeatable.
     #[arg(long = "param", value_name = "NAME=VALUE")]
     pub params: Vec<String>,
+    // Info: (20261219 - Luphia)
     /// Extra funded account, `address=nanite`. Repeatable.
     #[arg(long = "fund", value_name = "ADDRESS=NANITE")]
     pub fund: Vec<String>,
+    // Info: (20261219 - Luphia)
     /// Disable the development Locutus free mode (`locutus.free`).
     #[arg(long)]
     pub no_free_locutus: bool,
+    // Info: (20261219 - Luphia)
     /// Keep only the first N of the template's development validators (BLS keys `keys dev N`), fund
     /// their development account keys ([`dev_validator_key`]) and make those accounts the
     /// inclusion-guarantee validators (C1.5). Without it the template's validators stay and no
     /// inclusion validators are set (single-producer devnet).
     #[arg(long)]
     pub validators: Option<usize>,
+    // Info: (20261219 - Luphia)
     /// A validator of a real network, `NAME,BLS_PUBKEY,PROOF_OF_POSSESSION,ACCOUNT` (from
     /// `borg-chain keys new` and `borg-chain account-new`). Repeatable; replaces the template's
     /// development validators. The account receives the fees, signs inclusion receipts and is
     /// funded with 1,000 nanite.
     #[arg(long = "validator", value_name = "NAME,BLS,POP,ACCOUNT")]
     pub real_validators: Vec<String>,
+    // Info: (20261219 - Luphia)
     /// The platform's genesis balance in nanite (default 1,000,000,000 for development chains).
     #[arg(long)]
     pub platform_nanite: Option<u64>,
+    // Info: (20261219 - Luphia)
     /// Leave out the template's development accounts (the well-known test keys whose private keys
     /// are public): any chain reachable by others, e.g. the testnet with a public RPC.
     #[arg(long)]
     pub no_dev_accounts: bool,
 }
 
+// Info: (20261219 - Luphia)
 /// Development account key of validator `i` (insecure, public): signs inclusion receipts and pays
 /// for the validator's protocol transactions.
 pub fn dev_validator_key(i: usize) -> [u8; 32] {
@@ -81,6 +99,7 @@ pub fn dev_validator_key(i: usize) -> [u8; 32] {
     alloy_primitives::keccak256(b).0
 }
 
+// Info: (20261219 - Luphia)
 /// Parses a hex secret key.
 pub fn key(hex_key: &str) -> [u8; 32] {
     let mut k = [0u8; 32];
@@ -88,6 +107,7 @@ pub fn key(hex_key: &str) -> [u8; 32] {
     k
 }
 
+// Info: (20261219 - Luphia)
 /// Address of a hex secret key.
 pub fn dev_address(hex_key: &str) -> Address {
     borg_protocol::address_of(&key(hex_key)).expect("constant key")
@@ -97,6 +117,7 @@ fn hex_u256(v: U256) -> String {
     format!("{v:#x}")
 }
 
+// Info: (20261219 - Luphia)
 /// Builds the genesis JSON.
 pub fn genesis(a: &GenesisArgs) -> Result<serde_json::Value> {
     let mut g: serde_json::Value = serde_json::from_str(DEV_TEMPLATE)?;
@@ -151,8 +172,8 @@ pub fn genesis(a: &GenesisArgs) -> Result<serde_json::Value> {
                         borg_protocol::address_of(&dev_validator_key(i)).map_err(anyhow::Error::msg)
                     })
                     .collect::<Result<Vec<Address>>>()?;
-                // The block producer the protocol records is the fee recipient: make it the account
-                // that signs receipts, so faults land on the validator that receipted.
+                // Info: (20261219 - Luphia) The block producer the protocol records is the fee recipient: make it the account
+                // Info: (20261219 - Luphia) that signs receipts, so faults land on the validator that receipted.
                 for (v, a) in vs.iter_mut().zip(&accounts) {
                     v["feeRecipient"] = format!("{a:#x}").into();
                 }
@@ -194,8 +215,8 @@ pub fn genesis(a: &GenesisArgs) -> Result<serde_json::Value> {
         .into_iter()
         .map(|(k, v)| (format!("{:#066x}", k), serde_json::Value::from(format!("{:#066x}", v))))
         .collect();
-    // Nonce 1 keeps the protocol account from ever being cleared as empty (EIP-161); the code
-    // (INVALID) only makes `extcodesize` non-zero for contracts that check it.
+    // Info: (20261219 - Luphia) Nonce 1 keeps the protocol account from ever being cleared as empty (EIP-161); the code
+    // Info: (20261219 - Luphia) (INVALID) only makes `extcodesize` non-zero for contracts that check it.
     alloc.insert(
         format!("{:#x}", borg_protocol::PROTOCOL),
         serde_json::json!({ "nonce": 1, "balance": "0x0", "code": "0xfe", "storage": storage }),
@@ -204,6 +225,7 @@ pub fn genesis(a: &GenesisArgs) -> Result<serde_json::Value> {
 }
 
 impl GenesisArgs {
+    // Info: (20261219 - Luphia)
     /// Defaults with the given epoch length.
     pub fn dev(epoch_slots: u64) -> Self {
         Self {
@@ -224,6 +246,7 @@ impl GenesisArgs {
     }
 }
 
+// Info: (20261219 - Luphia)
 /// Genesis as BorgChain's type.
 pub fn genesis_typed(a: &GenesisArgs) -> Result<borgchain_primitives::Genesis> {
     let json = serde_json::to_string_pretty(&genesis(a)?)?;
@@ -234,6 +257,7 @@ pub fn genesis_typed(a: &GenesisArgs) -> Result<borgchain_primitives::Genesis> {
 mod tests {
     use super::*;
 
+    // Info: (20261219 - Luphia)
     /// 對外開放的網路不放範本的開發帳戶（私鑰公開的測試金鑰），平台的初始額度可以指定（2026-12-07）。
     #[test]
     fn public_genesis_has_no_dev_accounts() {
@@ -257,7 +281,7 @@ mod tests {
             hex_u256(U256::from(10_000u64) * U256::from(borg_protocol::NANITE))
         );
         assert!(alloc.contains_key("0xcdbb5ded6e754ff5be201213fd92a07f027d676e"));
-        // 開發鏈照舊：開發帳戶與 10 億
+        // Info: (20261219 - Luphia) 開發鏈照舊：開發帳戶與 10 億
         let d = genesis(&GenesisArgs::dev(32)).unwrap();
         assert!(d["alloc"].as_object().unwrap().len() > 3);
         assert!(genesis_typed(&a).is_ok());

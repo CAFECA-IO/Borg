@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 常駐程式的工作執行緒：唯一擁有 [`Kernel`] 的執行緒，依序處理命令、跑任務的步驟、定時心跳。
 //! RPC 執行緒只讀共享的快照與磁碟上的事件檔，所以模型或指令執行再久也不會卡住查詢。
 
@@ -53,7 +54,7 @@ pub enum Command {
     Shutdown,
 }
 
-/// RPC 執行緒可以直接讀的狀態。
+/// Info: (20261219 - Luphia) RPC 執行緒可以直接讀的狀態。
 pub struct Shared {
     pub status: RwLock<Option<Status>>,
     pub tasks: RwLock<BTreeMap<String, TaskView>>,
@@ -114,7 +115,7 @@ impl Handle {
         })
     }
 
-    /// 立即送出取消訊號（正在執行的指令會被終止），再請工作執行緒記錄結束。
+    /// Info: (20261219 - Luphia) 立即送出取消訊號（正在執行的指令會被終止），再請工作執行緒記錄結束。
     pub fn cancel(&self, task: &str) -> Result<(), String> {
         if let Some(t) = self
             .shared
@@ -189,7 +190,7 @@ fn publish(k: &Kernel, shared: &Shared, touched: &[String]) {
     }
 }
 
-/// 啟動工作執行緒。`events_path` 是事件檔（RPC 的 `borg_events` 直接讀它）。
+/// Info: (20261219 - Luphia) 啟動工作執行緒。`events_path` 是事件檔（RPC 的 `borg_events` 直接讀它）。
 pub fn spawn(mut kernel: Kernel, heartbeat: Duration, events_path: PathBuf) -> Handle {
     let (tx, rx) = mpsc::channel();
     let shared = Arc::new(Shared {
@@ -233,7 +234,7 @@ fn worker(k: &mut Kernel, rx: Receiver<Command>, heartbeat: Duration, shared: &S
         if Instant::now() >= next_hb {
             let _ = k.heartbeat(now_s());
             next_hb = Instant::now() + heartbeat;
-            // 主動議程（PLAN §5）：閒置時依驅力挑一件主動工作
+            // Info: (20261219 - Luphia) 主動議程（PLAN §5）：閒置時依驅力挑一件主動工作
             let started = match k.agenda(now_s()) {
                 Ok(crate::agenda::Agenda::Started { task, .. }) => vec![task],
                 _ => vec![],
@@ -263,7 +264,7 @@ fn worker(k: &mut Kernel, rx: Receiver<Command>, heartbeat: Duration, shared: &S
             publish(k, shared, &[t]);
             continue;
         }
-        // 閒置時每天睡眠一次（PLAN §9）
+        // Info: (20261219 - Luphia) 閒置時每天睡眠一次（PLAN §9）
         if k.standstill().is_none()
             && !k.is_paused()
             && k.sleep_due(now_s())
@@ -337,7 +338,7 @@ fn handle(k: &mut Kernel, c: Command, shared: &Shared) -> bool {
     true
 }
 
-/// 從磁碟上的事件檔讀取事件（容忍寫到一半的最後一行）。
+/// Info: (20261219 - Luphia) 從磁碟上的事件檔讀取事件（容忍寫到一半的最後一行）。
 pub fn read_events(
     path: &Path,
     since: u64,

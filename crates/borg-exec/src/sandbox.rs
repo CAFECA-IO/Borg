@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 工具與程式類子程序的沙箱（PLAN §10.6）。只支援 Linux；其他平台以 Docker 容器作為邊界。
 //!
 //! `borg-sandbox` 這支小程式依序：
@@ -13,15 +14,16 @@
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
-/// 沙箱無法建立時的結束碼；stderr 第一行以 [`UNAVAILABLE_MARKER`] 開頭。
+/// Info: (20261219 - Luphia) 沙箱無法建立時的結束碼；stderr 第一行以 [`UNAVAILABLE_MARKER`] 開頭。
 pub const EXIT_UNAVAILABLE: i32 = 125;
 pub const UNAVAILABLE_MARKER: &str = "borg-sandbox: unavailable:";
 
+/// Info: (20261219 - Luphia)
 /// 一律隱藏的目錄：Landlock 不限制以路徑連線 Unix socket，所以常見的 socket 與暫存目錄都要蓋掉
 /// （包含允許路徑的除外，例如工作目錄就在 /tmp 底下時不蓋 /tmp）。
 pub const DEFAULT_HIDDEN: &[&str] = &["/run", "/var/run", "/tmp", "/var/tmp", "/dev/shm"];
 
-/// 預設唯讀的系統路徑（存在才加入）。
+/// Info: (20261219 - Luphia) 預設唯讀的系統路徑（存在才加入）。
 pub const SYSTEM_RO: &[&str] = &[
     "/bin",
     "/sbin",
@@ -39,31 +41,31 @@ pub const SYSTEM_RO: &[&str] = &[
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct SandboxConfig {
-    /// 任務工作目錄（可讀寫）。
+    /// Info: (20261219 - Luphia) 任務工作目錄（可讀寫）。
     pub workdir: PathBuf,
-    /// 私有暫存目錄（可讀寫，設為 TMPDIR）。
+    /// Info: (20261219 - Luphia) 私有暫存目錄（可讀寫，設為 TMPDIR）。
     pub tmpdir: PathBuf,
-    /// 額外的唯讀路徑（基因組的 `tool/`、`knowledge/`、主人以 `fs.allow` 授權的資料夾）。
+    /// Info: (20261219 - Luphia) 額外的唯讀路徑（基因組的 `tool/`、`knowledge/`、主人以 `fs.allow` 授權的資料夾）。
     #[serde(default)]
     pub ro_paths: Vec<PathBuf>,
-    /// 額外的可讀寫路徑。
+    /// Info: (20261219 - Luphia) 額外的可讀寫路徑。
     #[serde(default)]
     pub rw_paths: Vec<PathBuf>,
-    /// 以空 tmpfs 蓋掉的路徑（目錄），或以 /dev/null 蓋掉的檔案。
+    /// Info: (20261219 - Luphia) 以空 tmpfs 蓋掉的路徑（目錄），或以 /dev/null 蓋掉的檔案。
     #[serde(default)]
     pub hidden: Vec<PathBuf>,
-    /// 即使在可寫目錄內也重新掛成唯讀的路徑（`.git/hooks`、工具的 `run`、shell 啟動檔…）。
+    /// Info: (20261219 - Luphia) 即使在可寫目錄內也重新掛成唯讀的路徑（`.git/hooks`、工具的 `run`、shell 啟動檔…）。
     #[serde(default)]
     pub protected: Vec<PathBuf>,
-    /// Kernel 出口代理的 Unix socket；沒有就完全不能連網。
+    /// Info: (20261219 - Luphia) Kernel 出口代理的 Unix socket；沒有就完全不能連網。
     #[serde(default)]
     pub proxy_socket: Option<PathBuf>,
     #[serde(default = "default_port")]
     pub proxy_port: u16,
-    /// 需要的最低 Landlock ABI（預設 1）；核心不支援就拒絕執行。
+    /// Info: (20261219 - Luphia) 需要的最低 Landlock ABI（預設 1）；核心不支援就拒絕執行。
     #[serde(default = "default_abi")]
     pub min_abi: i32,
-    /// 信任 drone 本機 CA 的根憑證清單（代理終止 TLS 替換憑證時才有）。
+    /// Info: (20261219 - Luphia) 信任 drone 本機 CA 的根憑證清單（代理終止 TLS 替換憑證時才有）。
     #[serde(default)]
     pub ca_bundle: Option<PathBuf>,
 }
@@ -76,7 +78,7 @@ fn default_abi() -> i32 {
 }
 
 impl SandboxConfig {
-    /// 子程序環境中要加的變數（代理與 TMPDIR）。
+    /// Info: (20261219 - Luphia) 子程序環境中要加的變數（代理與 TMPDIR）。
     pub fn env(&self) -> Vec<(String, String)> {
         let mut v = vec![("TMPDIR".to_owned(), self.tmpdir.display().to_string())];
         if self.proxy_socket.is_some() {
@@ -128,7 +130,7 @@ mod linux {
     use std::process::Command;
     use std::thread;
 
-    // ---- Landlock（以原始系統呼叫實作，才能在 fork 後只做不配置記憶體的呼叫）----
+    // Info: (20261219 - Luphia) ---- Landlock（以原始系統呼叫實作，才能在 fork 後只做不配置記憶體的呼叫）----
     const SYS_CREATE_RULESET: libc::c_long = 444;
     const SYS_ADD_RULE: libc::c_long = 445;
     const SYS_RESTRICT_SELF: libc::c_long = 446;
@@ -156,9 +158,9 @@ mod linux {
         parent_fd: i32,
     }
 
-    /// 核心支援的 Landlock ABI 版本；不支援時回傳 0。
+    /// Info: (20261219 - Luphia) 核心支援的 Landlock ABI 版本；不支援時回傳 0。
     pub fn landlock_abi() -> i32 {
-        // SAFETY: 查詢版本：attr 為 NULL、size 為 0。
+        // Info: (20261219 - Luphia) SAFETY: 查詢版本：attr 為 NULL、size 為 0。
         let r = unsafe {
             libc::syscall(
                 SYS_CREATE_RULESET,
@@ -175,9 +177,9 @@ mod linux {
     }
 
     fn fs_rights(abi: i32) -> u64 {
-        let mut all = (1u64 << 13) - 1; // ABI 1：bit 0–12
+        let mut all = (1u64 << 13) - 1; // Info: (20261219 - Luphia) ABI 1：bit 0–12
         if abi >= 2 {
-            all |= 1 << 13; // REFER
+            all |= 1 << 13; // Info: (20261219 - Luphia) REFER
         }
         if abi >= 3 {
             all |= FS_TRUNCATE;
@@ -222,7 +224,7 @@ mod linux {
             } else {
                 8
             };
-            // SAFETY: attr 在呼叫期間有效，size 不超過結構大小。
+            // Info: (20261219 - Luphia) SAFETY: attr 在呼叫期間有效，size 不超過結構大小。
             let fd = check(
                 unsafe {
                     libc::syscall(
@@ -234,7 +236,7 @@ mod linux {
                 },
                 "landlock_create_ruleset",
             )?;
-            // SAFETY: 系統呼叫剛回傳的新 fd，由 OwnedFd 接管。
+            // Info: (20261219 - Luphia) SAFETY: 系統呼叫剛回傳的新 fd，由 OwnedFd 接管。
             Ok(Ruleset {
                 fd: unsafe { OwnedFd::from_raw_fd(fd as RawFd) },
             })
@@ -242,7 +244,7 @@ mod linux {
 
         fn allow_path(&self, path: &Path, access: u64) -> io::Result<()> {
             let c = CString::new(path.as_os_str().as_bytes())?;
-            // SAFETY: 以 O_PATH 開啟路徑，取得的 fd 由 OwnedFd 接管。
+            // Info: (20261219 - Luphia) SAFETY: 以 O_PATH 開啟路徑，取得的 fd 由 OwnedFd 接管。
             let fd = unsafe { libc::open(c.as_ptr(), libc::O_PATH | libc::O_CLOEXEC) };
             if fd < 0 {
                 return Err(io::Error::last_os_error());
@@ -253,7 +255,7 @@ mod linux {
                 allowed_access: if is_dir { access } else { access & FILE_RIGHTS },
                 parent_fd: fd.as_raw_fd(),
             };
-            // SAFETY: attr 在呼叫期間有效。
+            // Info: (20261219 - Luphia) SAFETY: attr 在呼叫期間有效。
             check(
                 unsafe {
                     libc::syscall(
@@ -270,7 +272,7 @@ mod linux {
         }
     }
 
-    // ---- 命名空間與掛載 ----
+    // Info: (20261219 - Luphia) ---- 命名空間與掛載 ----
 
     fn write_file(path: &str, data: &str) -> io::Result<()> {
         std::fs::OpenOptions::new()
@@ -296,7 +298,7 @@ mod linux {
         let data = data.map(CString::new).transpose()?;
         let t = cstr(target)?;
         let p = |c: &Option<CString>| c.as_ref().map_or(std::ptr::null(), |c| c.as_ptr());
-        // SAFETY: 所有指標都指向本函式內存活的 CString 或為 NULL。
+        // Info: (20261219 - Luphia) SAFETY: 所有指標都指向本函式內存活的 CString 或為 NULL。
         let r = unsafe { libc::mount(p(&src), t.as_ptr(), p(&fstype), flags, p(&data).cast()) };
         if r < 0 {
             let e = io::Error::last_os_error();
@@ -308,11 +310,11 @@ mod linux {
         Ok(())
     }
 
-    /// 重新掛成唯讀時要保留原本被鎖定的旗標，否則在 user namespace 內會被拒絕。
+    /// Info: (20261219 - Luphia) 重新掛成唯讀時要保留原本被鎖定的旗標，否則在 user namespace 內會被拒絕。
     fn locked_flags(p: &Path) -> io::Result<libc::c_ulong> {
         let c = cstr(p)?;
         let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
-        // SAFETY: st 是有效的輸出緩衝區。
+        // Info: (20261219 - Luphia) SAFETY: st 是有效的輸出緩衝區。
         if unsafe { libc::statvfs(c.as_ptr(), &mut st) } < 0 {
             return Err(io::Error::last_os_error());
         }
@@ -335,7 +337,7 @@ mod linux {
     fn enter_namespaces() -> io::Result<()> {
         let uid = unsafe { libc::geteuid() };
         let gid = unsafe { libc::getegid() };
-        // SAFETY: unshare 只改變本程序的命名空間。
+        // Info: (20261219 - Luphia) SAFETY: unshare 只改變本程序的命名空間。
         if unsafe { libc::unshare(libc::CLONE_NEWUSER | libc::CLONE_NEWNS | libc::CLONE_NEWNET) }
             < 0
         {
@@ -356,7 +358,7 @@ mod linux {
 
     fn hide(p: &Path) -> io::Result<()> {
         match std::fs::symlink_metadata(p) {
-            Err(_) => Ok(()), // 不存在就沒有東西要藏
+            Err(_) => Ok(()), // Info: (20261219 - Luphia) 不存在就沒有東西要藏
             Ok(m) if m.is_dir() => mount(
                 Some("tmpfs"),
                 p,
@@ -390,7 +392,7 @@ mod linux {
     }
 
     fn loopback_up() -> io::Result<()> {
-        // SAFETY: 建立一個暫時的 socket 只為了 ioctl；ifreq 以零初始化後填入介面名稱。
+        // Info: (20261219 - Luphia) SAFETY: 建立一個暫時的 socket 只為了 ioctl；ifreq 以零初始化後填入介面名稱。
         unsafe {
             let fd = libc::socket(libc::AF_INET, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, 0);
             if fd < 0 {
@@ -417,7 +419,7 @@ mod linux {
         done();
     }
 
-    /// 命名空間內 127.0.0.1:port → 命名空間外的代理 Unix socket。
+    /// Info: (20261219 - Luphia) 命名空間內 127.0.0.1:port → 命名空間外的代理 Unix socket。
     fn start_bridge(port: u16, sock: PathBuf) -> io::Result<()> {
         let l = TcpListener::bind(SocketAddrV4::new(Ipv4Addr::LOCALHOST, port))?;
         thread::spawn(move || {
@@ -453,7 +455,7 @@ mod linux {
         Ok(())
     }
 
-    /// `borg-sandbox <config.json> -- <argv...>` 的本體。回傳子程序的結束碼；被訊號終止時以同一個訊號結束自己。
+    /// Info: (20261219 - Luphia) `borg-sandbox <config.json> -- <argv...>` 的本體。回傳子程序的結束碼；被訊號終止時以同一個訊號結束自己。
     pub fn run_shim(cfg: &SandboxConfig, argv: &[String]) -> i32 {
         if argv.is_empty() {
             fail("no command");
@@ -466,8 +468,8 @@ mod linux {
             ));
         }
         let fs = fs_rights(abi);
-        // 網路由命名空間隔離（命名空間內只有代理橋接與工具自己的服務），不再以 Landlock 限制 TCP，
-        // 以免工具在本機啟動的測試服務無法連線。
+        // Info: (20261219 - Luphia) 網路由命名空間隔離（命名空間內只有代理橋接與工具自己的服務），不再以 Landlock 限制 TCP，
+        // Info: (20261219 - Luphia) 以免工具在本機啟動的測試服務無法連線。
         let net = 0;
         let scoped = if abi >= 6 {
             SCOPE_ABSTRACT_UNIX | SCOPE_SIGNAL
@@ -545,14 +547,14 @@ mod linux {
             let _ = rs.allow_path(Path::new(dev), FS_READ_FILE);
         }
 
-        // 本程序成為收養者，等子程序與其後代結束
+        // Info: (20261219 - Luphia) 本程序成為收養者，等子程序與其後代結束
         unsafe {
             libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0);
         }
         let ruleset_fd = rs.fd.as_raw_fd();
         let mut cmd = Command::new(&argv[0]);
         cmd.args(&argv[1..]).current_dir(&cfg.workdir);
-        // SAFETY: pre_exec 在 fork 後、exec 前執行，只做不配置記憶體的系統呼叫。
+        // Info: (20261219 - Luphia) SAFETY: pre_exec 在 fork 後、exec 前執行，只做不配置記憶體的系統呼叫。
         unsafe {
             cmd.pre_exec(move || {
                 if libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) < 0 {
@@ -576,7 +578,7 @@ mod linux {
             }
             Err(e) => fail(format!("spawn: {e}")),
         };
-        // 回收其他已成為孤兒的後代
+        // Info: (20261219 - Luphia) 回收其他已成為孤兒的後代
         loop {
             let mut st = 0;
             if unsafe { libc::waitpid(-1, &mut st, libc::WNOHANG) } <= 0 {
@@ -594,7 +596,7 @@ mod linux {
         }
     }
 
-    /// 自檢用的探測（在沙箱內執行）：連得上回傳 0，連不上回傳 1。
+    /// Info: (20261219 - Luphia) 自檢用的探測（在沙箱內執行）：連得上回傳 0，連不上回傳 1。
     pub fn probe(kind: &str, target: &str) -> i32 {
         let ok = match kind {
             "tcp" => TcpStream::connect(target).is_ok(),
@@ -605,7 +607,7 @@ mod linux {
                 .append(true)
                 .open(target)
                 .is_ok(),
-            // 經代理以 CONNECT 連到 host:443，收到 200 表示放行
+            // Info: (20261219 - Luphia) 經代理以 CONNECT 連到 host:443，收到 200 表示放行
             "proxy" => {
                 let port = std::env::var("BORG_PROBE_PROXY_PORT").unwrap_or_else(|_| "3128".into());
                 match TcpStream::connect(("127.0.0.1", port.parse::<u16>().unwrap_or(3128))) {
@@ -634,7 +636,7 @@ mod linux {
 #[cfg(target_os = "linux")]
 pub use linux::probe;
 
-/// 非 Linux：沒有沙箱，工具一律拒絕執行。
+/// Info: (20261219 - Luphia) 非 Linux：沒有沙箱，工具一律拒絕執行。
 #[cfg(not(target_os = "linux"))]
 pub fn run_shim(_cfg: &SandboxConfig, _argv: &[String]) -> i32 {
     eprintln!("{UNAVAILABLE_MARKER} sandbox requires Linux (use the Docker deployment)");
@@ -651,7 +653,7 @@ pub fn probe(_kind: &str, _target: &str) -> i32 {
     1
 }
 
-// ---------- Kernel 端：以沙箱執行一個指令 ----------
+// Info: (20261219 - Luphia) ---------- Kernel 端：以沙箱執行一個指令 ----------
 
 use crate::proxy::{Decision, EgressProxy, ProxyPolicy};
 use crate::runner::{self, CancelToken, Dispatcher, ExecReport, RunSpec};
@@ -660,22 +662,22 @@ use std::sync::Mutex;
 
 #[derive(Debug, thiserror::Error)]
 pub enum SandboxError {
-    /// 沙箱無法建立（故障閉鎖）；指令沒有執行。
+    /// Info: (20261219 - Luphia) 沙箱無法建立（故障閉鎖）；指令沒有執行。
     #[error("sandbox unavailable: {0}")]
     Unavailable(String),
     #[error(transparent)]
     Io(#[from] std::io::Error),
 }
 
-/// Kernel 用的沙箱執行器。
+/// Info: (20261219 - Luphia) Kernel 用的沙箱執行器。
 #[derive(Clone)]
 pub struct Sandbox {
     shim: PathBuf,
-    /// 放代理 socket 的目錄（不能在隱藏清單內）。
+    /// Info: (20261219 - Luphia) 放代理 socket 的目錄（不能在隱藏清單內）。
     run_dir: PathBuf,
-    /// 一律隱藏的路徑：`state/` 與 `droned` socket 所在目錄。
+    /// Info: (20261219 - Luphia) 一律隱藏的路徑：`state/` 與 `droned` socket 所在目錄。
     always_hidden: Vec<PathBuf>,
-    /// 對有登記憑證的網域終止 TLS（HTTPS 憑證替換）。
+    /// Info: (20261219 - Luphia) 對有登記憑證的網域終止 TLS（HTTPS 憑證替換）。
     tls: Option<std::sync::Arc<crate::tls::TlsMitm>>,
 }
 
@@ -698,14 +700,14 @@ impl Sandbox {
         self
     }
 
-    /// 與目前執行檔放在同一個目錄的 `borg-sandbox`。
+    /// Info: (20261219 - Luphia) 與目前執行檔放在同一個目錄的 `borg-sandbox`。
     pub fn locate_shim() -> Option<PathBuf> {
         let me = std::env::current_exe().ok()?;
         let p = me.parent()?.join("borg-sandbox");
         p.exists().then_some(p)
     }
 
-    /// 在沙箱內執行 `spec`。`policy` 為 `None` 時完全不能連網。
+    /// Info: (20261219 - Luphia) 在沙箱內執行 `spec`。`policy` 為 `None` 時完全不能連網。
     pub fn run(
         &self,
         cfg: &SandboxConfig,
@@ -768,6 +770,7 @@ impl Sandbox {
         Ok((report, decisions))
     }
 
+    /// Info: (20261219 - Luphia)
     /// 啟動自檢（PLAN §10.6）：在沙箱內試連鏈節點 RPC、`droned` socket 與一個未宣告的網域，
     /// 並試讀隱藏的路徑，全部都必須失敗；同時確認工作目錄可寫（沙箱不是壞到什麼都做不了）。
     pub fn self_check(

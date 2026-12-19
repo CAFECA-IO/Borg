@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 互動記憶與互動姿態在 Kernel 的部分（PLAN §6.5；規則在 `borg_mind::peers`）。
 //!
 //! - **紀錄**：往來的結果以 `Interaction` 事件寫進日誌（委託的結算、陪審判決、Locutus 的懷疑由各自的流程
@@ -14,9 +15,9 @@ use borg_events::EventBody;
 use borg_mind::peers::{self as pm, Peers, Situation};
 use borg_types::NANITE;
 
-/// 別的 Borg 交辦的任務的 `from` 前綴。
+/// Info: (20261219 - Luphia) 別的 Borg 交辦的任務的 `from` 前綴。
 pub const PEER_FROM: &str = "peer:";
-/// 放對象摘要的 `Stage` 名稱。
+/// Info: (20261219 - Luphia) 放對象摘要的 `Stage` 名稱。
 pub const PEER_STAGE: &str = "peer";
 
 impl Kernel {
@@ -24,7 +25,7 @@ impl Kernel {
         self.cfg.state_dir.join("cache/peers.db")
     }
 
-    /// 記一次往來。
+    /// Info: (20261219 - Luphia) 記一次往來。
     pub fn record_interaction(
         &mut self,
         now: u64,
@@ -50,7 +51,7 @@ impl Kernel {
         Ok(())
     }
 
-    /// 從日誌重建全部紀錄（不讀快取）。
+    /// Info: (20261219 - Luphia) 從日誌重建全部紀錄（不讀快取）。
     pub fn peers_rebuild(&self) -> Peers {
         self.peers_fold(Peers::default())
     }
@@ -77,7 +78,7 @@ impl Kernel {
         p
     }
 
-    /// 目前的紀錄：讀快取、累計新的事件後寫回；快取不見或對不上日誌就重建。
+    /// Info: (20261219 - Luphia) 目前的紀錄：讀快取、累計新的事件後寫回；快取不見或對不上日誌就重建。
     pub fn peers(&self) -> Peers {
         let path = self.peers_path();
         let cached: Option<Peers> = std::fs::read(&path)
@@ -94,7 +95,7 @@ impl Kernel {
         p
     }
 
-    /// 交辦者過去在自己身上實際付出的 nanite（遠期想像的「關係」；不是 `peer:` 的交辦者是 0）。
+    /// Info: (20261219 - Luphia) 交辦者過去在自己身上實際付出的 nanite（遠期想像的「關係」；不是 `peer:` 的交辦者是 0）。
     pub(crate) fn peer_spent(&self, from: &str) -> f64 {
         let Some(peer) = from.strip_prefix(PEER_FROM) else {
             return 0.0;
@@ -105,7 +106,7 @@ impl Kernel {
             .map_or(0.0, |r| r.paid as f64 / NANITE as f64)
     }
 
-    /// 個性（`mind/creed.md`）：(耐心 30–180 天, 寬恕 1–3)；沒寫就用設定的預設值。
+    /// Info: (20261219 - Luphia) 個性（`mind/creed.md`）：(耐心 30–180 天, 寬恕 1–3)；沒寫就用設定的預設值。
     pub fn character(&self) -> (f64, usize) {
         let creed =
             std::fs::read_to_string(self.cfg.genome_dir.join("mind/creed.md")).unwrap_or_default();
@@ -118,14 +119,14 @@ impl Kernel {
         (patience, forgive)
     }
 
-    /// 和 `peer` 往來的姿態與曝險上限（micro-nanite）。
+    /// Info: (20261219 - Luphia) 和 `peer` 往來的姿態與曝險上限（micro-nanite）。
     pub fn peer_limit(&self, now: u64, peer: &str, s: &Situation) -> (pm::Stance, u64) {
         let p = self.peers();
         let fee = (self.cfg.foresight.regen_fee * NANITE as f64) as u64;
         pm::stance(p.peers.get(peer), s, now, self.character().1, fee)
     }
 
-    /// 和 `peer` 往來的姿態與摘要。
+    /// Info: (20261219 - Luphia) 和 `peer` 往來的姿態與摘要。
     pub fn peer_stance(&self, now: u64, peer: &str, s: &Situation) -> (pm::Stance, String) {
         let p = self.peers();
         let r = p.peers.get(peer);
@@ -134,7 +135,7 @@ impl Kernel {
         (st, pm::summary(peer, r, st, limit, now))
     }
 
-    /// 任務開始時：別的 Borg 交辦的任務記下對象摘要（之後每一步放進上下文標頭）。
+    /// Info: (20261219 - Luphia) 任務開始時：別的 Borg 交辦的任務記下對象摘要（之後每一步放進上下文標頭）。
     pub(crate) fn note_peer(&mut self, now: u64, id: &str, from: &str) -> Result<(), KernelError> {
         let Some(peer) = from.strip_prefix(PEER_FROM) else {
             return Ok(());

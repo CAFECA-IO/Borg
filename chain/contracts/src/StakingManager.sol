@@ -12,8 +12,8 @@ interface IRewardDistributor {
     function burnSupply(uint256 amount) external;
 }
 
-/// @title Validator registry and stake custody.
-/// @notice One BLS key per validator, registered with an on-chain verified proof of possession.
+/// @title Info: (20261219 - Luphia) Validator registry and stake custody.
+/// @notice Info: (20261219 - Luphia) One BLS key per validator, registered with an on-chain verified proof of possession.
 /// No delegation (liquid staking can be built on top). Exits take effect after 14 epochs. The same
 /// rules apply to every address: no reserved seats, no locked or discounted stake (ADR 0007).
 contract StakingManager is SystemContract {
@@ -26,24 +26,24 @@ contract StakingManager is SystemContract {
     }
 
     struct Validator {
-        address owner; // controls the stake; receives it on withdrawal
-        address feeRecipient; // receives rewards and block tips
-        uint128 stake; // wei
-        uint128 recent; // part of `stake` deposited in or after `recentEpoch` (not matured yet)
+        address owner; // Info: (20261219 - Luphia) controls the stake; receives it on withdrawal
+        address feeRecipient; // Info: (20261219 - Luphia) receives rewards and block tips
+        uint128 stake; // Info: (20261219 - Luphia) wei
+        uint128 recent; // Info: (20261219 - Luphia) part of `stake` deposited in or after `recentEpoch` (not matured yet)
         Status status;
-        uint64 exitEpoch; // epoch in which the exit was requested (or the slashing happened)
-        uint64 recentEpoch; // epoch of the latest deposit
-        bytes32 pk0; // compressed BLS public key, bytes 0..32
-        bytes16 pk1; // bytes 32..48
+        uint64 exitEpoch; // Info: (20261219 - Luphia) epoch in which the exit was requested (or the slashing happened)
+        uint64 recentEpoch; // Info: (20261219 - Luphia) epoch of the latest deposit
+        bytes32 pk0; // Info: (20261219 - Luphia) compressed BLS public key, bytes 0..32
+        bytes16 pk1; // Info: (20261219 - Luphia) bytes 32..48
     }
 
     uint32 public count;
     mapping(uint32 => Validator) internal validators;
-    mapping(bytes32 => uint32) public idOfPubkey; // keccak(compressed pubkey) => id
-    uint32[] internal active; // Active validators (any stake)
-    mapping(uint32 => uint32) internal activePos; // id => index + 1 in `active`
+    mapping(bytes32 => uint32) public idOfPubkey; // Info: (20261219 - Luphia) keccak(compressed pubkey) => id
+    uint32[] internal active; // Info: (20261219 - Luphia) Active validators (any stake)
+    mapping(uint32 => uint32) internal activePos; // Info: (20261219 - Luphia) id => index + 1 in `active`
     uint256 public totalActiveStake;
-    uint256 public deadStake; // slashed funds kept locked forever (burned)
+    uint256 public deadStake; // Info: (20261219 - Luphia) slashed funds kept locked forever (burned)
 
     event Registered(uint32 indexed id, address indexed owner, bytes pubkey, address feeRecipient, uint256 stake);
     event Deposited(uint32 indexed id, uint256 amount);
@@ -62,8 +62,9 @@ contract StakingManager is SystemContract {
     error StillBonded();
     error TransferFailed();
 
-    // ---------------------------------------------------------------- genesis
+    // Info: (20261219 - Luphia) ---------------------------------------------------------------- genesis
 
+    /// Info: (20261219 - Luphia)
     /// Dev chains only (the node refuses such a genesis for chain 8017): a validator staked at
     /// genesis. The node credits this contract with `stake` and checked the key's PoP.
     function registerGenesis(bytes calldata pubkey, address owner, address feeRecipient, uint256 stake)
@@ -72,16 +73,17 @@ contract StakingManager is SystemContract {
         returns (uint32 id)
     {
         id = _create(pubkey, owner, feeRecipient, stake);
-        validators[id].recent = 0; // matured from the start
+        validators[id].recent = 0; // Info: (20261219 - Luphia) matured from the start
         totalActiveStake += stake;
     }
 
-    // ---------------------------------------------------------------- validators
+    // Info: (20261219 - Luphia) ---------------------------------------------------------------- validators
 
+    /// Info: (20261219 - Luphia)
     /// Registers a new validator with at least 64 nanite.
-    /// @param pubkey compressed BLS public key (48 bytes)
-    /// @param pubkeyPoint the same key as an EIP-2537 G1 point (128 bytes)
-    /// @param pop proof of possession as an EIP-2537 G2 point (256 bytes)
+    /// @param pubkey Info: (20261219 - Luphia) compressed BLS public key (48 bytes)
+    /// @param pubkeyPoint Info: (20261219 - Luphia) the same key as an EIP-2537 G1 point (128 bytes)
+    /// @param pop Info: (20261219 - Luphia) proof of possession as an EIP-2537 G2 point (256 bytes)
     function register(bytes calldata pubkey, bytes calldata pubkeyPoint, bytes calldata pop, address feeRecipient)
         external
         payable
@@ -94,7 +96,7 @@ contract StakingManager is SystemContract {
         totalActiveStake += msg.value;
     }
 
-    /// Adds stake to an active validator (anyone may top up).
+    /// Info: (20261219 - Luphia) Adds stake to an active validator (anyone may top up).
     function deposit(uint32 id) external payable {
         Validator storage v = validators[id];
         if (v.status != Status.Active) revert BadStatus();
@@ -104,6 +106,7 @@ contract StakingManager is SystemContract {
         emit Deposited(id, msg.value);
     }
 
+    /// Info: (20261219 - Luphia)
     /// Leaves the validator set. The validator is not sampled for committees chosen from now on
     /// and can withdraw 14 epochs after the next epoch.
     function requestExit(uint32 id) external {
@@ -116,7 +119,7 @@ contract StakingManager is SystemContract {
         emit ExitRequested(id, v.exitEpoch);
     }
 
-    /// Withdraws the whole remaining stake after the unbonding period.
+    /// Info: (20261219 - Luphia) Withdraws the whole remaining stake after the unbonding period.
     function withdraw(uint32 id) external {
         Validator storage v = validators[id];
         if (msg.sender != v.owner) revert NotOwner();
@@ -138,8 +141,9 @@ contract StakingManager is SystemContract {
         emit FeeRecipientChanged(id, feeRecipient);
     }
 
-    // ---------------------------------------------------------------- system
+    // Info: (20261219 - Luphia) ---------------------------------------------------------------- system
 
+    /// Info: (20261219 - Luphia)
     /// Slashes `bps` basis points of the stake and forces an exit. 1% of the slashed amount goes to
     /// the reporter; the rest stays locked here forever and leaves the circulating supply.
     function slash(uint32 id, uint256 bps, address reporter) external returns (uint256 amount) {
@@ -164,6 +168,7 @@ contract StakingManager is SystemContract {
         }
     }
 
+    /// Info: (20261219 - Luphia)
     /// A storage-audit failure (ADR 0009): `bps` of the stake is burned (1% of it to the reporter),
     /// without forcing an exit. Only SwarmStorage may call.
     function penalize(uint32 id, uint256 bps, address reporter) external returns (uint256 amount) {
@@ -180,12 +185,13 @@ contract StakingManager is SystemContract {
         emit Penalized(id, amount, reporter, reward);
         if (reward > 0) {
             (bool ok,) = reporter.call{value: reward}("");
-            if (!ok) deadStake += reward; // an unpayable reporter forfeits its share
+            if (!ok) deadStake += reward; // Info: (20261219 - Luphia) an unpayable reporter forfeits its share
         }
     }
 
-    // ---------------------------------------------------------------- views
+    // Info: (20261219 - Luphia) ---------------------------------------------------------------- views
 
+    /// Info: (20261219 - Luphia)
     /// Active validators whose lottery weight is at least the minimum stake: the committee lottery
     /// input. The weight is the stake deposited at least `minAge` epochs ago (0: all stake; the
     /// first PoS committee uses 14, ADR 0007 §5). The order is unspecified; the node sorts by id.
@@ -210,6 +216,7 @@ contract StakingManager is SystemContract {
         }
     }
 
+    /// Info: (20261219 - Luphia)
     /// Stakers counted for the phase thresholds (active, at least the minimum stake) and their
     /// total stake.
     function stakerStats() external view returns (uint256 stakers, uint256 total) {
@@ -222,7 +229,7 @@ contract StakingManager is SystemContract {
         }
     }
 
-    /// Stake of validator `id` deposited at least `minAge` epochs ago.
+    /// Info: (20261219 - Luphia) Stake of validator `id` deposited at least `minAge` epochs ago.
     function maturedStake(uint32 id, uint64 minAge) external view returns (uint256) {
         return _matured(validators[id], _epoch(), minAge);
     }
@@ -232,7 +239,7 @@ contract StakingManager is SystemContract {
         return abi.encodePacked(v.pk0, v.pk1);
     }
 
-    /// Public keys and fee recipients for a list of ids (used by the node to build committees).
+    /// Info: (20261219 - Luphia) Public keys and fee recipients for a list of ids (used by the node to build committees).
     function keysOf(uint32[] calldata ids) external view returns (bytes memory pubkeys, address[] memory recipients) {
         recipients = new address[](ids.length);
         for (uint256 i = 0; i < ids.length; i++) {
@@ -258,8 +265,9 @@ contract StakingManager is SystemContract {
         return (v.owner, v.feeRecipient, v.stake, v.status, v.exitEpoch, pubkeyOf(id));
     }
 
-    // ---------------------------------------------------------------- internal
+    // Info: (20261219 - Luphia) ---------------------------------------------------------------- internal
 
+    /// Info: (20261219 - Luphia)
     /// `recent` covers every deposit since `recentEpoch`; once that is a full unbonding period
     /// old, all of it has matured and the bucket restarts. A new deposit restarts the clock for
     /// the whole bucket, which can only under-count matured stake.
@@ -270,7 +278,7 @@ contract StakingManager is SystemContract {
         v.recentEpoch = epoch;
     }
 
-    /// `minAge` is at most the unbonding period (a longer one would need more buckets).
+    /// Info: (20261219 - Luphia) `minAge` is at most the unbonding period (a longer one would need more buckets).
     function _matured(Validator storage v, uint64 epoch, uint64 minAge) private view returns (uint256) {
         if (minAge == 0 || epoch >= v.recentEpoch + minAge) return v.stake;
         return v.stake - v.recent;

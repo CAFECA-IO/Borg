@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 認知循環的 8 個階段（PLAN §6）：理解目的 → 思考策略 → 判斷可行性 → 指令檢驗 → 行動 → 驗證品質 →
 //! 反思 → 尋找創新。
 //!
@@ -10,18 +11,18 @@
 
 use serde_json::Value;
 
-/// 簡單任務：請求不超過這麼多字元、而且沒有對上 playbook。
+/// Info: (20261219 - Luphia) 簡單任務：請求不超過這麼多字元、而且沒有對上 playbook。
 pub const SIMPLE_MAX_CHARS: usize = 60;
 
 pub const UNDERSTAND: &str = "understand";
 pub const STRATEGIZE: &str = "strategize";
 pub const FEASIBILITY: &str = "feasibility";
-/// 遠期想像的後果表與長期項（Kernel 計算，PLAN §6.6）。
+/// Info: (20261219 - Luphia) 遠期想像的後果表與長期項（Kernel 計算，PLAN §6.6）。
 pub const FORESIGHT: &str = "foresight";
 pub const DIRECTIVE: &str = "directive";
-/// Kernel 的可行性決定。
+/// Info: (20261219 - Luphia) Kernel 的可行性決定。
 pub const DECISION: &str = "decision";
-/// 放進行動上下文的目標與計畫（空字串表示沒有）。
+/// Info: (20261219 - Luphia) 放進行動上下文的目標與計畫（空字串表示沒有）。
 pub const PLAN: &str = "plan";
 pub const REFLECT: &str = "reflect";
 pub const INNOVATE: &str = "innovate";
@@ -30,7 +31,7 @@ pub fn is_simple(request: &str, has_playbook: bool) -> bool {
     !has_playbook && request.trim().chars().count() <= SIMPLE_MAX_CHARS
 }
 
-/// 理解目的（驗收檢查開啟時，PLAN §6.1「驗收檢查」）：每項驗收條件附驗證方法。
+/// Info: (20261219 - Luphia) 理解目的（驗收檢查開啟時，PLAN §6.1「驗收檢查」）：每項驗收條件附驗證方法。
 pub const UNDERSTAND_CHECKS: &str = "階段：理解目的。釐清真正要的結果、對誰有用、成功長什麼樣，並在動手之前決定每一項怎麼驗證。只輸出一個 JSON 物件：\
 {\"goal\":\"一句話的目標\",\"beneficiary\":\"受益者\",\"acceptance\":[\
 {\"item\":\"驗收條件\",\"verify\":\"command\",\"check\":\"一行檢查指令，在任務工作目錄執行，結束碼 0 = 通過\"},\
@@ -40,7 +41,7 @@ pub const UNDERSTAND_CHECKS: &str = "階段：理解目的。釐清真正要的�
 不能是 true、echo 或結尾 || true；可以檢查之後才會寫的測試檔或產出。畫面類的條件用 look：截圖以 `tool shot <頁面> <截圖.png>` 產生。\
 不要執行任何事。";
 
-/// 各階段給模型的說明（只輸出一個 JSON 物件）。
+/// Info: (20261219 - Luphia) 各階段給模型的說明（只輸出一個 JSON 物件）。
 pub fn instructions(stage: &str) -> &'static str {
     match stage {
         UNDERSTAND => "階段：理解目的。釐清真正要的結果、對誰有用、成功長什麼樣。只輸出一個 JSON 物件：\
@@ -81,13 +82,13 @@ fn strs(v: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// 理解目的的結果。
+/// Info: (20261219 - Luphia) 理解目的的結果。
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Understanding {
     pub goal: String,
     pub beneficiary: String,
     pub acceptance: Vec<String>,
-    /// 驗收條件與驗證方法（`acceptance` 是它們的條件文字）。
+    /// Info: (20261219 - Luphia) 驗收條件與驗證方法（`acceptance` 是它們的條件文字）。
     pub items: Vec<crate::acceptance::Item>,
 }
 
@@ -103,13 +104,13 @@ pub fn parse_understanding(text: &str) -> Option<Understanding> {
     (!u.goal.is_empty()).then_some(u)
 }
 
-/// 一個做法。
+/// Info: (20261219 - Luphia) 一個做法。
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Strategy {
     pub name: String,
     pub steps: Vec<String>,
     pub tools: Vec<String>,
-    /// 估計的推論花費（nanite）。
+    /// Info: (20261219 - Luphia) 估計的推論花費（nanite）。
     pub nanite: f64,
     pub p_success: f64,
 }
@@ -134,10 +135,10 @@ pub fn parse_strategies(text: &str) -> Vec<Strategy> {
         .unwrap_or_default()
 }
 
-/// 可行性檢查的一項。
+/// Info: (20261219 - Luphia) 可行性檢查的一項。
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Check {
-    /// 做法中的指令違反指令（Kernel 的指令檢驗）：一律排除。
+    /// Info: (20261219 - Luphia) 做法中的指令違反指令（Kernel 的指令檢驗）：一律排除。
     pub forbidden: bool,
     pub capable: bool,
     pub resources_ok: bool,
@@ -145,7 +146,7 @@ pub struct Check {
     pub alternative: String,
 }
 
-/// (每個做法的檢查, 停損點)。缺的做法視為可行。
+/// Info: (20261219 - Luphia) (每個做法的檢查, 停損點)。缺的做法視為可行。
 pub fn parse_feasibility(text: &str, n: usize) -> (Vec<Check>, String) {
     let mut out = vec![
         Check {
@@ -177,6 +178,7 @@ pub fn parse_feasibility(text: &str, n: usize) -> (Vec<Check>, String) {
     (out, v["stop_loss"].as_str().unwrap_or("").trim().to_owned())
 }
 
+/// Info: (20261219 - Luphia)
 /// Kernel 的可行性決定：可行（能力與資源都夠）的做法中 EV = p·價值 − 花費 最大的；都不可行或 EV 都不是正的
 /// 就 no-go。`value` 與花費同單位（nanite）。主人交辦的任務 EV 不是正的仍然做（價值由主人決定），只有
 /// 都不可行才 no-go。
@@ -186,6 +188,7 @@ pub enum Go {
     NoGo(String),
 }
 
+/// Info: (20261219 - Luphia)
 /// 有義務做完的任務：主人交辦、雇主交辦（收了日薪）、陪審值勤（押了保證金、協定要求投票）。這些任務 EV
 /// 不是正的仍然做，模型自評做不到也照樣試（`decide` 的 `owner_task`）；只有違反指令或都不可行（陪審與雇主
 /// 的任務）才 no-go。2026-12-07 .147 評估：陪審值勤的價值沒有算進報酬，8 階段以 EV 負判 no-go 而放棄。
@@ -197,6 +200,7 @@ pub fn decide(strategies: &[Strategy], checks: &[Check], value: f64, owner_task:
     decide_with(strategies, checks, value, owner_task, 0.0)
 }
 
+/// Info: (20261219 - Luphia)
 /// 同 [`decide`]，另加遠期想像的長期項（PLAN §6.6；nanite，做 − 不做）：V = EV ＋ 長期項，V 不是正的就 no-go。
 /// 長期項不改變指令檢驗與可行性檢查的結果，只影響門檻；主人交辦的任務傳 0。
 pub fn decide_with(
@@ -239,8 +243,8 @@ pub fn decide_with(
             best = Some((i, ev));
         }
     }
-    // 主人交辦的任務不在行動前放棄：模型自評「做不到」只是風險，照樣試最好的做法；放棄前要交接給主人確認
-    // （PLAN §6.1），由之後的任務自檢處理（2026-11-15 M4 驗收：小模型在行動前就自評做不到而放棄）
+    // Info: (20261219 - Luphia) 主人交辦的任務不在行動前放棄：模型自評「做不到」只是風險，照樣試最好的做法；放棄前要交接給主人確認
+    // Info: (20261219 - Luphia) （PLAN §6.1），由之後的任務自檢處理（2026-11-15 M4 驗收：小模型在行動前就自評做不到而放棄）
     if best.is_none() && owner_task {
         best = fallback;
     }
@@ -262,7 +266,7 @@ pub fn decide_with(
     }
 }
 
-/// 步驟裡以反引號寫出的指令（給指令檢驗）。
+/// Info: (20261219 - Luphia) 步驟裡以反引號寫出的指令（給指令檢驗）。
 pub fn commands(s: &Strategy) -> Vec<String> {
     let mut out = Vec::new();
     for t in s.steps.iter().chain(&s.tools) {
@@ -281,7 +285,7 @@ pub fn commands(s: &Strategy) -> Vec<String> {
     out
 }
 
-/// 放進行動上下文的「目標與計畫」（任務內每一步相同，前綴快取有效）。
+/// Info: (20261219 - Luphia) 放進行動上下文的「目標與計畫」（任務內每一步相同，前綴快取有效）。
 pub fn plan_section(
     u: Option<&Understanding>,
     s: Option<&Strategy>,
@@ -296,7 +300,7 @@ pub fn plan_section(
     if !u.beneficiary.is_empty() {
         t.push_str(&format!("\n受益者：{}", u.beneficiary));
     }
-    // 有可執行的驗收檢查時，清單由 Kernel 保管、另外放在上下文（`acceptance::Record::render`）
+    // Info: (20261219 - Luphia) 有可執行的驗收檢查時，清單由 Kernel 保管、另外放在上下文（`acceptance::Record::render`）
     if !u.acceptance.is_empty() && !crate::acceptance::gated(&u.items) {
         t.push_str("\n驗收清單（宣告完成前逐項檢查）：");
         for a in &u.acceptance {
@@ -315,7 +319,7 @@ pub fn plan_section(
         }
     }
     if !stop_loss.is_empty() {
-        // 停損點只在花費或步數接近上限時適用：小模型會把一次錯誤當成停損而直接放棄（2026-11-15 M4 驗收）
+        // Info: (20261219 - Luphia) 停損點只在花費或步數接近上限時適用：小模型會把一次錯誤當成停損而直接放棄（2026-11-15 M4 驗收）
         t.push_str(&format!(
             "\n停損點（花費或步數接近上限時才適用；一般的錯誤先修正再繼續）：{stop_loss}"
         ));
@@ -326,7 +330,7 @@ pub fn plan_section(
     Some(t)
 }
 
-/// 反思的結果。
+/// Info: (20261219 - Luphia) 反思的結果。
 pub fn parse_reflection(text: &str) -> (String, Vec<String>) {
     let Some(v) = json(text) else {
         return (String::new(), vec![]);
@@ -337,7 +341,7 @@ pub fn parse_reflection(text: &str) -> (String, Vec<String>) {
     )
 }
 
-/// 創新的結果：(kind, idea)；none 或無法解析時 None。
+/// Info: (20261219 - Luphia) 創新的結果：(kind, idea)；none 或無法解析時 None。
 pub fn parse_innovation(text: &str) -> Option<(String, String)> {
     let v = json(text)?;
     let kind = v["kind"].as_str()?.trim().to_lowercase();
@@ -390,7 +394,7 @@ mod tests {
             s("穩", 0.9, 2.0),
             s("做不到", 1.0, 0.0),
         ];
-        // 價值 10：便宜 5、穩 7；第三個能力不足
+        // Info: (20261219 - Luphia) 價值 10：便宜 5、穩 7；第三個能力不足
         assert_eq!(
             decide(&v, &[ok.clone(), ok.clone(), no.clone()], 10.0, false),
             Go::Go { index: 1, ev: 7.0 }
@@ -398,7 +402,7 @@ mod tests {
         assert!(
             matches!(decide(&v[..1], std::slice::from_ref(&no), 10.0, false), Go::NoGo(w) if w.contains("能力不足"))
         );
-        // 主人交辦的：自評做不到仍然試；違反指令的一律排除
+        // Info: (20261219 - Luphia) 主人交辦的：自評做不到仍然試；違反指令的一律排除
         assert!(matches!(
             decide(&v[..1], std::slice::from_ref(&no), 10.0, true),
             Go::Go { index: 0, .. }
@@ -410,7 +414,7 @@ mod tests {
         assert!(
             matches!(decide(&v[..1], std::slice::from_ref(&bad), 10.0, true), Go::NoGo(w) if w.contains("違反指令"))
         );
-        // EV 不是正的：自己找的工作不做，主人交辦的照做
+        // Info: (20261219 - Luphia) EV 不是正的：自己找的工作不做，主人交辦的照做
         assert!(matches!(
             decide(&v[..1], std::slice::from_ref(&ok), 1.0, false),
             Go::NoGo(_)
@@ -421,7 +425,7 @@ mod tests {
         ));
         assert!(obligated("owner") && obligated("duty:jury:5") && obligated("employer:0xe"));
         assert!(!obligated("peer:0xabc") && !obligated("learning:x"));
-        // 長期項：眼前 EV 是負的，長期值得做（例如練習新能力）就做；反之長期有害就不做
+        // Info: (20261219 - Luphia) 長期項：眼前 EV 是負的，長期值得做（例如練習新能力）就做；反之長期有害就不做
         assert!(matches!(
             decide_with(&v[..1], std::slice::from_ref(&ok), 1.0, false, 50.0),
             Go::Go { .. }

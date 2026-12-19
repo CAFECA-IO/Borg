@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! IP → country for the explorer's node map (`--geoip`).
 //!
 //! Reads DB-IP's free "IP to Country Lite" database in CSV form (`start,end,country` per line,
@@ -8,17 +9,17 @@
 use anyhow::{Context, Result, bail};
 use std::{io::Read, net::IpAddr, path::Path};
 
-/// A loaded database: range starts in ascending order with their country codes.
+/// Info: (20261219 - Luphia) A loaded database: range starts in ascending order with their country codes.
 #[derive(Debug, Default)]
 pub struct GeoIp {
     v4: Vec<(u32, [u8; 2])>,
     v6: Vec<(u128, [u8; 2])>,
-    /// File name, shown by the explorer (e.g. `dbip-country-lite-2026-10.csv.gz`).
+    /// Info: (20261219 - Luphia) File name, shown by the explorer (e.g. `dbip-country-lite-2026-10.csv.gz`).
     pub source: String,
 }
 
 impl GeoIp {
-    /// Loads a DB-IP country CSV (`.csv` or `.csv.gz`).
+    /// Info: (20261219 - Luphia) Loads a DB-IP country CSV (`.csv` or `.csv.gz`).
     pub fn load(path: &Path) -> Result<Self> {
         let raw = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
         let text = if raw.starts_with(&[0x1f, 0x8b]) {
@@ -33,7 +34,7 @@ impl GeoIp {
         Ok(g)
     }
 
-    /// Parses CSV text: `start,end,CC` per line (ranges may come in any order).
+    /// Info: (20261219 - Luphia) Parses CSV text: `start,end,CC` per line (ranges may come in any order).
     pub fn parse(text: &str) -> Result<Self> {
         let mut g = Self::default();
         for (n, line) in text.lines().enumerate() {
@@ -54,7 +55,7 @@ impl GeoIp {
             match start.parse::<IpAddr>() {
                 Ok(IpAddr::V4(ip)) => g.v4.push((u32::from(ip), cc)),
                 Ok(IpAddr::V6(ip)) => g.v6.push((u128::from(ip), cc)),
-                Err(_) if n == 0 => continue, // a header line
+                Err(_) if n == 0 => continue, // Info: (20261219 - Luphia) a header line
                 Err(_) => bail!("line {}: bad address {start}", n + 1),
             }
         }
@@ -66,7 +67,7 @@ impl GeoIp {
         Ok(g)
     }
 
-    /// ISO 3166 country code of `ip` (`None` when unknown; DB-IP's `ZZ` means unknown too).
+    /// Info: (20261219 - Luphia) ISO 3166 country code of `ip` (`None` when unknown; DB-IP's `ZZ` means unknown too).
     pub fn country(&self, ip: IpAddr) -> Option<String> {
         fn find<T: Ord + Copy>(v: &[(T, [u8; 2])], x: T) -> Option<[u8; 2]> {
             let i = v.partition_point(|r| r.0 <= x);

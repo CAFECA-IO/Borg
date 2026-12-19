@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Block propagation over IPFS.
 //!
 //! * The producer stores each block's IPLD bundle in its blockstore and gossips a small
@@ -23,33 +24,33 @@ use borgchain_primitives::params::INLINE_BODY_BYTES;
 use libp2p::PeerId;
 use std::{collections::HashMap, sync::Arc, time::Instant};
 
-/// Sync errors.
+/// Info: (20261219 - Luphia) Sync errors.
 #[derive(Debug, thiserror::Error)]
 pub enum SyncError {
-    /// A block part failed verification.
+    /// Info: (20261219 - Luphia) A block part failed verification.
     #[error("ipld: {0}")]
     Ipld(#[from] IpldError),
-    /// Fetching failed.
+    /// Info: (20261219 - Luphia) Fetching failed.
     #[error("network: {0}")]
     Net(#[from] NetError),
-    /// Import failed.
+    /// Info: (20261219 - Luphia) Import failed.
     #[error("chain: {0}")]
     Chain(#[from] ChainError),
-    /// The announced chain does not connect to ours.
+    /// Info: (20261219 - Luphia) The announced chain does not connect to ours.
     #[error("fork: announced chain does not extend our head {0}")]
     Fork(u64),
-    /// Background task failed.
+    /// Info: (20261219 - Luphia) Background task failed.
     #[error("task: {0}")]
     Task(String),
-    /// The announcement carried no valid finality proof.
+    /// Info: (20261219 - Luphia) The announcement carried no valid finality proof.
     #[error("announcement lacks a valid finality proof")]
     NotFinal,
 }
 
-/// Result alias.
+/// Info: (20261219 - Luphia) Result alias.
 pub type Result<T, E = SyncError> = std::result::Result<T, E>;
 
-/// Builds the announcement for a block this node produced.
+/// Info: (20261219 - Luphia) Builds the announcement for a block this node produced.
 pub fn announce_for(bundle: &BlockBundle) -> Announce {
     let find = |c: &Cid| {
         bundle.blocks.iter().find(|(x, _)| x == c).map(|(_, d)| d.clone()).unwrap_or_default()
@@ -70,6 +71,7 @@ pub fn announce_for(bundle: &BlockBundle) -> Announce {
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// The announcement for committed block `number`, rebuilt from the blockstore (inline body up to
 /// 64 KiB), with `proof` attached.
 pub fn announce_stored(chain: &Chain, number: u64, proof: Vec<u8>) -> Option<Announce> {
@@ -91,50 +93,51 @@ pub fn announce_stored(chain: &Chain, number: u64, proof: Vec<u8>) -> Option<Ann
     Some(Announce { height: number, root, envelope, header, inline, proof, at: 0 })
 }
 
-/// Publishes a freshly produced block.
+/// Info: (20261219 - Luphia) Publishes a freshly produced block.
 pub async fn publish(net: &NetHandle, built: &BuiltBlock) -> Result<()> {
     Ok(net.publish(announce_for(&built.bundle)).await?)
 }
 
-/// What happened to an announcement.
+/// Info: (20261219 - Luphia) What happened to an announcement.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
-    /// Imported `count` block(s), ending at `height`.
+    /// Info: (20261219 - Luphia) Imported `count` block(s), ending at `height`.
     Imported {
-        /// New head.
+        /// Info: (20261219 - Luphia) New head.
         height: u64,
-        /// Blocks imported (more than one after a backfill).
+        /// Info: (20261219 - Luphia) Blocks imported (more than one after a backfill).
         count: u64,
-        /// Milliseconds from receiving the announcement until all data was in hand.
+        /// Info: (20261219 - Luphia) Milliseconds from receiving the announcement until all data was in hand.
         fetch_ms: u64,
     },
-    /// Already had it.
+    /// Info: (20261219 - Luphia) Already had it.
     Known,
 }
 
-/// Result of checking a finality proof.
+/// Info: (20261219 - Luphia) Result of checking a finality proof.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verdict {
-    /// The proof is valid.
+    /// Info: (20261219 - Luphia) The proof is valid.
     Final,
-    /// The proof is invalid.
+    /// Info: (20261219 - Luphia) The proof is invalid.
     NotFinal,
-    /// The committee needed to check it is not known locally yet (the node is behind).
+    /// Info: (20261219 - Luphia) The committee needed to check it is not known locally yet (the node is behind).
     Unknown,
 }
 
-/// Checks finality proofs (consensus networks).
+/// Info: (20261219 - Luphia) Checks finality proofs (consensus networks).
 pub trait FinalityCheck: Send + Sync + std::fmt::Debug + 'static {
-    /// Whether `proof` shows that block `hash` at `height` is final.
+    /// Info: (20261219 - Luphia) Whether `proof` shows that block `hash` at `height` is final.
     fn check(&self, height: u64, hash: &alloy_primitives::B256, proof: &[u8]) -> Verdict;
+    /// Info: (20261219 - Luphia)
     /// The finality proof of a block's parent carried in the block's envelope certificate (the
     /// first block of an epoch carries one for the previous epoch's last block).
     fn parent_proof(&self, cert: &[u8]) -> Option<Vec<u8>>;
-    /// Whether `height` is the first block of an epoch.
+    /// Info: (20261219 - Luphia) Whether `height` is the first block of an epoch.
     fn is_epoch_start(&self, height: u64) -> bool;
 }
 
-/// Follows announcements and keeps the local chain in sync.
+/// Info: (20261219 - Luphia) Follows announcements and keeps the local chain in sync.
 #[derive(Debug, Clone)]
 pub struct Follower {
     chain: Arc<Chain>,
@@ -143,13 +146,14 @@ pub struct Follower {
 }
 
 impl Follower {
+    /// Info: (20261219 - Luphia)
     /// Creates a follower that trusts announcements from the configured producer (single-producer
     /// devnet; the network layer drops announcements from anyone else).
     pub fn new(chain: Arc<Chain>, net: NetHandle) -> Self {
         Self { chain, net, finality: None }
     }
 
-    /// Creates a follower that only imports blocks with a valid finality proof.
+    /// Info: (20261219 - Luphia) Creates a follower that only imports blocks with a valid finality proof.
     pub fn with_finality(chain: Arc<Chain>, net: NetHandle, check: Arc<dyn FinalityCheck>) -> Self {
         Self { chain, net, finality: Some(check) }
     }
@@ -172,7 +176,7 @@ impl Follower {
         peers
     }
 
-    /// Handles one announcement.
+    /// Info: (20261219 - Luphia) Handles one announcement.
     pub async fn on_announce(&self, via: PeerId, a: Announce) -> Result<Outcome> {
         let r = self.handle_announce(via, a).await;
         match &r {
@@ -220,7 +224,7 @@ impl Follower {
         }
         let peers = self.sources(via).await;
 
-        // Behind by more than one block: collect the missing envelopes by walking parents.
+        // Info: (20261219 - Luphia) Behind by more than one block: collect the missing envelopes by walking parents.
         let mut chain_of: Vec<(Cid, Envelope)> = vec![(a.root, envelope)];
         while chain_of.last().map(|(_, e)| e.height).unwrap_or(0) > head + 1 {
             let parent =
@@ -234,8 +238,8 @@ impl Follower {
                         .await?
                         .remove(&parent)
                         .ok_or(SyncError::Fork(head))?;
-                    // Content-addressed (verified against its CID by the fetch): keep it, so a
-                    // retry after a timeout resumes the walk instead of starting over.
+                    // Info: (20261219 - Luphia) Content-addressed (verified against its CID by the fetch): keep it, so a
+                    // Info: (20261219 - Luphia) retry after a timeout resumes the walk instead of starting over.
                     if let Ok(w) = self.chain.store().writer()
                         && w.put_ipld(&parent, &b).is_ok()
                     {
@@ -258,7 +262,7 @@ impl Follower {
             return Err(SyncError::Fork(head));
         }
 
-        // Fetch every missing header and chunk in one bitswap round.
+        // Info: (20261219 - Luphia) Fetch every missing header and chunk in one bitswap round.
         let need: Vec<Cid> = chain_of
             .iter()
             .flat_map(|(_, e)| std::iter::once(e.header).chain(e.chunks.iter().copied()))
@@ -269,11 +273,11 @@ impl Follower {
         }
         let fetch_ms = started.elapsed().as_millis() as u64;
 
-        // Import oldest first. With the tip proven, every ancestor is final. Otherwise each block
-        // is imported only once a later epoch-boundary proof (or finally the tip's) covers it.
+        // Info: (20261219 - Luphia) Import oldest first. With the tip proven, every ancestor is final. Otherwise each block
+        // Info: (20261219 - Luphia) is imported only once a later epoch-boundary proof (or finally the tip's) covers it.
         let count = chain_of.len() as u64;
         let ordered: Vec<(Cid, Envelope)> = chain_of.into_iter().rev().collect();
-        // (height, hash, certificate) of each block, for the boundary proofs.
+        // Info: (20261219 - Luphia) (height, hash, certificate) of each block, for the boundary proofs.
         let meta: Vec<(u64, Option<alloy_primitives::B256>, Vec<u8>)> =
             ordered.iter().map(|(_, e)| (e.height, e.block_hash(), e.qc.clone())).collect();
         let mut height = head;
@@ -288,7 +292,7 @@ impl Follower {
                 })
                 .is_some_and(|h| !h.difficulty.is_zero());
             if header_mined && self.finality.is_some() {
-                // Mined ancestors of a PoS block: checked by their seals.
+                // Info: (20261219 - Luphia) Mined ancestors of a PoS block: checked by their seals.
                 let cert = borgchain_chain::Certs::of(&env);
                 let block = decode_block(env, |c| have.get(c).cloned())?;
                 let chain = self.chain.clone();
@@ -308,7 +312,7 @@ impl Follower {
             if number > proven_upto {
                 let check =
                     self.finality.as_ref().expect("unproven blocks only with a finality check");
-                // Next epoch start in the batch: its envelope proves its parent final.
+                // Info: (20261219 - Luphia) Next epoch start in the batch: its envelope proves its parent final.
                 let boundary = (i + 1..meta.len()).find(|j| check.is_epoch_start(meta[*j].0));
                 let mut proved = false;
                 if let Some(j) = boundary
@@ -325,7 +329,7 @@ impl Follower {
                     }
                 }
                 if !proved {
-                    // Past the last boundary: the tip's proof must be checkable by now.
+                    // Info: (20261219 - Luphia) Past the last boundary: the tip's proof must be checkable by now.
                     match check.check(a.height, &tip_hash, &a.proof) {
                         Verdict::Final => proven_upto = a.height,
                         _ => return Err(SyncError::NotFinal),
@@ -347,7 +351,7 @@ impl Follower {
 }
 
 impl Follower {
-    /// A mined block: walk back to a known block, fetch the branch, import it oldest first.
+    /// Info: (20261219 - Luphia) A mined block: walk back to a known block, fetch the branch, import it oldest first.
     async fn on_mined(
         &self,
         via: PeerId,
@@ -429,7 +433,7 @@ impl Follower {
         Ok(Outcome::Imported { height, count, fetch_ms })
     }
 
-    /// A mined block announced with a finality proof (a phase-B checkpoint): make it final here.
+    /// Info: (20261219 - Luphia) A mined block announced with a finality proof (a phase-B checkpoint): make it final here.
     async fn apply_finality(
         &self,
         height: u64,
@@ -453,7 +457,7 @@ impl Follower {
     }
 }
 
-/// Serves the chain's blockstore over Bitswap.
+/// Info: (20261219 - Luphia) Serves the chain's blockstore over Bitswap.
 #[derive(Debug, Clone)]
 pub struct ChainBlocks(pub Arc<Chain>);
 
@@ -463,6 +467,7 @@ impl borgchain_net::bitswap::BlockSource for ChainBlocks {
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// Processes network events for a follower until the channel closes. Announcements are handled
 /// one at a time so imports never race.
 pub async fn run_follower(

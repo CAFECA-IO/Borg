@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! `nanite-sim --scenarios 10000 [--first 0]`: runs random fault scenarios in parallel and fails on
 //! any safety violation or (where required) liveness failure.
 

@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! M6 第 1 段「生命」的驗收（PLAN §13 M6；`docs/decisions/2026-11-20-m6-scope.md`：長時間的驗收以開發鏈加速）。
 //! 一期 8 秒、成熟期 4 期、獎勵暫留 1 期、每期門檻 1 分、付費推論（`locutus.free = 0`）：
 //!
@@ -80,7 +81,7 @@ fn wait_epoch(c: &RpcChain, epoch: u64) {
     }
 }
 
-/// 這一期的一題入門練習，寫成單元放進 outbox 並送出（答案的對錯由 Kernel 在 `tool contribute` 檢查，這裡只驗鏈）。
+/// Info: (20261219 - Luphia) 這一期的一題入門練習，寫成單元放進 outbox 並送出（答案的對錯由 Kernel 在 `tool contribute` 檢查，這裡只驗鏈）。
 fn contribute(root: &Path, url: &str, key_hex: &str, epoch: u64, n: usize) -> units::Outcome {
     let me = connect(url, key_hex).address_hex();
     let ex = &borg_mind::starter::exercises(&me, epoch)[n];
@@ -98,7 +99,7 @@ fn contribute(root: &Path, url: &str, key_hex: &str, epoch: u64, n: usize) -> un
     out.remove(0)
 }
 
-/// 對本機的瀏覽器送一個 GET，回傳內容。
+/// Info: (20261219 - Luphia) 對本機的瀏覽器送一個 GET，回傳內容。
 fn http_get(port: u16, path: &str) -> String {
     use std::io::{Read, Write};
     let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
@@ -205,7 +206,7 @@ fn life_on_an_accelerated_devnet() {
         }
     };
 
-    // 付費的 Locutus：登記，由平台設為引導 Locutus（不必先質押 30 天再生費）
+    // Info: (20261219 - Luphia) 付費的 Locutus：登記，由平台設為引導 Locutus（不必先質押 30 天再生費）
     let op_key = "07".repeat(32);
     let op = connect(&url, &op_key);
     transfer(&mut platform, &op.address_hex(), 10 * NANITE, "fund-op");
@@ -229,14 +230,14 @@ fn life_on_an_accelerated_devnet() {
         "bootstrap-op",
     );
 
-    // 四個 drone：新生（不撥款）、餓死、貢獻、主人撥款。後三個各有 3 天的存款（144）。
+    // Info: (20261219 - Luphia) 四個 drone：新生（不撥款）、餓死、貢獻、主人撥款。後三個各有 3 天的存款（144）。
     let keys: Vec<String> = ["a1", "b2", "c3", "d4"]
         .iter()
         .map(|k| k.repeat(32))
         .collect();
     let (newborn_k, starver_k, worker_k, funded_k) = (&keys[0], &keys[1], &keys[2], &keys[3]);
     for k in &keys {
-        // bootstrap_devnet：發布平台指令、登記並撥 100
+        // Info: (20261219 - Luphia) bootstrap_devnet：發布平台指令、登記並撥 100
         bootstrap_devnet(&url, k, OWNER).unwrap();
     }
     let newborn = connect(&url, newborn_k);
@@ -252,7 +253,7 @@ fn life_on_an_accelerated_devnet() {
         );
     }
 
-    // ── 1. 成熟期：預支開通道、憑證兌付、入門練習 ─────────────────────────────
+    // Info: (20261219 - Luphia) ── 1. 成熟期：預支開通道、憑證兌付、入門練習 ─────────────────────────────
     let l = newborn.life_of(&newborn.address()).unwrap();
     assert!(l.maturing(), "{l:?}");
     assert_eq!(
@@ -260,7 +261,7 @@ fn life_on_an_accelerated_devnet() {
         144 * NANITE,
         "3 × regen.fee of maturation credit"
     );
-    // 轉出下限高於餘額：可動用的是 0，押金全部來自預支
+    // Info: (20261219 - Luphia) 轉出下限高於餘額：可動用的是 0，押金全部來自預支
     assert!(l.floor >= l.balance, "{l:?}");
     let ledger_path = channels::ledger_path(&dir.join("newborn"));
     let ledger = channels::load_ledger(&ledger_path);
@@ -275,7 +276,7 @@ fn life_on_an_accelerated_devnet() {
             .credit_available,
         143 * NANITE
     );
-    // 兩次推論：Locutus 兌付最新的一張（其中一部分是 Collective 模型的）
+    // Info: (20261219 - Luphia) 兩次推論：Locutus 兌付最新的一張（其中一部分是 Collective 模型的）
     let mut ch = channels::channel(
         &opened,
         &ledger,
@@ -289,12 +290,12 @@ fn life_on_an_accelerated_devnet() {
     let v = ch.charge(Hash32([2; 32]), 100_000, true).unwrap();
     let wei = |m: u64| m as u128 * WEI_PER_MICRO;
     let sig_of = |v: &borg_llm::Voucher| hex::decode(v.sig.trim_start_matches("0x")).unwrap();
-    // 付款人還在轉出下限期間：憑證要等下限歸 0 才能兌付（PLAN §13 M6 的驗收）
+    // Info: (20261219 - Luphia) 付款人還在轉出下限期間：憑證要等下限歸 0 才能兌付（PLAN §13 M6 的驗收）
     let e = op
         .redeem(opened.id, wei(v.cumulative), wei(v.collective), &sig_of(&v))
         .unwrap_err();
     assert!(e.to_string().contains("transfer floor is 0"), "{e}");
-    // 重啟後從本機紀錄接著簽，通道不重開
+    // Info: (20261219 - Luphia) 重啟後從本機紀錄接著簽，通道不重開
     let again = channels::ensure(
         &newborn,
         &op.address(),
@@ -316,15 +317,15 @@ fn life_on_an_accelerated_devnet() {
         .remaining(),
         700_000
     );
-    // 入門練習：一般認領，計 1 分
+    // Info: (20261219 - Luphia) 入門練習：一般認領，計 1 分
     let e0 = newborn.life_of(&newborn.address()).unwrap().epoch;
     let out = contribute(&dir.join("newborn"), &url, newborn_k, e0, 0);
     assert!(matches!(out, units::Outcome::Sent { .. }), "{out:?}");
     let l = newborn.life_of(&newborn.address()).unwrap();
     assert!(l.score_half >= 2 || l.epoch > e0, "{l:?}");
 
-    // ── 2. 成熟期之後：餓死、貢獻、主人撥款 ────────────────────────────────
-    // 生存監視器接在真的鏈上（餓死的那一個）
+    // Info: (20261219 - Luphia) ── 2. 成熟期之後：餓死、貢獻、主人撥款 ────────────────────────────────
+    // Info: (20261219 - Luphia) 生存監視器接在真的鏈上（餓死的那一個）
     let sroot = dir.join("starver");
     let mut cfg = KernelConfig::new(starver.address_hex(), &sroot);
     cfg.agenda = false;
@@ -353,7 +354,7 @@ fn life_on_an_accelerated_devnet() {
             t0.elapsed() < Duration::from_secs(240),
             "the starver is still alive: {s:?}"
         );
-        // 每一期：貢獻者交一題、主人撥一天的再生費
+        // Info: (20261219 - Luphia) 每一期：貢獻者交一題、主人撥一天的再生費
         let e = s.epoch;
         let out = contribute(&wroot, &url, worker_k, e, 0);
         assert!(
@@ -373,7 +374,7 @@ fn life_on_an_accelerated_devnet() {
         last_epoch = e;
         wait_epoch(&starver, e + 1);
     }
-    // 餓死的：先黃後紅
+    // Info: (20261219 - Luphia) 餓死的：先黃後紅
     let levels: Vec<String> = k
         .log()
         .events()
@@ -389,11 +390,11 @@ fn life_on_an_accelerated_devnet() {
         "{levels:?}"
     );
     eprintln!("survival levels: {levels:?}\ncontributor net by epoch: {worker_net:?}");
-    // 鏈停止服務死掉的 drone
+    // Info: (20261219 - Luphia) 鏈停止服務死掉的 drone
     let dead = starver.life_of(&starver.address()).unwrap();
     assert_eq!(dead.status, 3);
     assert!(dead.debt > 144 * NANITE, "{dead:?}");
-    // 貢獻的：活著、沒有負債，而且成熟期過後餘額沒有往下掉
+    // Info: (20261219 - Luphia) 貢獻的：活著、沒有負債，而且成熟期過後餘額沒有往下掉
     let w = worker.life_of(&worker.address()).unwrap();
     assert_eq!((w.status, w.debt), (2, 0), "{w:?}");
     assert!(
@@ -406,7 +407,7 @@ fn life_on_an_accelerated_devnet() {
         settled.last().unwrap() >= settled.first().unwrap(),
         "the contributor breaks even: {worker_net:?}"
     );
-    // 轉出下限歸 0 之後：從餘額開通道，Locutus 兌付憑證（Collective 部分的 10% 進訓練基金）
+    // Info: (20261219 - Luphia) 轉出下限歸 0 之後：從餘額開通道，Locutus 兌付憑證（Collective 部分的 10% 進訓練基金）
     assert_eq!(w.floor, 0, "{w:?}");
     let wl = channels::ledger_path(&wroot);
     let o = channels::ensure(&worker, &op.address(), NANITE, &channels::load_ledger(&wl)).unwrap();
@@ -427,13 +428,13 @@ fn life_on_an_accelerated_devnet() {
         got > 200_000 && got <= 290_000,
         "the operator received {got}"
     );
-    // 主人撥款的：活著；鏈把撥款與 drone 自己賺的分開記（`fundingOf`）
+    // Info: (20261219 - Luphia) 主人撥款的：活著；鏈把撥款與 drone 自己賺的分開記（`fundingOf`）
     let f = funded.life_of(&funded.address()).unwrap();
     assert!(
         f.funded >= (144 + 48 * 6) * NANITE && f.withdrawn == 0,
         "{f:?}"
     );
-    // 內建瀏覽器的 drone 頁（CHAIN.md §3A.1）讀到同樣的數字
+    // Info: (20261219 - Luphia) 內建瀏覽器的 drone 頁（CHAIN.md §3A.1）讀到同樣的數字
     let page = http_get(
         explorer_port,
         &format!("/api/borg/drone/{}", funded.address_hex()),
@@ -445,9 +446,9 @@ fn life_on_an_accelerated_devnet() {
         f.funded as u128 * WEI_PER_MICRO,
         "{page}"
     );
-    // 2026-12-08 起 /borg 是統一的瀏覽器頁面（explorer phase 2）
+    // Info: (20261219 - Luphia) 2026-12-08 起 /borg 是統一的瀏覽器頁面（explorer phase 2）
     assert!(http_get(explorer_port, "/borg").contains("BorgChain Explorer"));
-    // 貢獻者只有一開始平台撥的 144，之後的收入都是自己的
+    // Info: (20261219 - Luphia) 貢獻者只有一開始平台撥的 144，之後的收入都是自己的
     assert_eq!(w.funded, 144 * NANITE, "{w:?}");
     assert_eq!((f.status, f.debt), (2, 0), "{f:?}");
     assert!(f.balance >= 144 * NANITE, "{f:?}");

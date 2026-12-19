@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! droned 的陪審值勤（PLAN §9.6.4；CHAIN.md §4.10；M6 第 2 段）。規則在 `borg_mind::jury`，判斷在 Kernel。
 //!
 //! 每次同步（`droned run` 每 `chain.jury_poll_s` 秒，或 `droned jury`）：
@@ -25,16 +26,16 @@ use std::path::{Path, PathBuf};
 const STATUS_OPEN: u8 = 1;
 const STATUS_DECIDED: u8 = 2;
 const STATUS_CLOSED: u8 = 3;
-/// 比對近似重複時最多讀的其他單元數。
+/// Info: (20261219 - Luphia) 比對近似重複時最多讀的其他單元數。
 const OTHERS_MAX: usize = 200;
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct State {
-    /// 下一個要讀的案件編號。
+    /// Info: (20261219 - Luphia) 下一個要讀的案件編號。
     next: u64,
-    /// 還沒結案、可能和自己有關的案件。
+    /// Info: (20261219 - Luphia) 還沒結案、可能和自己有關的案件。
     watch: Vec<u64>,
-    /// 已確認鏈上有自己的節點 id（委託爭議的交付以它加密給陪審）。
+    /// Info: (20261219 - Luphia) 已確認鏈上有自己的節點 id（委託爭議的交付以它加密給陪審）。
     #[serde(default)]
     node_id: bool,
 }
@@ -74,7 +75,7 @@ fn exists_any(root: &Path, case: u64) -> bool {
     .any(|p| j.join(p).exists())
 }
 
-/// 取單元原文與貢獻者其他單元的問題：(原文, 貢獻者, commit, 其他) 或取不到的原因。
+/// Info: (20261219 - Luphia) 取單元原文與貢獻者其他單元的問題：(原文, 貢獻者, commit, 其他) 或取不到的原因。
 type Fetched = (String, String, String, Vec<(String, String)>);
 
 fn fetch_unit(
@@ -128,7 +129,7 @@ fn fetch_unit(
     Ok((md, who_hex, commit_hex, others))
 }
 
-/// 一次同步；回傳做了什麼（給 log）。
+/// Info: (20261219 - Luphia) 一次同步；回傳做了什麼（給 log）。
 pub fn sync(root: &Path, chain_url: &str, key_hex: &str) -> Result<Vec<String>, String> {
     let chain = RpcChain::connect(chain_url, key_from_hex(key_hex)?).map_err(|e| e.to_string())?;
     let me = chain.address();
@@ -141,7 +142,7 @@ pub fn sync(root: &Path, chain_url: &str, key_hex: &str) -> Result<Vec<String>, 
         st.node_id = true;
     }
     let mut log = Vec::new();
-    // 1. 發現新案件
+    // Info: (20261219 - Luphia) 1. 發現新案件
     let mut id = st.next.max(1);
     while let Some(c) = chain.case_of(id).map_err(|e| e.to_string())? {
         if c.status != STATUS_CLOSED && !st.watch.contains(&id) {
@@ -154,7 +155,7 @@ pub fn sync(root: &Path, chain_url: &str, key_hex: &str) -> Result<Vec<String>, 
     let height = chain.height();
     let period = chain.param("jury.deadline").map_err(|e| e.to_string())? as u64;
     let bond_base = chain.param("jury.bond").map_err(|e| e.to_string())?;
-    // 3. 迴避
+    // Info: (20261219 - Luphia) 3. 迴避
     let recuse = jury(root).join("recuse");
     for (case, path) in numbered(&recuse, "") {
         match chain.recuse(case) {
@@ -170,7 +171,7 @@ pub fn sync(root: &Path, chain_url: &str, key_hex: &str) -> Result<Vec<String>, 
             }
         }
     }
-    // 4. 投票
+    // Info: (20261219 - Luphia) 4. 投票
     let verdicts = jury(root).join("verdicts");
     for (case, path) in numbered(&verdicts, "md") {
         let md = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
@@ -187,7 +188,7 @@ pub fn sync(root: &Path, chain_url: &str, key_hex: &str) -> Result<Vec<String>, 
             Ok(()) => {
                 log.push(format!("attested case {case}: {option}"));
                 move_to(&path, "sent")?;
-                // 結論公開在自己的資料集倉庫（失敗不影響投票）
+                // Info: (20261219 - Luphia) 結論公開在自己的資料集倉庫（失敗不影響投票）
                 if let Err(e) = publish(
                     root,
                     chain_url,
@@ -207,7 +208,7 @@ pub fn sync(root: &Path, chain_url: &str, key_hex: &str) -> Result<Vec<String>, 
             }
         }
     }
-    // 2、5. 觀察中的案件
+    // Info: (20261219 - Luphia) 2、5. 觀察中的案件
     let mut keep = Vec::new();
     for case in st.watch.clone() {
         let Some(c) = chain.case_of(case).map_err(|e| e.to_string())? else {
@@ -225,7 +226,7 @@ pub fn sync(root: &Path, chain_url: &str, key_hex: &str) -> Result<Vec<String>, 
             Some((_, false)) if c.status == STATUS_OPEN && height <= c.deadline => {
                 if !exists_any(root, case) {
                     let bond = bond_base << (c.level.saturating_sub(1) as u32);
-                    // 委託爭議要等承接方公開給陪審的金鑰；剩不到三分之一的期限就不等了
+                    // Info: (20261219 - Luphia) 委託爭議要等承接方公開給陪審的金鑰；剩不到三分之一的期限就不等了
                     let wait = (c.deadline.saturating_sub(height)) * 3 > period;
                     if write_inbox(root, &chain, (chain_url, key_hex), &c, height, bond, wait)? {
                         log.push(format!("case {case} for the kernel"));
@@ -233,7 +234,7 @@ pub fn sync(root: &Path, chain_url: &str, key_hex: &str) -> Result<Vec<String>, 
                 }
             }
             Some((_, true)) => {
-                // 推進：可以決定就決定，上訴期過後結案（試算會成功才送出）
+                // Info: (20261219 - Luphia) 推進：可以決定就決定，上訴期過後結案（試算會成功才送出）
                 let moved = if c.status == STATUS_OPEN {
                     chain.finalize_case(case).unwrap_or(false)
                 } else if c.status == STATUS_DECIDED && c.level < 3 {
@@ -248,7 +249,7 @@ pub fn sync(root: &Path, chain_url: &str, key_hex: &str) -> Result<Vec<String>, 
             _ => {}
         }
     }
-    // 上一級的結案會連帶關閉下一級：結案的狀態在下一次同步讀到
+    // Info: (20261219 - Luphia) 上一級的結案會連帶關閉下一級：結案的狀態在下一次同步讀到
     st.watch = keep;
     save(root, &st)?;
     Ok(log)
@@ -319,7 +320,7 @@ fn write_inbox(
     Ok(true)
 }
 
-/// 委託爭議的對象：協定以委託編號（左補零）當案件的對象；按天雇用的爭議以 `H` 開頭，不是。
+/// Info: (20261219 - Luphia) 委託爭議的對象：協定以委託編號（左補零）當案件的對象；按天雇用的爭議以 `H` 開頭，不是。
 fn commission_subject(s: &[u8; 32]) -> Option<u64> {
     s[..24]
         .iter()
@@ -328,12 +329,12 @@ fn commission_subject(s: &[u8; 32]) -> Option<u64> {
 }
 
 enum Fetch {
-    /// 承接方還沒公開給陪審的金鑰。
+    /// Info: (20261219 - Luphia) 承接方還沒公開給陪審的金鑰。
     Wait(String),
     Fail(String),
 }
 
-/// 雇用爭議的證據：(工作範圍, 當事人)；那一天的工作報告寫進 `state/jury/files/<案件>/report.md`。
+/// Info: (20261219 - Luphia) 雇用爭議的證據：(工作範圍, 當事人)；那一天的工作報告寫進 `state/jury/files/<案件>/report.md`。
 fn fetch_report(
     root: &Path,
     chain: &RpcChain,
@@ -396,7 +397,7 @@ fn fetch_report(
     Ok((scope, parties))
 }
 
-/// 委託爭議的證據：(說明, 當事人, 交付的檔案名稱)；檔案寫進 `state/jury/files/<案件>/`。
+/// Info: (20261219 - Luphia) 委託爭議的證據：(說明, 當事人, 交付的檔案名稱)；檔案寫進 `state/jury/files/<案件>/`。
 fn fetch_delivery(
     root: &Path,
     chain: &RpcChain,
@@ -470,7 +471,7 @@ fn write_closed(root: &Path, c: &CaseInfo, seat: usize) -> Result<(), String> {
     std::fs::write(dir.join(format!("{}.toml", c.id)), r.to_toml()).map_err(|e| e.to_string())
 }
 
-/// 鏈的回覆表示這件事已經不可能做到（不用再試）。
+/// Info: (20261219 - Luphia) 鏈的回覆表示這件事已經不可能做到（不用再試）。
 fn gone(e: &str) -> bool {
     [
         "deadline has passed",
@@ -482,7 +483,7 @@ fn gone(e: &str) -> bool {
     .any(|w| e.contains(w))
 }
 
-/// 目錄裡以案件編號命名的檔案（`ext` 空字串表示沒有副檔名）。
+/// Info: (20261219 - Luphia) 目錄裡以案件編號命名的檔案（`ext` 空字串表示沒有副檔名）。
 fn numbered(dir: &Path, ext: &str) -> Vec<(u64, PathBuf)> {
     let mut v: Vec<(u64, PathBuf)> = std::fs::read_dir(dir)
         .into_iter()

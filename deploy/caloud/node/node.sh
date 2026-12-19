@@ -1,17 +1,17 @@
 #!/bin/sh
-# BorgChain 的節點。三種模式：
-# - 一批節點（NET_VALIDATORS 有值；net.sh 產生的 compose）：每個節點在自己的 volume 產生自己的金鑰（主人決定
-#   2026-12-15：各節點獨立建立金鑰），只把公開的部分（BLS 公鑰與持有證明、帳戶地址、p2p 位址）放到共用的 volume
-#   /net。NET_INIT=1 的節點等全部到齊後產生創世檔與 bootnodes，其他節點等它完成。NET_SEAT 是這個節點持有的
-#   席位（沒有就是跟隨節點）。
-# - 單一驗證者（VALIDATOR_SEATS 有值；2026-12-13 起測試網由 Caloud 的一個節點持有全部席位）：第一次啟動在 volume 產生驗證者金鑰，
-#   以 PLATFORM、ISSUER（平台與發行者的地址，金鑰在主人手上）產生創世檔，之後出塊。金鑰是 volume 裡的明文檔
-#   （0600；測試網適用 PLAN §11.5 的開發鏈例外）。
-# - 加入既有的網路（以上都沒有）：GENESIS_GZ_B64 與 BOOTNODES 指定網路；沒有 BLS 金鑰、不參與共識，只主動連出 bootnodes。
+# Info: (20261219 - Luphia) BorgChain 的節點。三種模式：
+# Info: (20261219 - Luphia) - 一批節點（NET_VALIDATORS 有值；net.sh 產生的 compose）：每個節點在自己的 volume 產生自己的金鑰（主人決定
+# Info: (20261219 - Luphia)   2026-12-15：各節點獨立建立金鑰），只把公開的部分（BLS 公鑰與持有證明、帳戶地址、p2p 位址）放到共用的 volume
+# Info: (20261219 - Luphia)   /net。NET_INIT=1 的節點等全部到齊後產生創世檔與 bootnodes，其他節點等它完成。NET_SEAT 是這個節點持有的
+# Info: (20261219 - Luphia)   席位（沒有就是跟隨節點）。
+# Info: (20261219 - Luphia) - 單一驗證者（VALIDATOR_SEATS 有值；2026-12-13 起測試網由 Caloud 的一個節點持有全部席位）：第一次啟動在 volume 產生驗證者金鑰，
+# Info: (20261219 - Luphia)   以 PLATFORM、ISSUER（平台與發行者的地址，金鑰在主人手上）產生創世檔，之後出塊。金鑰是 volume 裡的明文檔
+# Info: (20261219 - Luphia)   （0600；測試網適用 PLAN §11.5 的開發鏈例外）。
+# Info: (20261219 - Luphia) - 加入既有的網路（以上都沒有）：GENESIS_GZ_B64 與 BOOTNODES 指定網路；沒有 BLS 金鑰、不參與共識，只主動連出 bootnodes。
 set -e
 D=${BORG_DATA:-/data}
 mkdir -p "$D"
-# 瀏覽器的節點地圖：DB-IP 的 IP to Country Lite（CC BY 4.0，每月更新；build-push.sh 放進映像）
+# Info: (20261219 - Luphia) 瀏覽器的節點地圖：DB-IP 的 IP to Country Lite（CC BY 4.0，每月更新；build-push.sh 放進映像）
 GEO=""
 [ -f /opt/borg/dbip-country-lite.csv.gz ] && GEO="--geoip /opt/borg/dbip-country-lite.csv.gz"
 BOOT=""
@@ -27,7 +27,7 @@ if [ -n "${NET_VALIDATORS:-}" ]; then
   TOTAL=$((NET_VALIDATORS + ${NET_FOLLOWERS:-0}))
   ME=${NET_INDEX:-${NET_SEAT:-}}
   [ -n "$ME" ] || { echo "node: NET_INDEX (this node's number, from 1) is required" >&2; exit 1; }
-  # 1. 這個節點自己的金鑰（只在自己的 volume）與公開資料（放到共用的 volume 給 NET_INIT 的節點收集）
+  # Info: (20261219 - Luphia) 1. 這個節點自己的金鑰（只在自己的 volume）與公開資料（放到共用的 volume 給 NET_INIT 的節點收集）
   mkdir -p "$K" "$N/pub"
   chmod 700 "$K"
   MINE=$(borg-chain node-id --node-key "$K/node.key")
@@ -46,7 +46,7 @@ if [ -n "${NET_VALIDATORS:-}" ]; then
     printf '%s\n%s\n' "/dns4/$NAME$ME/udp/4720/quic-v1/p2p/$MINE" "$LINE" > "$N/pub/$ME.new"
     mv "$N/pub/$ME.new" "$N/pub/$ME"
   fi
-  # 2. NET_INIT 的節點等所有節點的公開資料到齊，產生創世檔與 bootnodes
+  # Info: (20261219 - Luphia) 2. NET_INIT 的節點等所有節點的公開資料到齊，產生創世檔與 bootnodes
   if [ "${NET_INIT:-}" = 1 ] && [ ! -f "$N/ready" ]; then
     if [ -z "${PLATFORM:-}" ] || [ -z "${ISSUER:-}" ]; then
       echo "node: waiting for PLATFORM and ISSUER (the platform's and the issuer's addresses) to write the genesis"
@@ -86,7 +86,7 @@ if [ -n "${NET_VALIDATORS:-}" ]; then
   done
   for b in $(grep -v "/dns4/$NAME$ME/" "$N/bootnodes.txt"); do BOOT="$BOOT --bootnode $b"; done
   if [ "${NET_INIT:-}" = 1 ]; then
-    # 別的節點要加入這個網路時用的創世檔與 bootnode（PUBLIC_ADDR 是這個節點對外的位址，例如 /ip4/203.0.113.7/udp/4720/quic-v1）
+    # Info: (20261219 - Luphia) 別的節點要加入這個網路時用的創世檔與 bootnode（PUBLIC_ADDR 是這個節點對外的位址，例如 /ip4/203.0.113.7/udp/4720/quic-v1）
     echo "node: genesis sha256 $(sha256sum "$G" | cut -d' ' -f1)"
     echo "node: GENESIS_GZ_B64=$(gzip -9n -c "$G" | base64 | tr -d '\n')"
     [ -n "${PUBLIC_ADDR:-}" ] && echo "node: BOOTNODES=$PUBLIC_ADDR/p2p/$MINE"
@@ -138,7 +138,7 @@ if [ -n "${VALIDATOR_SEATS:-}" ]; then
     mv "$G.new" "$G"
     echo "node: wrote the genesis for platform $PLATFORM, issuer $ISSUER, $VALIDATOR_SEATS seat(s)"
   fi
-  # 其他節點要跟隨這條鏈時用的創世檔（GENESIS_GZ_B64）
+  # Info: (20261219 - Luphia) 其他節點要跟隨這條鏈時用的創世檔（GENESIS_GZ_B64）
   echo "node: genesis sha256 $(sha256sum "$G" | cut -d' ' -f1)"
   echo "node: GENESIS_GZ_B64=$(gzip -9n -c "$G" | base64 | tr -d '\n')"
   KEYS=""
@@ -149,7 +149,7 @@ if [ -n "${VALIDATOR_SEATS:-}" ]; then
     --explorer --gateway 0.0.0.0:8556 $GEO
 fi
 
-# 跟隨：創世檔與 bootnodes 由環境變數蓋過映像裡的（換創世或換驗證者時不必重建映像）
+# Info: (20261219 - Luphia) 跟隨：創世檔與 bootnodes 由環境變數蓋過映像裡的（換創世或換驗證者時不必重建映像）
 [ -n "${GENESIS_GZ_B64:-}" ] && echo "$GENESIS_GZ_B64" | base64 -d | gunzip > /opt/borg/genesis.json
 if [ -z "$BOOT" ]; then
   for b in $(cat /opt/borg/bootnodes.txt); do BOOT="$BOOT --bootnode $b"; done

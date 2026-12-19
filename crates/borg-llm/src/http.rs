@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 開發用的 Locutus 後端：任何 OpenAI 相容的 `/v1/chat/completions` 伺服器
 //! （llama.cpp 的 llama-server、Ollama、vLLM、LM Studio）。
 //!
@@ -20,7 +21,7 @@ pub struct HttpLocutus {
 }
 
 impl HttpLocutus {
-    /// `base_url` 例如 `http://127.0.0.1:8080/v1`；`model` 是伺服器上的模型名稱。
+    /// Info: (20261219 - Luphia) `base_url` 例如 `http://127.0.0.1:8080/v1`；`model` 是伺服器上的模型名稱。
     pub fn new(
         id: impl Into<String>,
         kind: Route,
@@ -44,12 +45,13 @@ impl HttpLocutus {
         }
     }
 
-    /// 這個端點的模型能看圖片。
+    /// Info: (20261219 - Luphia) 這個端點的模型能看圖片。
     pub fn with_vision(mut self, v: bool) -> HttpLocutus {
         self.vision = v;
         self
     }
 
+    /// Info: (20261219 - Luphia)
     /// 送出 `reasoning_effort`（例如 Ollama 的思考模型用 `"none"` 關閉思考）。只對支援的伺服器設定：
     /// 有些伺服器遇到不認識的欄位會拒絕請求。
     pub fn with_reasoning_effort(mut self, effort: impl Into<String>) -> HttpLocutus {
@@ -57,7 +59,7 @@ impl HttpLocutus {
         self
     }
 
-    /// 前後的空白與換行會去掉（從檔案或環境變數讀來的金鑰常帶換行）。
+    /// Info: (20261219 - Luphia) 前後的空白與換行會去掉（從檔案或環境變數讀來的金鑰常帶換行）。
     pub fn with_api_key(mut self, key: impl Into<String>) -> HttpLocutus {
         self.api_key = Some(key.into().trim().to_owned());
         self
@@ -77,9 +79,9 @@ pub(crate) fn join(sections: &[Section]) -> String {
         .join("\n\n")
 }
 
-/// 組成 OpenAI 相容的請求本文：快取標記之前的段落放 system，之後放 user，讓伺服器的前綴快取生效。
+/// Info: (20261219 - Luphia) 組成 OpenAI 相容的請求本文：快取標記之前的段落放 system，之後放 user，讓伺服器的前綴快取生效。
 pub fn chat_body(model: &str, req: &LlmRequest) -> serde_json::Value {
-    // 有圖片時，使用者訊息改成 OpenAI 的多段內容：文字之後依序是圖片（data URL）
+    // Info: (20261219 - Luphia) 有圖片時，使用者訊息改成 OpenAI 的多段內容：文字之後依序是圖片（data URL）
     let user = if req.images.is_empty() {
         serde_json::Value::String(join(req.prompt.rest()))
     } else {
@@ -110,13 +112,13 @@ pub fn chat_body(model: &str, req: &LlmRequest) -> serde_json::Value {
     body
 }
 
-/// 解析回覆本文。
+/// Info: (20261219 - Luphia) 解析回覆本文。
 pub fn parse_reply(v: &serde_json::Value) -> Result<LlmReply, LocutusError> {
     let choice = &v["choices"][0];
     let msg = &choice["message"];
     let text = msg["content"].as_str().unwrap_or_default().to_owned();
     if text.trim().is_empty() {
-        // 思考模型（Gemma 4、Qwen3…）可能把 max_tokens 全花在思考上，答案是空的
+        // Info: (20261219 - Luphia) 思考模型（Gemma 4、Qwen3…）可能把 max_tokens 全花在思考上，答案是空的
         let thought = ["reasoning", "reasoning_content", "thinking"]
             .iter()
             .any(|k| msg[k].as_str().is_some_and(|s| !s.is_empty()));
@@ -189,7 +191,7 @@ impl Locutus for HttpLocutus {
             .header("Content-Type", "application/json")
             .header("Idempotency-Key", &req.idem_key.to_hex());
         if let Some(k) = &self.api_key {
-            // HTTP 標頭只能放可見的 ASCII：範例裡的「…」、全形字元或夾在中間的空白都會讓請求送不出去
+            // Info: (20261219 - Luphia) HTTP 標頭只能放可見的 ASCII：範例裡的「…」、全形字元或夾在中間的空白都會讓請求送不出去
             if k.is_empty() || !k.bytes().all(|b| b.is_ascii_graphic()) {
                 return Err(LocutusError::Rejected(
                     "the API key is empty or has characters that cannot go in an HTTP header \
@@ -279,7 +281,7 @@ mod tests {
         assert_eq!(b["temperature"], 0);
     }
 
-    /// 一個只回固定 JSON 的 HTTP 伺服器，順便記下收到的請求。
+    /// Info: (20261219 - Luphia) 一個只回固定 JSON 的 HTTP 伺服器，順便記下收到的請求。
     fn server(status: u16, body: &'static str) -> (String, std::sync::mpsc::Receiver<String>) {
         let l = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/v1", l.local_addr().unwrap());

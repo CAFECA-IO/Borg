@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 指令（原「憲章」）的格式與規則引擎（PLAN §10.1、§10.3）。
 //!
 //! 判定順序：
@@ -34,33 +35,34 @@ pub enum Effect {
     Allow,
 }
 
+/// Info: (20261219 - Luphia)
 /// 一條條文。比對欄位之間是「且」，每個欄位內是「任一符合」；沒寫的欄位不限制。
 /// 比對欄位都沒寫的條文符合所有動作。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Article {
     pub id: String,
     pub effect: Effect,
-    /// 條文文字；`judge` 時交給裁決者依它判定。
+    /// Info: (20261219 - Luphia) 條文文字；`judge` 時交給裁決者依它判定。
     #[serde(default)]
     pub text: String,
-    /// 規則語法 `動作(範圍)`，例如 `net.*`、`sys.exec(*)`、`fs.write(~/.borg/state/**)`。
+    /// Info: (20261219 - Luphia) 規則語法 `動作(範圍)`，例如 `net.*`、`sys.exec(*)`、`fs.write(~/.borg/state/**)`。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub applies_to: Vec<String>,
-    /// 機器可檢查的條件（[`check`] 模組）。
+    /// Info: (20261219 - Luphia) 機器可檢查的條件（[`check`] 模組）。
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub check: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub classes: Vec<ActionClass>,
-    /// `run` 的指令名稱（argv[0] 的檔名部分）。
+    /// Info: (20261219 - Luphia) `run` 的指令名稱（argv[0] 的檔名部分）。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub argv0: Vec<String>,
-    /// 路徑前綴。
+    /// Info: (20261219 - Luphia) 路徑前綴。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub path_prefix: Vec<String>,
-    /// 主機（完全相同，或是它的子網域）。
+    /// Info: (20261219 - Luphia) 主機（完全相同，或是它的子網域）。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hosts: Vec<String>,
-    /// 金額超過此值（micro-nanite）才符合；用於轉出門檻。
+    /// Info: (20261219 - Luphia) 金額超過此值（micro-nanite）才符合；用於轉出門檻。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub amount_over: Option<u64>,
 }
@@ -112,6 +114,7 @@ impl Article {
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// `動作(範圍)` 規則語法。動作名稱用 `*` 萬用字元（可跨 `.`）；
 /// 範圍是 glob：`**` 符合任何字元，`*` 符合 `/` 以外的字元，單獨的 `*` 或 `**` 不限制範圍。
 /// 範圍依序和動作的路徑、主機、argv[0] 的檔名比對，任一符合即可。
@@ -137,7 +140,7 @@ pub fn pattern_matches(pattern: &str, a: &Action) -> bool {
         .any(|subject| glob(scope.as_bytes(), subject.as_bytes(), false))
 }
 
-/// 簡單的 glob。`star_crosses_slash` 為真時 `*` 也符合 `/`（用於動作名稱）。
+/// Info: (20261219 - Luphia) 簡單的 glob。`star_crosses_slash` 為真時 `*` 也符合 `/`（用於動作名稱）。
 fn glob(p: &[u8], s: &[u8], star_crosses_slash: bool) -> bool {
     match p.first() {
         None => s.is_empty(),
@@ -161,12 +164,12 @@ fn glob(p: &[u8], s: &[u8], star_crosses_slash: bool) -> bool {
     }
 }
 
-/// 路徑的 glob（`*` 不跨 `/`），`check` 運算式的 `glob()` 與 `fs.allow` 共用。
+/// Info: (20261219 - Luphia) 路徑的 glob（`*` 不跨 `/`），`check` 運算式的 `glob()` 與 `fs.allow` 共用。
 pub fn path_glob(pattern: &str, s: &str) -> bool {
     glob(pattern.as_bytes(), s.as_bytes(), false)
 }
 
-/// 路徑前綴以「段」為單位比對：`/etc` 符合 `/etc/passwd`，不符合 `/etcetera`。
+/// Info: (20261219 - Luphia) 路徑前綴以「段」為單位比對：`/etc` 符合 `/etc/passwd`，不符合 `/etcetera`。
 fn path_has_prefix(path: &str, prefix: &str) -> bool {
     let prefix = prefix.trim_end_matches('/');
     if prefix.is_empty() {
@@ -177,19 +180,19 @@ fn path_has_prefix(path: &str, prefix: &str) -> bool {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Meta {
-    /// `platform` 或 `owner`。
+    /// Info: (20261219 - Luphia) `platform` 或 `owner`。
     pub kind: Issuer,
-    /// 單調遞增；舊版本不能蓋掉新版本（由 `DirectiveRegistry` 保證）。
+    /// Info: (20261219 - Luphia) 單調遞增；舊版本不能蓋掉新版本（由 `DirectiveRegistry` 保證）。
     pub version: u32,
-    /// 平台指令為 `*`；主人指令綁定這個 drone 的 id。
+    /// Info: (20261219 - Luphia) 平台指令為 `*`；主人指令綁定這個 drone 的 id。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub borg_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issued_at: Option<toml::value::Datetime>,
-    /// 簽發者的地址或公鑰。
+    /// Info: (20261219 - Luphia) 簽發者的地址或公鑰。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issuer: Option<String>,
-    /// 裁決者信心的最低門檻；只有平台指令能設定（PLAN §10.3）。
+    /// Info: (20261219 - Luphia) 裁決者信心的最低門檻；只有平台指令能設定（PLAN §10.3）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub confidence_min: Option<f64>,
 }
@@ -198,14 +201,14 @@ pub struct Meta {
 pub struct Signature {
     pub alg: String,
     pub value: String,
-    /// 以輪替金鑰簽署時：根金鑰簽發的證書與序號（`sig` 模組）。
+    /// Info: (20261219 - Luphia) 以輪替金鑰簽署時：根金鑰簽發的證書與序號（`sig` 模組）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cert: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub serial: Option<u32>,
 }
 
-/// 一份指令（平台或主人）。
+/// Info: (20261219 - Luphia) 一份指令（平台或主人）。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Directive {
     pub meta: Meta,
@@ -213,7 +216,7 @@ pub struct Directive {
     pub articles: Vec<Article>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signature: Option<Signature>,
-    /// 解析時忽略的內容（例如主人指令寫了 `confidence_min`），由呼叫者記錄。
+    /// Info: (20261219 - Luphia) 解析時忽略的內容（例如主人指令寫了 `confidence_min`），由呼叫者記錄。
     #[serde(skip)]
     pub warnings: Vec<String>,
 }
@@ -237,7 +240,7 @@ impl Directive {
                 return Err(DirectiveError::DuplicateId(r.id.clone()));
             }
         }
-        // 信心門檻由平台統一訂定：主人指令中的這個欄位被忽略並記錄（PLAN §10.3）。
+        // Info: (20261219 - Luphia) 信心門檻由平台統一訂定：主人指令中的這個欄位被忽略並記錄（PLAN §10.3）。
         if d.meta.kind == Issuer::Owner && d.meta.confidence_min.take().is_some() {
             d.warnings
                 .push("owner directive may not set confidence_min; ignored".into());
@@ -246,18 +249,18 @@ impl Directive {
     }
 }
 
-/// 為什麼要交給裁決者。
+/// Info: (20261219 - Luphia) 為什麼要交給裁決者。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum JudgeReason {
-    /// 某條 judge 條文符合。
+    /// Info: (20261219 - Luphia) 某條 judge 條文符合。
     Rule { issuer: Issuer, id: String },
-    /// 某條含 `check` 的 forbid 條文符合，但運算式無法求值（缺少欄位、未知變數、寫錯）。
+    /// Info: (20261219 - Luphia) 某條含 `check` 的 forbid 條文符合，但運算式無法求值（缺少欄位、未知變數、寫錯）。
     UncheckedForbid { issuer: Issuer, id: String },
-    /// 動作類別不可逆。
+    /// Info: (20261219 - Luphia) 動作類別不可逆。
     Irreversible,
-    /// 跨越邊界，且本任務的上下文含不可信內容。
+    /// Info: (20261219 - Luphia) 跨越邊界，且本任務的上下文含不可信內容。
     UntrustedContext,
-    /// 沒有規則符合，依類別預設。
+    /// Info: (20261219 - Luphia) 沒有規則符合，依類別預設。
     ClassDefault,
 }
 
@@ -286,18 +289,18 @@ impl Verdict {
     }
 }
 
-/// 一次判定的情境。
+/// Info: (20261219 - Luphia) 一次判定的情境。
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Context {
-    /// 本任務的上下文是否含不可信內容（Hive 訊息、網頁、委託內容、子任務摘要）。
+    /// Info: (20261219 - Luphia) 本任務的上下文是否含不可信內容（Hive 訊息、網頁、委託內容、子任務摘要）。
     pub untrusted: bool,
 }
 
-/// 規則引擎。平台指令必須存在；主人指令可有可無（PLAN §10.5）。
+/// Info: (20261219 - Luphia) 規則引擎。平台指令必須存在；主人指令可有可無（PLAN §10.5）。
 pub struct Engine {
     platform: Directive,
     owner: Option<Directive>,
-    /// `check` 運算式可用的數值（例如 `Params` 的值）。
+    /// Info: (20261219 - Luphia) `check` 運算式可用的數值（例如 `Params` 的值）。
     vars: std::collections::HashMap<String, i128>,
 }
 
@@ -321,13 +324,13 @@ impl Engine {
         })
     }
 
-    /// 提供 `check` 運算式可用的數值變數。
+    /// Info: (20261219 - Luphia) 提供 `check` 運算式可用的數值變數。
     pub fn with_vars(mut self, vars: std::collections::HashMap<String, i128>) -> Engine {
         self.vars = vars;
         self
     }
 
-    /// 條文的 `check`：沒有運算式時為 Some(true)；無法求值時為 None。
+    /// Info: (20261219 - Luphia) 條文的 `check`：沒有運算式時為 Some(true)；無法求值時為 None。
     fn check(&self, r: &Article, a: &Action) -> Option<bool> {
         if r.check.trim().is_empty() {
             return Some(true);
@@ -342,6 +345,7 @@ impl Engine {
         .ok()
     }
 
+    /// Info: (20261219 - Luphia)
     /// `fs.allow` 的授權（PLAN §10.1、§10.6）：`applies_to` 含 `fs.allow` 的 allow 條文，其 `check` 中的
     /// `allow_read`／`allow_write`。平台與主人指令都可以授權；呼叫者負責排除 `state/`。
     pub fn fs_grants(&self) -> Vec<check::FsGrant> {
@@ -366,7 +370,7 @@ impl Engine {
     }
 
     pub fn evaluate(&self, a: &Action, ctx: Context) -> Verdict {
-        // 1. forbid：平台先、主人後（有 check 的條文要運算式為真）
+        // Info: (20261219 - Luphia) 1. forbid：平台先、主人後（有 check 的條文要運算式為真）
         for d in self.directives() {
             for r in &d.articles {
                 if r.effect == Effect::Forbid && r.matches(a) && self.check(r, a) == Some(true) {
@@ -377,7 +381,7 @@ impl Engine {
                 }
             }
         }
-        // 2. judge 規則；check 無法求值的 forbid 與 judge 也交給裁決者
+        // Info: (20261219 - Luphia) 2. judge 規則；check 無法求值的 forbid 與 judge 也交給裁決者
         let mut reasons = Vec::new();
         for d in self.directives() {
             for r in &d.articles {
@@ -396,7 +400,7 @@ impl Engine {
                 }
             }
         }
-        // 3. 類別的強制條件
+        // Info: (20261219 - Luphia) 3. 類別的強制條件
         let t = a.class.traits();
         if !t.reversible {
             reasons.push(JudgeReason::Irreversible);
@@ -408,7 +412,7 @@ impl Engine {
         if !reasons.is_empty() {
             return Verdict::Judge { reasons, high_risk };
         }
-        // 4. allow
+        // Info: (20261219 - Luphia) 4. allow
         for d in self.directives() {
             for r in &d.articles {
                 if r.effect == Effect::Allow && r.matches(a) && self.check(r, a) == Some(true) {
@@ -418,7 +422,7 @@ impl Engine {
                 }
             }
         }
-        // 5. 類別預設
+        // Info: (20261219 - Luphia) 5. 類別預設
         if t.default_judge {
             Verdict::Judge {
                 reasons: vec![JudgeReason::ClassDefault],
@@ -430,25 +434,26 @@ impl Engine {
     }
 }
 
-/// 裁決者在哪裡執行（LOCUTUS §7）。
+/// Info: (20261219 - Luphia) 裁決者在哪裡執行（LOCUTUS §7）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum JudgeBackend {
-    /// 公開的 Locutus（必須不同於產生動作的那一個）
+    /// Info: (20261219 - Luphia) 公開的 Locutus（必須不同於產生動作的那一個）
     PublicLocutus,
-    /// 主人的私有 Locutus
+    /// Info: (20261219 - Luphia) 主人的私有 Locutus
     PrivateLocutus,
-    /// 設備上的離線後備模型
+    /// Info: (20261219 - Luphia) 設備上的離線後備模型
     OfflineModel,
 }
 
-/// 一次裁決需要的組合。
+/// Info: (20261219 - Luphia) 一次裁決需要的組合。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct JudgePlan {
     pub backends: Vec<JudgeBackend>,
-    /// 送給公開 Locutus 的內容是否要遮蔽主人或雇主資料。
+    /// Info: (20261219 - Luphia) 送給公開 Locutus 的內容是否要遮蔽主人或雇主資料。
     pub mask_private_for_public: bool,
 }
 
+/// Info: (20261219 - Luphia)
 /// 依風險與可用的 Locutus 決定裁決組合。高風險類別需要兩家都判定不違反；
 /// 私有 Locutus 不能單獨判定高風險動作；離線後備模型永遠不能當裁決者。
 pub fn judge_plan(high_risk: bool, has_private: bool, involves_private_data: bool) -> JudgePlan {
@@ -472,7 +477,7 @@ pub fn judge_plan(high_risk: bool, has_private: bool, involves_private_data: boo
     }
 }
 
-/// 某個後端能不能當裁決者。
+/// Info: (20261219 - Luphia) 某個後端能不能當裁決者。
 pub fn backend_may_judge(b: JudgeBackend) -> bool {
     !matches!(b, JudgeBackend::OfflineModel)
 }
@@ -560,7 +565,7 @@ argv0 = ["curl"]
     #[test]
     fn path_prefix_matches_by_segment() {
         let a = Action::new(ActionClass::WriteOutside, "fs.write").with_path("/etcetera/x");
-        // 不符合 P-1；O-1、O-2 也不符合 → 類別預設 judge
+        // Info: (20261219 - Luphia) 不符合 P-1；O-1、O-2 也不符合 → 類別預設 judge
         assert!(matches!(
             engine().evaluate(&a, Context::default()),
             Verdict::Judge { .. }
@@ -731,7 +736,7 @@ value = "0x00"
             })),
             v => panic!("{v:?}"),
         }
-        // 含 check 的 forbid：M1 不求值，改交裁決者
+        // Info: (20261219 - Luphia) 含 check 的 forbid：M1 不求值，改交裁決者
         let t = Action::new(ActionClass::Transfer, "chain.transfer").with_amount(1);
         match e.evaluate(&t, Context::default()) {
             Verdict::Judge { reasons, .. } => {
@@ -837,7 +842,7 @@ check = "allow_read('~/Reports/**')"
             e.evaluate(&pay(150), Context::default()),
             Verdict::Forbid { ref rule, .. } if rule == "P-T"
         ));
-        // 運算式為假：這條 forbid 不適用（轉出本身仍是高風險類別，交給裁決者）
+        // Info: (20261219 - Luphia) 運算式為假：這條 forbid 不適用（轉出本身仍是高風險類別，交給裁決者）
         assert!(matches!(
             e.evaluate(&pay(10), Context::default()),
             Verdict::Judge { ref reasons, .. } if !reasons.iter().any(|r| matches!(r, JudgeReason::UncheckedForbid { .. }))
@@ -860,7 +865,7 @@ check = "allow_read('~/Reports/**')"
                 write: false
             }]
         );
-        // 沒有提供 daily_limit：無法求值 → 交給裁決者，不放行也不直接阻斷
+        // Info: (20261219 - Luphia) 沒有提供 daily_limit：無法求值 → 交給裁決者，不放行也不直接阻斷
         let bare = Engine::new(e.platform.clone(), None).unwrap();
         assert!(matches!(
             bare.evaluate(&pay(150), Context::default()),

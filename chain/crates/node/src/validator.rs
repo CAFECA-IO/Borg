@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Validator: runs the consensus engine of the current epoch against the chain, the transaction
 //! pool and the network (ADR 0005, 0006).
 //!
@@ -48,26 +49,33 @@ use std::{
 };
 use tokio::sync::mpsc;
 
+// Info: (20261219 - Luphia)
 /// How often a node re-publishes its head while that head is a mined block.
 const REANNOUNCE: Duration = Duration::from_secs(4);
 
+// Info: (20261219 - Luphia)
 /// How often a node whose epoch ended retries entering the next one.
 const EPOCH_RETRY: Duration = Duration::from_secs(5);
 
+// Info: (20261219 - Luphia)
 /// Borg patch: a node extension (Borg's inclusion receipts and beacon shares, C1.5). It sees
 /// every transaction this node admits and every consensus-topic message that is not a consensus
 /// message, may publish its own messages on that topic, and may add transactions once per tick.
 /// Without one (upstream `borgchain`) nothing changes.
 pub trait Extension: Send + Sync + std::fmt::Debug {
+    // Info: (20261219 - Luphia)
     /// A transaction entered the pool. Returns messages to publish.
     fn on_tx(&self, chain: &Chain, raw: &[u8]) -> Vec<Vec<u8>>;
+    // Info: (20261219 - Luphia)
     /// A message on the consensus topic that is not a consensus message. Returns messages to
     /// publish.
     fn on_message(&self, chain: &Chain, data: &[u8]) -> Vec<Vec<u8>>;
+    // Info: (20261219 - Luphia)
     /// About once a second. Returns raw transactions to add to the pool (gossiped as usual).
     fn on_tick(&self, chain: &Chain) -> Vec<Vec<u8>>;
 }
 
+// Info: (20261219 - Luphia)
 /// Borg patch: publishes an extension's messages without blocking the caller.
 fn ext_publish(net: &NetHandle, msgs: Vec<Vec<u8>>) {
     if msgs.is_empty() {
@@ -82,17 +90,22 @@ fn ext_publish(net: &NetHandle, msgs: Vec<Vec<u8>>) {
     });
 }
 
+// Info: (20261219 - Luphia)
 /// Validator options.
 #[derive(Debug, Clone)]
 pub struct ValidatorConfig {
+    // Info: (20261219 - Luphia)
     /// Minimum time between a block and its child (the slot), in milliseconds.
     pub slot_ms: u64,
+    // Info: (20261219 - Luphia)
     /// Base round timeout in milliseconds.
     pub base_timeout_ms: u64,
+    // Info: (20261219 - Luphia)
     /// Directory for consensus safety state, epoch proofs and equivocation evidence.
     pub state_dir: PathBuf,
 }
 
+// Info: (20261219 - Luphia)
 /// Block an epoch starts from: genesis for epoch 0, else the previous epoch's last block (which
 /// must be final locally).
 pub fn epoch_anchor(chain: &Chain, epoch: u64) -> Result<Option<BlockInfo>> {
@@ -106,6 +119,7 @@ pub fn epoch_anchor(chain: &Chain, epoch: u64) -> Result<Option<BlockInfo>> {
     }))
 }
 
+// Info: (20261219 - Luphia)
 /// Whether `qc` is the anchor certificate of a chain start: genesis (epoch 0), or the uncertified
 /// last block before the first committee epoch (phase B, or PoS if phase B never ran). The block
 /// after it carries no certificate.
@@ -123,15 +137,19 @@ pub fn is_start_anchor(chain: &Chain, qc: &Qc<BlsScheme>) -> bool {
     }
 }
 
+// Info: (20261219 - Luphia)
 /// What the committee of an epoch does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
+    // Info: (20261219 - Luphia)
     /// Finalizes mined blocks (phase B).
     Checkpoints,
+    // Info: (20261219 - Luphia)
     /// Produces the blocks (PoS).
     Blocks,
 }
 
+// Info: (20261219 - Luphia)
 /// What the committee of `epoch` does, if there is one.
 pub fn mode_of(chain: &Chain, epoch: u64) -> Result<Option<Mode>> {
     let phase = chain.phase()?;
@@ -141,6 +159,7 @@ pub fn mode_of(chain: &Chain, epoch: u64) -> Result<Option<Mode>> {
     Ok(phase.is_checkpoint_epoch(epoch).then_some(Mode::Checkpoints))
 }
 
+// Info: (20261219 - Luphia)
 /// The committee epoch this node should run now, if any: under PoS the one after the head; in
 /// phase B the one after the last finalized checkpoint (the first one once its uncertified anchor
 /// is buried deep enough).
@@ -151,7 +170,7 @@ pub fn next_consensus_epoch(chain: &Chain) -> Result<Option<u64>> {
     let fin = chain.finalized()?.map(|(n, _)| n).unwrap_or(0);
     if phase.is_pos(rules, head + 1) {
         let terminal = phase.terminal_height(rules).unwrap_or(0);
-        // With phase B the PoS epoch starts from the finalized terminal block.
+        // Info: (20261219 - Luphia) With phase B the PoS epoch starts from the finalized terminal block.
         if !phase.terminal_is_checkpointed() || head > terminal || fin >= terminal {
             return Ok(Some(rules.epoch_of(head + 1)));
         }
@@ -168,6 +187,7 @@ pub fn next_consensus_epoch(chain: &Chain) -> Result<Option<u64>> {
     Ok(buried.then_some(b))
 }
 
+// Info: (20261219 - Luphia)
 /// The committee of `epoch` from local state, if known yet.
 pub fn committee_of(chain: &Chain, epoch: u64) -> Result<Option<EpochCommittee>> {
     let r = chain.store().reader()?;
@@ -181,6 +201,7 @@ fn validator_set(c: &EpochCommittee) -> ValidatorSet {
     )
 }
 
+// Info: (20261219 - Luphia)
 /// Verifies finality proofs against the committees in local state.
 #[derive(Debug, Clone)]
 pub struct Finality {
@@ -188,6 +209,7 @@ pub struct Finality {
 }
 
 impl Finality {
+    // Info: (20261219 - Luphia)
     /// For `chain`.
     pub fn new(chain: Arc<Chain>) -> Self {
         Self { chain }
@@ -238,6 +260,7 @@ struct Built {
 }
 
 enum Internal {
+    // Info: (20261219 - Luphia)
     /// The catch-up worker imported blocks.
     Imported,
     Timer(u64, u64),
@@ -246,6 +269,7 @@ enum Internal {
     Fetched(u64, BlockInfo),
 }
 
+// Info: (20261219 - Luphia)
 /// Everything about the epoch being run.
 struct EpochCtx {
     epoch: u64,
@@ -253,13 +277,16 @@ struct EpochCtx {
     committee: EpochCommittee,
     end: u64,
     mode: Mode,
+    // Info: (20261219 - Luphia)
     /// Seats this node signs for.
     me: Vec<ValidatorIndex>,
+    // Info: (20261219 - Luphia)
     /// Last round this node had voted in when it (re)started this epoch: older messages signed
     /// with our keys may be our own from before a restart.
     resumed_round: u64,
 }
 
+// Info: (20261219 - Luphia)
 /// Doppelganger protection: a validator key running on two nodes double-signs sooner or later
 /// and is slashed. Every consensus message this node publishes is remembered; if a valid vote or
 /// timeout signed by one of our seats arrives that we did not send (in a round after our restart
@@ -268,11 +295,13 @@ struct EpochCtx {
 #[derive(Default)]
 struct Doppelganger {
     sent: std::collections::HashSet<B256>,
+    // Info: (20261219 - Luphia)
     /// Validator ids whose keys were seen in use elsewhere.
     tripped: std::collections::HashSet<u32>,
 }
 
 impl Doppelganger {
+    // Info: (20261219 - Luphia)
     /// Whether `msg` is signed with a key that must no longer sign.
     fn blocks(&self, ctx: &EpochCtx, msg: &Message<BlsScheme>) -> bool {
         if self.tripped.is_empty() {
@@ -303,18 +332,25 @@ fn round_of(extra: &Bytes) -> Option<u64> {
         .then(|| u64::from_be_bytes(extra[..8].try_into().unwrap_or_default()))
 }
 
+// Info: (20261219 - Luphia)
 /// Everything the validator task needs.
 pub struct Validator {
+    // Info: (20261219 - Luphia)
     /// Chain.
     pub chain: Arc<Chain>,
+    // Info: (20261219 - Luphia)
     /// Transaction pool.
     pub pool: Arc<TxPool>,
+    // Info: (20261219 - Luphia)
     /// Network.
     pub net: NetHandle,
+    // Info: (20261219 - Luphia)
     /// Validator keys held by this node.
     pub keys: Vec<BlsSecretKey>,
+    // Info: (20261219 - Luphia)
     /// Options.
     pub cfg: ValidatorConfig,
+    // Info: (20261219 - Luphia)
     /// Mine while the chain is in its mining phase.
     pub miner: Option<crate::miner::MinerConfig>,
 }
@@ -325,6 +361,7 @@ impl std::fmt::Debug for Validator {
     }
 }
 
+// Info: (20261219 - Luphia)
 /// Votes seen per (epoch, round, signer), for equivocation detection.
 type SeenVotes = HashMap<(u64, u64, u16), (B256, BlsSignature)>;
 
@@ -337,6 +374,7 @@ impl Validator {
         self.cfg.state_dir.join("epoch-proofs").join(format!("{epoch}.cbor"))
     }
 
+    // Info: (20261219 - Luphia)
     /// The envelope certificate for a block whose parent is certified by `qc`.
     fn cert_bytes(&self, qc: &Qc<BlsScheme>) -> Option<Vec<u8>> {
         if is_start_anchor(&self.chain, qc) {
@@ -345,11 +383,11 @@ impl Validator {
         if !qc.is_anchor() {
             return Some(encode_cert(&Cert::Qc(qc.clone())));
         }
-        // First block of an epoch: the proof that the anchor is final.
+        // Info: (20261219 - Luphia) First block of an epoch: the proof that the anchor is final.
         if let Some(b) = load_proof_at(&self.proof_path(qc.epoch - 1)) {
             return Some(b);
         }
-        // Someone else already built it (we joined late): take it from the chain.
+        // Info: (20261219 - Luphia) Someone else already built it (we joined late): take it from the chain.
         let r = self.chain.store().reader().ok()?;
         let root = r.envelope_root(qc.height + 1).ok()??;
         let env = Envelope::decode(&r.ipld(&root).ok()??).ok()?;
@@ -367,7 +405,7 @@ impl Validator {
         let scheme = BlsScheme::new(committee.pubkeys.clone(), &self.keys);
         let me = scheme.signers();
         let end = self.chain.rules().epoch_end(epoch);
-        // Checkpoint rounds wait for mined blocks: give them a few block intervals.
+        // Info: (20261219 - Luphia) Checkpoint rounds wait for mined blocks: give them a few block intervals.
         let base_timeout_ms = match mode {
             Mode::Blocks => self.cfg.base_timeout_ms,
             Mode::Checkpoints => {
@@ -383,8 +421,8 @@ impl Validator {
             end_height: end,
             base_timeout_ms,
         };
-        // A state file that exists but cannot be read must not be ignored: starting over would
-        // let this node vote again in rounds it already voted in (equivocation).
+        // Info: (20261219 - Luphia) A state file that exists but cannot be read must not be ignored: starting over would
+        // Info: (20261219 - Luphia) let this node vote again in rounds it already voted in (equivocation).
         let persisted = match std::fs::read(self.state_path()) {
             Ok(b) => Some(serde_json::from_slice::<Persisted<BlsScheme>>(&b).with_context(|| {
                 format!(
@@ -399,8 +437,8 @@ impl Validator {
         let resumed_round =
             persisted.as_ref().filter(|p| p.epoch == epoch).map(|p| p.last_voted).unwrap_or(0);
         let engine = match persisted {
-            // Saved for another terminal block (a mined reorganisation replaced it before
-            // anything was certified): start over on this anchor, above every used round.
+            // Info: (20261219 - Luphia) Saved for another terminal block (a mined reorganisation replaced it before
+            // Info: (20261219 - Luphia) anything was certified): start over on this anchor, above every used round.
             Some(p)
                 if p.epoch == epoch
                     && p.high_qc.is_anchor()
@@ -415,9 +453,9 @@ impl Validator {
                 Engine::reanchored(cfg, scheme, p.last_voted)
             }
             Some(p) if p.epoch == epoch => {
-                // Blocks the engine knows above the last final one were only in memory; the
-                // highest certificate usually names one of them, and every leader must build on
-                // it. Execute them again from the blockstore (all nodes may have restarted).
+                // Info: (20261219 - Luphia) Blocks the engine knows above the last final one were only in memory; the
+                // Info: (20261219 - Luphia) highest certificate usually names one of them, and every leader must build on
+                // Info: (20261219 - Luphia) it. Execute them again from the blockstore (all nodes may have restarted).
                 let mut wanted: Vec<B256> = p.blocks.iter().map(|b| b.hash).collect();
                 wanted.extend([p.high_qc.block, p.committed.hash]);
                 match self.chain.restore_pending(&wanted) {
@@ -448,6 +486,7 @@ impl Validator {
         Ok(EpochCtx { epoch, engine, committee, end, mode, me, resumed_round })
     }
 
+    // Info: (20261219 - Luphia)
     /// Height up to which the current epoch's work is final: the head under PoS, the last
     /// finalized checkpoint in phase B.
     fn progress(&self, mode: Mode) -> u64 {
@@ -457,17 +496,19 @@ impl Validator {
         }
     }
 
+    // Info: (20261219 - Luphia)
     /// Adds a transaction a peer gossiped (invalid or known ones are ignored).
     fn admit_gossiped(&self, raw: &[u8], ext: Option<&Arc<dyn Extension>>) {
         if let Ok(r) = self.chain.store().reader() {
             let ok = self.pool.add_gossiped(raw, &HeadState(&r)).is_ok();
-            // Borg patch: the extension sees gossiped transactions too.
+            // Info: (20261219 - Luphia) Borg patch: the extension sees gossiped transactions too.
             if let (true, Some(x)) = (ok, ext) {
                 ext_publish(&self.net, x.on_tx(&self.chain, raw));
             }
         }
     }
 
+    // Info: (20261219 - Luphia)
     /// Borg patch: the extension's periodic transactions enter the pool like local ones.
     fn ext_tick(&self, ext: Option<&Arc<dyn Extension>>) {
         let Some(x) = ext else { return };
@@ -480,11 +521,13 @@ impl Validator {
         }
     }
 
+    // Info: (20261219 - Luphia)
     /// Runs until the network event stream ends.
     pub async fn run(self, events: mpsc::Receiver<NetEvent>) -> Result<()> {
         self.run_with(events, None).await
     }
 
+    // Info: (20261219 - Luphia)
     /// Borg patch: [`Self::run`] with a node [`Extension`].
     pub async fn run_with(
         self,
@@ -492,8 +535,8 @@ impl Validator {
         ext: Option<Arc<dyn Extension>>,
     ) -> Result<()> {
         std::fs::create_dir_all(&self.cfg.state_dir)?;
-        // Transactions this node admits (RPC, forwarding) are gossiped so every block producer
-        // sees them.
+        // Info: (20261219 - Luphia) Transactions this node admits (RPC, forwarding) are gossiped so every block producer
+        // Info: (20261219 - Luphia) sees them.
         let net = self.net.clone();
         let (ext_admit, chain_admit) = (ext.clone(), self.chain.clone());
         self.pool.on_admit(Box::new(move |raw| {
@@ -510,7 +553,7 @@ impl Validator {
         let mut future: VecDeque<Message<BlsScheme>> = VecDeque::new();
         let orphans = Orphans::default();
         let cert_slot: crate::miner::CertSlot = Default::default();
-        // Mines until PoS starts (it stops by itself then).
+        // Info: (20261219 - Luphia) Mines until PoS starts (it stops by itself then).
         let miner = self.miner.clone().map(|cfg| {
             tokio::spawn(crate::miner::run(
                 self.chain.clone(),
@@ -532,8 +575,8 @@ impl Validator {
         let mut actions = ctx.engine.start();
         actions.extend(self.replay(&mut ctx, &mut future));
         let mut reannounce = tokio::time::interval(REANNOUNCE);
-        // Entering the next epoch can fail for a passing reason (no file descriptor left, say);
-        // nothing else would ask again once the finished epoch's engine is idle.
+        // Info: (20261219 - Luphia) Entering the next epoch can fail for a passing reason (no file descriptor left, say);
+        // Info: (20261219 - Luphia) nothing else would ask again once the finished epoch's engine is idle.
         let mut epoch_retry = tokio::time::interval(EPOCH_RETRY);
         epoch_retry.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let mut logged = (0, 0);
@@ -553,7 +596,7 @@ impl Validator {
                 );
             }
             if ctx.mode == Mode::Checkpoints {
-                // Mined blocks carry the latest checkpoint QC: it pays its signers.
+                // Info: (20261219 - Luphia) Mined blocks carry the latest checkpoint QC: it pays its signers.
                 let qc = ctx.engine.high_qc();
                 if !qc.is_anchor() {
                     *cert_slot.lock() = Some((qc.epoch, encode_cert(&Cert::Qc(qc.clone()))));
@@ -566,7 +609,7 @@ impl Validator {
                 }
                 _ = epoch_retry.tick() => self.catch_up_epochs(&mut ctx, &mut future),
                 _ = reannounce.tick() => {
-                    // Until the committee certified a block, keep the terminal block visible.
+                    // Info: (20261219 - Luphia) Until the committee certified a block, keep the terminal block visible.
                     self.reannounce_mined_head().await;
                     vec![]
                 }
@@ -613,7 +656,7 @@ impl Validator {
                             }
                         }
                         None => {
-                            // Borg patch: other messages on the topic go to the extension.
+                            // Info: (20261219 - Luphia) Borg patch: other messages on the topic go to the extension.
                             if let Some(x) = &ext {
                                 ext_publish(&self.net, x.on_message(&self.chain, &data));
                             }
@@ -621,9 +664,9 @@ impl Validator {
                         }
                     },
                     Some(NetEvent::Announce { via, announce }) => {
-                        // Catch-up path for blocks finalized while we were behind, off the main
-                        // loop so consensus keeps up while importing.
-                        // In phase B every mined block matters (side branches, finality proofs).
+                        // Info: (20261219 - Luphia) Catch-up path for blocks finalized while we were behind, off the main
+                        // Info: (20261219 - Luphia) loop so consensus keeps up while importing.
+                        // Info: (20261219 - Luphia) In phase B every mined block matters (side branches, finality proofs).
                         let head = self.chain.head().map(|h| h.number).unwrap_or(0);
                         if announce.height > head || ctx.mode == Mode::Checkpoints {
                             let _ = catch_up.try_send((via, announce));
@@ -665,13 +708,14 @@ impl Validator {
                         out
                     }
                     Some(Internal::Fetched(e, b)) if e == ctx.epoch => ctx.engine.on_block(b),
-                    Some(_) => vec![], // from an epoch we left
+                    Some(_) => vec![], // Info: (20261219 - Luphia) from an epoch we left
                 },
             };
         }
         Ok(())
     }
 
+    // Info: (20261219 - Luphia)
     /// Until a committee epoch can run: follow (and optionally mine) the mined chain, keep
     /// transactions, buffer early consensus messages. Returns the epoch to run, or `None` if the
     /// network stopped.
@@ -707,7 +751,7 @@ impl Validator {
                             }
                             future.push_back(msg);
                         } else if let Some(x) = ext {
-                            // Borg patch: other messages on the topic go to the extension.
+                            // Info: (20261219 - Luphia) Borg patch: other messages on the topic go to the extension.
                             ext_publish(&self.net, x.on_message(&self.chain, &data));
                         }
                     }
@@ -746,6 +790,7 @@ impl Validator {
         Ok(ready)
     }
 
+    // Info: (20261219 - Luphia)
     /// Re-publishes the head while it is a mined block, so nodes that missed a block (or sit on a
     /// lighter branch) converge; this matters most at the terminal block, after which nothing is
     /// mined any more.
@@ -759,6 +804,7 @@ impl Validator {
         }
     }
 
+    // Info: (20261219 - Luphia)
     /// First PoS epoch: if a mined reorganisation replaced the terminal block before anything
     /// was certified, restart the engine on the new anchor (never reusing a round).
     fn reanchor(
@@ -790,6 +836,7 @@ impl Validator {
         }
     }
 
+    // Info: (20261219 - Luphia)
     /// Worker importing announced final blocks (with proofs) one announcement at a time.
     fn spawn_catch_up(
         &self,
@@ -807,7 +854,7 @@ impl Validator {
                 let (height, proof) = (a.height, a.proof.clone());
                 match follower.on_announce(via, a).await {
                     Ok(_) => {
-                        // The last block of an epoch comes with the next epoch's anchor proof.
+                        // Info: (20261219 - Luphia) The last block of an epoch comes with the next epoch's anchor proof.
                         let rules = *chain.rules();
                         let epoch = rules.epoch_of(height);
                         if height == rules.epoch_end(epoch)
@@ -826,6 +873,7 @@ impl Validator {
         tx
     }
 
+    // Info: (20261219 - Luphia)
     /// Moves to later epochs if the chain (imported through the catch-up path) passed the current
     /// one's end. Returns the new engine's start actions.
     fn catch_up_epochs(
@@ -869,6 +917,7 @@ impl Validator {
         out
     }
 
+    // Info: (20261219 - Luphia)
     /// A valid vote or timeout from one of our seats that this node did not send: the same key
     /// runs elsewhere. Trips [`Doppelganger`] so this node stops signing.
     fn watch_doppelganger(
@@ -921,6 +970,7 @@ impl Validator {
         );
     }
 
+    // Info: (20261219 - Luphia)
     /// Two votes by one signer in the same epoch and round for different blocks: slashable.
     /// Writes ready-to-send `ConsensusRegistry.submitEvidence` calldata to `evidence/`.
     fn watch_equivocation(&self, ctx: &EpochCtx, msg: &Message<BlsScheme>, seen: &mut SeenVotes) {
@@ -974,6 +1024,7 @@ impl Validator {
         }
     }
 
+    // Info: (20261219 - Luphia)
     /// Writes the engine's safety state; false if it did not reach the disk.
     fn persist(&self, engine: &Engine<BlsScheme>) -> bool {
         let bytes = serde_json::to_vec(&engine.persisted()).expect("state serializes");
@@ -1001,10 +1052,10 @@ impl Validator {
     ) {
         let mut queue: VecDeque<Action<BlsScheme>> = actions.into();
         while !queue.is_empty() {
-            // Safety state hits the disk before any vote or timeout leaves this node. If it
-            // cannot (disk full, out of file descriptors), they are not sent: after a restart
-            // the node could otherwise sign again in a round it already signed in. The timer
-            // stays armed, so it retries once writing works again.
+            // Info: (20261219 - Luphia) Safety state hits the disk before any vote or timeout leaves this node. If it
+            // Info: (20261219 - Luphia) cannot (disk full, out of file descriptors), they are not sent: after a restart
+            // Info: (20261219 - Luphia) the node could otherwise sign again in a round it already signed in. The timer
+            // Info: (20261219 - Luphia) stays armed, so it retries once writing works again.
             let mut unsaved = false;
             if queue.iter().any(|a| {
                 matches!(
@@ -1076,9 +1127,9 @@ impl Validator {
                     }
                     Action::Propose { round, qc, tc } if ctx.mode == Mode::Checkpoints => {
                         let (chain, itx, epoch) = (self.chain.clone(), itx.clone(), ctx.epoch);
-                        // Wait for the checkpoint to be buried for most of this round: after
-                        // timeouts the round is longer, and giving up at the base timeout would
-                        // waste it (rounds then only advanced by timeouts, 8x base each).
+                        // Info: (20261219 - Luphia) Wait for the checkpoint to be buried for most of this round: after
+                        // Info: (20261219 - Luphia) timeouts the round is longer, and giving up at the base timeout would
+                        // Info: (20261219 - Luphia) waste it (rounds then only advanced by timeouts, 8x base each).
                         let deadline = ctx.engine.round_timeout_ms() * 3 / 4;
                         tokio::spawn(async move {
                             match crate::checkpoint::propose(&chain, round, &qc, deadline).await {
@@ -1135,14 +1186,14 @@ impl Validator {
                         queue.extend(self.catch_up_epochs(ctx, future));
                     }
                     Action::FetchBlock(hash) => {
-                        // Blocks are content-addressed: if we have the header (pending or final) we
-                        // can describe it; otherwise the catch-up path brings it with a proof.
-                        // Checkpoint rounds are not in mined headers: use the proposal we saw or the
-                        // certificate we hold. Failing both (an ancestor certified before this
-                        // node restarted), round 0. Such a block is only walked through on the way
-                        // back to the last committed block: the two-chain rule needs P.round + 1 ==
-                        // B.round, and round 0 could only pair with a round-1 block, whose parent
-                        // is the epoch's anchor (already committed).
+                        // Info: (20261219 - Luphia) Blocks are content-addressed: if we have the header (pending or final) we
+                        // Info: (20261219 - Luphia) can describe it; otherwise the catch-up path brings it with a proof.
+                        // Info: (20261219 - Luphia) Checkpoint rounds are not in mined headers: use the proposal we saw or the
+                        // Info: (20261219 - Luphia) certificate we hold. Failing both (an ancestor certified before this
+                        // Info: (20261219 - Luphia) node restarted), round 0. Such a block is only walked through on the way
+                        // Info: (20261219 - Luphia) back to the last committed block: the two-chain rule needs P.round + 1 ==
+                        // Info: (20261219 - Luphia) B.round, and round 0 could only pair with a round-1 block, whose parent
+                        // Info: (20261219 - Luphia) is the epoch's anchor (already committed).
                         let round_for = |h: &Header| match ctx.mode {
                             Mode::Blocks => round_of(&h.extra_data),
                             Mode::Checkpoints => Some(
@@ -1166,6 +1217,7 @@ impl Validator {
         }
     }
 
+    // Info: (20261219 - Luphia)
     /// Phase B: the committed checkpoint (and its ancestors) is final. Publishes it with its
     /// proof so every node stops following branches below it.
     async fn commit_checkpoint(&self, blocks: Vec<BlockInfo>, mut proof: CommitProof<BlsScheme>) {
@@ -1204,7 +1256,7 @@ impl Validator {
             for b in &blocks {
                 let head = chain.head()?;
                 if head.number >= b.height {
-                    continue; // already imported (e.g. via the catch-up path)
+                    continue; // Info: (20261219 - Luphia) already imported (e.g. via the catch-up path)
                 }
                 chain.commit_pending(&b.hash)?;
             }
@@ -1226,7 +1278,7 @@ impl Validator {
             self.pool.on_new_block(&HeadState(&r));
         }
         let Some(last) = last else { return };
-        // Publish the final block with its proof, for followers and lagging validators.
+        // Info: (20261219 - Luphia) Publish the final block with its proof, for followers and lagging validators.
         if proof.nil_rounds.is_empty() {
             match self.chain.header_of(&proof.child_qc.block) {
                 Ok(Some(h)) => proof.child_header = alloy_rlp::encode(&h),
@@ -1255,6 +1307,7 @@ impl Validator {
     }
 }
 
+// Info: (20261219 - Luphia)
 /// Replaces `path` with `bytes` so that after a power cut it holds either the old or the new
 /// content, never a truncated file: write a temporary file, flush it to disk, rename it over
 /// `path`, flush the directory. Votes are sent only after this returns.
@@ -1272,6 +1325,7 @@ fn write_durable(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
     Ok(())
 }
 
+// Info: (20261219 - Luphia)
 /// Epoch proofs also kept in memory (latest few), so a node whose disk write failed still has
 /// the proof its next proposal needs: on 2026-10-11 a validator out of file descriptors could
 /// not store it, and as leader of the new epoch's round 2 skipped its proposal.
@@ -1298,6 +1352,7 @@ fn save_proof_at(path: &std::path::Path, epoch: u64, proof: &CommitProof<BlsSche
     }
 }
 
+// Info: (20261219 - Luphia)
 /// An epoch proof saved by [`save_proof_at`]: from memory, else from disk.
 fn load_proof_at(path: &std::path::Path) -> Option<Vec<u8>> {
     if let Some((_, b)) = proof_cache().lock().iter().find(|(p, _)| p == path) {
@@ -1306,6 +1361,7 @@ fn load_proof_at(path: &std::path::Path) -> Option<Vec<u8>> {
     std::fs::read(path).ok()
 }
 
+// Info: (20261219 - Luphia)
 /// Builds this node's proposal for `round` on the block certified by `qc`.
 #[allow(clippy::too_many_arguments)]
 async fn propose(
@@ -1318,7 +1374,7 @@ async fn propose(
     fee_recipient: Address,
     key: &BlsSecretKey,
 ) -> Result<(BlockInfo, Vec<u8>)> {
-    // The parent may still be validating when its QC forms; give it a moment.
+    // Info: (20261219 - Luphia) The parent may still be validating when its QC forms; give it a moment.
     let mut parent = None;
     for _ in 0..40 {
         if let Some(h) = chain.header_of(&qc.block)? {
@@ -1328,7 +1384,7 @@ async fn propose(
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     let parent = parent.context("parent block not available")?;
-    // Pace blocks: at least one slot after the parent.
+    // Info: (20261219 - Luphia) Pace blocks: at least one slot after the parent.
     let earliest = parent.timestamp * 1000 + slot_ms;
     let now = now_ms();
     if earliest > now {
@@ -1348,8 +1404,8 @@ async fn propose(
         chain2.build_on(&parent_hash, candidates, timestamp, fee_recipient, extra, cert)
     })
     .await??;
-    // Transactions that can never execute leave the pool; otherwise every proposal would retry
-    // them and the sender's later nonces would queue behind them for good.
+    // Info: (20261219 - Luphia) Transactions that can never execute leave the pool; otherwise every proposal would retry
+    // Info: (20261219 - Luphia) them and the sender's later nonces would queue behind them for good.
     let invalid: Vec<_> = built.rejected.iter().filter(|r| r.2).map(|r| r.0).collect();
     if !invalid.is_empty() {
         for (h, why, _) in built.rejected.iter().filter(|r| r.2) {
@@ -1364,6 +1420,7 @@ async fn propose(
     ))
 }
 
+// Info: (20261219 - Luphia)
 /// Proposals this node could not validate because it did not have their parent yet (it missed
 /// the parent's proposal, e.g. while restarting). Without them every later proposal fails the
 /// same way: each one builds on the previous proposal, which this node never kept, while the
@@ -1372,6 +1429,7 @@ async fn propose(
 #[derive(Clone, Default)]
 struct Orphans(Arc<parking_lot::Mutex<VecDeque<Proposal<BlsScheme>>>>);
 
+// Info: (20261219 - Luphia)
 /// Cached orphan proposals and how many ancestors one proposal may pull in.
 const ORPHANS: usize = 64;
 const ORPHAN_DEPTH: usize = 16;
@@ -1388,6 +1446,7 @@ impl Orphans {
         q.push_back(p.clone());
     }
 
+    // Info: (20261219 - Luphia)
     /// Cached ancestors of `p`, oldest first.
     fn ancestors(&self, p: &Proposal<BlsScheme>) -> Vec<Proposal<BlsScheme>> {
         let q = self.0.lock();
@@ -1407,6 +1466,7 @@ fn unknown_parent(e: &anyhow::Error) -> bool {
     e.chain().any(|c| matches!(c.downcast_ref::<ChainError>(), Some(ChainError::UnknownParent(_))))
 }
 
+// Info: (20261219 - Luphia)
 /// [`validate`], first validating the proposal's cached orphan ancestors when its parent is
 /// unknown; keeps it as an orphan if the parent is still missing.
 async fn validate_with_ancestors(
@@ -1423,8 +1483,8 @@ async fn validate_with_ancestors(
         return Err(e);
     }
     let ancestors = orphans.ancestors(p);
-    // The oldest block we have a proposal for builds on one we never saw (proposed while this
-    // node was away, and by now final elsewhere): fetch that stretch by its envelopes.
+    // Info: (20261219 - Luphia) The oldest block we have a proposal for builds on one we never saw (proposed while this
+    // Info: (20261219 - Luphia) node was away, and by now final elsewhere): fetch that stretch by its envelopes.
     let root = ancestors.first().unwrap_or(p);
     if let Err(e) = fetch_missing_parents(chain, net, root, via).await {
         tracing::debug!(height = root.block.height, "could not fetch missing parents: {e:#}");
@@ -1458,6 +1518,7 @@ async fn validate_with_ancestors(
     last
 }
 
+// Info: (20261219 - Luphia)
 /// Fetches, by walking envelope parents from `p`'s, the blocks between this node's known blocks
 /// and `p`'s parent, and verifies them as pending blocks (oldest first). They are ones the
 /// committee already finalized or voted for, served by the peers that have them; they are
@@ -1505,6 +1566,7 @@ async fn fetch_missing_parents(
     Ok(())
 }
 
+// Info: (20261219 - Luphia)
 /// Checks a proposal: data present and verified against CIDs, certificate and RANDAO reveal
 /// consistent with the consensus metadata, block executes on its parent.
 async fn validate(
@@ -1525,7 +1587,7 @@ async fn validate(
             "first block after genesis or the terminal block carries a certificate"
         );
     } else if p.qc.is_anchor() {
-        // First block of an epoch: the envelope must prove the anchor final.
+        // Info: (20261219 - Luphia) First block of an epoch: the envelope must prove the anchor final.
         let f = Finality::new(chain.clone());
         let proof =
             f.parent_proof(&env.qc).context("first block of the epoch lacks the epoch proof")?;
@@ -1568,102 +1630,129 @@ async fn validate(
     Ok(())
 }
 
+// Info: (20261219 - Luphia)
 /// Validator CLI options.
 #[derive(Debug, clap::Args)]
 pub struct ValidatorArgs {
+    // Info: (20261219 - Luphia)
     /// Genesis file.
     #[arg(long, default_value = "genesis/dev.json")]
     pub genesis: PathBuf,
+    // Info: (20261219 - Luphia)
     /// Data directory.
     #[arg(long, default_value = "data/validator")]
     pub datadir: PathBuf,
+    // Info: (20261219 - Luphia)
     /// BLS key file (`borgchain keys new` / `keys dev`); repeat for several validators. Without
     /// any, the node follows the chain (and mines with `--mine`) but does not validate.
     #[arg(long)]
     pub key: Vec<PathBuf>,
+    // Info: (20261219 - Luphia)
     /// JSON-RPC listen address.
     #[arg(long, default_value = "127.0.0.1:8545")]
     pub rpc: std::net::SocketAddr,
+    // Info: (20261219 - Luphia)
     /// Minimum seconds between blocks (defaults to the genesis slot).
     #[arg(long)]
     pub block_time: Option<u64>,
+    // Info: (20261219 - Luphia)
     /// Base round timeout in milliseconds (defaults to two slots).
     #[arg(long)]
     pub timeout_ms: Option<u64>,
+    // Info: (20261219 - Luphia)
     /// Mining while the chain is in its mining phase.
     #[command(flatten)]
     pub mining: crate::miner::MiningArgs,
+    // Info: (20261219 - Luphia)
     /// P2P options.
     #[command(flatten)]
     pub p2p: crate::p2p::P2pArgs,
+    // Info: (20261219 - Luphia)
     /// Storage options.
     #[command(flatten)]
     pub storage: StorageArgs,
+    // Info: (20261219 - Luphia)
     /// Serve Prometheus metrics (`/metrics`) and a JSON status (`/health`), e.g.
     /// `127.0.0.1:9017`.
     #[arg(long)]
     pub metrics: Option<std::net::SocketAddr>,
+    // Info: (20261219 - Luphia)
     /// Borg patch: node extension (receipts, beacon shares).
     #[arg(skip)]
     pub ext: Option<Arc<dyn Extension>>,
+    // Info: (20261219 - Luphia)
     /// Borg patch: block hosting for `borgchain_hostBlocks` / `borgchain_getBlocks` (Vinculum objects),
     /// used when `--rpc-storage` does not provide one.
     #[arg(skip)]
     pub host: Option<Arc<dyn borgchain_rpc::BlockHost>>,
 }
 
+// Info: (20261219 - Luphia)
 /// Storage-layer options (ADR 0009).
 #[derive(Debug, Clone, Default, clap::Args)]
 pub struct StorageArgs {
+    // Info: (20261219 - Luphia)
     /// Start a fresh datadir from the state snapshot of this block instead of genesis:
     /// `<number>:<hash>` of a recent epoch-end block you trust (from another node, an explorer
     /// or a friend). The snapshot is taken from the network and checked against it.
     #[arg(long)]
     pub checkpoint: Option<String>,
+    // Info: (20261219 - Luphia)
     /// Snapshot root CID for `--checkpoint` (otherwise the first matching announcement is used).
     #[arg(long)]
     pub snapshot: Option<String>,
+    // Info: (20261219 - Luphia)
     /// Keep every block body (no pruning). Default: bodies older than the recent window are
     /// dropped, except the epochs assigned to this node's validators.
     #[arg(long)]
     pub archive: bool,
+    // Info: (20261219 - Luphia)
     /// Do not take or announce state snapshots.
     #[arg(long)]
     pub no_snapshots: bool,
+    // Info: (20261219 - Luphia)
     /// Serve the blockstore over HTTP as a trustless IPFS gateway, e.g. `127.0.0.1:8080`.
     #[arg(long)]
     pub gateway: Option<std::net::SocketAddr>,
+    // Info: (20261219 - Luphia)
     /// Serve the block explorer (web interface and `/api`) on the gateway address (default
     /// `127.0.0.1:8080`) and keep the address index it needs (about 10–20% more disk).
     #[arg(long)]
     pub explorer: bool,
+    // Info: (20261219 - Luphia)
     /// Contract names for the explorer: JSON `{ "<address>": "<name>" }` or a deployment record
     /// with a `contracts` map (e.g. `scripts/uniswap-v4/deployments/8018.json`). Repeatable.
     #[arg(long = "explorer-labels", value_name = "FILE")]
     pub explorer_labels: Vec<std::path::PathBuf>,
+    // Info: (20261219 - Luphia)
     /// IP-to-country database for the explorer's node map: DB-IP "IP to Country Lite" CSV
     /// (`.csv` or `.csv.gz`, <https://db-ip.com/db/download/ip-to-country-lite>). Without it the
     /// map shows versions only.
     #[arg(long, value_name = "FILE")]
     pub geoip: Option<std::path::PathBuf>,
+    // Info: (20261219 - Luphia)
     /// `Certificates` contract for the explorer's evidence certificates (ADR 0016): the explorer
     /// then accepts uploads for certificate storage deals and announces them to providers.
     #[arg(long, value_name = "ADDRESS")]
     pub certificates: Option<alloy_primitives::Address>,
+    // Info: (20261219 - Luphia)
     /// CAFECA wallet the certificate page pays with.
     #[arg(long, default_value = "https://cafeca.io")]
     pub cafeca_wallet: String,
+    // Info: (20261219 - Luphia)
     /// Serve history as a storage provider without stake (ADR 0012) for this account's registered
     /// provider ids: keep the epochs assigned to them. Repeatable. Register first with
     /// `borgchain wallet storage-register`. The node also keeps the SwarmStorage deals assigned
     /// to them (ADR 0014).
     #[arg(long = "storage-account", value_name = "ADDRESS")]
     pub storage_accounts: Vec<alloy_primitives::Address>,
+    // Info: (20261219 - Luphia)
     /// Enable `borgchain_hostBlocks` / `borgchain_getBlocks` on the JSON-RPC (SwarmStorage deals, ADR 0014):
     /// `borgchain storage put/get` go through them. Anyone reaching the RPC can then store blocks
     /// on this node, so bind the RPC to localhost when enabling it.
     #[arg(long)]
     pub rpc_storage: bool,
+    // Info: (20261219 - Luphia)
     /// Command line (run by `sh -c`) that judges the compute disputes (ADR 0011) given to this
     /// node's validators on a verifier panel, e.g. `borgchain judge --backend http://127.0.0.1:8080
     /// --model 1=qwen2.5-7b`: it receives the job in `BORGCHAIN_*` environment variables and prints
@@ -1671,14 +1760,17 @@ pub struct StorageArgs {
     /// it the validators do not vote on disputes.
     #[arg(long, value_name = "COMMAND")]
     pub verifier_cmd: Option<String>,
+    // Info: (20261219 - Luphia)
     /// Relay signed actions of accounts without nanite (`borgchain_relay`: compute providers' signed
     /// registrations, acceptances and receipts, enclave checkpoints), paying the gas from this
     /// account key file and earning the fees those actions pay.
     #[arg(long, value_name = "FILE")]
     pub relay_wallet: Option<PathBuf>,
+    // Info: (20261219 - Luphia)
     /// Smallest fee, in nanite, the relay accepts per action.
     #[arg(long, default_value = "0.001")]
     pub relay_min_fee: String,
+    // Info: (20261219 - Luphia)
     /// Directory of TPM vendor root certificates (DER or PEM) this node's validators trust when
     /// their verifier panel appraises T2 machines (ADR 0013). Without it they abstain on T2
     /// requests (development chains also trust the simulated vendor).
@@ -1686,6 +1778,7 @@ pub struct StorageArgs {
     pub tpm_roots: Option<PathBuf>,
 }
 
+// Info: (20261219 - Luphia)
 /// Runs a validator node until Ctrl-C.
 pub async fn run(args: ValidatorArgs) -> Result<()> {
     let genesis = crate::devnet::load_genesis(&args.genesis)?;
@@ -1693,7 +1786,7 @@ pub async fn run(args: ValidatorArgs) -> Result<()> {
     for p in &args.key {
         let (k, encrypted) = keys::load_key_file(p)?;
         if !encrypted {
-            // Mainnet (the only non-dev chain) refuses unencrypted validator keys.
+            // Info: (20261219 - Luphia) Mainnet (the only non-dev chain) refuses unencrypted validator keys.
             if !genesis.dev {
                 bail!(
                     "{} is not encrypted; convert it with `borgchain keys encrypt` before running on mainnet",
@@ -1745,7 +1838,7 @@ pub async fn run(args: ValidatorArgs) -> Result<()> {
             rt: tokio::runtime::Handle::current(),
         }) as Arc<dyn borgchain_rpc::BlockHost>
     });
-    // Borg patch: the caller's block host (Vinculum objects) when storage does not provide one.
+    // Info: (20261219 - Luphia) Borg patch: the caller's block host (Vinculum objects) when storage does not provide one.
     let host = host.or(args.host.clone());
     let storage_task = tokio::spawn(storage.clone().run(storage_rx));
     if args.storage.explorer {
@@ -1837,6 +1930,7 @@ pub async fn run(args: ValidatorArgs) -> Result<()> {
     Ok(())
 }
 
+// Info: (20261219 - Luphia)
 /// Aborts a task when dropped.
 struct AbortOnDrop(Option<tokio::task::JoinHandle<Result<()>>>);
 

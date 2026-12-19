@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! borg-sandbox：在命名空間與 Landlock 規則集內執行一個指令（見 `borg_exec::sandbox`）。
 //!
 //! ```text

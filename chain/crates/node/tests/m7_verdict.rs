@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! ADR 0011 verifier panels: on a dev PoS chain (7 genesis validators on 3 nodes, 6-block epochs)
 //! a provider registers, takes a job and delivers; the requester disputes; the first block of the
 //! next epoch assigns the dispute to a verifier panel; the validators' judges decide, their votes
@@ -40,7 +41,7 @@ fn genesis() -> Genesis {
     g.config.epoch_slots = EPOCH;
     g.config.committee_size = 16;
     g.config.history_recent_epochs = Some(1);
-    // Validator owners pay for their `setPeer` transactions.
+    // Info: (20261219 - Luphia) Validator owners pay for their `setPeer` transactions.
     for i in 0..7 {
         g.alloc.insert(
             owner(i).address(),
@@ -117,7 +118,7 @@ fn submit(nodes: &[Node], tx: &TxEnvelope) {
     }
 }
 
-/// Judges every dispute: the provider is at fault.
+/// Info: (20261219 - Luphia) Judges every dispute: the provider is at fault.
 #[derive(Debug)]
 struct AlwaysFault;
 
@@ -213,8 +214,8 @@ async fn a_dispute_is_decided_by_the_verifier_panel() {
     wait_until("block 1", 60, || nodes.iter().all(|n| head(n) >= 1)).await;
     let c0 = nodes[0].chain.clone();
 
-    // A provider (validator 0's owner account, funded at genesis) registers; the requester posts
-    // a 2 nanite job for it; the provider accepts and delivers.
+    // Info: (20261219 - Luphia) A provider (validator 0's owner account, funded at genesis) registers; the requester posts
+    // Info: (20261219 - Luphia) a 2 nanite job for it; the provider accepts and delivers.
     let provider = owner(0);
     let requester = funded();
     let reg = IComputeMarket::registerCall {
@@ -264,7 +265,7 @@ async fn a_dispute_is_decided_by_the_verifier_panel() {
     })
     .await;
 
-    // The requester disputes; the next epoch's first block assigns a verifier panel.
+    // Info: (20261219 - Luphia) The requester disputes; the next epoch's first block assigns a verifier panel.
     let dispute = IComputeMarket::disputeCall { id, reason: Bytes::from_static(b"reason-cid") };
     submit(&nodes, &tx(&requester, 2, nanite, dispute.abi_encode()));
     wait_until("panel assigned", 60, || {
@@ -276,15 +277,15 @@ async fn a_dispute_is_decided_by_the_verifier_panel() {
     eprintln!("dispute assigned to the panel of epoch {}: {panel:?}", d.panelEpoch);
     assert!(!panel.is_empty());
 
-    // The judges find the provider at fault: the certified verdict refunds the requester.
+    // Info: (20261219 - Luphia) The judges find the provider at fault: the certified verdict refunds the requester.
     wait_until("verdict recorded", 60, || {
         view(&c0, COMPUTE, IComputeMarket::jobCall { id }).state == 6
     })
     .await;
     let back = view(&c0, COMPUTE, IComputeMarket::balanceOfCall { account: requester.address() });
-    // Escrow (2 nanite) and deposit (1 nanite) come back; the provider had no bond to slash yet.
+    // Info: (20261219 - Luphia) Escrow (2 nanite) and deposit (1 nanite) come back; the provider had no bond to slash yet.
     assert_eq!(back, nanite * U256::from(3));
-    // Every node reached the same state.
+    // Info: (20261219 - Luphia) Every node reached the same state.
     let target = head(&nodes[0]) + 1;
     wait_until("nodes agree", 30, || nodes.iter().all(|n| head(n) >= target)).await;
     for n in &nodes[1..] {

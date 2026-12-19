@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Tools on Vinculum (PLAN §4.1, §9.7.6): publish a tool as a public package repository
 //! `borg://<drone>/tool-<name>`, install one (self-test first, never over a withdrawn commit), and
 //! errata: the publisher retracts a commit on chain; installers check daily and disable what they
@@ -17,19 +18,19 @@ use borg_vinculum::remote::{CreateAs, Remote, Update};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-/// Where an installed tool came from (`tool/<name>/.origin`).
+/// Info: (20261219 - Luphia) Where an installed tool came from (`tool/<name>/.origin`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Origin {
-    /// Publisher (`0x…`).
+    /// Info: (20261219 - Luphia) Publisher (`0x…`).
     pub owner: String,
-    /// Repository name (`tool-<name>`).
+    /// Info: (20261219 - Luphia) Repository name (`tool-<name>`).
     pub repo: String,
-    /// SHA-256 commit id (hex).
+    /// Info: (20261219 - Luphia) SHA-256 commit id (hex).
     pub commit: String,
 }
 
 pub const ORIGIN_FILE: &str = ".origin";
-/// Disabled tools: `tool/.disabled/<name>-<commit prefix>/` with a `DISABLED.md`.
+/// Info: (20261219 - Luphia) Disabled tools: `tool/.disabled/<name>-<commit prefix>/` with a `DISABLED.md`.
 pub const DISABLED_DIR: &str = ".disabled";
 
 pub fn repo_name(tool: &str) -> String {
@@ -74,6 +75,7 @@ fn copy_tree(src: &Path, dst: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Info: (20261219 - Luphia)
 /// Taiwan-usage hints for the tool's Markdown files (PLAN §3.5: checked before anything leaves for
 /// Vinculum). Returned as warnings; the caller decides.
 pub fn tw_check(dir: &Path) -> Vec<String> {
@@ -107,6 +109,7 @@ pub fn tw_check(dir: &Path) -> Vec<String> {
     out
 }
 
+/// Info: (20261219 - Luphia)
 /// Publishes `tool/<name>` from the genome. Returns the commit id and the Taiwan-usage warnings.
 /// Refuses when there are warnings unless `force`.
 pub fn publish(
@@ -182,7 +185,7 @@ pub fn publish(
     Ok((head, warnings))
 }
 
-/// Withdraws a published commit of `tool-<name>` (errata).
+/// Info: (20261219 - Luphia) Withdraws a published commit of `tool-<name>` (errata).
 pub fn retract(
     chain_url: &str,
     key_hex: &str,
@@ -195,6 +198,7 @@ pub fn retract(
     vin.retract(&id, &w32(commit)?, reason)
 }
 
+/// Info: (20261219 - Luphia)
 /// Installs `owner`'s `tool-<name>` at its current `main`: fetched into `<root>/work/_install/`,
 /// refused when that commit is withdrawn, format-checked, self-tested with `test` (the caller runs
 /// `tool test <dir>` in its sandbox) and saved into the genome with its origin.
@@ -258,6 +262,7 @@ pub fn install(
     Ok((m, origin))
 }
 
+/// Info: (20261219 - Luphia)
 /// Errata check (run daily by `droned`): every installed tool whose origin commit was withdrawn is
 /// moved to `tool/.disabled/` with the reason. Returns `(tool, reason)` for each one disabled.
 pub fn check_errata(

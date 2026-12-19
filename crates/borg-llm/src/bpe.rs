@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 模型自己的 tokenizer：byte-level BPE（GPT-2 系列，Qwen3.5 的 `qwen35` 前切分）。
 //!
 //! Kernel 用它重算 token 數（LOCUTUS §3），數的是伺服器實際送進模型的提示詞：對話模板（ChatML）、
@@ -15,9 +16,9 @@ use std::io::Read;
 use std::path::Path;
 use std::sync::Mutex;
 
-/// 記住的前切分片段數（drone 每一步都重送整段前綴，大部分片段重複）。
+/// Info: (20261219 - Luphia) 記住的前切分片段數（drone 每一步都重送整段前綴，大部分片段重複）。
 const PIECE_CACHE_MAX: usize = 200_000;
-/// 超過這麼多符號的片段改用堆積（一大段中文或壓縮過的程式碼可能是單一片段）。
+/// Info: (20261219 - Luphia) 超過這麼多符號的片段改用堆積（一大段中文或壓縮過的程式碼可能是單一片段）。
 const HEAP_MIN: usize = 64;
 
 #[derive(Debug, thiserror::Error)]
@@ -34,21 +35,21 @@ struct Config {
     pre_pattern: String,
 }
 
-/// 伺服器怎麼把一個請求變成提示詞（`chat.json`）。
+/// Info: (20261219 - Luphia) 伺服器怎麼把一個請求變成提示詞（`chat.json`）。
 #[derive(Clone, Debug, Deserialize)]
 pub struct ChatFormat {
-    /// 目前只有 `chatml`。
+    /// Info: (20261219 - Luphia) 目前只有 `chatml`。
     pub template: String,
-    /// 思考模式加在 system 內容之前（有內容時以空行隔開）；空字串表示沒有。
+    /// Info: (20261219 - Luphia) 思考模式加在 system 內容之前（有內容時以空行隔開）；空字串表示沒有。
     #[serde(default)]
     pub system_preamble: String,
-    /// 有 JSON Schema 時，伺服器在 system 內容後加空行、這段文字，再加 Schema 的緊湊 JSON。
+    /// Info: (20261219 - Luphia) 有 JSON Schema 時，伺服器在 system 內容後加空行、這段文字，再加 Schema 的緊湊 JSON。
     #[serde(default)]
     pub schema_directive: String,
-    /// `<|im_start|>assistant\n` 之後的生成提示（例如 `<think>\n`）。
+    /// Info: (20261219 - Luphia) `<|im_start|>assistant\n` 之後的生成提示（例如 `<think>\n`）。
     #[serde(default)]
     pub generation: String,
-    /// 模板自己寫出、算一個 token 的特殊文字。
+    /// Info: (20261219 - Luphia) 模板自己寫出、算一個 token 的特殊文字。
     pub specials: Vec<String>,
 }
 
@@ -57,17 +58,17 @@ enum Seg {
     Plain(String),
 }
 
-/// 從檔案載入的 BPE tokenizer。
+/// Info: (20261219 - Luphia) 從檔案載入的 BPE tokenizer。
 pub struct BpeTokenizer {
     byte_sym: [u32; 256],
-    /// (左, 右) → (排名, 合併後的符號)
+    /// Info: (20261219 - Luphia) (左, 右) → (排名, 合併後的符號)
     merges: HashMap<(u32, u32), (u32, u32)>,
     pre: fancy_regex::Regex,
     chat: ChatFormat,
     cache: Mutex<HashMap<String, u32>>,
 }
 
-/// GPT-2 的位元組 → 可列印字元對照：33..=126、161..=172、174..=255 對應自己，其他 68 個依序移到 256 之後。
+/// Info: (20261219 - Luphia) GPT-2 的位元組 → 可列印字元對照：33..=126、161..=172、174..=255 對應自己，其他 68 個依序移到 256 之後。
 fn bytes_to_unicode() -> [char; 256] {
     let mut out = ['\0'; 256];
     let mut n = 0u32;
@@ -103,13 +104,13 @@ fn read_text(path: &Path) -> Result<String, BpeError> {
     Ok(s)
 }
 
-/// Jinja 的 `trim`（Python 的 `str.strip()`）：比 Rust 的空白多了 U+001C–U+001F。
+/// Info: (20261219 - Luphia) Jinja 的 `trim`（Python 的 `str.strip()`）：比 Rust 的空白多了 U+001C–U+001F。
 fn py_trim(s: &str) -> &str {
     s.trim_matches(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c))
 }
 
 impl BpeTokenizer {
-    /// 載入 `dir` 裡的 `tokenizer.json`、`merges.txt`（或 `merges.txt.gz`）、`chat.json`。
+    /// Info: (20261219 - Luphia) 載入 `dir` 裡的 `tokenizer.json`、`merges.txt`（或 `merges.txt.gz`）、`chat.json`。
     pub fn load(dir: &Path) -> Result<BpeTokenizer, BpeError> {
         let cfg_path = dir.join("tokenizer.json");
         let cfg: Config = serde_json::from_str(&read_text(&cfg_path)?)
@@ -141,8 +142,8 @@ impl BpeTokenizer {
             byte_sym[b] = b as u32;
             ids.insert(c.to_string(), b as u32);
         }
-        // 合併規則不一定依形成的順序排：一條規則可以用到後面的規則才合出的符號（詞彙表本來就有它），
-        // 所以先登記所有符號，再建規則。
+        // Info: (20261219 - Luphia) 合併規則不一定依形成的順序排：一條規則可以用到後面的規則才合出的符號（詞彙表本來就有它），
+        // Info: (20261219 - Luphia) 所以先登記所有符號，再建規則。
         let mut pairs = Vec::with_capacity(250_000);
         for (rank, line) in text.split('\n').enumerate() {
             let (l, r) = line
@@ -163,7 +164,7 @@ impl BpeTokenizer {
         let mut merges = HashMap::with_capacity(pairs.len());
         for (rank, (l, r)) in pairs.into_iter().enumerate() {
             let (a, b, m) = (ids[l], ids[r], ids[&format!("{l}{r}")]);
-            // 同一對出現兩次時以後面的排名為準（與對照實作的 dict 相同）
+            // Info: (20261219 - Luphia) 同一對出現兩次時以後面的排名為準（與對照實作的 dict 相同）
             merges.insert((a, b), (rank as u32, m));
         }
         Ok(BpeTokenizer {
@@ -179,7 +180,7 @@ impl BpeTokenizer {
         &self.chat
     }
 
-    /// 一個片段合併完的符號數。
+    /// Info: (20261219 - Luphia) 一個片段合併完的符號數。
     fn bpe(&self, piece: &str) -> u32 {
         let syms: Vec<u32> = piece.bytes().map(|b| self.byte_sym[b as usize]).collect();
         if syms.len() > HEAP_MIN {
@@ -202,7 +203,7 @@ impl BpeTokenizer {
         parts.len() as u32
     }
 
-    /// 同樣的合併順序：相鄰的每一對依（排名, 位置）放進堆積，取出時兩邊已經變了就略過。
+    /// Info: (20261219 - Luphia) 同樣的合併順序：相鄰的每一對依（排名, 位置）放進堆積，取出時兩邊已經變了就略過。
     fn bpe_heap(&self, mut parts: Vec<u32>) -> u32 {
         let n = parts.len();
         let mut alive = vec![true; n];
@@ -246,12 +247,12 @@ impl BpeTokenizer {
         count
     }
 
-    /// 一般文字（不認特殊 token）的 token 數。
+    /// Info: (20261219 - Luphia) 一般文字（不認特殊 token）的 token 數。
     pub fn count_plain(&self, text: &str) -> u64 {
         let mut total = 0u64;
         let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
         for m in self.pre.find_iter(text) {
-            // 回溯過深時 fancy-regex 回報錯誤：剩下的部分以每個位元組一個 token 計（只會多算）
+            // Info: (20261219 - Luphia) 回溯過深時 fancy-regex 回報錯誤：剩下的部分以每個位元組一個 token 計（只會多算）
             let Ok(m) = m else {
                 return total + text.len() as u64;
             };
@@ -271,7 +272,7 @@ impl BpeTokenizer {
         total
     }
 
-    /// 模板寫出的文字：其中的特殊文字算一個 token。
+    /// Info: (20261219 - Luphia) 模板寫出的文字：其中的特殊文字算一個 token。
     fn template_text(&self, out: &mut Vec<Seg>, text: &str) {
         let mut rest = text;
         while !rest.is_empty() {
@@ -295,7 +296,7 @@ impl BpeTokenizer {
         }
     }
 
-    /// 伺服器端的提示詞，切成特殊 token 與一般文字；第二個值是 system 那一輪結束的位置（前綴到這裡為止）。
+    /// Info: (20261219 - Luphia) 伺服器端的提示詞，切成特殊 token 與一般文字；第二個值是 system 那一輪結束的位置（前綴到這裡為止）。
     fn render(
         &self,
         system: &str,
@@ -340,7 +341,7 @@ impl BpeTokenizer {
     }
 }
 
-/// 接在前一段一般文字之後（前切分要看到整段，不能在模板與內容的交界切開）。
+/// Info: (20261219 - Luphia) 接在前一段一般文字之後（前切分要看到整段，不能在模板與內容的交界切開）。
 fn plain(out: &mut Vec<Seg>, text: &str) {
     if text.is_empty() {
         return;

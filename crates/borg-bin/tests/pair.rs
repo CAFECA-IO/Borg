@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Pairing a new drone with its owner through a stand-in issuer (`docs/spec/pairing.md`): the owner
 //! address and the QR code, a declined QR, a resumed pairing, and approvals the drone must refuse.
 
@@ -84,7 +85,7 @@ fn signer(method: &str, params: &Value, a: &Auth) -> String {
 
 type Handler = dyn FnMut(&str, &Value, &str) -> Value + Send;
 
-/// A stand-in issuer: `handler(method, params, signer)` returns `{"result": …}` or `{"error": …}`.
+/// Info: (20261219 - Luphia) A stand-in issuer: `handler(method, params, signer)` returns `{"result": …}` or `{"error": …}`.
 fn issuer_server(mut handler: Box<Handler>) -> String {
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/api/borg/drone", l.local_addr().unwrap());
@@ -216,7 +217,7 @@ fn a_qr_code_carries_the_code_the_issuer_checks() {
         }
         "cafeca_pair_wait" => {
             waits += 1;
-            // 第一個 QR 被拒絕：drone 重新產生一個
+            // Info: (20261219 - Luphia) 第一個 QR 被拒絕：drone 重新產生一個
             if p["pair"] == "q-1" {
                 json!({"result": {"status": "declined"}})
             } else if waits < 3 {
@@ -238,7 +239,7 @@ fn a_qr_code_carries_the_code_the_issuer_checks() {
     let hashes = hashes.lock().unwrap();
     assert_eq!(hashes.len(), 2, "a declined QR code is replaced");
     assert_ne!(hashes[0], hashes[1]);
-    // 印出的連結裡的 code 就是交給發行者的雜湊的原文
+    // Info: (20261219 - Luphia) 印出的連結裡的 code 就是交給發行者的雜湊的原文
     let links: Vec<&String> = con
         .lines
         .iter()
@@ -301,7 +302,7 @@ fn a_restart_resumes_the_pairing() {
     };
     std::fs::create_dir_all(r.join("state")).unwrap();
     std::fs::write(PairState::path(&r), serde_json::to_vec(&saved).unwrap()).unwrap();
-    // 沒指定方式：接續存下的配對，不問 console
+    // Info: (20261219 - Luphia) 沒指定方式：接續存下的配對，不問 console
     let o = options(&r, &url, drone, None);
     let a = pair::run(
         &o,
@@ -314,7 +315,7 @@ fn a_restart_resumes_the_pairing() {
     assert_eq!(*opens.lock().unwrap(), 0);
 }
 
-/// Runs an owner-address pairing whose approval is `approval`; returns the drone's error.
+/// Info: (20261219 - Luphia) Runs an owner-address pairing whose approval is `approval`; returns the drone's error.
 fn refused(name: &str, approval: impl Fn(&Addr) -> Value + Send + 'static, chain: Chain) -> String {
     let key = Key::generate().unwrap();
     let drone = eth::parse_addr(&key.address()).unwrap();
@@ -331,21 +332,21 @@ fn refused(name: &str, approval: impl Fn(&Addr) -> Value + Send + 'static, chain
 #[test]
 fn forged_approvals_are_refused() {
     let other = "0x00000000000000000000000000000000000000c0";
-    // 簽章者不在鏈上的發行者清單
+    // Info: (20261219 - Luphia) 簽章者不在鏈上的發行者清單
     let e = refused(
         "not-issuer",
         |d| json!({"status": "approved", "owner": OWNER, "nullifier": NULLIFIER, "credential": credential(CHAIN, d, OWNER)}),
         Chain([9u8; 20]),
     );
     assert!(e.contains("not an issuer"), "{e}");
-    // 不是 drone 請求的那位主人
+    // Info: (20261219 - Luphia) 不是 drone 請求的那位主人
     let e = refused(
         "other-owner",
         move |d| json!({"status": "approved", "owner": other, "nullifier": NULLIFIER, "credential": credential(CHAIN, d, other)}),
         Chain(issuer()),
     );
     assert!(e.contains("this drone asked"), "{e}");
-    // 另一條鏈的憑證
+    // Info: (20261219 - Luphia) 另一條鏈的憑證
     let e = refused(
         "other-chain",
         |d| json!({"status": "approved", "owner": OWNER, "nullifier": NULLIFIER, "credential": credential(1, d, OWNER), "chain_id": 1}),
@@ -358,7 +359,7 @@ fn forged_approvals_are_refused() {
         Chain(issuer()),
     );
     assert!(e.contains("not an issuer"), "{e}");
-    // 主人拒絕
+    // Info: (20261219 - Luphia) 主人拒絕
     let e = refused(
         "declined",
         |_| json!({"status": "declined"}),
@@ -369,7 +370,7 @@ fn forged_approvals_are_refused() {
 
 #[test]
 fn version_2_credentials_count_until_they_expire() {
-    // 第 2 版（有到期區塊）：還沒到期就接受
+    // Info: (20261219 - Luphia) 第 2 版（有到期區塊）：還沒到期就接受
     let key = Key::generate().unwrap();
     let drone = eth::parse_addr(&key.address()).unwrap();
     let ok = credential_v2(CHAIN, &drone, OWNER, 2_000);
@@ -451,6 +452,7 @@ fn the_console_chooses_and_can_refuse_a_qr_owner() {
     assert!(*cancelled.lock().unwrap());
 }
 
+/// Info: (20261219 - Luphia)
 /// `droned pair` on a real devnet: the stand-in issuer approves at once with the development
 /// issuer's credential; the drone checks it against the chain, registers under the owner, writes
 /// `[cafeca] url` and greets the owner.
@@ -530,7 +532,7 @@ fn droned_pair_registers_the_drone_on_the_devnet() {
     let cfg = borg_bin::DronedConfig::load(&drone_root.join("droned.toml")).unwrap();
     assert_eq!(cfg.cafeca.map(|c| c.url), Some(url.clone()));
     assert_eq!(replies.lock().unwrap().as_slice(), ["已加入：test-box"]);
-    // 已初始化的 drone 不再配對
+    // Info: (20261219 - Luphia) 已初始化的 drone 不再配對
     let again = Command::new(env!("CARGO_BIN_EXE_droned"))
         .args(["pair", "--chain-url", &chain_url, "--url", &url, "--root"])
         .arg(&drone_root)
@@ -562,7 +564,7 @@ fn chain_bin() -> Option<PathBuf> {
     })
 }
 
-/// A one-validator devnet: (its process, RPC URL, a read-only client).
+/// Info: (20261219 - Luphia) A one-validator devnet: (its process, RPC URL, a read-only client).
 fn start_devnet(
     bin: &std::path::Path,
     dir: &std::path::Path,
@@ -614,6 +616,7 @@ fn start_devnet(
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// Pairing step 2 on a real devnet: an ownerless drone that is already running pairs with an
 /// owner (`droned pair --owner`), claims it with a version-2 credential (`claimOwner`), and the
 /// running droned takes the new owner and opens the inbox without a restart.
@@ -627,7 +630,7 @@ fn a_running_ownerless_drone_claims_its_owner() {
     let chain_id = watcher.chain_id();
     let droned = env!("CARGO_BIN_EXE_droned");
     let r = dir.join("drone");
-    // An ownerless drone (the development issuer's credential for owner 0).
+    // Info: (20261219 - Luphia) An ownerless drone (the development issuer's credential for owner 0).
     let out = Command::new(droned)
         .args(["key", "--root"])
         .arg(&r)
@@ -715,7 +718,7 @@ fn a_running_ownerless_drone_claims_its_owner() {
             .map(|c| c.url),
         Some(url.clone())
     );
-    // 已有主人：不能再配對；--if-ownerless 安靜結束
+    // Info: (20261219 - Luphia) 已有主人：不能再配對；--if-ownerless 安靜結束
     let again = Command::new(droned)
         .args(["pair", "--owner", OWNER, "--url", &url, "--root"])
         .arg(&r)
@@ -736,7 +739,7 @@ fn a_running_ownerless_drone_claims_its_owner() {
         .output()
         .unwrap();
     assert!(quiet.status.success());
-    // 執行中的 droned 換上新主人、開啟收件匣
+    // Info: (20261219 - Luphia) 執行中的 droned 換上新主人、開啟收件匣
     let t0 = std::time::Instant::now();
     let mut seen = String::new();
     while t0.elapsed() < Duration::from_secs(120) {

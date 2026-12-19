@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Inclusion guarantee for Vinculum submissions (CHAIN.md §4.5, C1.5).
 //!
 //! Validators sign a receipt when they see a Vinculum transaction (`receipt_digest`). Once at least
@@ -23,7 +24,7 @@ use alloy_primitives::{Address, B256, U256, keccak256};
 use alloy_sol_types::SolCall;
 use borgchain_exec::hooks::{BlockInfo, TxInfo};
 
-/// Digest a validator signs for a receipt: it saw `tx` while the head was `seen_block`.
+/// Info: (20261219 - Luphia) Digest a validator signs for a receipt: it saw `tx` while the head was `seen_block`.
 pub fn receipt_digest(chain_id: u64, tx: B256, seen_block: u64) -> B256 {
     let mut b = b"borg-receipt".to_vec();
     b.extend_from_slice(&chain_id.to_be_bytes());
@@ -36,7 +37,7 @@ fn blk(n: u64, f: &str) -> U256 {
     slot("inc.block", &[&n.to_be_bytes(), f.as_bytes()])
 }
 
-/// Records the block's producer and room (from `begin_block`).
+/// Info: (20261219 - Luphia) Records the block's producer and room (from `begin_block`).
 pub fn begin_block(st: &mut Store<'_>, number: u64, b: &BlockInfo) -> Result<(), String> {
     st.set_addr(blk(number, "producer"), b.beneficiary)?;
     st.set_u64(blk(number, "limit"), b.gas_limit)?;
@@ -44,7 +45,7 @@ pub fn begin_block(st: &mut Store<'_>, number: u64, b: &BlockInfo) -> Result<(),
     Ok(())
 }
 
-/// Records gas, protocol transactions and used nonces (from `after_tx`).
+/// Info: (20261219 - Luphia) Records gas, protocol transactions and used nonces (from `after_tx`).
 pub fn after_tx(st: &mut Store<'_>, tx: &TxInfo<'_>) -> Result<(), String> {
     let n = st.get_u64(slot("block", &[]))?;
     let k = blk(n, "gas");
@@ -117,7 +118,7 @@ pub fn write(
             if used != 0 && used <= end {
                 return Err("exempt: another transaction used this nonce".into());
             }
-            // Receipts from distinct validators.
+            // Info: (20261219 - Luphia) Receipts from distinct validators.
             let vals = validators(st)?;
             if vals.is_empty() {
                 return Err("no validator set".into());
@@ -182,7 +183,7 @@ pub fn write(
     }))
 }
 
-/// Signs a receipt (validators' sidecars and tests): 65 bytes `r ‖ s ‖ v`.
+/// Info: (20261219 - Luphia) Signs a receipt (validators' sidecars and tests): 65 bytes `r ‖ s ‖ v`.
 pub fn sign_receipt(
     key: &[u8; 32],
     chain_id: u64,

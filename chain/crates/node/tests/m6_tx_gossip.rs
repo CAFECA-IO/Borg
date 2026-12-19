@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! M6: transactions admitted by one node reach every other node's pool by gossip (found on the
 //! public testnet: without it a transaction waited until the node that received it produced a
 //! block).
@@ -91,13 +92,13 @@ async fn transactions_are_gossiped_to_every_pool() {
         nodes.push((chain, pool, net, task));
         dirs.push(dir);
     }
-    // Wait for the chain to run (the mesh is up once blocks flow).
+    // Info: (20261219 - Luphia) Wait for the chain to run (the mesh is up once blocks flow).
     let deadline = tokio::time::Instant::now() + Duration::from_secs(60);
     while nodes.iter().any(|n| n.0.head().unwrap().number < 2) {
         assert!(tokio::time::Instant::now() < deadline, "no blocks");
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
-    // Nonce 1 leaves a gap, so it stays pooled and can only reach B by gossip.
+    // Info: (20261219 - Luphia) Nonce 1 leaves a gap, so it stays pooled and can only reach B by gossip.
     let raw = tx(1).encoded_2718();
     {
         let r = nodes[0].0.store().reader().unwrap();
@@ -108,7 +109,7 @@ async fn transactions_are_gossiped_to_every_pool() {
         assert!(tokio::time::Instant::now() < deadline, "transaction not gossiped");
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    // Nonce 0 is then included by whichever node produces the next block, and both drop it.
+    // Info: (20261219 - Luphia) Nonce 0 is then included by whichever node produces the next block, and both drop it.
     let raw0 = tx(0).encoded_2718();
     {
         let r = nodes[1].0.store().reader().unwrap();

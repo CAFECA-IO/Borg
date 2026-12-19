@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 委託市場的規則（PLAN §7.4、§7.6；CHAIN.md §4.1；M6 第 3 段）：說明的格式、手續費、EV、¼ Kelly、可行性
 //! 判斷的問法、工作任務與驗收的文字。
 //!
@@ -9,21 +10,22 @@
 
 use serde::{Deserialize, Serialize};
 
-/// micro-nanite。
+/// Info: (20261219 - Luphia) micro-nanite。
 pub const NANITE: u64 = 1_000_000;
-/// 委託工作任務的交辦者前綴（`peer:<委託方>`，和其他 Borg 交辦的任務相同）。
+/// Info: (20261219 - Luphia) 委託工作任務的交辦者前綴（`peer:<委託方>`，和其他 Borg 交辦的任務相同）。
 pub const WORK_FROM: &str = "peer:";
 
-/// 說明的標頭。
+/// Info: (20261219 - Luphia) 說明的標頭。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Header {
     pub title: String,
-    /// 要交付的檔案（相對路徑）。
+    /// Info: (20261219 - Luphia) 要交付的檔案（相對路徑）。
     pub deliver: Vec<String>,
-    /// 驗收的 shell 指令（在交付的檔案所在的目錄執行，結束碼 0 才算通過）。
+    /// Info: (20261219 - Luphia) 驗收的 shell 指令（在交付的檔案所在的目錄執行，結束碼 0 才算通過）。
     pub checks: Vec<String>,
 }
 
+/// Info: (20261219 - Luphia)
 /// droned 交給 Kernel 的公開委託（`state/commission/offers/<編號>.toml`）；承接成功後同樣的內容加上期限放進
 /// `accepted/`。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -33,29 +35,29 @@ pub struct Offer {
     pub reward: u64,
     pub deposit: u64,
     pub deliver_blocks: u64,
-    /// 交付期限（區塊；承接後才有）。
+    /// Info: (20261219 - Luphia) 交付期限（區塊；承接後才有）。
     #[serde(default)]
     pub deadline: u64,
-    /// 指定給自己的。
+    /// Info: (20261219 - Luphia) 指定給自己的。
     #[serde(default)]
     pub assigned: bool,
-    /// 說明原文。
+    /// Info: (20261219 - Luphia) 說明原文。
     pub spec: String,
-    /// 委託方有成立的 `flag`、`bad_faith`（鏈上的 `incidents`）。
+    /// Info: (20261219 - Luphia) 委託方有成立的 `flag`、`bad_faith`（鏈上的 `incidents`）。
     #[serde(default)]
     pub public_red: bool,
-    /// 委託方餘額低於 7 天再生費或負債。
+    /// Info: (20261219 - Luphia) 委託方餘額低於 7 天再生費或負債。
     #[serde(default)]
     pub client_low: bool,
-    /// 自己可動用的餘額（扣掉轉出下限、負債與 7 天的儲備）。
+    /// Info: (20261219 - Luphia) 自己可動用的餘額（扣掉轉出下限、負債與 7 天的儲備）。
     #[serde(default)]
     pub free: u64,
-    /// 自己有負債：只能承接不必押保證金的。
+    /// Info: (20261219 - Luphia) 自己有負債：只能承接不必押保證金的。
     #[serde(default)]
     pub in_debt: bool,
 }
 
-/// Kernel 要 droned 發布的委託（`post/<任務>-<序號>.toml`）。
+/// Info: (20261219 - Luphia) Kernel 要 droned 發布的委託（`post/<任務>-<序號>.toml`）。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PostRequest {
     pub task: String,
@@ -67,20 +69,20 @@ pub struct PostRequest {
     pub assignee: String,
 }
 
-/// droned 回報的事（`posted/`、`received/`、`rejected/`、`closed/` 的 `<編號>.toml`）。
+/// Info: (20261219 - Luphia) droned 回報的事（`posted/`、`received/`、`rejected/`、`closed/` 的 `<編號>.toml`）。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Note {
     pub id: u64,
-    /// 對方（委託方或承接方）。
+    /// Info: (20261219 - Luphia) 對方（委託方或承接方）。
     #[serde(default)]
     pub peer: String,
-    /// 發布這件委託的任務（委託方）。
+    /// Info: (20261219 - Luphia) 發布這件委託的任務（委託方）。
     #[serde(default)]
     pub task: String,
-    /// `closed`：`completed`、`reopened`、`resolved`、`refunded`（退件沒有爭議）、`cancelled`。
+    /// Info: (20261219 - Luphia) `closed`：`completed`、`reopened`、`resolved`、`refunded`（退件沒有爭議）、`cancelled`。
     #[serde(default)]
     pub outcome: String,
-    /// 自己是 `provider` 或 `client`。
+    /// Info: (20261219 - Luphia) 自己是 `provider` 或 `client`。
     #[serde(default)]
     pub role: String,
     #[serde(default)]
@@ -107,7 +109,7 @@ toml_io!(Offer);
 toml_io!(PostRequest);
 toml_io!(Note);
 
-/// 委託的說明。
+/// Info: (20261219 - Luphia) 委託的說明。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Spec {
     pub header: Header,
@@ -152,19 +154,19 @@ impl Spec {
     }
 }
 
-/// 完成時銷毀的手續費：報酬的 2%，最少 0.1 nanite（不超過報酬）。
+/// Info: (20261219 - Luphia) 完成時銷毀的手續費：報酬的 2%，最少 0.1 nanite（不超過報酬）。
 pub fn fee(reward: u64) -> u64 {
     (reward / 50).max(NANITE / 10).min(reward)
 }
 
-/// 承接的 EV（micro-nanite）。
+/// Info: (20261219 - Luphia) 承接的 EV（micro-nanite）。
 pub fn ev(p: f64, reward: u64, deposit: u64, cost: u64) -> i64 {
     let p = p.clamp(0.0, 1.0);
     let win = (reward - fee(reward)) as f64;
     (p * win - cost as f64 - (1.0 - p) * deposit as f64).round() as i64
 }
 
-/// ¼ Kelly 允許押的保證金上限（`free`：可動用的餘額）。不必押保證金時不受限制。
+/// Info: (20261219 - Luphia) ¼ Kelly 允許押的保證金上限（`free`：可動用的餘額）。不必押保證金時不受限制。
 pub fn kelly_stake(p: f64, reward: u64, deposit: u64, cost: u64, free: u64, appetite: f64) -> u64 {
     if deposit == 0 {
         return u64::MAX;
@@ -182,17 +184,18 @@ pub fn kelly_stake(p: f64, reward: u64, deposit: u64, cost: u64, free: u64, appe
     (appetite * f * free as f64) as u64
 }
 
-/// 可行性判斷的回覆。
+/// Info: (20261219 - Luphia) 可行性判斷的回覆。
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Feasibility {
-    /// 成功的機率 0–1。
+    /// Info: (20261219 - Luphia) 成功的機率 0–1。
     pub p: f64,
-    /// 預估的步數。
+    /// Info: (20261219 - Luphia) 預估的步數。
     pub steps: u32,
     #[serde(default)]
     pub why: String,
 }
 
+/// Info: (20261219 - Luphia)
 /// 可行性判斷的問法。`tools`：另外安裝的工具清單（沒有時空字串）。
 ///
 /// 2026-12-07 .147 評估：原本只寫「你的工具：（沒有已安裝的工具）」，加上「沒把握就給低的機率」，模型以為
@@ -227,7 +230,7 @@ pub fn parse_feasibility(text: &str) -> Option<Feasibility> {
     (f.p.is_finite() && (0.0..=1.0).contains(&f.p)).then_some(f)
 }
 
-/// 承接或不承接的判斷結果。
+/// Info: (20261219 - Luphia) 承接或不承接的判斷結果。
 #[derive(Clone, Debug, PartialEq)]
 pub struct Decision {
     pub accept: bool,
@@ -235,7 +238,7 @@ pub struct Decision {
     pub ev: i64,
 }
 
-/// 依可行性、EV 與 ¼ Kelly 決定（指令、互動姿態與曝險上限由 Kernel 先檢查）。
+/// Info: (20261219 - Luphia) 依可行性、EV 與 ¼ Kelly 決定（指令、互動姿態與曝險上限由 Kernel 先檢查）。
 pub fn decide(
     f: &Feasibility,
     reward: u64,
@@ -283,7 +286,7 @@ pub fn decide(
     }
 }
 
-/// 承接後的工作任務。
+/// Info: (20261219 - Luphia) 承接後的工作任務。
 pub fn work_request(id: u64, spec: &Spec, reward: u64, deadline: u64) -> String {
     format!(
         "委託 #{id}：{title}（報酬 {reward} nanite，交付期限：區塊 {deadline}）\n\n\
@@ -303,7 +306,7 @@ pub fn work_request(id: u64, spec: &Spec, reward: u64, deadline: u64) -> String 
     )
 }
 
-/// 陪審審委託爭議的選項：給承接方報酬的 0、25、50、75、100%（協定的選項 1–5）。
+/// Info: (20261219 - Luphia) 陪審審委託爭議的選項：給承接方報酬的 0、25、50、75、100%（協定的選項 1–5）。
 pub fn award_option(pct: u8) -> Option<u8> {
     match pct {
         0 => Some(1),
@@ -338,7 +341,7 @@ mod tests {
         assert!(Spec::parse(&SPEC.replace("hello.txt\"]\nchecks", "../x\"]\nchecks")).is_err());
     }
 
-    /// 2026-12-07 評估：只寫「沒有已安裝的工具」時模型以為什麼都不能做而回 p = 0；問法要說明本來就能做的事。
+    /// Info: (20261219 - Luphia) 2026-12-07 評估：只寫「沒有已安裝的工具」時模型以為什麼都不能做而回 p = 0；問法要說明本來就能做的事。
     #[test]
     fn the_feasibility_prompt_states_what_a_drone_can_do() {
         let s = Spec::parse(SPEC).unwrap();
@@ -361,15 +364,15 @@ mod tests {
             steps: 10,
             why: String::new(),
         };
-        // 10 nanite、免保證金、每步 0.02：EV = 0.9 × 9.8 − 0.2 = 8.62
+        // Info: (20261219 - Luphia) 10 nanite、免保證金、每步 0.02：EV = 0.9 × 9.8 − 0.2 = 8.62
         let d = decide(&f, 10 * NANITE, 0, 20_000, 0, 0.25);
         assert!(d.accept && d.ev == 8_620_000, "{d:?}");
-        // 保證金 20 而可動用只有 10：¼ Kelly 不允許
+        // Info: (20261219 - Luphia) 保證金 20 而可動用只有 10：¼ Kelly 不允許
         let d = decide(&f, 100 * NANITE, 20 * NANITE, 20_000, 10 * NANITE, 0.25);
         assert!(!d.accept && d.reason.contains("Kelly"), "{d:?}");
-        // 可動用 1000 時可以
+        // Info: (20261219 - Luphia) 可動用 1000 時可以
         assert!(decide(&f, 100 * NANITE, 20 * NANITE, 20_000, 1000 * NANITE, 0.25).accept);
-        // 做不到的不接
+        // Info: (20261219 - Luphia) 做不到的不接
         let no = Feasibility {
             p: 0.0,
             steps: 3,

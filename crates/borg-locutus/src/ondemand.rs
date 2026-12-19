@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 按需載入的後端：有請求時才啟動模型伺服器，閒置一段時間後停掉、釋出顯示記憶體。
 //!
 //! 共用 GPU 的機器上，常駐的模型（例如 Strata 的 Qwen3.8 佔 47 GB）會擋住別人。
@@ -14,20 +15,20 @@ use std::time::{Duration, Instant, SystemTime};
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct OnDemandConfig {
-    /// 啟動後端（`sh -c`；應該立刻返回，例如 `setsid -f` 的啟動腳本）。
+    /// Info: (20261219 - Luphia) 啟動後端（`sh -c`；應該立刻返回，例如 `setsid -f` 的啟動腳本）。
     pub start: String,
-    /// 停止後端。
+    /// Info: (20261219 - Luphia) 停止後端。
     pub stop: String,
-    /// 閒置多少秒後停止（預設 600）。
+    /// Info: (20261219 - Luphia) 閒置多少秒後停止（預設 600）。
     #[serde(default = "default_idle")]
     pub idle_s: u64,
-    /// 啟動後最多等多少秒就緒（預設 300）。
+    /// Info: (20261219 - Luphia) 啟動後最多等多少秒就緒（預設 300）。
     #[serde(default = "default_ready")]
     pub ready_timeout_s: u64,
-    /// 就緒檢查：`GET {backend_url}/models` 成功，且回應包含這段文字（有設定時）。
+    /// Info: (20261219 - Luphia) 就緒檢查：`GET {backend_url}/models` 成功，且回應包含這段文字（有設定時）。
     #[serde(default)]
     pub ready_match: Option<String>,
-    /// 這個檔案最近被修改過也算使用中（例如後端每個請求都寫的日誌）。
+    /// Info: (20261219 - Luphia) 這個檔案最近被修改過也算使用中（例如後端每個請求都寫的日誌）。
     #[serde(default)]
     pub activity_file: Option<PathBuf>,
 }
@@ -39,9 +40,9 @@ fn default_ready() -> u64 {
     300
 }
 
-/// 後端是否就緒（測試時換成假的）。
+/// Info: (20261219 - Luphia) 後端是否就緒（測試時換成假的）。
 pub type Probe = Box<dyn Fn() -> bool + Send + Sync>;
-/// 執行一個指令（測試時換成假的）。
+/// Info: (20261219 - Luphia) 執行一個指令（測試時換成假的）。
 pub type Run = Box<dyn Fn(&str) -> Result<(), String> + Send + Sync>;
 
 struct State {
@@ -50,7 +51,7 @@ struct State {
     last: Instant,
 }
 
-/// 與看門狗共用的控制部分。
+/// Info: (20261219 - Luphia) 與看門狗共用的控制部分。
 pub struct Control {
     cfg: OnDemandConfig,
     probe: Probe,
@@ -61,7 +62,7 @@ pub struct Control {
 
 impl Control {
     pub fn new(cfg: OnDemandConfig, probe: Probe, run: Run) -> Arc<Control> {
-        // 節點啟動時後端可能已經在跑（例如手動啟動）：算作剛用過，閒置後照樣停掉
+        // Info: (20261219 - Luphia) 節點啟動時後端可能已經在跑（例如手動啟動）：算作剛用過，閒置後照樣停掉
         let up = probe();
         Arc::new(Control {
             cfg,
@@ -80,7 +81,7 @@ impl Control {
         self.st.lock().map(|s| s.up).unwrap_or(false)
     }
 
-    /// 開始使用：確保後端就緒（需要時啟動並等待）。結束時呼叫 [`Control::done`]。
+    /// Info: (20261219 - Luphia) 開始使用：確保後端就緒（需要時啟動並等待）。結束時呼叫 [`Control::done`]。
     pub fn begin(&self) -> Result<(), LocutusError> {
         let mut st = self.st.lock().map_err(|_| unreachable_err("lock"))?;
         if st.up && (self.probe)() {
@@ -104,7 +105,7 @@ impl Control {
         Ok(())
     }
 
-    /// 結束使用：記下使用時間。
+    /// Info: (20261219 - Luphia) 結束使用：記下使用時間。
     pub fn done(&self) {
         if let Ok(mut st) = self.st.lock() {
             st.busy = st.busy.saturating_sub(1);
@@ -112,7 +113,7 @@ impl Control {
         }
     }
 
-    /// 最近一次使用：節點自己的請求，或 `activity_file` 的修改時間。
+    /// Info: (20261219 - Luphia) 最近一次使用：節點自己的請求，或 `activity_file` 的修改時間。
     fn idle_for(&self, st: &State) -> Duration {
         let mine = st.last.elapsed();
         let other = self
@@ -126,7 +127,7 @@ impl Control {
         mine.min(other)
     }
 
-    /// 看門狗的一次檢查：閒置夠久就停止後端。回傳是否停止了。
+    /// Info: (20261219 - Luphia) 看門狗的一次檢查：閒置夠久就停止後端。回傳是否停止了。
     pub fn tick(&self) -> bool {
         let Ok(mut st) = self.st.lock() else {
             return false;
@@ -146,7 +147,7 @@ impl Control {
         true
     }
 
-    /// 在背景每 `every` 檢查一次。
+    /// Info: (20261219 - Luphia) 在背景每 `every` 檢查一次。
     pub fn watch(self: &Arc<Control>, every: Duration) {
         let c = self.clone();
         std::thread::spawn(move || loop {
@@ -160,7 +161,7 @@ fn unreachable_err(why: &str) -> LocutusError {
     LocutusError::Unreachable(format!("on-demand backend: {why}"))
 }
 
-/// 包住真正的後端：每個請求前確保就緒，結束後記下使用時間。
+/// Info: (20261219 - Luphia) 包住真正的後端：每個請求前確保就緒，結束後記下使用時間。
 pub struct OnDemand {
     inner: Box<dyn Locutus>,
     ctl: Arc<Control>,
@@ -202,7 +203,7 @@ impl Locutus for OnDemand {
     }
 }
 
-/// `sh -c` 執行指令。
+/// Info: (20261219 - Luphia) `sh -c` 執行指令。
 pub fn shell() -> Run {
     Box::new(|cmd: &str| {
         let st = std::process::Command::new("sh")
@@ -290,7 +291,7 @@ mod tests {
     fn starts_on_demand_and_stops_when_idle() {
         let (ctl, running, cmds) = setup(0, None);
         assert!(!ctl.is_up());
-        // 沒在跑時不會去停
+        // Info: (20261219 - Luphia) 沒在跑時不會去停
         assert!(!ctl.tick());
         let mut l = OnDemand::new(Box::new(Echo), ctl.clone());
         assert_eq!(
@@ -298,10 +299,10 @@ mod tests {
             "ok"
         );
         assert!(running.load(Ordering::SeqCst) && ctl.is_up());
-        // 第二個請求不再啟動
+        // Info: (20261219 - Luphia) 第二個請求不再啟動
         l.complete(&req(), Duration::from_secs(1)).unwrap();
         assert_eq!(*cmds.lock().unwrap(), vec!["start"]);
-        // 閒置（idle_s = 0）：停止；下一個請求重新啟動
+        // Info: (20261219 - Luphia) 閒置（idle_s = 0）：停止；下一個請求重新啟動
         assert!(ctl.tick());
         assert!(!running.load(Ordering::SeqCst) && !ctl.is_up());
         l.complete(&req(), Duration::from_secs(1)).unwrap();
@@ -314,7 +315,7 @@ mod tests {
         let mut l = OnDemand::new(Box::new(Echo), ctl.clone());
         l.complete(&req(), Duration::from_secs(1)).unwrap();
         assert!(!ctl.tick(), "used just now");
-        // 節點外的使用：活動檔案剛被修改
+        // Info: (20261219 - Luphia) 節點外的使用：活動檔案剛被修改
         let dir = std::env::temp_dir().join(format!("borg-ondemand-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let f = dir.join("serve.log");

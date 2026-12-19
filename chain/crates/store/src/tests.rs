@@ -15,8 +15,8 @@ fn open() -> (tempfile::TempDir, Store) {
 
 #[test]
 fn genesis_state_root_matches_primitives() {
-    // The genesis root computed by nanite-primitives (pinned against a Python implementation)
-    // must equal the root the store produces from the same alloc.
+    // Info: (20261219 - Luphia) The genesis root computed by nanite-primitives (pinned against a Python implementation)
+    // Info: (20261219 - Luphia) must equal the root the store produces from the same alloc.
     let (_d, store) = open();
     let mut alloc = BTreeMap::new();
     let code = Bytes::from_static(&[0x60, 0x00, 0x60, 0x00, 0xf3]);
@@ -97,7 +97,7 @@ fn to_changeset(ops: &[Op], existing: &BTreeMap<u8, Account>) -> StateChangeset 
                         .iter()
                         .any(|(x, i)| *x == Address::repeat_byte(*a) && i.is_some())
                 {
-                    continue; // storage only on existing accounts
+                    continue; // Info: (20261219 - Luphia) storage only on existing accounts
                 }
                 storage
                     .entry(*a)
@@ -118,12 +118,12 @@ fn to_changeset(ops: &[Op], existing: &BTreeMap<u8, Account>) -> StateChangeset 
             }
         }
     }
-    // Last write per account wins, like revm's changeset.
+    // Info: (20261219 - Luphia) Last write per account wins, like revm's changeset.
     let mut last: BTreeMap<Address, Option<AccountInfo>> = BTreeMap::new();
     for (a, i) in cs.accounts.drain(..) {
         last.insert(a, i);
     }
-    // Deleted accounts carry no storage changes.
+    // Info: (20261219 - Luphia) Deleted accounts carry no storage changes.
     for (a, i) in &last {
         if i.is_none() {
             storage.retain(|_, s| s.address != *a);
@@ -144,6 +144,7 @@ fn to_changeset(ops: &[Op], existing: &BTreeMap<u8, Account>) -> StateChangeset 
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(64))]
 
+    /// Info: (20261219 - Luphia)
     /// After any sequence of blocks, the incrementally maintained root equals a full
     /// recomputation from the flat tables.
     #[test]
@@ -176,7 +177,7 @@ fn history_serves_recent_state_and_prunes() {
 
     let (_d, store) = open();
     let alice = Address::repeat_byte(0xa1);
-    // Build 200 blocks, each setting alice's balance to the block number.
+    // Info: (20261219 - Luphia) Build 200 blocks, each setting alice's balance to the block number.
     let mut prev: Option<AccountInfo> = None;
     for n in 1..=200u64 {
         let info = AccountInfo { balance: U256::from(n), ..Default::default() };
@@ -200,14 +201,14 @@ fn history_serves_recent_state_and_prunes() {
     let r = store.reader().unwrap();
     assert_eq!(r.head().unwrap(), Some(200));
     assert_eq!(r.account(&alice).unwrap().unwrap().balance, U256::from(200));
-    // Within the window: exact historical balances.
+    // Info: (20261219 - Luphia) Within the window: exact historical balances.
     for n in [72u64, 100, 150, 199, 200] {
         let a = r.account_at(&alice, n).unwrap().expect("covered").unwrap();
         assert_eq!(a.balance, U256::from(n), "balance at block {n}");
     }
-    // Outside the window.
+    // Info: (20261219 - Luphia) Outside the window.
     assert!(r.account_at(&alice, 71).unwrap().is_none());
-    // Only the last 128 blocks of history remain.
+    // Info: (20261219 - Luphia) Only the last 128 blocks of history remain.
     assert_eq!(history_len(&r).unwrap(), 128);
 }
 
@@ -243,7 +244,7 @@ fn unwind_restores_state_blocks_and_total_difficulty() {
         let new_slot = U256::from(n * 10);
         let contract_info = AccountInfo { nonce: 1, ..Default::default() };
         if n == 2 {
-            // created in block 2
+            // Info: (20261219 - Luphia) created in block 2
             b = b.state_present_account_info(contract, contract_info.clone()).revert_account_info(
                 n,
                 contract,
@@ -310,7 +311,7 @@ fn snapshot_roundtrip_rebuilds_the_same_state() {
     use std::collections::HashMap;
     let (_d, store) = open();
     let mut alloc = BTreeMap::new();
-    // One contract with enough storage to span several chunks, plus plain accounts.
+    // Info: (20261219 - Luphia) One contract with enough storage to span several chunks, plus plain accounts.
     let mut big = BTreeMap::new();
     for i in 0..20_000u64 {
         big.insert(B256::from(U256::from(i * 7 + 1)), U256::from(i + 1));
@@ -355,7 +356,7 @@ fn snapshot_roundtrip_rebuilds_the_same_state() {
     })
     .unwrap();
     drop(r);
-    // Deterministic.
+    // Info: (20261219 - Luphia) Deterministic.
     let r = store.reader().unwrap();
     assert_eq!(build_snapshot(&r, 8017, &header, env, U256::from(77), |_, _| Ok(())).unwrap(), cid);
     drop(r);
@@ -436,12 +437,12 @@ fn address_index_follows_blocks_backfills_and_unwinds() {
         senders: vec![alice; txs.len()],
         transactions: txs,
     };
-    // Block 1 before the index is enabled: alice -> bob.
+    // Info: (20261219 - Luphia) Block 1 before the index is enabled: alice -> bob.
     let w = store.writer().unwrap();
     w.put_block(&block(0, vec![]), &[]).unwrap();
     w.put_block(&block(1, vec![tx(0, TxKind::Call(bob))]), &[receipt(vec![])]).unwrap();
     assert_eq!(w.enable_address_index().unwrap(), 2);
-    // Block 2: alice creates a contract, then calls the token which emits Transfer(alice, carol).
+    // Info: (20261219 - Luphia) Block 2: alice creates a contract, then calls the token which emits Transfer(alice, carol).
     w.put_block(
         &block(2, vec![tx(1, TxKind::Create), tx(2, TxKind::Call(token))]),
         &[receipt(vec![]), receipt(vec![transfer])],
@@ -457,18 +458,18 @@ fn address_index_follows_blocks_backfills_and_unwinds() {
     assert_eq!(r.address_txs(&carol, None, 10).unwrap()[0].roles, role::TOKEN);
     assert_eq!(r.address_txs(&token, None, 10).unwrap()[0].roles, role::TO | role::TOKEN_CONTRACT);
     assert!(r.address_txs(&bob, None, 10).unwrap().is_empty(), "block 1 not yet backfilled");
-    // Paging: strictly older than (2, 1).
+    // Info: (20261219 - Luphia) Paging: strictly older than (2, 1).
     assert_eq!(r.address_txs(&alice, Some((2, 1)), 10).unwrap().len(), 1);
     drop(r);
 
-    // Backfill reaches block 1.
+    // Info: (20261219 - Luphia) Backfill reaches block 1.
     let w = store.writer().unwrap();
     assert_eq!(w.index_blocks(100).unwrap(), 1);
     assert_eq!(w.index_blocks(100).unwrap(), 0);
     assert_eq!(w.address_index_from().unwrap(), Some(1));
     assert_eq!(w.address_txs(&bob, None, 10).unwrap()[0].block, 1);
     assert_eq!(w.address_txs(&alice, None, 10).unwrap().len(), 3);
-    // Unwinding block 2 removes its entries.
+    // Info: (20261219 - Luphia) Unwinding block 2 removes its entries.
     w.remove_head_block(2).unwrap();
     assert_eq!(w.address_txs(&alice, None, 10).unwrap().len(), 1);
     assert!(w.address_txs(&carol, None, 10).unwrap().is_empty());
@@ -516,7 +517,7 @@ fn account_and_storage_proofs_verify_against_the_state_root() {
             .unwrap_or_else(|e| panic!("{addr} slot {s}: {e:?}"));
         }
     }
-    // An account that does not exist: the proof shows absence.
+    // Info: (20261219 - Luphia) An account that does not exist: the proof shows absence.
     let missing = Address::repeat_byte(0xee);
     let p = r.account_proof(&missing).unwrap();
     verify_proof(root, Nibbles::unpack(alloy_primitives::keccak256(missing)), None, &p).unwrap();

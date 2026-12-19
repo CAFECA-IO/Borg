@@ -71,7 +71,7 @@ borg-kernel = { path = "crates/borg-kernel" }
 borg-rpc = { path = "crates/borg-rpc" }
 
 [workspace.lints.rust]
-unsafe_code = "deny"   # 只在 borg-exec 的沙箱模組以 #[allow] 個別開放，並附 SAFETY 說明
+unsafe_code = "deny"   # Info: (20261219 - Luphia) 只在 borg-exec 的沙箱模組以 #[allow] 個別開放，並附 SAFETY 說明
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }

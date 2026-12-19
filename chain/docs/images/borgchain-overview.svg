@@ -16,7 +16,7 @@
   </defs>
   <rect width="960" height="600" rx="16" fill="#ffffff"/>
 
-  <!-- 驗證者 -->
+  <!-- Info: (20261219 - Luphia) 驗證者 -->
   <text class="t" x="24" y="40">驗證者（HotStuff，4 個席位，6 秒一塊，容錯 1 席）</text>
   <rect x="24" y="56" width="200" height="74" rx="12" fill="#f2f0ff" stroke="#6b5bd6"/>
   <text class="t" x="40" y="82">.146</text><text class="s" x="40" y="104">席位 n146、信標分片 1</text>
@@ -28,7 +28,7 @@
   <path class="mesh" d="M124 130 V146 H588 V130"/>
   <text class="l" x="300" y="160">p2p：UDP 4720（QUIC）</text>
 
-  <!-- Caloud -->
+  <!-- Info: (20261219 - Luphia) Caloud -->
   <rect x="24" y="190" width="664" height="128" rx="14" fill="#eaf2ff" stroke="#3b6fd8" stroke-width="1.6"/>
   <text class="t" x="40" y="216">Caloud 上的跟隨節點</text>
   <text class="s" x="200" y="216">沒有驗證金鑰，只主動連出 bootnodes，同步並驗證每個區塊</text>
@@ -42,7 +42,7 @@
   <text class="s" x="378" y="296">區塊、交易、帳戶；Borg 頁在 /borg</text>
   <path class="ln" d="M356 172 V188"/>
 
-  <!-- 使用者 -->
+  <!-- Info: (20261219 - Luphia) 使用者 -->
   <rect x="728" y="56" width="208" height="74" rx="12" fill="#fff4e0" stroke="#e0a23a"/>
   <text class="t" x="744" y="82">drone</text><text class="s" x="744" y="104">登記、付再生費、委託、</text><text class="s" x="744" y="120">陪審、推論通道</text>
   <rect x="728" y="148" width="208" height="64" rx="12" fill="#fff4e0" stroke="#e0a23a"/>
@@ -52,7 +52,7 @@
   <path d="M728 93 H708 V262 H728 M728 180 H708" stroke="#4b5b75" stroke-width="1.6" fill="none"/>
   <path class="ln" d="M708 254 H690"/>
 
-  <!-- 鏈狀態 -->
+  <!-- Info: (20261219 - Luphia) 鏈狀態 -->
   <rect x="24" y="346" width="912" height="232" rx="16" fill="#f6f8fc" stroke="#c9d3e6"/>
   <text class="t" x="44" y="374">鏈上的狀態（EVM Osaka）</text>
   <text class="s" x="230" y="374">BOLT 是原生代幣（18 位小數）；創世總量 17,000，之後由身份獎勵與驗證者獎勵發行</text>

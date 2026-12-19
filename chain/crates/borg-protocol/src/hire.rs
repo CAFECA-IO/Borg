@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! `Hire`: hiring a drone by the day (CHAIN.md §4.12; C2 part ③).
 //!
 //! The employer offers days × daily pay plus an inference budget, all locked. The drone accepts
@@ -28,10 +29,10 @@ fn day_key(id: u64, e: u64, f: &str) -> U256 {
     slot("hire.day", &[&id.to_be_bytes(), &e.to_be_bytes(), f.as_bytes()])
 }
 
-/// Case subject of a disputed day: `(hire id, epoch)`, tagged so it cannot be a commission id.
+/// Info: (20261219 - Luphia) Case subject of a disputed day: `(hire id, epoch)`, tagged so it cannot be a commission id.
 fn subject(id: u64, e: u64) -> B256 {
     let mut b = [0u8; 32];
-    b[0] = 0x48; // 'H'
+    b[0] = 0x48; // Info: (20261219 - Luphia) 'H'
     b[16..24].copy_from_slice(&id.to_be_bytes());
     b[24..].copy_from_slice(&e.to_be_bytes());
     B256::from(b)
@@ -46,7 +47,7 @@ fn parse_subject(s: B256) -> Option<(u64, u64)> {
     })
 }
 
-/// Whether the owner directive of `drone` allows hiring (`allow_hire = true`).
+/// Info: (20261219 - Luphia) Whether the owner directive of `drone` allows hiring (`allow_hire = true`).
 fn owner_allows(st: &mut Store<'_>, drone: Address) -> Result<bool, String> {
     let k = [&[DIRECTIVE_OWNER][..], drone.as_slice()];
     if st.get_u64(slot("dir.v", &k))? == 0 {
@@ -76,7 +77,7 @@ fn finish(st: &mut Store<'_>, id: u64) -> Result<(), String> {
     Ok(())
 }
 
-/// Settles day `ended` of every active hire (called from the epoch settlement).
+/// Info: (20261219 - Luphia) Settles day `ended` of every active hire (called from the epoch settlement).
 pub(crate) fn settle(st: &mut Store<'_>, ended: u64) -> Result<(), String> {
     let n = st.get_u64(slot("hire.next", &[]))?;
     for id in 1..=n {
@@ -98,11 +99,11 @@ pub(crate) fn settle(st: &mut Store<'_>, ended: u64) -> Result<(), String> {
         if st.get_u64(day_key(id, ended, "case"))? != 0 {
             let decided = st.get_u64(day_key(id, ended, "outcome"))?;
             if decided != 0 {
-                // The jury already decided before this day was settled.
+                // Info: (20261219 - Luphia) The jury already decided before this day was settled.
                 let root = st.get_u64(day_key(id, ended, "case"))?;
                 award(st, id, daily, decided as u8 - 1, root)?;
             } else {
-                // Disputed: the day's pay waits in custody for the jury.
+                // Info: (20261219 - Luphia) Disputed: the day's pay waits in custody for the jury.
                 st.set(day_key(id, ended, "held"), daily)?;
             }
         } else {
@@ -119,6 +120,7 @@ pub(crate) fn settle(st: &mut Store<'_>, ended: u64) -> Result<(), String> {
     Ok(())
 }
 
+/// Info: (20261219 - Luphia)
 /// A closed dispute about one day: option 1..5 gives the drone 0..100% of that day's pay.
 /// The jury can close before the disputed day is settled (settlement runs `settle.delay` epochs
 /// later); the outcome is then recorded and applied when the day settles.
@@ -138,6 +140,7 @@ pub(crate) fn dispute_result(
     award(st, id, held, outcome, root)
 }
 
+/// Info: (20261219 - Luphia)
 /// Splits a disputed day's pay: option 1..5 gives the drone 0..100% (no decision: half).
 /// The arbitration fee is paid by each side in proportion to what it lost (CHAIN.md §4.1).
 fn award(st: &mut Store<'_>, id: u64, amount: U256, outcome: u8, root: u64) -> Result<(), String> {
@@ -157,7 +160,7 @@ fn award(st: &mut Store<'_>, id: u64, amount: U256, outcome: u8, root: u64) -> R
     st.state().transfer(crate::PROTOCOL, Some(employer), amount - to_drone - from_employer)
 }
 
-/// Whether `s` is a hire-day subject (jury effects dispatch).
+/// Info: (20261219 - Luphia) Whether `s` is a hire-day subject (jury effects dispatch).
 pub(crate) fn is_hire_subject(s: B256) -> bool {
     parse_subject(s).is_some()
 }
@@ -290,7 +293,7 @@ pub fn write(st: &mut Store<'_>, me: Address, call: &Call) -> Result<Option<u64>
             }
             st.set(hk(id, "budget"), b - x.amount)?;
             let employer = st.get_addr(hk(id, "employer"))?;
-            // An open hire channel to this Locutus is topped up (v0.45); otherwise one is opened.
+            // Info: (20261219 - Luphia) An open hire channel to this Locutus is topped up (v0.45); otherwise one is opened.
             let open = st.get_u64(crate::locutus::hire_key(me, x.operator))?;
             if open != 0 {
                 crate::locutus::top_up_hire(st, open, employer, x.amount)?;
@@ -317,7 +320,7 @@ pub fn write(st: &mut Store<'_>, me: Address, call: &Call) -> Result<Option<u64>
     }))
 }
 
-/// Default parameters (CHAIN.md §5.3).
+/// Info: (20261219 - Luphia) Default parameters (CHAIN.md §5.3).
 pub(crate) fn default_param(name: &str) -> Option<U256> {
     Some(match name {
         "hire.max_days" => U256::from(30),

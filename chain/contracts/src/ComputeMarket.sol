@@ -3,8 +3,8 @@ pragma solidity 0.8.30;
 
 import {Sys, SystemContract} from "./System.sol";
 
-/// @title AI compute market (ADR 0011).
-/// @notice Requesters escrow nanite for AI inference priced per 1,000 input and output tokens;
+/// @title Info: (20261219 - Luphia) AI compute market (ADR 0011).
+/// @notice Info: (20261219 - Luphia) Requesters escrow nanite for AI inference priced per 1,000 input and output tokens;
 /// providers run it and are paid on settlement. Inputs and outputs are borgchain-vault files on IPFS
 /// (only their CIDs appear here). Providers need no nanite to start: every provider action can be
 /// signed off-chain and submitted by anyone (the requester or a relayer), a relayer's
@@ -19,53 +19,53 @@ import {Sys, SystemContract} from "./System.sol";
 ///
 /// There is no emission here (ADR 0012): providers earn only what requesters pay.
 contract ComputeMarket is SystemContract {
-    // ------------------------------------------------------------------ constants
+    // Info: (20261219 - Luphia) ------------------------------------------------------------------ constants
 
-    /// Bond each provider accumulates from its earnings.
+    /// Info: (20261219 - Luphia) Bond each provider accumulates from its earnings.
     uint256 public constant BOND_TARGET = 64 ether;
-    /// Share of each payout withheld until the bond reaches the target.
+    /// Info: (20261219 - Luphia) Share of each payout withheld until the bond reaches the target.
     uint256 public constant BOND_BPS = 2_000;
-    /// Largest job a provider without bond may take; grows by BOND_MULTIPLE x bond.
+    /// Info: (20261219 - Luphia) Largest job a provider without bond may take; grows by BOND_MULTIPLE x bond.
     uint256 public constant BASE_JOB_LIMIT = 5 ether;
     uint256 public constant BOND_MULTIPLE = 10;
-    /// Largest fee a relayer may charge for registering a provider.
+    /// Info: (20261219 - Luphia) Largest fee a relayer may charge for registering a provider.
     uint256 public constant MAX_REGISTRATION_FEE = 1 ether;
-    /// Largest fee a relayer may charge for submitting a provider's signed acceptance or receipt.
+    /// Info: (20261219 - Luphia) Largest fee a relayer may charge for submitting a provider's signed acceptance or receipt.
     uint256 public constant MAX_RELAY_FEE = 0.1 ether;
-    /// Deposit to open a dispute (returned if the panel finds the provider at fault).
+    /// Info: (20261219 - Luphia) Deposit to open a dispute (returned if the panel finds the provider at fault).
     uint256 public constant DISPUTE_DEPOSIT = 1 ether;
-    /// Share of the bond a provider loses when a panel finds it at fault.
+    /// Info: (20261219 - Luphia) Share of the bond a provider loses when a panel finds it at fault.
     uint256 public constant FAULT_SLASH_BPS = 1_000;
-    /// Dispute window bounds, in seconds.
+    /// Info: (20261219 - Luphia) Dispute window bounds, in seconds.
     uint64 public constant MIN_WINDOW = 10 minutes;
     uint64 public constant MAX_WINDOW = 7 days;
-    /// A dispute without a verdict after this long settles in the provider's favour.
+    /// Info: (20261219 - Luphia) A dispute without a verdict after this long settles in the provider's favour.
     uint64 public constant VERDICT_TIMEOUT = 7 days;
-    /// Epochs a leaving provider waits before withdrawing its bond.
+    /// Info: (20261219 - Luphia) Epochs a leaving provider waits before withdrawing its bond.
     uint64 public constant EXIT_EPOCHS = Sys.UNBONDING_EPOCHS;
 
-    // ------------------------------------------------------------------ providers
+    // Info: (20261219 - Luphia) ------------------------------------------------------------------ providers
 
     struct Provider {
         bool registered;
-        bytes peerId; // libp2p peer id of the provider's node
+        bytes peerId; // Info: (20261219 - Luphia) libp2p peer id of the provider's node
         uint256 bond;
-        uint256 debt; // owed to `debtTo` (registration relayer), repaid from earnings
+        uint256 debt; // Info: (20261219 - Luphia) owed to `debtTo` (registration relayer), repaid from earnings
         address debtTo;
         uint32 jobsDone;
         uint32 faults;
-        uint64 exitEpoch; // 0 = active
+        uint64 exitEpoch; // Info: (20261219 - Luphia) 0 = active
     }
 
     mapping(address => Provider) internal providers;
-    /// X25519 public key for borgchain-vault files, per account (providers, requesters, verifiers).
+    /// Info: (20261219 - Luphia) X25519 public key for borgchain-vault files, per account (providers, requesters, verifiers).
     mapping(address => bytes32) public encryptionKey;
-    /// Withdrawable balance per account.
+    /// Info: (20261219 - Luphia) Withdrawable balance per account.
     mapping(address => uint256) public balanceOf;
-    /// Nonce per account for signed actions.
+    /// Info: (20261219 - Luphia) Nonce per account for signed actions.
     mapping(address => uint256) public nonces;
 
-    // ------------------------------------------------------------------ jobs
+    // Info: (20261219 - Luphia) ------------------------------------------------------------------ jobs
 
     enum JobState {
         None,
@@ -79,26 +79,27 @@ contract ComputeMarket is SystemContract {
 
     struct Job {
         address requester;
-        address provider; // required provider, or 0 for any
+        address provider; // Info: (20261219 - Luphia) required provider, or 0 for any
         JobState state;
-        uint64 model; // ModelRegistry id (off-chain registry until then)
-        uint64 deadline; // delivery deadline (timestamp)
-        uint64 window; // dispute window after delivery (seconds)
+        uint64 model; // Info: (20261219 - Luphia) ModelRegistry id (off-chain registry until then)
+        uint64 deadline; // Info: (20261219 - Luphia) delivery deadline (timestamp)
+        uint64 window; // Info: (20261219 - Luphia) dispute window after delivery (seconds)
         uint64 deliveredAt;
         uint64 tokensIn;
         uint64 tokensOut;
         uint64 maxIn;
         uint64 maxOut;
-        uint128 priceIn; // wei per 1,000 input tokens
-        uint128 priceOut; // wei per 1,000 output tokens
-        uint128 relayFee; // paid to whoever settles the job (0 if the requester does)
+        uint128 priceIn; // Info: (20261219 - Luphia) wei per 1,000 input tokens
+        uint128 priceOut; // Info: (20261219 - Luphia) wei per 1,000 output tokens
+        uint128 relayFee; // Info: (20261219 - Luphia) paid to whoever settles the job (0 if the requester does)
         uint128 escrow;
-        bytes input; // borgchain-vault envelope CID of the input
-        bytes output; // borgchain-vault envelope CID of the output
+        bytes input; // Info: (20261219 - Luphia) borgchain-vault envelope CID of the input
+        bytes output; // Info: (20261219 - Luphia) borgchain-vault envelope CID of the output
     }
 
     Job[] internal jobs;
 
+    /// Info: (20261219 - Luphia)
     /// Relayers that submitted a provider's signed acceptance and receipt, and their fees. Paid
     /// out of the job's cost (before the provider's share) when the job settles; nothing if it
     /// does not (a relayer takes the provider's risk). Kept apart from `Job` so jobs stored by
@@ -110,25 +111,26 @@ contract ComputeMarket is SystemContract {
         uint128 deliverFee;
     }
 
-    // ------------------------------------------------------------------ disputes and panels
+    // Info: (20261219 - Luphia) ------------------------------------------------------------------ disputes and panels
 
     struct Dispute {
         uint64 openedAt;
-        uint64 panelEpoch; // epoch whose panel decides (0 until assigned)
-        bytes reason; // borgchain-vault envelope CID of the requester's statement
+        uint64 panelEpoch; // Info: (20261219 - Luphia) epoch whose panel decides (0 until assigned)
+        bytes reason; // Info: (20261219 - Luphia) borgchain-vault envelope CID of the requester's statement
     }
 
     mapping(uint256 => Dispute) public disputes;
-    /// Disputes waiting for a panel.
+    /// Info: (20261219 - Luphia) Disputes waiting for a panel.
     uint256[] internal unassigned;
-    /// Verifier panel (validator ids) per epoch.
+    /// Info: (20261219 - Luphia) Verifier panel (validator ids) per epoch.
     mapping(uint64 => uint32[]) internal panels;
 
+    /// Info: (20261219 - Luphia)
     /// Relayers of each job's signed actions (declared last: the public testnet's contract,
     /// replaced at its `tee` fork, keeps its storage layout).
     mapping(uint256 => Relay) public relays;
 
-    // ------------------------------------------------------------------ events and errors
+    // Info: (20261219 - Luphia) ------------------------------------------------------------------ events and errors
 
     event ProviderRegistered(address indexed provider, bytes peerId, address relayer, uint256 fee);
     event EncryptionKeySet(address indexed account, bytes32 key);
@@ -157,8 +159,9 @@ contract ComputeMarket is SystemContract {
     error Exiting();
     error UnknownModel();
 
-    // ------------------------------------------------------------------ signatures
+    // Info: (20261219 - Luphia) ------------------------------------------------------------------ signatures
 
+    /// Info: (20261219 - Luphia)
     /// EIP-191 personal-sign hash of an action (bound to this chain, contract and the signer's
     /// nonce).
     function _digest(bytes32 action, address signer, bytes memory data) internal view returns (bytes32) {
@@ -175,14 +178,14 @@ contract ComputeMarket is SystemContract {
         bytes32 s = bytes32(sig[32:64]);
         uint8 v = uint8(sig[64]);
         if (v < 27) v += 27;
-        // Reject malleable signatures (EIP-2).
+        // Info: (20261219 - Luphia) Reject malleable signatures (EIP-2).
         if (uint256(s) > 0x7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0) revert BadSignature();
         address got = ecrecover(_digest(action, signer, abi.encode(data, deadline)), v, r, s);
         if (got == address(0) || got != signer) revert BadSignature();
         nonces[signer]++;
     }
 
-    /// Digest a provider signs for a signed action (for wallets and tests).
+    /// Info: (20261219 - Luphia) Digest a provider signs for a signed action (for wallets and tests).
     function actionDigest(bytes32 action, address signer, bytes calldata data, uint256 deadline)
         external
         view
@@ -191,7 +194,7 @@ contract ComputeMarket is SystemContract {
         return _digest(action, signer, abi.encode(data, deadline));
     }
 
-    // ------------------------------------------------------------------ providers
+    // Info: (20261219 - Luphia) ------------------------------------------------------------------ providers
 
     function _register(address p, bytes32 encKey, bytes memory peerId, address relayer, uint256 fee) internal {
         Provider storage pr = providers[p];
@@ -208,11 +211,12 @@ contract ComputeMarket is SystemContract {
         emit EncryptionKeySet(p, encKey);
     }
 
-    /// Registers the caller as a provider (costs gas; see `registerFor` for nanite-less providers).
+    /// Info: (20261219 - Luphia) Registers the caller as a provider (costs gas; see `registerFor` for nanite-less providers).
     function register(bytes32 encKey, bytes calldata peerId) external {
         _register(msg.sender, encKey, peerId, address(0), 0);
     }
 
+    /// Info: (20261219 - Luphia)
     /// Registers `provider` from its signature; the caller (relayer) is repaid `fee` from the
     /// provider's first earnings.
     function registerFor(
@@ -227,13 +231,13 @@ contract ComputeMarket is SystemContract {
         _register(provider_, encKey, peerId, msg.sender, fee);
     }
 
-    /// Sets the caller's borgchain-vault encryption key.
+    /// Info: (20261219 - Luphia) Sets the caller's borgchain-vault encryption key.
     function setEncryptionKey(bytes32 key) external {
         encryptionKey[msg.sender] = key;
         emit EncryptionKeySet(msg.sender, key);
     }
 
-    /// Stops taking jobs; the bond can be withdrawn after EXIT_EPOCHS.
+    /// Info: (20261219 - Luphia) Stops taking jobs; the bond can be withdrawn after EXIT_EPOCHS.
     function requestExit() external {
         Provider storage pr = providers[msg.sender];
         if (!pr.registered || pr.exitEpoch != 0) revert BadState();
@@ -241,7 +245,7 @@ contract ComputeMarket is SystemContract {
         emit ExitRequested(msg.sender, pr.exitEpoch);
     }
 
-    /// Withdraws the bond after the exit delay (into the withdrawable balance).
+    /// Info: (20261219 - Luphia) Withdraws the bond after the exit delay (into the withdrawable balance).
     function releaseBond() external {
         Provider storage pr = providers[msg.sender];
         if (pr.exitEpoch == 0 || _epoch() < pr.exitEpoch) revert BadState();
@@ -258,11 +262,12 @@ contract ComputeMarket is SystemContract {
         return (pr.registered, pr.peerId, pr.bond, pr.debt, pr.jobsDone, pr.faults, pr.exitEpoch);
     }
 
-    /// Largest escrow a provider may take on.
+    /// Info: (20261219 - Luphia) Largest escrow a provider may take on.
     function jobLimit(address p) public view returns (uint256) {
         return BASE_JOB_LIMIT + BOND_MULTIPLE * providers[p].bond;
     }
 
+    /// Info: (20261219 - Luphia)
     /// Credits a provider's earnings: repays its registration debt, then withholds BOND_BPS until
     /// the bond reaches BOND_TARGET. Returns (paid to the provider, added to the bond).
     function _earn(address p, uint256 amount) internal returns (uint256 paid, uint256 toBond) {
@@ -282,8 +287,9 @@ contract ComputeMarket is SystemContract {
         balanceOf[p] += paid;
     }
 
-    // ------------------------------------------------------------------ jobs
+    // Info: (20261219 - Luphia) ------------------------------------------------------------------ jobs
 
+    /// Info: (20261219 - Luphia)
     /// Posts a job and escrows its maximum cost plus the relay fee. `provider` = 0 lets any
     /// registered provider accept it.
     function post(
@@ -344,11 +350,12 @@ contract ComputeMarket is SystemContract {
         emit JobAccepted(id, p);
     }
 
-    /// The caller (a registered provider) takes the job.
+    /// Info: (20261219 - Luphia) The caller (a registered provider) takes the job.
     function accept(uint256 id) external {
         _accept(id, msg.sender);
     }
 
+    /// Info: (20261219 - Luphia)
     /// Takes the job for `provider` from its signature, submitted by anyone (the requester, or a
     /// relayer for a provider without nanite). The provider agrees to `fee` for the caller, paid
     /// from the job's cost when it settles.
@@ -362,6 +369,7 @@ contract ComputeMarket is SystemContract {
         }
     }
 
+    /// Info: (20261219 - Luphia)
     /// The requester publishes the input envelope that includes the provider as a recipient
     /// (borgchain-vault `add_recipient`, no re-upload).
     function shareInput(uint256 id, bytes calldata input) external {
@@ -384,12 +392,12 @@ contract ComputeMarket is SystemContract {
         emit JobDelivered(id, output, tokensIn, tokensOut);
     }
 
-    /// The provider's receipt: output envelope CID and the tokens consumed.
+    /// Info: (20261219 - Luphia) The provider's receipt: output envelope CID and the tokens consumed.
     function deliver(uint256 id, bytes calldata output, uint64 tokensIn, uint64 tokensOut) external {
         _deliver(id, msg.sender, output, tokensIn, tokensOut);
     }
 
-    /// The provider's signed receipt, submitted by anyone.
+    /// Info: (20261219 - Luphia) The provider's signed receipt, submitted by anyone.
     function deliverFor(
         uint256 id,
         address provider_,
@@ -409,6 +417,7 @@ contract ComputeMarket is SystemContract {
         }
     }
 
+    /// Info: (20261219 - Luphia)
     /// Pays a delivered job: when the requester approves it, or by anyone once the dispute window
     /// passed (the caller then earns the relay fee).
     function settle(uint256 id) external {
@@ -425,7 +434,7 @@ contract ComputeMarket is SystemContract {
         uint256 cost = _cost(j.tokensIn, j.priceIn) + _cost(j.tokensOut, j.priceOut);
         uint256 fee = relayer == j.requester ? 0 : j.relayFee;
         uint256 back = j.escrow - cost - fee;
-        // Relayers of the provider's signed acceptance and receipt first, out of the cost.
+        // Info: (20261219 - Luphia) Relayers of the provider's signed acceptance and receipt first, out of the cost.
         uint256 earned = cost;
         Relay storage r = relays[id];
         if (r.acceptFee != 0) {
@@ -445,6 +454,7 @@ contract ComputeMarket is SystemContract {
         emit JobSettled(id, paid, toBond, back, fee);
     }
 
+    /// Info: (20261219 - Luphia)
     /// Returns the escrow of a job nobody accepted, or that was not delivered by its deadline
     /// (the provider's fault count grows).
     function refund(uint256 id) external {
@@ -458,6 +468,7 @@ contract ComputeMarket is SystemContract {
         emit JobRefunded(id, j.escrow);
     }
 
+    /// Info: (20261219 - Luphia)
     /// The requester disputes a delivery within its window (with DISPUTE_DEPOSIT); `reason` is a
     /// borgchain-vault envelope the panel will be able to read.
     function dispute(uint256 id, bytes calldata reason) external payable {
@@ -471,7 +482,7 @@ contract ComputeMarket is SystemContract {
         emit Disputed(id, reason);
     }
 
-    /// First block of `epoch`: the node assigns waiting disputes to this epoch's verifier panel.
+    /// Info: (20261219 - Luphia) First block of `epoch`: the node assigns waiting disputes to this epoch's verifier panel.
     function assignDisputes(uint64 epoch, uint32[] calldata members) external onlySystem {
         uint256 n = unassigned.length;
         if (n == 0) return;
@@ -483,6 +494,7 @@ contract ComputeMarket is SystemContract {
         emit PanelAssigned(epoch, n);
     }
 
+    /// Info: (20261219 - Luphia)
     /// The panel's certified verdict (checked by the node against the panel's keys). At fault:
     /// the requester gets the escrow and its deposit back plus the slashed bond; otherwise the
     /// job is paid and the deposit goes to the provider.
@@ -505,6 +517,7 @@ contract ComputeMarket is SystemContract {
         return true;
     }
 
+    /// Info: (20261219 - Luphia)
     /// A dispute left without verdict for VERDICT_TIMEOUT settles for the provider; the requester
     /// gets its deposit back.
     function expireDispute(uint256 id) external {
@@ -532,14 +545,14 @@ contract ComputeMarket is SystemContract {
         return unassigned;
     }
 
-    // ------------------------------------------------------------------ withdrawals
+    // Info: (20261219 - Luphia) ------------------------------------------------------------------ withdrawals
 
-    /// Sends the caller's balance to `to`.
+    /// Info: (20261219 - Luphia) Sends the caller's balance to `to`.
     function withdraw(address to) external {
         _send(msg.sender, to);
     }
 
-    /// Sends `account`'s balance to `account` (anyone may push it: no gas needed by the owner).
+    /// Info: (20261219 - Luphia) Sends `account`'s balance to `account` (anyone may push it: no gas needed by the owner).
     function payout(address account) external {
         _send(account, account);
     }
@@ -553,7 +566,7 @@ contract ComputeMarket is SystemContract {
         emit Withdrawn(from, to, amount);
     }
 
-    // ------------------------------------------------------------------ helpers
+    // Info: (20261219 - Luphia) ------------------------------------------------------------------ helpers
 
     function _modelExists(uint64 model) internal view returns (bool) {
         (bool ok, bytes memory r) = Sys.MODELS.staticcall(abi.encodeWithSignature("exists(uint64)", model));

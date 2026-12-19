@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Key storage without plaintext on disk (PLAN §11.5).
 //!
 //! Private keys are kept in encrypted keystores (EIP-2335 / Web3 v3; the formats live with the
@@ -19,28 +20,29 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 use zeroize::Zeroizing;
 
+/// Info: (20261219 - Luphia)
 /// Chain ids where plaintext key files are tolerated (with a warning): the single-machine devnet
 /// (`borg-chain devnet`) and the three-machine testnet (`docs/TESTNET.md`).
 pub const DEV_CHAIN_IDS: &[u64] = &[28_221, 28_222];
 
-/// Whether plaintext key files may be used on `chain_id`.
+/// Info: (20261219 - Luphia) Whether plaintext key files may be used on `chain_id`.
 pub fn allow_plaintext(chain_id: u64) -> bool {
     DEV_CHAIN_IDS.contains(&chain_id)
 }
 
-/// A secret sealed to this machine's TPM (`kind: "tpm2"`).
+/// Info: (20261219 - Luphia) A secret sealed to this machine's TPM (`kind: "tpm2"`).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Sealed {
     pub version: u32,
     pub kind: String,
-    /// TPM2B_PRIVATE body (encrypted by the TPM), hex.
+    /// Info: (20261219 - Luphia) TPM2B_PRIVATE body (encrypted by the TPM), hex.
     pub private: String,
-    /// TPM2B_PUBLIC body, hex.
+    /// Info: (20261219 - Luphia) TPM2B_PUBLIC body, hex.
     pub public: String,
 }
 
 impl Sealed {
-    /// Seals `secret` to this machine's TPM.
+    /// Info: (20261219 - Luphia) Seals `secret` to this machine's TPM.
     pub fn seal(secret: &[u8]) -> Result<Sealed, String> {
         let (private, public) = tpm::Tpm::open()?.seal(secret)?;
         Ok(Sealed {
@@ -51,7 +53,7 @@ impl Sealed {
         })
     }
 
-    /// Unseals (only on the TPM that sealed it).
+    /// Info: (20261219 - Luphia) Unseals (only on the TPM that sealed it).
     pub fn unseal(&self) -> Result<Zeroizing<Vec<u8>>, String> {
         if self.version != 1 || self.kind != "tpm2" {
             return Err(format!(
@@ -68,17 +70,18 @@ impl Sealed {
         serde_json::from_str(&t).map_err(|e| format!("{}: {e}", path.display()))
     }
 
-    /// Writes the file (0600; refuses to overwrite).
+    /// Info: (20261219 - Luphia) Writes the file (0600; refuses to overwrite).
     pub fn save(&self, path: &Path) -> Result<(), String> {
         let json = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
         write_new_private(path, format!("{json}\n").as_bytes())
     }
 }
 
-/// A random keystore password sealed to the TPM: one per machine, encrypting its keystores.
+/// Info: (20261219 - Luphia) A random keystore password sealed to the TPM: one per machine, encrypting its keystores.
 pub struct SealedPassword;
 
 impl SealedPassword {
+    /// Info: (20261219 - Luphia)
     /// Makes a new random password (256 bits, as 64 hex characters), seals it and writes `path`.
     /// The password itself is never written anywhere.
     pub fn create(path: &Path) -> Result<(), String> {
@@ -86,14 +89,14 @@ impl SealedPassword {
         getrandom::getrandom(&mut raw[..]).map_err(|e| format!("randomness: {e}"))?;
         let pw = Zeroizing::new(hex::encode(&raw[..]));
         Sealed::seal(pw.as_bytes())?.save(path)?;
-        // Make sure it opens again before anything gets encrypted with it.
+        // Info: (20261219 - Luphia) Make sure it opens again before anything gets encrypted with it.
         if *SealedPassword::open(path)? != *pw {
             return Err("the sealed password does not unseal to itself".into());
         }
         Ok(())
     }
 
-    /// Unseals the password in `path`.
+    /// Info: (20261219 - Luphia) Unseals the password in `path`.
     pub fn open(path: &Path) -> Result<Zeroizing<String>, String> {
         let bytes = Sealed::load(path)?.unseal()?;
         String::from_utf8(bytes.to_vec())
@@ -102,23 +105,24 @@ impl SealedPassword {
     }
 }
 
-/// Where a keystore's password comes from.
+/// Info: (20261219 - Luphia) Where a keystore's password comes from.
 pub enum Password<'a> {
-    /// A password sealed to this machine's TPM ([`SealedPassword`]).
+    /// Info: (20261219 - Luphia) A password sealed to this machine's TPM ([`SealedPassword`]).
     Sealed(&'a Path),
-    /// Asked on the terminal.
+    /// Info: (20261219 - Luphia) Asked on the terminal.
     Prompt,
+    /// Info: (20261219 - Luphia)
     /// From the named environment variable: only for containers with no TPM and no terminal, and
     /// only for keys that hold nothing on a chain (PLAN §11.5, the platform-only Locutus node).
     /// The caller decides whether that applies.
     Env(&'a str),
 }
 
-/// Shortest password accepted from an environment variable.
+/// Info: (20261219 - Luphia) Shortest password accepted from an environment variable.
 pub const ENV_PASSWORD_MIN: usize = 16;
 
 impl Password<'_> {
-    /// From an optional `--seal` file: the sealed password, or else the terminal.
+    /// Info: (20261219 - Luphia) From an optional `--seal` file: the sealed password, or else the terminal.
     pub fn from_seal(seal: Option<&Path>) -> Password<'_> {
         seal.map_or(Password::Prompt, Password::Sealed)
     }
@@ -148,6 +152,7 @@ impl Password<'_> {
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// Loads a 32-byte secret from `path`: a v3 keystore (opened with `password`), or — only when
 /// `plaintext_ok` (a development chain) — a plain hex file, with a warning on stderr.
 pub fn load_secret(
@@ -186,7 +191,7 @@ pub fn load_secret(
     Ok(out)
 }
 
-/// Creates `path` with mode 0600 (and its directory); refuses to overwrite an existing file.
+/// Info: (20261219 - Luphia) Creates `path` with mode 0600 (and its directory); refuses to overwrite an existing file.
 pub fn write_new_private(path: &Path, data: &[u8]) -> Result<(), String> {
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
@@ -203,12 +208,13 @@ pub fn write_new_private(path: &Path, data: &[u8]) -> Result<(), String> {
         .map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// Info: (20261219 - Luphia)
 /// Keeps secrets in this process out of core dumps and away from same-user debuggers
 /// (`PR_SET_DUMPABLE = 0`, core size 0). Call before loading any key.
 #[allow(unsafe_code)]
 pub fn harden_process() {
-    // SAFETY: plain system calls with constant arguments and a valid pointer to a local struct;
-    // they only change this process's own attributes.
+    // Info: (20261219 - Luphia) SAFETY: plain system calls with constant arguments and a valid pointer to a local struct;
+    // Info: (20261219 - Luphia) they only change this process's own attributes.
     unsafe {
         let no_core = libc::rlimit {
             rlim_cur: 0,
@@ -220,7 +226,7 @@ pub fn harden_process() {
     }
 }
 
-/// Whether a key file's text is an encrypted keystore (EIP-2335 `crypto` or v3 `crypto`/`Crypto`).
+/// Info: (20261219 - Luphia) Whether a key file's text is an encrypted keystore (EIP-2335 `crypto` or v3 `crypto`/`Crypto`).
 pub fn is_keystore(text: &str) -> bool {
     serde_json::from_str::<serde_json::Value>(text)
         .ok()
@@ -278,6 +284,7 @@ mod tests {
         assert!(!is_keystore(r#"{"blsSecretKey":"0x1"}"#));
     }
 
+    /// Info: (20261219 - Luphia)
     /// Needs a TPM: `BORG_TPM=unix:<swtpm socket>` (see `tests/swtpm.sh`) or a real one with
     /// `BORG_TPM_TEST=1`.
     #[test]

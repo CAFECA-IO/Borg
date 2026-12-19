@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Validator key tooling.
 //!
 //! Becoming a validator is the same for everyone (ADR 0007): nobody is listed in genesis.
@@ -17,71 +18,92 @@ use borgchain_primitives::{
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
+// Info: (20261219 - Luphia)
 /// Plain on-disk validator key (development keys and files from before encryption; new keys are
 /// EIP-2335 keystores, see [`crate::keystore`]).
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct KeyFile {
+    // Info: (20261219 - Luphia)
     /// Public key (for humans).
     pub bls_public_key: bls::BlsPublicKey,
+    // Info: (20261219 - Luphia)
     /// Secret scalar.
     pub bls_secret_key: String,
 }
 
+// Info: (20261219 - Luphia)
 /// Key commands.
 #[derive(Debug, clap::Subcommand)]
 pub enum KeysCmd {
+    // Info: (20261219 - Luphia)
     /// Generate a new random BLS validator key.
     New {
+        // Info: (20261219 - Luphia)
         /// Output file (created with 0600 permissions; refuses to overwrite). An EIP-2335 keystore
         /// encrypted with a password (asked on the terminal, or `BORGCHAIN_PASSWORD_FILE`).
         #[arg(long)]
         out: PathBuf,
+        // Info: (20261219 - Luphia)
         /// Write the secret unencrypted instead (test machines only).
         #[arg(long)]
         plain: bool,
     },
+    // Info: (20261219 - Luphia)
     /// Encrypt an existing plain key file into a new EIP-2335 keystore (the plain file is left
     /// in place: delete it once the new one works).
     Encrypt {
+        // Info: (20261219 - Luphia)
         /// Plain key file.
         #[arg(long)]
         key: PathBuf,
+        // Info: (20261219 - Luphia)
         /// Output keystore.
         #[arg(long)]
         out: PathBuf,
     },
+    // Info: (20261219 - Luphia)
     /// Write the insecure deterministic development key `index` (dev chains and tests only).
     Dev {
+        // Info: (20261219 - Luphia)
         /// Key index.
         #[arg(long)]
         index: u32,
+        // Info: (20261219 - Luphia)
         /// Output file.
         #[arg(long)]
         out: PathBuf,
     },
+    // Info: (20261219 - Luphia)
     /// Show a key's public key and proof of possession.
     Show {
+        // Info: (20261219 - Luphia)
         /// Key file.
         #[arg(long)]
         key: PathBuf,
     },
+    // Info: (20261219 - Luphia)
     /// Print the `StakingManager.register` transaction for a key (send it with at least 64 nanite
     /// from the wallet that will own the stake).
     RegisterTx {
+        // Info: (20261219 - Luphia)
         /// Key file.
         #[arg(long)]
         key: PathBuf,
+        // Info: (20261219 - Luphia)
         /// Address that receives rewards and tips.
         #[arg(long)]
         fee_recipient: Address,
     },
+    // Info: (20261219 - Luphia)
     /// Print the `SwarmStorage.setPeer` transaction that publishes the node a validator
     /// serves its history shards from (send it from the validator's owner wallet).
     SetPeerTx {
+        // Info: (20261219 - Luphia)
         /// Validator id.
         #[arg(long)]
         id: u32,
+        // Info: (20261219 - Luphia)
         /// The node's identity key (`<datadir>/node.key`).
         #[arg(long)]
         node_key: PathBuf,
@@ -109,6 +131,7 @@ fn write_key(path: &Path, key: &BlsSecretKey, encrypt: bool) -> Result<()> {
     write_secret(path, &json)
 }
 
+// Info: (20261219 - Luphia)
 /// Writes a secret file with 0600 permissions (creating its directory).
 pub fn write_secret(path: &Path, json: &str) -> Result<()> {
     if let Some(dir) = path.parent() {
@@ -130,11 +153,13 @@ pub fn write_secret(path: &Path, json: &str) -> Result<()> {
     Ok(())
 }
 
+// Info: (20261219 - Luphia)
 /// Loads a key file (EIP-2335 keystore or plain).
 pub fn load_key(path: &Path) -> Result<BlsSecretKey> {
     Ok(load_key_file(path)?.0)
 }
 
+// Info: (20261219 - Luphia)
 /// Loads a key file; also tells whether it was encrypted.
 pub fn load_key_file(path: &Path) -> Result<(BlsSecretKey, bool)> {
     let text =
@@ -160,6 +185,7 @@ pub fn load_key_file(path: &Path) -> Result<(BlsSecretKey, bool)> {
     Ok((key, false))
 }
 
+// Info: (20261219 - Luphia)
 /// Runs a key command.
 pub fn run(cmd: KeysCmd) -> Result<()> {
     match cmd {
@@ -205,6 +231,7 @@ pub fn run(cmd: KeysCmd) -> Result<()> {
     Ok(())
 }
 
+// Info: (20261219 - Luphia)
 /// The `register` transaction (to, data, minimum value) for `key`.
 pub fn register_tx(key: &BlsSecretKey, fee_recipient: Address) -> Result<serde_json::Value> {
     let pk = key.public_key();
@@ -225,6 +252,7 @@ pub fn register_tx(key: &BlsSecretKey, fee_recipient: Address) -> Result<serde_j
     }))
 }
 
+// Info: (20261219 - Luphia)
 /// The `setPeer` transaction (to, data) publishing `peer` for validator `id`.
 pub fn set_peer_tx(id: u32, peer: &libp2p::PeerId) -> serde_json::Value {
     let data = borgchain_system::abi::ISwarmStorage::setPeerCall {

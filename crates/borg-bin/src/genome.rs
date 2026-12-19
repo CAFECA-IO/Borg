@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! The drone's genome on Vinculum (CHAIN.md §4.5, C1.5): `<root>/drone` is a git repository whose
 //! first commit is the seed instantiated for this drone (the seed's tree, a message naming the
 //! drone), pushed to the drone's private, encrypted repository `borg://<drone>/genome`. Rebirth
@@ -15,7 +16,7 @@ use borg_vinculum::remote::{CreateAs, Remote, Update};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// The genome repository's name.
+/// Info: (20261219 - Luphia) The genome repository's name.
 pub const GENOME_REPO: &str = "genome";
 
 pub fn genome_key_path(root: &Path) -> PathBuf {
@@ -31,7 +32,7 @@ fn random32() -> Result<[u8; 32], String> {
     Ok(b)
 }
 
-/// The genome key; created (0600) when missing.
+/// Info: (20261219 - Luphia) The genome key; created (0600) when missing.
 pub fn genome_key(root: &Path) -> Result<[u8; 32], String> {
     let p = genome_key_path(root);
     if let Ok(t) = std::fs::read_to_string(&p) {
@@ -90,7 +91,7 @@ pub(crate) fn git(
     Ok(String::from_utf8_lossy(&o.stdout).trim().to_owned())
 }
 
-/// Writes the seed's tree into the repository at `dir`; returns its id.
+/// Info: (20261219 - Luphia) Writes the seed's tree into the repository at `dir`; returns its id.
 fn seed_tree(dir: &Path) -> Result<String, String> {
     let index = dir.join(".git").join("borg-seed-index");
     let idx = index.display().to_string();
@@ -120,9 +121,9 @@ fn seed_tree(dir: &Path) -> Result<String, String> {
     Ok(t)
 }
 
-/// The SHA-256 id of the seed's tree: what the platform registers with `addSeed`.
+/// Info: (20261219 - Luphia) The SHA-256 id of the seed's tree: what the platform registers with `addSeed`.
 pub fn seed_tree_sha256(scratch: &Path) -> Result<[u8; 32], String> {
-    // 絕對路徑：git 在倉庫目錄裡執行，相對的 `GIT_INDEX_FILE` 會指到別處（`droned init --root 相對路徑`）
+    // Info: (20261219 - Luphia) 絕對路徑：git 在倉庫目錄裡執行，相對的 `GIT_INDEX_FILE` 會指到別處（`droned init --root 相對路徑`）
     let d = std::path::absolute(scratch.join("seed-tree")).map_err(|e| e.to_string())?;
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
@@ -135,6 +136,7 @@ pub fn seed_tree_sha256(scratch: &Path) -> Result<[u8; 32], String> {
         .ok_or_else(|| "bad tree id".into())
 }
 
+/// Info: (20261219 - Luphia)
 /// Makes `<root>/drone` a git repository whose first commit is the seed for `drone` (once), then
 /// commits the current genome. Returns the head commit.
 pub fn snapshot(root: &Path, drone: &str) -> Result<String, String> {
@@ -179,6 +181,7 @@ fn remote(chain_url: &str, drone_key_hex: &str, key: [u8; 32]) -> Result<Remote,
     ))
 }
 
+/// Info: (20261219 - Luphia)
 /// Snapshots the genome and pushes it to `borg://<drone>/genome` (created on the first push;
 /// free system transactions). Returns the head commit.
 pub fn push(root: &Path, chain_url: &str, drone_key_hex: &str) -> Result<String, String> {
@@ -203,6 +206,7 @@ pub fn push(root: &Path, chain_url: &str, drone_key_hex: &str) -> Result<String,
     Ok(head)
 }
 
+/// Info: (20261219 - Luphia)
 /// Rebirth: recreates `<root>/drone` from the drone's genome repository, with the drone key and
 /// the genome key. Returns the head commit.
 pub fn clone(
@@ -234,6 +238,7 @@ pub fn clone(
     Ok(head)
 }
 
+/// Info: (20261219 - Luphia)
 /// Development chains: the platform (public development key) registers the seed's tree, so drones
 /// can create their genome repositories. Repeatable.
 pub fn register_dev_seed(chain_url: &str, scratch: &Path) -> Result<(), String> {
@@ -258,6 +263,7 @@ pub fn register_dev_seed(chain_url: &str, scratch: &Path) -> Result<(), String> 
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// Escrows the genome key 2-of-3 with the platform and two beacon-drawn holders (CHAIN.md §4.5):
 /// each share is encrypted to its holder. Uses the beacon of the latest epoch that has one (the
 /// current one, else the one before). Returns the epoch used.

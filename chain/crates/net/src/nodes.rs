@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Node census: which BorgChain nodes are online, the software they run, and a public address to
 //! locate them by (the explorer turns it into a country).
 //!
@@ -18,42 +19,43 @@ use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, net::IpAddr, sync::Arc, time::Duration};
 
-/// How often a node announces itself.
+/// Info: (20261219 - Luphia) How often a node announces itself.
 pub const HEARTBEAT: Duration = Duration::from_secs(10 * 60);
-/// A node not heard from for this long is no longer counted.
+/// Info: (20261219 - Luphia) A node not heard from for this long is no longer counted.
 pub const EXPIRY: Duration = Duration::from_secs(35 * 60);
-/// Largest number of nodes remembered (oldest dropped first).
+/// Info: (20261219 - Luphia) Largest number of nodes remembered (oldest dropped first).
 pub const MAX_NODES: usize = 10_000;
-/// Heartbeats older or newer than this (by their own clock) are ignored.
+/// Info: (20261219 - Luphia) Heartbeats older or newer than this (by their own clock) are ignored.
 pub const MAX_SKEW_SECS: u64 = 15 * 60;
-/// Largest heartbeat accepted.
+/// Info: (20261219 - Luphia) Largest heartbeat accepted.
 pub const MAX_INFO_BYTES: usize = 2048;
-/// Heartbeats accepted per author per this period (more are ignored).
+/// Info: (20261219 - Luphia) Heartbeats accepted per author per this period (more are ignored).
 pub const MIN_INTERVAL: Duration = Duration::from_secs(120);
 
-/// A node's heartbeat.
+/// Info: (20261219 - Luphia) A node's heartbeat.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NodeInfo {
-    /// Format version (1).
+    /// Info: (20261219 - Luphia) Format version (1).
     pub v: u8,
+    /// Info: (20261219 - Luphia)
     /// The author's peer id (must match the gossip author; keeps identical heartbeats of two
     /// nodes from sharing a message id).
     pub peer: serde_bytes::ByteBuf,
-    /// Software, e.g. `borgchain/v0.1.0-c01aee5`.
+    /// Info: (20261219 - Luphia) Software, e.g. `borgchain/v0.1.0-c01aee5`.
     pub agent: String,
-    /// Public addresses (multiaddr bytes), at most 8.
+    /// Info: (20261219 - Luphia) Public addresses (multiaddr bytes), at most 8.
     pub addrs: Vec<serde_bytes::ByteBuf>,
-    /// Unix seconds when sent.
+    /// Info: (20261219 - Luphia) Unix seconds when sent.
     pub at: u64,
 }
 
 impl NodeInfo {
-    /// DAG-CBOR encoding.
+    /// Info: (20261219 - Luphia) DAG-CBOR encoding.
     pub fn encode(&self) -> Vec<u8> {
         serde_ipld_dagcbor::to_vec(self).expect("node info encodes")
     }
 
-    /// Decodes and bounds-checks a heartbeat.
+    /// Info: (20261219 - Luphia) Decodes and bounds-checks a heartbeat.
     pub fn decode(b: &[u8]) -> Option<Self> {
         if b.len() > MAX_INFO_BYTES {
             return None;
@@ -63,20 +65,20 @@ impl NodeInfo {
     }
 }
 
-/// What the census knows about one node.
+/// Info: (20261219 - Luphia) What the census knows about one node.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NodeRecord {
-    /// Peer id.
+    /// Info: (20261219 - Luphia) Peer id.
     pub peer: PeerId,
-    /// Software, e.g. `borgchain/v0.1.0-c01aee5` (first word of the identify agent string).
+    /// Info: (20261219 - Luphia) Software, e.g. `borgchain/v0.1.0-c01aee5` (first word of the identify agent string).
     pub version: String,
-    /// Public IP addresses, best first (seen by this node before claimed by the node).
+    /// Info: (20261219 - Luphia) Public IP addresses, best first (seen by this node before claimed by the node).
     pub ips: Vec<IpAddr>,
-    /// Unix seconds when last heard from.
+    /// Info: (20261219 - Luphia) Unix seconds when last heard from.
     pub seen: u64,
-    /// Connected to this node.
+    /// Info: (20261219 - Luphia) Connected to this node.
     pub direct: bool,
-    /// This node itself.
+    /// Info: (20261219 - Luphia) This node itself.
     pub local: bool,
 }
 
@@ -86,7 +88,7 @@ struct Inner {
     accepted: HashMap<PeerId, std::time::Instant>,
 }
 
-/// Shared census, read by the explorer.
+/// Info: (20261219 - Luphia) Shared census, read by the explorer.
 #[derive(Debug, Clone, Default)]
 pub struct NodeBook(Arc<Mutex<Inner>>);
 
@@ -97,12 +99,12 @@ pub(crate) fn now_secs() -> u64 {
         .unwrap_or(0)
 }
 
-/// Software name in an identify agent string (`borgchain/v0.1.0-abc fork/…` → its first word).
+/// Info: (20261219 - Luphia) Software name in an identify agent string (`borgchain/v0.1.0-abc fork/…` → its first word).
 pub fn version_of(agent: &str) -> String {
     agent.split_whitespace().next().unwrap_or("").chars().take(64).collect()
 }
 
-/// The IP of an address when it is a public one (not a relay circuit).
+/// Info: (20261219 - Luphia) The IP of an address when it is a public one (not a relay circuit).
 pub fn public_ip(a: &Multiaddr) -> Option<IpAddr> {
     if a.iter().any(|p| matches!(p, Protocol::P2pCircuit)) {
         return None;
@@ -115,7 +117,7 @@ pub fn public_ip(a: &Multiaddr) -> Option<IpAddr> {
     is_public(&ip).then_some(ip)
 }
 
-/// Globally routable unicast address.
+/// Info: (20261219 - Luphia) Globally routable unicast address.
 pub fn is_public(ip: &IpAddr) -> bool {
     match ip {
         IpAddr::V4(ip) => {
@@ -167,7 +169,7 @@ impl NodeBook {
         inner.nodes.insert(rec.peer, rec);
     }
 
-    /// A connected peer identified itself. `conn_ip`: the public IP of our connection to it.
+    /// Info: (20261219 - Luphia) A connected peer identified itself. `conn_ip`: the public IP of our connection to it.
     pub fn observe_peer(
         &self,
         peer: PeerId,
@@ -191,14 +193,14 @@ impl NodeBook {
         self.put(&mut inner, rec);
     }
 
-    /// A connected peer is gone (it stays counted until it expires).
+    /// Info: (20261219 - Luphia) A connected peer is gone (it stays counted until it expires).
     pub fn disconnected(&self, peer: &PeerId) {
         if let Some(r) = self.0.lock().nodes.get_mut(peer) {
             r.direct = false;
         }
     }
 
-    /// A heartbeat signed by `author`. Returns whether it was accepted (and should be relayed).
+    /// Info: (20261219 - Luphia) A heartbeat signed by `author`. Returns whether it was accepted (and should be relayed).
     pub fn heartbeat(&self, author: PeerId, info: &NodeInfo) -> bool {
         let now = now_secs();
         if info.at.abs_diff(now) > MAX_SKEW_SECS || info.peer.as_slice() != author.to_bytes() {
@@ -233,7 +235,7 @@ impl NodeBook {
         true
     }
 
-    /// This node's own entry.
+    /// Info: (20261219 - Luphia) This node's own entry.
     pub fn set_local(&self, peer: PeerId, agent: &str, addrs: &[Multiaddr]) {
         let mut inner = self.0.lock();
         let ips: Vec<IpAddr> = addrs.iter().filter_map(public_ip).collect();
@@ -248,7 +250,7 @@ impl NodeBook {
         self.put(&mut inner, rec);
     }
 
-    /// Nodes heard from within [`EXPIRY`] (expired ones are dropped).
+    /// Info: (20261219 - Luphia) Nodes heard from within [`EXPIRY`] (expired ones are dropped).
     pub fn nodes(&self) -> Vec<NodeRecord> {
         let cutoff = now_secs().saturating_sub(EXPIRY.as_secs());
         let mut inner = self.0.lock();
@@ -299,7 +301,7 @@ mod tests {
             addrs: vec![serde_bytes::ByteBuf::from(ma(&format!("/ip4/{ip}/tcp/8017")).to_vec())],
             at: now_secs(),
         };
-        // Reached over loopback: the heartbeat supplies the public address.
+        // Info: (20261219 - Luphia) Reached over loopback: the heartbeat supplies the public address.
         assert!(book.heartbeat(a, &info("8.8.8.8")));
         assert!(!book.heartbeat(a, &info("9.9.9.9")), "too soon");
         let mut ib = info("1.1.1.1");
@@ -316,7 +318,7 @@ mod tests {
         let ra = n.iter().find(|r| r.peer == a).unwrap();
         assert_eq!((ra.version.as_str(), ra.direct), ("borgchain/v0.1.0-abc", true));
         assert_eq!(ra.ips, vec!["8.8.8.8".parse::<IpAddr>().unwrap()]);
-        // A seen address comes before a claimed one.
+        // Info: (20261219 - Luphia) A seen address comes before a claimed one.
         book.observe_peer(b, "borgchain/v0.1.0-abc", Some("5.5.5.5".parse().unwrap()), &[]);
         let rb = book.nodes().into_iter().find(|r| r.peer == b).unwrap();
         assert_eq!(rb.ips[0], "5.5.5.5".parse::<IpAddr>().unwrap());

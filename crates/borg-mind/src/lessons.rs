@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 教訓的路由與自動升級（PLAN §9「教訓結構化」「自動升級」、§9.7 單一失敗管線）。
 //!
 //! - **路由**：正式的經驗依強度分流，**能強制的就不寫文字**：條文的修改建議 → 平台；工具的自我測試或
@@ -12,26 +13,26 @@
 
 use std::collections::BTreeMap;
 
-/// 自動升級的視窗與次數。
+/// Info: (20261219 - Luphia) 自動升級的視窗與次數。
 pub const ESCALATE_WINDOW_SECS: u64 = 30 * 86_400;
 pub const ESCALATE_COUNT: usize = 3;
-/// 提案超過幾天還沒處理，算「記錄了但沒落實」。
+/// Info: (20261219 - Luphia) 提案超過幾天還沒處理，算「記錄了但沒落實」。
 pub const PROPOSAL_STALE_SECS: u64 = 7 * 86_400;
 
-/// 教訓或升級的去處。
+/// Info: (20261219 - Luphia) 教訓或升級的去處。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Route {
-    /// 機器判定條文的修改建議，交給平台（drone 不能改條文）。
+    /// Info: (20261219 - Luphia) 機器判定條文的修改建議，交給平台（drone 不能改條文）。
     Directive,
-    /// 工具的自我測試或執行期檢查；`None` 是建議做一個新工具。
+    /// Info: (20261219 - Luphia) 工具的自我測試或執行期檢查；`None` 是建議做一個新工具。
     Tool(Option<String>),
-    /// playbook 的步驟。
+    /// Info: (20261219 - Luphia) playbook 的步驟。
     Playbook(String),
-    /// 需要判斷的：寫進 `knowledge/`，附失敗範例。
+    /// Info: (20261219 - Luphia) 需要判斷的：寫進 `knowledge/`，附失敗範例。
     Knowledge,
-    /// 模型錯誤登錄簿（§9.7.3）。
+    /// Info: (20261219 - Luphia) 模型錯誤登錄簿（§9.7.3）。
     ModelErrata,
-    /// 環境的問題：只記錄。
+    /// Info: (20261219 - Luphia) 環境的問題：只記錄。
     RecordOnly,
 }
 
@@ -48,12 +49,12 @@ impl Route {
         }
     }
 
-    /// 機制（可以強制）而不是文字。
+    /// Info: (20261219 - Luphia) 機制（可以強制）而不是文字。
     pub fn is_mechanism(&self) -> bool {
         matches!(self, Route::Directive | Route::Tool(_) | Route::Playbook(_))
     }
 
-    /// 中文說明。
+    /// Info: (20261219 - Luphia) 中文說明。
     pub fn describe(&self) -> String {
         match self {
             Route::Directive => "條文修改建議（交平台）".into(),
@@ -67,17 +68,17 @@ impl Route {
     }
 }
 
-/// 指令、條文相關的字（教訓提到時建議改條文）。
+/// Info: (20261219 - Luphia) 指令、條文相關的字（教訓提到時建議改條文）。
 const DIRECTIVE_WORDS: &[&str] = &["條文", "指令不允許", "被指令", "違反指令", "directive"];
 
-/// 從文字裡找 `tool <名稱>`。
+/// Info: (20261219 - Luphia) 從文字裡找 `tool <名稱>`。
 pub fn tool_in(text: &str) -> Option<String> {
     crate::context::tools_used(std::iter::once(text), 1)
         .into_iter()
         .next()
 }
 
-/// 正式經驗的路由（依強度）。
+/// Info: (20261219 - Luphia) 正式經驗的路由（依強度）。
 pub fn route_lesson(text: &str, scope: &str, refs: &[String]) -> Route {
     let lower = text.to_lowercase();
     if DIRECTIVE_WORDS.iter().any(|w| lower.contains(w)) {
@@ -95,7 +96,7 @@ pub fn route_lesson(text: &str, scope: &str, refs: &[String]) -> Route {
     Route::Knowledge
 }
 
-/// 升級的去處：依歸因的層級。
+/// Info: (20261219 - Luphia) 升級的去處：依歸因的層級。
 pub fn route_escalation(layer: &str, tool: Option<&str>, line: &str) -> Route {
     let lower = line.to_lowercase();
     match layer {
@@ -107,7 +108,7 @@ pub fn route_escalation(layer: &str, tool: Option<&str>, line: &str) -> Route {
     }
 }
 
-/// 正規化一行錯誤：小寫、數字 → `#`、含 `/` 的字 → `<path>`、十六進位 → `<hex>`、空白合併；最多 100 字元。
+/// Info: (20261219 - Luphia) 正規化一行錯誤：小寫、數字 → `#`、含 `/` 的字 → `<path>`、十六進位 → `<hex>`、空白合併；最多 100 字元。
 pub fn normalize(line: &str) -> String {
     let words: Vec<String> = line
         .trim()
@@ -138,12 +139,12 @@ pub fn normalize(line: &str) -> String {
     words.join(" ").chars().take(100).collect()
 }
 
-/// 同類錯誤的鍵。
+/// Info: (20261219 - Luphia) 同類錯誤的鍵。
 pub fn key(layer: &str, line: &str) -> String {
     format!("{layer}:{}", normalize(line))
 }
 
-/// 給 knowledge `triggers` 用的正規表示式：錯誤行裡最長一段不含數字與路徑的文字（至少 8 字元）。
+/// Info: (20261219 - Luphia) 給 knowledge `triggers` 用的正規表示式：錯誤行裡最長一段不含數字與路徑的文字（至少 8 字元）。
 pub fn trigger(line: &str) -> Option<String> {
     let mut best = String::new();
     let mut cur = String::new();
@@ -171,17 +172,17 @@ pub fn trigger(line: &str) -> Option<String> {
     })
 }
 
-/// 一次錯誤。
+/// Info: (20261219 - Luphia) 一次錯誤。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Occurrence {
     pub ts: u64,
     pub layer: String,
     pub task: String,
-    /// 證據：事件編號。
+    /// Info: (20261219 - Luphia) 證據：事件編號。
     pub seq: u64,
-    /// 錯誤行（原文）。
+    /// Info: (20261219 - Luphia) 錯誤行（原文）。
     pub line: String,
-    /// 出錯的動作用到的工具。
+    /// Info: (20261219 - Luphia) 出錯的動作用到的工具。
     pub tool: Option<String>,
 }
 
@@ -191,7 +192,7 @@ impl Occurrence {
     }
 }
 
-/// 達到升級門檻的一類錯誤。
+/// Info: (20261219 - Luphia) 達到升級門檻的一類錯誤。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Escalation {
     pub key: String,
@@ -199,11 +200,11 @@ pub struct Escalation {
     pub route: Route,
     pub tasks: Vec<String>,
     pub events: Vec<u64>,
-    /// 最近一次的錯誤行（失敗範例）。
+    /// Info: (20261219 - Luphia) 最近一次的錯誤行（失敗範例）。
     pub example: String,
 }
 
-/// 30 天內出現在 ≥ 3 個任務的同類錯誤（依鍵排序）。
+/// Info: (20261219 - Luphia) 30 天內出現在 ≥ 3 個任務的同類錯誤（依鍵排序）。
 pub fn escalations(occ: &[Occurrence], now: u64) -> Vec<Escalation> {
     let mut by: BTreeMap<String, Vec<&Occurrence>> = BTreeMap::new();
     for o in occ
@@ -232,13 +233,13 @@ pub fn escalations(occ: &[Occurrence], now: u64) -> Vec<Escalation> {
         .collect()
 }
 
-/// 穩定的短 id（鍵的雜湊前 8 個十六進位）。
+/// Info: (20261219 - Luphia) 穩定的短 id（鍵的雜湊前 8 個十六進位）。
 pub fn short_id(key: &str) -> String {
     let h = borg_types::sha256(key.as_bytes());
     h.to_string().chars().take(8).collect()
 }
 
-/// 升級提案（`mind/proposals/<id>.md`）。
+/// Info: (20261219 - Luphia) 升級提案（`mind/proposals/<id>.md`）。
 pub fn proposal_markdown(e: &Escalation, id: &str, now: u64) -> String {
     format!(
         "---\nid: {id}\nkind: escalation\nroute: {}\nkey: {}\nstatus: pending\ncreated: {now}\nevents: {}\n---\n\
@@ -255,7 +256,7 @@ pub fn proposal_markdown(e: &Escalation, id: &str, now: u64) -> String {
     )
 }
 
-/// 教訓的提案（機制類）。
+/// Info: (20261219 - Luphia) 教訓的提案（機制類）。
 pub fn lesson_proposal_markdown(
     id: &str,
     entry: &str,
@@ -273,7 +274,7 @@ pub fn lesson_proposal_markdown(
     )
 }
 
-/// 寫進 knowledge 的教訓頁（附失敗範例）。
+/// Info: (20261219 - Luphia) 寫進 knowledge 的教訓頁（附失敗範例）。
 pub fn knowledge_page(
     title: &str,
     text: &str,
@@ -288,7 +289,7 @@ pub fn knowledge_page(
     )
 }
 
-/// 模型錯誤登錄簿的條目（§9.7.3）。
+/// Info: (20261219 - Luphia) 模型錯誤登錄簿的條目（§9.7.3）。
 pub fn errata_page(id: &str, model: &str, e: &Escalation, now: u64) -> String {
     format!(
         "---\ntitle: 模型的已知錯誤 {id}\nuse_when: 遇到「{}」這類錯誤時\n{}tags: 模型錯誤登錄簿\nmodel: {model}\npattern: {}\nevidence: {}\nstatus: active\nupdated: {now}\n---\n\
@@ -315,7 +316,7 @@ fn join_events(v: &[u64]) -> String {
         .join(", ")
 }
 
-/// 讀提案或頁面的 frontmatter 欄位。
+/// Info: (20261219 - Luphia) 讀提案或頁面的 frontmatter 欄位。
 pub fn field<'a>(md: &'a str, name: &str) -> Option<&'a str> {
     let fm = md.strip_prefix("---\n")?;
     let end = fm.find("\n---")?;
@@ -380,7 +381,7 @@ mod tests {
         let line = |n: u32| format!("[error] exit 1: sed: -i requires an argument (line {n})");
         let mut v = vec![
             occ(1, "t1", 10, "tool", &line(1)),
-            occ(2, "t1", 11, "tool", &line(2)), // 同一個任務只算一次
+            occ(2, "t1", 11, "tool", &line(2)), // Info: (20261219 - Luphia) 同一個任務只算一次
             occ(3 * d, "t2", 20, "tool", &line(3)),
         ];
         assert!(escalations(&v, 4 * d).is_empty());
@@ -389,9 +390,9 @@ mod tests {
         assert_eq!(e.len(), 1);
         assert_eq!(e[0].tasks, vec!["t1", "t2", "t3"]);
         assert_eq!(e[0].route, Route::Tool(None));
-        // 超過 30 天的不算
+        // Info: (20261219 - Luphia) 超過 30 天的不算
         assert!(escalations(&v, 40 * d).is_empty());
-        // 模型與環境
+        // Info: (20261219 - Luphia) 模型與環境
         let m: Vec<_> = (0..3)
             .map(|i| {
                 occ(

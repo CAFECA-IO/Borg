@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! `borgchain storage`: SwarmStorage deals from the command line (ADR 0014). Files are encrypted
 //! with borgchain-vault for the wallet's own vault key (derived from the account key), listed in a
 //! deal index, handed to a node started with `--rpc-storage`, and paid for with `createDeal`.
@@ -13,126 +14,167 @@ use serde_json::{Value, json};
 use std::path::PathBuf;
 
 const RPC: &str = "http://127.0.0.1:8545";
+// Info: (20261219 - Luphia)
 /// Bytes of blocks per `borgchain_hostBlocks` call.
 const HOST_BATCH: usize = 4 << 20;
 
+// Info: (20261219 - Luphia)
 /// Storage commands.
 #[derive(Debug, clap::Subcommand)]
 pub enum StorageCmd {
+    // Info: (20261219 - Luphia)
     /// Encrypt a file for yourself, hand its blocks to your node (started with `--rpc-storage`)
     /// and pay providers to keep it. Keep the node online until the providers have fetched it
     /// (about one epoch).
     Put {
+        // Info: (20261219 - Luphia)
         /// Account key file (pays; its vault key can read the file).
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// File to store.
         file: PathBuf,
+        // Info: (20261219 - Luphia)
         /// Copies (1–16).
         #[arg(long, default_value_t = 3)]
         replicas: u8,
+        // Info: (20261219 - Luphia)
         /// Epochs to keep it (from the current one).
         #[arg(long)]
         epochs: u64,
+        // Info: (20261219 - Luphia)
         /// Price in nanite per GiB per epoch (providers with a higher minimum are not chosen).
         #[arg(long)]
         price: String,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint of your node.
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// Fetch a deal's file and decrypt it with your wallet's vault key.
     Get {
+        // Info: (20261219 - Luphia)
         /// Account key file.
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// Deal id.
         deal: u64,
+        // Info: (20261219 - Luphia)
         /// Output file.
         #[arg(long)]
         out: PathBuf,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint of a node started with `--rpc-storage`.
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// Offer user storage from a provider id you control (a validator you own, or a storage
     /// provider registered with `wallet storage-register`).
     Offer {
+        // Info: (20261219 - Luphia)
         /// Account key file (the provider's account).
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// Provider id.
         #[arg(long)]
         id: u32,
+        // Info: (20261219 - Luphia)
         /// Capacity in MiB.
         #[arg(long)]
         capacity: u64,
+        // Info: (20261219 - Luphia)
         /// Minimum price in nanite per GiB per epoch.
         #[arg(long)]
         price: String,
+        // Info: (20261219 - Luphia)
         /// Stop taking new deals instead.
         #[arg(long)]
         close: bool,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// Show a deal and its copies.
     Deal {
+        // Info: (20261219 - Luphia)
         /// Deal id.
         deal: u64,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// Pay a deal's copies for their finished epochs (anyone may do it), or close it after its
     /// end (paying and refunding the rest).
     Settle {
+        // Info: (20261219 - Luphia)
         /// Account key file (pays the gas).
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// Deal id.
         deal: u64,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// Keep a deal longer (paying now).
     Extend {
+        // Info: (20261219 - Luphia)
         /// Account key file (the deal's owner).
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// Deal id.
         deal: u64,
+        // Info: (20261219 - Luphia)
         /// Extra epochs.
         #[arg(long)]
         epochs: u64,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// End a deal after the current epoch; the rest is refunded when it is closed.
     Cancel {
+        // Info: (20261219 - Luphia)
         /// Account key file (the deal's owner).
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// Deal id.
         deal: u64,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// Withdraw your SwarmStorage balance (payments and refunds).
     Withdraw {
+        // Info: (20261219 - Luphia)
         /// Account key file.
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
 }
 
+// Info: (20261219 - Luphia)
 /// The account's vault key pair (X25519), derived from its private key.
 pub fn vault_key(s: &PrivateKeySigner) -> (borgchain_vault::SecretKey, borgchain_vault::PublicKey) {
     let ikm = keccak256([b"borgchain/vault-key/v1".as_slice(), s.to_bytes().as_slice()].concat());
@@ -153,12 +195,14 @@ fn to_ipld(c: &borgchain_vault::Cid) -> Cid {
     Cid::try_from(c.to_bytes().as_slice()).expect("vault CIDs are raw sha2-256 CIDv1")
 }
 
+// Info: (20261219 - Luphia)
 /// Per-copy cost of one epoch: `ceil(price * MiB / 1024)`.
 pub fn per_epoch(price: U256, size: u64) -> U256 {
     let mib = U256::from(size.div_ceil(1 << 20));
     (price * mib + U256::from(1023)) / U256::from(1024)
 }
 
+// Info: (20261219 - Luphia)
 /// Runs a storage command.
 pub fn run(cmd: StorageCmd) -> Result<()> {
     match cmd {
@@ -187,7 +231,7 @@ pub fn run(cmd: StorageCmd) -> Result<()> {
                 borgchain_ipld::deal::deal_index(&sizes, Some(to_ipld(&sealed.envelope.cid)));
             let size = idx.size + index_blocks.iter().map(|(_, b)| b.len() as u64).sum::<u64>();
             listed.extend(index_blocks);
-            // Hand the blocks to the node in batches.
+            // Info: (20261219 - Luphia) Hand the blocks to the node in batches.
             let mut batch: Vec<Value> = Vec::new();
             let mut bytes = 0;
             let n = listed.len();
@@ -348,6 +392,7 @@ pub fn run(cmd: StorageCmd) -> Result<()> {
     Ok(())
 }
 
+// Info: (20261219 - Luphia)
 /// The id of the deal created by transaction `hash` (from its `DealCreated` log).
 fn deal_id(url: &str, hash: B256) -> Result<U256> {
     let topic = keccak256(
@@ -370,12 +415,12 @@ mod tests {
     #[test]
     fn deal_costs_round_up() {
         let nanite = U256::from(10u128.pow(18));
-        // 3 MiB at 1 nanite/GiB: 3/1024 nanite, rounded up to the wei.
+        // Info: (20261219 - Luphia) 3 MiB at 1 nanite/GiB: 3/1024 nanite, rounded up to the wei.
         assert_eq!(
             per_epoch(nanite, 3 << 20),
             (nanite * U256::from(3) + U256::from(1023)) / U256::from(1024)
         );
-        // 1 byte bills as 1 MiB.
+        // Info: (20261219 - Luphia) 1 byte bills as 1 MiB.
         assert_eq!(per_epoch(nanite, 1), per_epoch(nanite, 1 << 20));
     }
 

@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! `/borg/locutus/1` 的 libp2p 傳輸：TCP ＋ Noise ＋ Yamux，請求與回覆以 CBOR 包裝 JSON 文字
 //! （和 `/borg/rpc/1.0` 相同的做法）。節點金鑰就是 Locutus 或 drone 的帳戶金鑰，Noise 驗證過的節點 ID
 //! 導出送出者地址，所以請求不另外簽章；回覆則由 Locutus 簽章（`proto`）。
@@ -57,11 +58,11 @@ fn now_s() -> u64 {
 
 pub struct Listening {
     pub peer_id: PeerId,
-    /// 監聽的位址（含 `/p2p/<節點 ID>`）。
+    /// Info: (20261219 - Luphia) 監聽的位址（含 `/p2p/<節點 ID>`）。
     pub addrs: Vec<Multiaddr>,
 }
 
-/// 在背景執行緒提供服務。一次處理一個推論（後端通常一張 GPU 一次一個請求），其他請求排隊。
+/// Info: (20261219 - Luphia) 在背景執行緒提供服務。一次處理一個推論（後端通常一張 GPU 一次一個請求），其他請求排隊。
 pub fn serve(
     server: Arc<Mutex<LocutusServer>>,
     key: &Key,
@@ -83,7 +84,7 @@ pub fn serve(
                 }
             };
             rt.block_on(async move {
-                // 推論可能要數分鐘
+                // Info: (20261219 - Luphia) 推論可能要數分鐘
                 let mut sw = match swarm(&kp, Duration::from_secs(600)) {
                     Ok(s) => s,
                     Err(e) => {
@@ -150,7 +151,7 @@ pub fn serve(
     Ok(Listening { peer_id, addrs })
 }
 
-/// 送出一個請求（`addr` 必須含 `/p2p/<節點 ID>`）。
+/// Info: (20261219 - Luphia) 送出一個請求（`addr` 必須含 `/p2p/<節點 ID>`）。
 pub fn call(
     key: &Key,
     addr: &Multiaddr,

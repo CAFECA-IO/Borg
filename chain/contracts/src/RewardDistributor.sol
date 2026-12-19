@@ -16,23 +16,24 @@ interface IStakingRewards {
     function validator(uint32 id) external view returns (address, address, uint256, uint8, uint64, bytes memory);
 }
 
-/// @title Circulating supply, participation records and epoch rewards.
-/// @notice New nanite enters in two ways: while blocks are mined, the node credits each block's
+/// @title Info: (20261219 - Luphia) Circulating supply, participation records and epoch rewards.
+/// @notice Info: (20261219 - Luphia) New nanite enters in two ways: while blocks are mined, the node credits each block's
 /// reward to its miner and reports it in `onBlock`; under PoS, the node credits this contract with
 /// the epoch's consensus emission in `settle`, which pays it out by participation (what is not
 /// paid is never issued). Burned base fees and slashed stake leave the supply; there is no cap
 /// (ADR 0012).
 contract RewardDistributor is SystemContract {
-    /// Circulating supply in wei: everything issued minus burned fees and slashed stake.
+    /// Info: (20261219 - Luphia) Circulating supply in wei: everything issued minus burned fees and slashed stake.
     uint256 public supply;
-    /// Votes per committee member per epoch, as 16 packed 16-bit counters per word (512 members).
+    /// Info: (20261219 - Luphia) Votes per committee member per epoch, as 16 packed 16-bit counters per word (512 members).
     mapping(uint64 => uint256[32]) internal votes;
-    /// Claimable rewards per validator id.
+    /// Info: (20261219 - Luphia) Claimable rewards per validator id.
     mapping(uint32 => uint256) public rewards;
+    /// Info: (20261219 - Luphia)
     /// Highest certificate round whose votes were recorded, per epoch (a certificate counts once,
     /// however many blocks carry it).
     mapping(uint64 => uint64) public lastRecordedRound;
-    /// Epochs below this one are settled; later certificates for them are ignored.
+    /// Info: (20261219 - Luphia) Epochs below this one are settled; later certificates for them are ignored.
     uint64 public settledUpTo;
 
     event Settled(uint64 indexed epoch, uint256 emission, uint256 paid);
@@ -42,11 +43,12 @@ contract RewardDistributor is SystemContract {
     error TooManyMembers();
     error TransferFailed();
 
-    /// Genesis: the balances allocated in genesis (dev chains only; zero on mainnet).
+    /// Info: (20261219 - Luphia) Genesis: the balances allocated in genesis (dev chains only; zero on mainnet).
     function initialize(uint256 genesisSupply) external onlyGenesis {
         supply = genesisSupply;
     }
 
+    /// Info: (20261219 - Luphia)
     /// Every block, before its transactions: removes the parent's burned base fee from the supply,
     /// adds the block reward the node credited to a miner (`minted`, zero under PoS) and records
     /// the votes in the block's certificate (`bitmap` indexes the members of `certEpoch`'s
@@ -62,7 +64,7 @@ contract RewardDistributor is SystemContract {
         lastRecordedRound[certEpoch] = certRound;
         uint256[32] storage v = votes[certEpoch];
         for (uint256 w = 0; w * 2 < bitmap.length; w++) {
-            // members 16w .. 16w+15 are bits of bitmap bytes 2w and 2w+1
+            // Info: (20261219 - Luphia) members 16w .. 16w+15 are bits of bitmap bytes 2w and 2w+1
             uint256 bits = uint256(uint8(bitmap[2 * w]));
             if (2 * w + 1 < bitmap.length) bits |= uint256(uint8(bitmap[2 * w + 1])) << 8;
             if (bits == 0) continue;
@@ -74,6 +76,7 @@ contract RewardDistributor is SystemContract {
         }
     }
 
+    /// Info: (20261219 - Luphia)
     /// First block of epoch `epoch + 1`: pays epoch `epoch`'s committee in proportion to votes x
     /// seats out of `emission` (nothing for a mined epoch, which has no committee). The node first
     /// calls `preview` and credits exactly the returned amount to this contract; what is not paid
@@ -91,6 +94,7 @@ contract RewardDistributor is SystemContract {
         emit Settled(epoch, emission, paid);
     }
 
+    /// Info: (20261219 - Luphia)
     /// First block of epoch `epoch + 1`: the storage share of the emission, split equally among
     /// the audit passes of epoch `epoch` (a provider that passed two audits gets two shares). The
     /// node credits exactly `previewStorage` first; nothing is paid without passes.
@@ -106,13 +110,13 @@ contract RewardDistributor is SystemContract {
         emit StorageSettled(epoch, emission, paid);
     }
 
-    /// Amount `settleStorage(epoch, emission)` would pay.
+    /// Info: (20261219 - Luphia) Amount `settleStorage(epoch, emission)` would pay.
     function previewStorage(uint64 epoch, uint256 emission) external view returns (uint256) {
         uint256 n = IHistoryRewards(Sys.HISTORY).passed(epoch).length;
         return n == 0 ? 0 : emission / n * n;
     }
 
-    /// Amount `settle(epoch, emission)` would pay.
+    /// Info: (20261219 - Luphia) Amount `settle(epoch, emission)` would pay.
     function preview(uint64 epoch, uint256 emission) external view returns (uint256 paid) {
         (,, paid) = _shares(epoch, emission);
     }
@@ -140,12 +144,12 @@ contract RewardDistributor is SystemContract {
         }
     }
 
-    /// Sends validator `id`'s rewards to its fee recipient (anyone may trigger).
+    /// Info: (20261219 - Luphia) Sends validator `id`'s rewards to its fee recipient (anyone may trigger).
     function claim(uint32 id) external returns (uint256 amount) {
         amount = rewards[id];
         rewards[id] = 0;
         if (id >= 2 ** 31) {
-            // A storage provider without stake (ADR 0012): SwarmStorage keeps its bond part.
+            // Info: (20261219 - Luphia) A storage provider without stake (ADR 0012): SwarmStorage keeps its bond part.
             emit Claimed(id, Sys.HISTORY, amount);
             IHistoryRewards(Sys.HISTORY).depositEarnings{value: amount}(id);
             return amount;
@@ -156,13 +160,13 @@ contract RewardDistributor is SystemContract {
         if (!ok) revert TransferFailed();
     }
 
-    /// Slashed stake leaves the circulating supply.
+    /// Info: (20261219 - Luphia) Slashed stake leaves the circulating supply.
     function burnSupply(uint256 amount) external {
         if (msg.sender != Sys.STAKING && msg.sender != Sys.HISTORY) revert Unauthorized();
         supply = amount > supply ? 0 : supply - amount;
     }
 
-    /// Votes recorded for member `index` of epoch `epoch`'s committee.
+    /// Info: (20261219 - Luphia) Votes recorded for member `index` of epoch `epoch`'s committee.
     function votesOf(uint64 epoch, uint256 index) external view returns (uint256) {
         return (votes[epoch][index / 16] >> (16 * (index % 16))) & 0xffff;
     }

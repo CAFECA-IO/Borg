@@ -1,17 +1,18 @@
+//! Info: (20261219 - Luphia)
 //! Process-wide counters and gauges, rendered in the Prometheus text format by the node's
 //! `--metrics` endpoint. Plain atomics: incrementing costs one relaxed add, so any crate can
 //! count events on hot paths.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// A named counter or gauge.
+/// Info: (20261219 - Luphia) A named counter or gauge.
 #[derive(Debug)]
 pub struct Metric {
-    /// Prometheus name.
+    /// Info: (20261219 - Luphia) Prometheus name.
     pub name: &'static str,
-    /// Help text.
+    /// Info: (20261219 - Luphia) Help text.
     pub help: &'static str,
-    /// `true` for a gauge (set), `false` for a counter (only increases).
+    /// Info: (20261219 - Luphia) `true` for a gauge (set), `false` for a counter (only increases).
     pub gauge: bool,
     value: AtomicU64,
 }
@@ -25,22 +26,22 @@ impl Metric {
         Self { name, help, gauge: true, value: AtomicU64::new(0) }
     }
 
-    /// Adds one.
+    /// Info: (20261219 - Luphia) Adds one.
     pub fn inc(&self) {
         self.value.fetch_add(1, Ordering::Relaxed);
     }
 
-    /// Adds `n`.
+    /// Info: (20261219 - Luphia) Adds `n`.
     pub fn add(&self, n: u64) {
         self.value.fetch_add(n, Ordering::Relaxed);
     }
 
-    /// Sets a gauge.
+    /// Info: (20261219 - Luphia) Sets a gauge.
     pub fn set(&self, v: u64) {
         self.value.store(v, Ordering::Relaxed);
     }
 
-    /// Current value.
+    /// Info: (20261219 - Luphia) Current value.
     pub fn get(&self) -> u64 {
         self.value.load(Ordering::Relaxed)
     }
@@ -53,7 +54,7 @@ macro_rules! metrics {
             pub static $id: Metric = Metric::$kind(concat!("borgchain_", $name), $help);
         )*
         static ALL: &[&Metric] = &[$(&$id),*];
-        /// Every metric, in declaration order.
+        /// Info: (20261219 - Luphia) Every metric, in declaration order.
         pub fn all() -> &'static [&'static Metric] {
             ALL
         }
@@ -84,7 +85,7 @@ metrics! {
     gauge DOPPELGANGER = "doppelganger", "Validator keys of this node seen signing on another node (those keys stopped signing)";
 }
 
-/// Renders every metric plus `extra` gauges (name, help, value) in the Prometheus text format.
+/// Info: (20261219 - Luphia) Renders every metric plus `extra` gauges (name, help, value) in the Prometheus text format.
 pub fn render(extra: &[(&str, &str, f64)]) -> String {
     let mut out = String::new();
     for m in all() {

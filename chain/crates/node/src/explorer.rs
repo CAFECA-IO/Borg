@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Built-in block explorer (ADR 0010): a read-only JSON API over the node's database and a
 //! single-page web interface (Traditional Chinese and English), both served on the gateway port
 //! when the node runs with `--explorer`.
@@ -19,15 +20,17 @@ use borgchain_txpool::TxPool;
 use serde_json::{Value, json};
 use std::{collections::HashMap, sync::Arc};
 
-/// The web interface (one self-contained file).
+/// Info: (20261219 - Luphia) The web interface (one self-contained file).
 const INDEX_HTML: &str = include_str!("explorer/index.html");
-/// Evidence verification library (issue #1), used by the page and as its hashing Worker.
+/// Info: (20261219 - Luphia) Evidence verification library (issue #1), used by the page and as its hashing Worker.
 const VERIFY_JS: &str = include_str!("explorer/verify.js");
+/// Info: (20261219 - Luphia)
 /// borgchain-vault for the browser (`scripts/build-vault-wasm.sh`): compute jobs are sealed and
 /// opened in the page.
 const VAULT_JS: &str = include_str!("explorer/vault/borgchain_vault.js");
 const VAULT_WASM: &[u8] = include_bytes!("explorer/vault/borgchain_vault_bg.wasm");
 
+/// Info: (20261219 - Luphia)
 /// The page, with the library's URL versioned by its content (`/verify.js?v=<hash>`), so a
 /// cached old library is never used with a new page. Borg patch: public, so the extension can
 /// answer its own page paths (`/borg/…`) with it.
@@ -39,43 +42,45 @@ pub fn index_html() -> &'static str {
     })
 }
 
+/// Info: (20261219 - Luphia)
 /// Borg patch: pages and API routes added by the node that embeds the explorer. Called first with
 /// the chain, the path and the query; `None` falls through to the built-in routes.
 pub type Extension = Box<dyn Fn(&Arc<Chain>, &str, &str) -> Option<Response> + Send + Sync>;
 
 static EXTENSION: std::sync::OnceLock<Extension> = std::sync::OnceLock::new();
 
-/// Borg patch: installs the extension (once, before the explorer starts).
+/// Info: (20261219 - Luphia) Borg patch: installs the extension (once, before the explorer starts).
 pub fn set_extension(f: Extension) {
     let _ = EXTENSION.set(f);
 }
 
+/// Info: (20261219 - Luphia)
 /// Borg patch: called with the chain when the explorer turns its address index on, so the
 /// embedding node can build its own index under the same switch.
 pub type OnIndex = Box<dyn Fn(Arc<Chain>) + Send + Sync>;
 
 static ON_INDEX: std::sync::OnceLock<OnIndex> = std::sync::OnceLock::new();
 
-/// Borg patch: installs the [`OnIndex`] hook (once, before the explorer starts).
+/// Info: (20261219 - Luphia) Borg patch: installs the [`OnIndex`] hook (once, before the explorer starts).
 pub fn set_on_index(f: OnIndex) {
     let _ = ON_INDEX.set(f);
 }
 
-/// Largest page size.
+/// Info: (20261219 - Luphia) Largest page size.
 const MAX_LIMIT: usize = 50;
 
-/// Everything the explorer reads.
+/// Info: (20261219 - Luphia) Everything the explorer reads.
 #[derive(Debug, Clone)]
 pub struct Explorer {
-    /// Chain.
+    /// Info: (20261219 - Luphia) Chain.
     pub chain: Arc<Chain>,
-    /// Pool (pending transactions), if the node has one.
+    /// Info: (20261219 - Luphia) Pool (pending transactions), if the node has one.
     pub pool: Option<Arc<TxPool>>,
-    /// Evidence certificates (ADR 0016), when a `Certificates` contract is configured.
+    /// Info: (20261219 - Luphia) Evidence certificates (ADR 0016), when a `Certificates` contract is configured.
     pub certs: Option<Arc<crate::certificates::Certs>>,
-    /// Block hosting (the node's storage service), for compute jobs posted from the browser.
+    /// Info: (20261219 - Luphia) Block hosting (the node's storage service), for compute jobs posted from the browser.
     pub host: Option<Arc<dyn borgchain_rpc::BlockHost>>,
-    /// The node's network, for the node census (`/api/nodes`).
+    /// Info: (20261219 - Luphia) The node's network, for the node census (`/api/nodes`).
     pub net: Option<borgchain_net::NetHandle>,
 }
 
@@ -104,10 +109,10 @@ fn wei(v: U256) -> String {
     v.to_string()
 }
 
-/// IP-to-country database (`--geoip`).
+/// Info: (20261219 - Luphia) IP-to-country database (`--geoip`).
 static GEOIP: std::sync::OnceLock<crate::geoip::GeoIp> = std::sync::OnceLock::new();
 
-/// Loads the IP-to-country database for the node map.
+/// Info: (20261219 - Luphia) Loads the IP-to-country database for the node map.
 pub fn load_geoip(path: &std::path::Path) -> anyhow::Result<()> {
     let g = crate::geoip::GeoIp::load(path)?;
     tracing::info!(source = %g.source, "IP-to-country database loaded");
@@ -115,9 +120,10 @@ pub fn load_geoip(path: &std::path::Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Names of well-known contracts deployed on this network (`--explorer-labels`).
+/// Info: (20261219 - Luphia) Names of well-known contracts deployed on this network (`--explorer-labels`).
 static LABELS: std::sync::OnceLock<HashMap<Address, String>> = std::sync::OnceLock::new();
 
+/// Info: (20261219 - Luphia)
 /// Loads contract names from a JSON file: either `{ "<address>": "<name>" }` or a deployment
 /// record `{ "contracts": { "<name>": "<address>" } }` (as written by
 /// `scripts/uniswap-v4/deploy.mjs`). Several files can be given; later names win.
@@ -148,7 +154,7 @@ pub fn load_labels(paths: &[std::path::PathBuf]) -> anyhow::Result<usize> {
     Ok(n)
 }
 
-/// Human name of a system contract or a labelled contract.
+/// Info: (20261219 - Luphia) Human name of a system contract or a labelled contract.
 fn label(a: &Address) -> Option<String> {
     let system = match *a {
         STAKING => "StakingManager",
@@ -162,6 +168,7 @@ fn label(a: &Address) -> Option<String> {
     Some(system.to_owned())
 }
 
+/// Info: (20261219 - Luphia)
 /// Method names for well-known selectors that are not decoded further (Uniswap v4, Permit2,
 /// WETH-style wrappers, mintable tokens).
 fn known_method(sel: [u8; 4]) -> Option<&'static str> {
@@ -205,12 +212,12 @@ fn limit(query: &str, default: usize) -> usize {
 }
 
 impl Explorer {
-    /// Answers a request head. `/api/...` is JSON; everything else serves the web interface.
+    /// Info: (20261219 - Luphia) Answers a request head. `/api/...` is JSON; everything else serves the web interface.
     pub fn respond(&self, req: &str, body: &[u8]) -> Option<Response> {
         let method = req.split_whitespace().next().unwrap_or("GET");
         let target = req.split_whitespace().nth(1).unwrap_or("/");
         let (path, query) = target.split_once('?').unwrap_or((target, ""));
-        // Borg patch: the embedding node's own pages and API.
+        // Info: (20261219 - Luphia) Borg patch: the embedding node's own pages and API.
         if method == "GET"
             && let Some(r) = EXTENSION.get().and_then(|f| f(&self.chain, path, query))
         {
@@ -328,7 +335,7 @@ impl Explorer {
         let stats = self.view(r, STAKING, IStakingManager::stakerStatsCall {})?;
         let supply = self.view(r, REWARDS, IRewardDistributor::supplyCall {})?;
         let validators = self.view(r, STAKING, IStakingManager::countCall {})?;
-        // Hashrate from the work of the last 60 blocks and the time they took.
+        // Info: (20261219 - Luphia) Hashrate from the work of the last 60 blocks and the time they took.
         let mut hashrate = 0f64;
         let mut block_time = 0f64;
         if head.number > 1 {
@@ -420,6 +427,7 @@ impl Explorer {
         Ok(json!({ "txs": out }))
     }
 
+    /// Info: (20261219 - Luphia)
     /// A block as raw consensus bytes, for verifying in the browser without trusting this node:
     /// the header RLP (its keccak is the block hash), and every transaction and receipt in
     /// EIP-2718 encoding (their tries give `transactionsRoot` and `receiptsRoot`).
@@ -442,7 +450,7 @@ impl Explorer {
         }))
     }
 
-    /// Latest head as raw header bytes (for state proofs and calls made against it).
+    /// Info: (20261219 - Luphia) Latest head as raw header bytes (for state proofs and calls made against it).
     fn head_raw(&self, r: &Tx<'_, RO>) -> Result<(Header, Value), (u16, String)> {
         let h = self.head(r)?;
         let v = json!({
@@ -455,6 +463,7 @@ impl Explorer {
         Ok((h, v))
     }
 
+    /// Info: (20261219 - Luphia)
     /// EIP-1186 proof of an account and storage slots (`?slots=0x..,0x..`) in the latest state,
     /// with the head header they verify against. Only the latest state has proofs.
     fn proof(&self, r: &Tx<'_, RO>, a: &str, query: &str) -> ApiResult {
@@ -472,6 +481,7 @@ impl Explorer {
         Ok(json!({ "block": block, "proof": proof }))
     }
 
+    /// Info: (20261219 - Luphia)
     /// Read-only call (`?to=0x..&data=0x..`) against the latest state; returns the output and the
     /// block it ran on. The output is only as trustworthy as this node.
     fn call(&self, r: &Tx<'_, RO>, query: &str) -> ApiResult {
@@ -648,7 +658,7 @@ impl Explorer {
                 .and_then(|v| v.get(e.index as usize).cloned())
             {
                 s["success"] = json!(rc.status());
-                // Token transfers this address took part in.
+                // Info: (20261219 - Luphia) Token transfers this address took part in.
                 let transfers: Vec<Value> = rc
                     .logs()
                     .iter()
@@ -661,7 +671,7 @@ impl Explorer {
             }
             txs.push(s);
         }
-        // Validators this address owns (scan; the testnet has few).
+        // Info: (20261219 - Luphia) Validators this address owns (scan; the testnet has few).
         let count = self.view(r, STAKING, IStakingManager::countCall {})?;
         let mut owned = Vec::new();
         for id in 1..=count.min(2000) {
@@ -861,6 +871,7 @@ fn status_name(s: u8) -> &'static str {
         .unwrap_or("unknown")
 }
 
+/// Info: (20261219 - Luphia)
 /// Audit task kind (ADR 0014): "history" (target = epoch, height = block) or "deal" (target =
 /// deal id, height = block index in the deal).
 fn task_kind(kinds: &[u8], task: usize) -> &'static str {
@@ -935,7 +946,7 @@ fn tx_detail(tx: &TxEnvelope, sender: Address, receipt: Option<&ReceiptEnvelope>
     })
 }
 
-/// A token `Transfer` log, decoded.
+/// Info: (20261219 - Luphia) A token `Transfer` log, decoded.
 fn transfer_of(l: &alloy_primitives::Log) -> Option<Value> {
     let t = l.topics();
     if t.len() == 3 && t[0] == borgchain_store::addr_index::TRANSFER_TOPIC {
@@ -964,6 +975,7 @@ fn transfer_of(l: &alloy_primitives::Log) -> Option<Value> {
     None
 }
 
+/// Info: (20261219 - Luphia)
 /// Decodes calls to the system contracts and common token calls into a method name and named
 /// parameters.
 fn decode_call(to: Option<Address>, input: &Bytes) -> Option<Value> {
@@ -1021,7 +1033,7 @@ fn decode_call(to: Option<Address>, input: &Bytes) -> Option<Value> {
         let c = IConsensusRegistry::submitEvidenceCall::abi_decode(input).ok()?;
         return out("submitEvidence", p(vec![("id", json!(c.id))]));
     }
-    // ERC-20: transfer, approve, transferFrom.
+    // Info: (20261219 - Luphia) ERC-20: transfer, approve, transferFrom.
     let word = |i: usize| input.get(4 + 32 * i..4 + 32 * (i + 1));
     let addr = |i: usize| word(i).map(|w| Address::from_slice(&w[12..]));
     let amount = |i: usize| word(i).map(|w| U256::from_be_slice(w).to_string());
@@ -1047,6 +1059,7 @@ fn decode_call(to: Option<Address>, input: &Bytes) -> Option<Value> {
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// A page of the single-page interface (`/blocks`, `/block/12`, `/tx/0x…`, …): the browser asks
 /// for it on a reload or a shared link, and the page's script routes on the path.
 fn is_page(path: &str) -> bool {
@@ -1065,7 +1078,7 @@ fn is_page(path: &str) -> bool {
         }
 }
 
-/// Serves the explorer (and the IPFS gateway behind it) on `addr`.
+/// Info: (20261219 - Luphia) Serves the explorer (and the IPFS gateway behind it) on `addr`.
 pub async fn start(
     addr: std::net::SocketAddr,
     explorer: Explorer,
@@ -1083,7 +1096,7 @@ pub async fn start(
     Ok(bound)
 }
 
-/// Turns on the address index and fills it for older blocks in the background, newest first.
+/// Info: (20261219 - Luphia) Turns on the address index and fills it for older blocks in the background, newest first.
 pub fn spawn_address_index(chain: Arc<Chain>) -> anyhow::Result<()> {
     {
         let w = chain.store().writer()?;
@@ -1091,7 +1104,7 @@ pub fn spawn_address_index(chain: Arc<Chain>) -> anyhow::Result<()> {
         w.commit()?;
         tracing::info!(from, "address index enabled; indexing older blocks in the background");
     }
-    // Borg patch: the embedding node's index follows the same switch.
+    // Info: (20261219 - Luphia) Borg patch: the embedding node's index follows the same switch.
     if let Some(f) = ON_INDEX.get() {
         f(chain.clone());
     }
@@ -1119,6 +1132,7 @@ pub fn spawn_address_index(chain: Arc<Chain>) -> anyhow::Result<()> {
 }
 
 impl Explorer {
+    /// Info: (20261219 - Luphia)
     /// `GET /api/nodes`: nodes online (this one, its peers and those whose heartbeats arrived),
     /// counted by version and by country. Addresses are not published, only countries.
     pub(crate) fn nodes_census(&self) -> Value {
@@ -1217,12 +1231,12 @@ mod tests {
         assert_eq!(v["kind"], "block");
         let (_, v) = get(&ex, &format!("/api/search?q={}", STAKING));
         assert_eq!(v["kind"], "address");
-        // Raw block: the header RLP hashes to the block hash; receipts give receiptsRoot.
+        // Info: (20261219 - Luphia) Raw block: the header RLP hashes to the block hash; receipts give receiptsRoot.
         let (s, v) = get(&ex, "/api/raw/block/0");
         assert_eq!(s, 200);
         let hdr: Bytes = serde_json::from_value(v["header"].clone()).unwrap();
         assert_eq!(json!(alloy_primitives::keccak256(&hdr)), v["hash"]);
-        // State proof of a system contract verifies against the head's stateRoot.
+        // Info: (20261219 - Luphia) State proof of a system contract verifies against the head's stateRoot.
         let (s, v) = get(&ex, &format!("/api/proof/{STAKING}?slots=0x{}", "00".repeat(32)));
         assert_eq!(s, 200, "{v}");
         let hdr: Bytes = serde_json::from_value(v["block"]["header"].clone()).unwrap();
@@ -1243,7 +1257,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(get(&ex, "/api/proof/0x01?slots=zz").0, 400);
-        // Read-only call: StakingManager.count() is the 7 genesis validators.
+        // Info: (20261219 - Luphia) Read-only call: StakingManager.count() is the 7 genesis validators.
         let data = Bytes::from(IStakingManager::countCall {}.abi_encode());
         let (s, v) = get(&ex, &format!("/api/call?to={STAKING}&data={data}"));
         assert_eq!(s, 200, "{v}");
@@ -1320,7 +1334,7 @@ mod tests {
         let c = decode_call(Some(Address::repeat_byte(1)), &t.into()).unwrap();
         assert_eq!(c["method"], "transfer");
         assert_eq!(c["params"][1]["value"], "5");
-        // UniversalRouter.execute(bytes,bytes[],uint256): named, not decoded.
+        // Info: (20261219 - Luphia) UniversalRouter.execute(bytes,bytes[],uint256): named, not decoded.
         let c =
             decode_call(Some(Address::repeat_byte(1)), &Bytes::from(vec![0x35, 0x93, 0x56, 0x4c]))
                 .unwrap();

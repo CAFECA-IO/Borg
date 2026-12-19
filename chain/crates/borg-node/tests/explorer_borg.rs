@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! The explorer's Borg API (`docs/spec/explorer-borg.md` phase 1) on a development chain: the event
 //! index finds registered drones and their owner, the overview counts them, and the drone, owner,
 //! Locutus and economy routes answer from the head state. Phase 2: commissions, owner directives
@@ -33,13 +34,13 @@ fn borg_api_lists_drones_owners_and_events() {
     }
     n.block();
 
-    // Without the index the lists are not available; the single-drone route still answers.
+    // Info: (20261219 - Luphia) Without the index the lists are not available; the single-drone route still answers.
     let (code, _) = get(&n, "/api/borg/drones");
     assert_eq!(code, 503);
     let (code, d) = get(&n, &format!("/api/borg/drone/{}", drones[0].address()));
     assert_eq!((code, d["status"].as_u64(), d["indexed"].as_bool()), (200, Some(2), Some(false)));
 
-    // The explorer turns the index on with its address index; wait for it to catch up.
+    // Info: (20261219 - Luphia) The explorer turns the index on with its address index; wait for it to catch up.
     borg_node::index::start(n.chain.clone());
     let idx = borg_node::index::get().unwrap();
     for _ in 0..200 {
@@ -66,7 +67,7 @@ fn borg_api_lists_drones_owners_and_events() {
     let (code, o) = get(&n, &format!("/api/borg/owner/{}", owner.address()));
     assert_eq!(code, 200);
     assert_eq!((o["ownerId"].as_u64(), o["drones"].as_array().unwrap().len()), (Some(1), 2));
-    // No channel yet, maturing: the suggestion is the default inference deposit (1 nanite) each.
+    // Info: (20261219 - Luphia) No channel yet, maturing: the suggestion is the default inference deposit (1 nanite) each.
     assert_eq!(o["totals"]["suggested"], (2 * NANITE).to_string());
     let (code, _) = get(&n, &format!("/api/borg/owner/{}", Address::repeat_byte(1)));
     assert_eq!(code, 404);
@@ -86,7 +87,7 @@ fn borg_api_lists_drones_owners_and_events() {
     assert_eq!(code, 200);
     assert_eq!(e["epochs"].as_array().unwrap().len(), 1, "the epoch the index first saw");
 
-    // Phase 2. A commission from one drone to the other, and two versions of an owner directive.
+    // Info: (20261219 - Luphia) Phase 2. A commission from one drone to the other, and two versions of an owner directive.
     let (client, provider) = (&drones[0], &drones[1]);
     for k in [client.address(), owner.address()] {
         n.exec(&platform(), k, nanite(800), vec![], false).unwrap();
@@ -111,7 +112,7 @@ fn borg_api_lists_drones_owners_and_events() {
         };
         assert!(n.proto(&owner, c, false).unwrap(), "owner directive v{v}");
     }
-    // Phase 3: a repo, a push and two claimed units (starter units: no Collective model yet).
+    // Info: (20261219 - Luphia) Phase 3: a repo, a push and two claimed units (starter units: no Collective model yet).
     let dr = provider;
     let create = I::createRepoCall {
         name: "units".into(),
@@ -146,7 +147,7 @@ fn borg_api_lists_drones_owners_and_events() {
         }
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
-    // The index looks the parties up after it applies the events: wait for the provider too.
+    // Info: (20261219 - Luphia) The index looks the parties up after it applies the events: wait for the provider too.
     for _ in 0..100 {
         if get(&n, &format!("/api/borg/commissions?party={}", provider.address())).1["total"] == 1 {
             break;
@@ -229,7 +230,7 @@ fn borg_api_lists_drones_owners_and_events() {
     );
     assert_eq!(get(&n, &format!("/api/borg/search?q={}", B256::repeat_byte(5))).0, 404);
 
-    // The global search lands drones, owners and numbered items on the Borg pages.
+    // Info: (20261219 - Luphia) The global search lands drones, owners and numbered items on the Borg pages.
     let (_, r) = get(&n, &format!("/api/borg/search?q={}", client.address()));
     assert_eq!(r["path"], format!("/borg/drone/{}", client.address()));
     let (_, r) = get(&n, &format!("/api/borg/search?q={}", owner.address()));
@@ -240,7 +241,7 @@ fn borg_api_lists_drones_owners_and_events() {
     assert_eq!(get(&n, &format!("/api/borg/search?q={}", Address::repeat_byte(3))).0, 404);
     assert_eq!(get(&n, "/api/borg/search?q=hello").0, 404);
 
-    // Pages under /borg answer with the explorer's page; the app script is served at /ext.js.
+    // Info: (20261219 - Luphia) Pages under /borg answer with the explorer's page; the app script is served at /ext.js.
     let (code, ctype, body) = borg_node::explorer::respond(&n.chain, "/borg/drones", "").unwrap();
     assert_eq!((code, ctype), (200, "text/html; charset=utf-8"));
     assert!(String::from_utf8_lossy(&body).contains("BORGCHAIN"));

@@ -5,43 +5,43 @@
 import random, math, statistics, argparse, collections
 
 STYLES = {
-    # 名稱: (耐心半衰期天, 最遠看幾天, 長期項上限 nanite)
-    '短視': (30, 30, 20),     # v0.47：耐心下限 30 天（原 14）
+    # Info: (20261219 - Luphia) 名稱: (耐心半衰期天, 最遠看幾天, 長期項上限 nanite)
+    '短視': (30, 30, 20),     # Info: (20261219 - Luphia) v0.47：耐心下限 30 天（原 14）
     '平衡': (60, 90, 144),
     '長遠': (180, 180, 400),
 }
-FEE = 48                 # 每期再生費
-DEATH = -144             # 結算後低於此值死亡
-D = 4                    # 領域數
-DEMAND_SHARE = [0.4, 0.3, 0.2, 0.1]   # 各領域委託比例
-JOBS_PER_BEE = 0.5       # 每天每個 drone 對應的委託數
-DEPOSIT = 0.10           # 保證金比例
-REP_POW = 4              # 委託方對工作紀錄的敏感度
-PRICE_MODE = 'fixed'     # v0.48：'fixed'（種子價格）或 'estimate'（v0.47 的估計）
-# v0.49：三種存量都用固定種子價格（foresight.prices）
-REL_PRICE, REL_CAP = 1 / 9000, 0.2   # 關係：對方過去在我身上每花 1 nanite 值多少 nanite／天；上限 nanite／天
-ABILITY_PRICE = 0.3                  # 能力：通過率每升 1 個百分點 × 該領域需求占比，值多少 nanite／天
-SEED_REP_S, SEED_REP_F = 1.0, 6.0   # 信譽的種子價格：一次成功／失敗對每天收入的影響（nanite／天）。v0.48 校準：讓學習天數比接近估計模式（2.8 對 2.9）
-BURN = 0.02              # 完成時銷毀
-CONTRIB_P = 0.9          # 當天達到貢獻門檻的機率（未達標則淨虧 48）
-# v0.50：drone 透過 Locutus 推論，全部按量付 nanite；身份獎勵另含思考津貼 reward.think
+FEE = 48                 # Info: (20261219 - Luphia) 每期再生費
+DEATH = -144             # Info: (20261219 - Luphia) 結算後低於此值死亡
+D = 4                    # Info: (20261219 - Luphia) 領域數
+DEMAND_SHARE = [0.4, 0.3, 0.2, 0.1]   # Info: (20261219 - Luphia) 各領域委託比例
+JOBS_PER_BEE = 0.5       # Info: (20261219 - Luphia) 每天每個 drone 對應的委託數
+DEPOSIT = 0.10           # Info: (20261219 - Luphia) 保證金比例
+REP_POW = 4              # Info: (20261219 - Luphia) 委託方對工作紀錄的敏感度
+PRICE_MODE = 'fixed'     # Info: (20261219 - Luphia) v0.48：'fixed'（種子價格）或 'estimate'（v0.47 的估計）
+# Info: (20261219 - Luphia) v0.49：三種存量都用固定種子價格（foresight.prices）
+REL_PRICE, REL_CAP = 1 / 9000, 0.2   # Info: (20261219 - Luphia) 關係：對方過去在我身上每花 1 nanite 值多少 nanite／天；上限 nanite／天
+ABILITY_PRICE = 0.3                  # Info: (20261219 - Luphia) 能力：通過率每升 1 個百分點 × 該領域需求占比，值多少 nanite／天
+SEED_REP_S, SEED_REP_F = 1.0, 6.0   # Info: (20261219 - Luphia) 信譽的種子價格：一次成功／失敗對每天收入的影響（nanite／天）。v0.48 校準：讓學習天數比接近估計模式（2.8 對 2.9）
+BURN = 0.02              # Info: (20261219 - Luphia) 完成時銷毀
+CONTRIB_P = 0.9          # Info: (20261219 - Luphia) 當天達到貢獻門檻的機率（未達標則淨虧 48）
+# Info: (20261219 - Luphia) v0.50：drone 透過 Locutus 推論，全部按量付 nanite；身份獎勵另含思考津貼 reward.think
 LOCUTUS = True
-THINK_BASE = 0.5 * FEE       # 假設：例行心跳與完成每日貢獻門檻的推論花費（M0 以實測取代）
-THINK_ALLOW = THINK_BASE / CONTRIB_P   # reward.think = 基本推論花費 ÷ 0.9：連沒達標的日子也算進去，基本貢獻者的期望淨收益為 0
-INFER_JOB = 0.02             # 推論成本預算：執行一件委託的推論花費 ≤ 報酬的 2%（不論成敗）
-LEARN_COST = FEE / 48        # 推論成本預算：刻意學習一天 ≤ 1 nanite（練習題用本機的離線後備模型，只有評估用 Locutus）；順便練習完全不花 nanite
-# v0.53：Locutus 的前綴快取（假設值，M0 實測）：輸入約占推論成本的 80%，其中 60% 是可快取的固定開頭，快取讀取以一般輸入價格的 25% 計
+THINK_BASE = 0.5 * FEE       # Info: (20261219 - Luphia) 假設：例行心跳與完成每日貢獻門檻的推論花費（M0 以實測取代）
+THINK_ALLOW = THINK_BASE / CONTRIB_P   # Info: (20261219 - Luphia) reward.think = 基本推論花費 ÷ 0.9：連沒達標的日子也算進去，基本貢獻者的期望淨收益為 0
+INFER_JOB = 0.02             # Info: (20261219 - Luphia) 推論成本預算：執行一件委託的推論花費 ≤ 報酬的 2%（不論成敗）
+LEARN_COST = FEE / 48        # Info: (20261219 - Luphia) 推論成本預算：刻意學習一天 ≤ 1 nanite（練習題用本機的離線後備模型，只有評估用 Locutus）；順便練習完全不花 nanite
+# Info: (20261219 - Luphia) v0.53：Locutus 的前綴快取（假設值，M0 實測）：輸入約占推論成本的 80%，其中 60% 是可快取的固定開頭，快取讀取以一般輸入價格的 25% 計
 CACHE_INPUT_SHARE, CACHE_PREFIX_SHARE, CACHE_PRICE = 0.8, 0.6, 0.25
 def cache_mult():
     return 1 - CACHE_INPUT_SHARE * CACHE_PREFIX_SHARE * (1 - CACHE_PRICE)
-# v0.54：任務中途發現比預估困難（主 §6.1 任務自檢）。MIDWAY_P 比例的委託在執行中途得到新的成功率 p × U(0.1, 1)；
-# 繼續做要多花 EXTRA_MULT × 推論花費並佔用隔天；放棄視同失敗（保證金沒收、工作紀錄記失敗），但不再花錢、隔天可以接新工作。
-# ABANDON：'finish' 做到底、'fixed' 一律放棄（固定步數上限）、'value' 依 V(繼續) 判斷（成功率估計有 ±20% 的校準誤差）
+# Info: (20261219 - Luphia) v0.54：任務中途發現比預估困難（主 §6.1 任務自檢）。MIDWAY_P 比例的委託在執行中途得到新的成功率 p × U(0.1, 1)；
+# Info: (20261219 - Luphia) 繼續做要多花 EXTRA_MULT × 推論花費並佔用隔天；放棄視同失敗（保證金沒收、工作紀錄記失敗），但不再花錢、隔天可以接新工作。
+# Info: (20261219 - Luphia) ABANDON：'finish' 做到底、'fixed' 一律放棄（固定步數上限）、'value' 依 V(繼續) 判斷（成功率估計有 ±20% 的校準誤差）
 MIDWAY_P, EXTRA_MULT, ABANDON = 0.0, 2.0, 'value'
-REPEAT_P = 0.3           # 回頭客委託的比例
-LEARN_STEP = 0.05        # 刻意學習一天的進步
-LEARN_IDLE = 0.008       # 沒接到委託時順便練習的進步
-SHIFT_DAY = 120          # 這天起市場需求轉向（新領域崛起）
+REPEAT_P = 0.3           # Info: (20261219 - Luphia) 回頭客委託的比例
+LEARN_STEP = 0.05        # Info: (20261219 - Luphia) 刻意學習一天的進步
+LEARN_IDLE = 0.008       # Info: (20261219 - Luphia) 沒接到委託時順便練習的進步
+SHIFT_DAY = 120          # Info: (20261219 - Luphia) 這天起市場需求轉向（新領域崛起）
 SHIFT_SHARE = [0.15, 0.15, 0.3, 0.4]
 
 def F(patience, H):
@@ -53,13 +53,13 @@ class Bee:
         s.style = style
         s.nanite = nanite
         s.skill = [rng.uniform(0.1, 0.5) for _ in range(D)]
-        s.hist = collections.deque(maxlen=60)   # 近 60 件：1 成功 0 失敗（公開工作紀錄）
-        s.rel = {}                              # 客戶 -> 過去在我身上的花費
+        s.hist = collections.deque(maxlen=60)   # Info: (20261219 - Luphia) 近 60 件：1 成功 0 失敗（公開工作紀錄）
+        s.rel = {}                              # Info: (20261219 - Luphia) 客戶 -> 過去在我身上的花費
         s.alive = True
         s.stats = collections.Counter()
-        s.income = 10.0                         # 自己的日收入（指數移動平均）
+        s.income = 10.0                         # Info: (20261219 - Luphia) 自己的日收入（指數移動平均）
         s.today = 0.0
-        s.busy = 0                              # v0.54：繼續做困難任務時佔用的天數
+        s.busy = 0                              # Info: (20261219 - Luphia) v0.54：繼續做困難任務時佔用的天數
 
     def rep(s):
         k = sum(s.hist); n = len(s.hist)
@@ -74,15 +74,15 @@ class Bee:
     def long_term(s, job, p, avg_daily_income):
         pat, H, cap = s.horizon()
         f = F(pat, H)
-        # 信譽的影子價格：依委託方挑人的方式（看 rep^REP_POW）推估一件成敗對日收入的影響
+        # Info: (20261219 - Luphia) 信譽的影子價格：依委託方挑人的方式（看 rep^REP_POW）推估一件成敗對日收入的影響
         if PRICE_MODE == 'fixed':
-            # v0.48：MVP 用 Params 的固定種子價格（foresight.prices），不在 drone 身上估計
+            # Info: (20261219 - Luphia) v0.48：MVP 用 Params 的固定種子價格（foresight.prices），不在 drone 身上估計
             rep_s, rep_f = SEED_REP_S * f, SEED_REP_F * f
         else:
             k = sum(s.hist); n = len(s.hist)
             rep_s = s.income * REP_POW * max(0.0, 1 / (k + 1) - 1 / (n + 3)) * f
             rep_f = s.income * REP_POW / (n + 3) * f
-        # 關係：只看客戶過去實際的花費
+        # Info: (20261219 - Luphia) 關係：只看客戶過去實際的花費
         spent = s.rel.get(job['client'], 0)
         if PRICE_MODE == 'fixed':
             rel = min(spent * REL_PRICE, REL_CAP) * f
@@ -96,7 +96,7 @@ class Bee:
         dp = LEARN_STEP * (1 - s.skill[d])
         jobs_seen = JOBS_PER_BEE * DEMAND_SHARE[d]
         if PRICE_MODE == 'fixed':
-            v = dp * 100 * ABILITY_PRICE * DEMAND_SHARE[d] * F(pat, H)   # 需求占比讀公開的委託統計
+            v = dp * 100 * ABILITY_PRICE * DEMAND_SHARE[d] * F(pat, H)   # Info: (20261219 - Luphia) 需求占比讀公開的委託統計
         else:
             v = dp * jobs_seen * avg_reward * F(pat, H)
         return max(0, min(cap, v))
@@ -120,7 +120,7 @@ def run(styles_init, days=180, seed=0, evolve=False, n=60, mutate=0.1):
         alive = [b for b in bees if b.alive]
         if not alive:
             break
-        # 1. 委託
+        # Info: (20261219 - Luphia) 1. 委託
         jobs = []
         for _ in range(int(JOBS_PER_BEE * len(alive))):
             d = rng.choices(range(D), DEMAND_SHARE)[0]
@@ -128,10 +128,10 @@ def run(styles_init, days=180, seed=0, evolve=False, n=60, mutate=0.1):
             rep_client = rng.random() < REPEAT_P
             c = rng.choice(clients)
             if rep_client:
-                R *= 0.6   # 回頭客的小單，報酬偏低
+                R *= 0.6   # Info: (20261219 - Luphia) 回頭客的小單，報酬偏低
             jobs.append({'d': d, 'R': R, 'client': c})
         avg_daily = statistics.mean(hist_income)
-        # 2. 每個 drone 選要投哪件、或刻意去學習
+        # Info: (20261219 - Luphia) 2. 每個 drone 選要投哪件、或刻意去學習
         bids = collections.defaultdict(list)
         learners = []
         for b in alive:
@@ -150,7 +150,7 @@ def run(styles_init, days=180, seed=0, evolve=False, n=60, mutate=0.1):
                 bids[id(best)].append((b, best))
             else:
                 learners.append(b)
-        # 3. 委託方挑承接者：看公開工作紀錄與過去的關係
+        # Info: (20261219 - Luphia) 3. 委託方挑承接者：看公開工作紀錄與過去的關係
         taken = set()
         income_today = []
         for jid, lst in bids.items():
@@ -198,7 +198,7 @@ def run(styles_init, days=180, seed=0, evolve=False, n=60, mutate=0.1):
                 b.nanite -= DEPOSIT * j['R']
                 b.hist.append(0); b.stats['fail'] += 1
                 b.rel.pop(j['client'], None)
-        # 刻意學習的 drone 進步較多；沒接到委託的也用本機模型順便練習（不花 nanite）
+        # Info: (20261219 - Luphia) 刻意學習的 drone 進步較多；沒接到委託的也用本機模型順便練習（不花 nanite）
         lset = set(id(b) for b in learners)
         for b in alive:
             if id(b) in taken:
@@ -214,7 +214,7 @@ def run(styles_init, days=180, seed=0, evolve=False, n=60, mutate=0.1):
         for b in alive:
             b.income = 0.95 * b.income + 0.05 * b.today
             b.today = 0.0
-        # 4. 結算：再生費與身份獎勵
+        # Info: (20261219 - Luphia) 4. 結算：再生費與身份獎勵
         for b in alive:
             if rng.random() > CONTRIB_P:
                 b.nanite -= FEE
@@ -224,7 +224,7 @@ def run(styles_init, days=180, seed=0, evolve=False, n=60, mutate=0.1):
                 b.nanite -= THINK_BASE
             if b.nanite < DEATH:
                 b.alive = False
-        # 5. 演化：死亡的位置由存活者依存款加權「繁衍」（同化的代理）
+        # Info: (20261219 - Luphia) 5. 演化：死亡的位置由存活者依存款加權「繁衍」（同化的代理）
         if evolve:
             live = [b for b in bees if b.alive]
             dead = [b for b in bees if not b.alive]

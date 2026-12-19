@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! `tool shot`：在沙箱裡以 headless Chromium 截圖（PLAN §6.1「驗收檢查」，v0.59；主人決定 2026-11-23）。
 //!
 //! ```text
@@ -11,7 +12,7 @@
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
-/// 找不到瀏覽器時的結束碼。
+/// Info: (20261219 - Luphia) 找不到瀏覽器時的結束碼。
 pub const NO_BROWSER: i32 = 3;
 
 const NAMES: [&str; 6] = [
@@ -28,7 +29,7 @@ const MAC: [&str; 2] = [
     "/Applications/Chromium.app/Contents/MacOS/Chromium",
 ];
 
-/// 可用的瀏覽器：`BORG_BROWSER`，或 PATH 上的 Chromium／Chrome（macOS 另找 /Applications）。
+/// Info: (20261219 - Luphia) 可用的瀏覽器：`BORG_BROWSER`，或 PATH 上的 Chromium／Chrome（macOS 另找 /Applications）。
 pub fn browser() -> Option<PathBuf> {
     if let Some(p) = std::env::var_os("BORG_BROWSER").map(PathBuf::from) {
         return p.is_file().then_some(p);
@@ -52,7 +53,7 @@ fn inside(rel: &str) -> bool {
             .all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
 }
 
-/// 要開的網址：工作目錄內的檔案（`file://`）或本機網址。
+/// Info: (20261219 - Luphia) 要開的網址：工作目錄內的檔案（`file://`）或本機網址。
 pub fn target_url(target: &str, cwd: &Path) -> Result<String, String> {
     if let Some(rest) = target
         .strip_prefix("http://")
@@ -77,7 +78,7 @@ pub fn target_url(target: &str, cwd: &Path) -> Result<String, String> {
     Ok(format!("file://{}", p.display()))
 }
 
-/// Chromium 記錄的主控台錯誤（`--enable-logging=stderr` 的 `CONSOLE` 行）。
+/// Info: (20261219 - Luphia) Chromium 記錄的主控台錯誤（`--enable-logging=stderr` 的 `CONSOLE` 行）。
 pub fn console_errors(stderr: &str) -> Vec<String> {
     stderr
         .lines()
@@ -110,13 +111,13 @@ fn size(s: Option<&String>) -> Result<(u32, u32), String> {
     }
 }
 
-/// `tool shot` 的進入點（參數不含 `shot`），在目前目錄執行。回傳結束碼。
+/// Info: (20261219 - Luphia) `tool shot` 的進入點（參數不含 `shot`），在目前目錄執行。回傳結束碼。
 pub fn run(args: &[String]) -> Result<i32, String> {
     let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
     run_in(args, &cwd)
 }
 
-/// 在 `cwd` 執行 `tool shot`。
+/// Info: (20261219 - Luphia) 在 `cwd` 執行 `tool shot`。
 pub fn run_in(args: &[String], cwd: &Path) -> Result<i32, String> {
     let (Some(target), Some(out)) = (args.first(), args.get(1)) else {
         return Err(
@@ -218,7 +219,7 @@ mod tests {
         assert!(e[0].starts_with("\"Uncaught ReferenceError"));
     }
 
-    /// 有瀏覽器時實際截一張圖（CI 沒有瀏覽器時略過）。
+    /// Info: (20261219 - Luphia) 有瀏覽器時實際截一張圖（CI 沒有瀏覽器時略過）。
     #[test]
     fn a_page_is_captured_when_a_browser_exists() {
         if browser().is_none() {

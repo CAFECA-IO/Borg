@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Relay (`borgchain_relay`): submits signed actions of accounts that hold no nanite, paying the gas
 //! from the node's relay account. Each accepted action pays the relay a fee out of the work it
 //! enables (ADR 0011: a provider's registration, acceptance and receipt; settling a job past its
@@ -16,12 +17,12 @@ use borgchain_system::{
 };
 use serde_json::json;
 
-/// A relay sending from `signer` through the node's own JSON-RPC at `url`.
+/// Info: (20261219 - Luphia) A relay sending from `signer` through the node's own JSON-RPC at `url`.
 pub struct Relay {
     url: String,
     signer: PrivateKeySigner,
     min_fee: U256,
-    /// One send at a time (nonces).
+    /// Info: (20261219 - Luphia) One send at a time (nonces).
     lock: parking_lot::Mutex<()>,
 }
 
@@ -35,12 +36,12 @@ impl std::fmt::Debug for Relay {
 }
 
 impl Relay {
-    /// A relay paying gas from `signer`, asking at least `min_fee` wei per action.
+    /// Info: (20261219 - Luphia) A relay paying gas from `signer`, asking at least `min_fee` wei per action.
     pub fn new(url: String, signer: PrivateKeySigner, min_fee: U256) -> Self {
         Self { url, signer, min_fee, lock: parking_lot::Mutex::new(()) }
     }
 
-    /// The relay's account.
+    /// Info: (20261219 - Luphia) The relay's account.
     pub fn address(&self) -> Address {
         self.signer.address()
     }
@@ -67,7 +68,7 @@ impl Relay {
         Ok(())
     }
 
-    /// Whether this relay accepts `data` to `to` (without simulating it).
+    /// Info: (20261219 - Luphia) Whether this relay accepts `data` to `to` (without simulating it).
     pub fn check(&self, to: Address, data: &[u8]) -> Result<(), String> {
         let sel: [u8; 4] = data.get(..4).and_then(|s| s.try_into().ok()).ok_or("empty call")?;
         if to == COMPUTE {
@@ -94,7 +95,7 @@ impl Relay {
                     self.fee_ok(U256::from(j.relayFee), "settlement")
                 }
                 IComputeMarket::payoutCall::SELECTOR => {
-                    // Pushing a balance to its owner costs little; refuse empty ones.
+                    // Info: (20261219 - Luphia) Pushing a balance to its owner costs little; refuse empty ones.
                     let c =
                         IComputeMarket::payoutCall::abi_decode(data).map_err(|e| e.to_string())?;
                     let b =
@@ -107,7 +108,7 @@ impl Relay {
         if to == LEASES {
             return match sel {
                 IEnclaveLease::checkpointCall::SELECTOR | IEnclaveLease::activateCall::SELECTOR => {
-                    // Both pay the lease's relay fee to the sender.
+                    // Info: (20261219 - Luphia) Both pay the lease's relay fee to the sender.
                     let id = if sel == IEnclaveLease::checkpointCall::SELECTOR {
                         IEnclaveLease::checkpointCall::abi_decode(data)
                             .map_err(|e| e.to_string())?
@@ -141,6 +142,7 @@ impl borgchain_rpc::CallRelay for Relay {
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// Sends `data` to `to` through the relay at `url` (`borgchain_relay`); returns the transaction hash
 /// and waits for it to be included.
 pub fn through_relay(url: &str, to: Address, data: Vec<u8>) -> anyhow::Result<B256> {

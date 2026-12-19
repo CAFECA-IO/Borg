@@ -15,7 +15,7 @@
   </defs>
   <rect width="960" height="620" rx="16" fill="#ffffff"/>
 
-  <!-- 人與平台 -->
+  <!-- Info: (20261219 - Luphia) 人與平台 -->
   <rect x="24" y="56" width="196" height="96" rx="12" fill="#fff4e0" stroke="#e0a23a"/>
   <text class="t" x="40" y="84">主人</text>
   <text class="s" x="40" y="108">交辦任務、主人指令</text>
@@ -26,7 +26,7 @@
   <text class="s" x="40" y="236">平台指令、憑證發行者</text>
   <text class="s" x="40" y="256">參數與 Collective 模型</text>
 
-  <!-- drone -->
+  <!-- Info: (20261219 - Luphia) drone -->
   <rect x="286" y="40" width="388" height="356" rx="16" fill="#eaf2ff" stroke="#3b6fd8" stroke-width="1.6"/>
   <text class="t" x="304" y="68">drone（droned）</text>
   <text class="s" x="452" y="68">一台機器或一個容器</text>
@@ -55,7 +55,7 @@
   <text class="s" x="500" y="344">工具、playbook</text>
   <text class="s" x="500" y="364">可遺傳、可轉生</text>
 
-  <!-- 右側服務 -->
+  <!-- Info: (20261219 - Luphia) 右側服務 -->
   <rect x="740" y="56" width="196" height="96" rx="12" fill="#e9f8f1" stroke="#2f9e6e"/>
   <text class="t" x="756" y="84">Locutus</text>
   <text class="s" x="756" y="108">推論節點（drone-lm、</text>
@@ -70,7 +70,7 @@
   <text class="s" x="756" y="336">基因組、資料集、交付物</text>
   <text class="s" x="756" y="356">的版本控制（加密）</text>
 
-  <!-- 鏈 -->
+  <!-- Info: (20261219 - Luphia) 鏈 -->
   <rect x="24" y="436" width="912" height="160" rx="16" fill="#f2f0ff" stroke="#6b5bd6" stroke-width="1.6"/>
   <text class="t" x="44" y="466">BorgChain</text>
   <text class="s" x="140" y="466">6 秒一個區塊、HotStuff 最終性；BOLT 是原生代幣（協定在 0x…b046）</text>
@@ -85,7 +85,7 @@
     <rect x="704" y="536" width="212" height="46" rx="9" fill="#fff" stroke="#b3aaf0"/><text x="718" y="564">Vinculum 物件與收錄保證</text>
   </g>
 
-  <!-- 箭頭 -->
+  <!-- Info: (20261219 - Luphia) 箭頭 -->
   <path class="ln" d="M220 104 H284"/><text class="l" x="226" y="96">任務（RPC）</text>
   <path class="ln" d="M122 280 V432"/><text class="l" x="130" y="380">發布指令</text>
   <path class="lb" d="M674 104 H738"/><text class="l" x="684" y="96">推論、付費</text>

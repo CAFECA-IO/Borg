@@ -1,4 +1,4 @@
-//! P2P options shared by the devnet producer and followers.
+//! Info: (20261219 - Luphia) P2P options shared by the devnet producer and followers.
 
 use anyhow::{Context, Result};
 use borgchain_net::{NetConfig, NetEvent, NetHandle};
@@ -10,24 +10,31 @@ use std::{
 };
 use tokio::sync::mpsc;
 
+// Info: (20261219 - Luphia)
 /// P2P options.
 #[derive(Debug, Clone, clap::Args)]
 pub struct P2pArgs {
+    // Info: (20261219 - Luphia)
     /// P2P port (QUIC/UDP and TCP).
     #[arg(long, default_value_t = borgchain_net::DEFAULT_PORT)]
     pub p2p_port: u16,
+    // Info: (20261219 - Luphia)
     /// Listen address for P2P (defaults to all interfaces).
     #[arg(long, default_value = "0.0.0.0")]
     pub p2p_host: String,
+    // Info: (20261219 - Luphia)
     /// Node identity key (ed25519, created if missing). Defaults to `<datadir>/node.key`.
     #[arg(long)]
     pub node_key: Option<PathBuf>,
+    // Info: (20261219 - Luphia)
     /// Peers to connect to at start, e.g. `/ip4/1.2.3.4/udp/8017/quic-v1/p2p/12D3...`.
     #[arg(long)]
     pub bootnode: Vec<Multiaddr>,
+    // Info: (20261219 - Luphia)
     /// Use the built-in mainnet bootstrap nodes (node001–node009.cafeca.io).
     #[arg(long)]
     pub mainnet_bootnodes: bool,
+    // Info: (20261219 - Luphia)
     /// Relay connections for peers behind NAT (circuit relay v2). For nodes with a public
     /// address; nodes behind NAT find relays and use them automatically.
     #[arg(long)]
@@ -35,6 +42,7 @@ pub struct P2pArgs {
 }
 
 impl P2pArgs {
+    // Info: (20261219 - Luphia)
     /// Starts the network for `chain`.
     pub async fn start(
         &self,

@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 唯一的行動管線（PLAN §3.2、§10.5）：
 //!
 //! 1. 指令判定（forbid → judge → allow），記 `DirectiveCheck`；
@@ -12,21 +13,22 @@ use borg_events::{idempotency_key, EventBody, EventLog, LogError};
 use borg_types::{Action, Hash32};
 use std::collections::HashMap;
 
-/// 裁決者的一次意見。
+/// Info: (20261219 - Luphia) 裁決者的一次意見。
 #[derive(Clone, Debug, PartialEq)]
 pub struct Opinion {
-    /// 是否不違反指令。
+    /// Info: (20261219 - Luphia) 是否不違反指令。
     pub allow: bool,
     pub confidence: f64,
     pub reason: String,
 }
 
-/// 裁決者連不上（公開與私有 Locutus 都不可用）：需要裁決的動作延後（離線模型不能當裁決者）。
+/// Info: (20261219 - Luphia) 裁決者連不上（公開與私有 Locutus 都不可用）：需要裁決的動作延後（離線模型不能當裁決者）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct JudgeUnavailable(pub String);
 
-/// 裁決者（由 Kernel 以 Locutus 實作）。
+/// Info: (20261219 - Luphia) 裁決者（由 Kernel 以 Locutus 實作）。
 pub trait Judge {
+    /// Info: (20261219 - Luphia)
     /// `masked` 為真時，送出的內容已遮蔽主人或雇主資料。
     /// `log` 讓裁決者把送進模型的輸入寫進事件日誌（輸入可重建的不變式同樣適用於裁決請求）。
     fn judge(
@@ -38,40 +40,40 @@ pub trait Judge {
     ) -> Result<Opinion, JudgeUnavailable>;
 }
 
-/// 實際執行動作的對象（沙箱、網路、鏈……）。
+/// Info: (20261219 - Luphia) 實際執行動作的對象（沙箱、網路、鏈……）。
 pub trait Provider {
-    /// 對方是否接受冪等鍵（同一個鍵重送只生效一次）。
+    /// Info: (20261219 - Luphia) 對方是否接受冪等鍵（同一個鍵重送只生效一次）。
     fn supports_idempotency(&self) -> bool;
     fn execute(&mut self, action: &Action, key: &Hash32) -> Result<String, String>;
 }
 
-/// 一次判定需要的資訊。
+/// Info: (20261219 - Luphia) 一次判定需要的資訊。
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Situation {
     pub ctx: Context,
-    /// 主人有私有 Locutus。
+    /// Info: (20261219 - Luphia) 主人有私有 Locutus。
     pub has_private_locutus: bool,
-    /// 動作涉及主人或雇主資料。
+    /// Info: (20261219 - Luphia) 動作涉及主人或雇主資料。
     pub involves_private_data: bool,
-    /// 即使指令判定為 allow 也要交裁決者（例如 shell 無法完整解析）。
+    /// Info: (20261219 - Luphia) 即使指令判定為 allow 也要交裁決者（例如 shell 無法完整解析）。
     pub force_judge: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ExecResult {
-    /// 執行完成。`replayed` 表示這是日誌中既有的結果，沒有再送一次。
+    /// Info: (20261219 - Luphia) 執行完成。`replayed` 表示這是日誌中既有的結果，沒有再送一次。
     Done {
         ok: bool,
         detail: String,
         replayed: bool,
     },
-    /// 被指令禁止。
+    /// Info: (20261219 - Luphia) 被指令禁止。
     Forbidden { rule: String },
-    /// 裁決者判定違反指令，或信心不足。
+    /// Info: (20261219 - Luphia) 裁決者判定違反指令，或信心不足。
     Rejected { reason: String },
-    /// 無法確認是否已送達，等主人或雇主確認。
+    /// Info: (20261219 - Luphia) 無法確認是否已送達，等主人或雇主確認。
     NeedsConfirmation { key: Hash32 },
-    /// 需要裁決，但裁決者都連不上：延後執行。
+    /// Info: (20261219 - Luphia) 需要裁決，但裁決者都連不上：延後執行。
     Deferred { reason: String },
 }
 
@@ -118,6 +120,7 @@ impl<'a> Pipeline<'a> {
         )
     }
 
+    /// Info: (20261219 - Luphia)
     /// 執行 `exec` 一次，但先逐一檢驗 `checks`（例如一個 shell 指令拆出的每個指令與重導向目標）。
     /// 任一被禁止就停止；需要裁決的合併成一次裁決（以最高風險為準）。
     #[allow(clippy::too_many_arguments)]
@@ -135,7 +138,7 @@ impl<'a> Pipeline<'a> {
         let exec_hash = exec.normalized_hash();
         let key = idempotency_key(task, step, &exec_hash);
 
-        // 續跑：同一個鍵已經有結果，直接採用。
+        // Info: (20261219 - Luphia) 續跑：同一個鍵已經有結果，直接採用。
         if let Some((ok, detail)) = self.log.outcome_of(&key) {
             return Ok(ExecResult::Done {
                 ok,
@@ -223,14 +226,14 @@ impl<'a> Pipeline<'a> {
                     },
                 )?;
             } else if !provider.supports_idempotency() {
-                // 意圖已寫但沒有結果（前一次在送出途中中斷），對方又不支援冪等鍵。
+                // Info: (20261219 - Luphia) 意圖已寫但沒有結果（前一次在送出途中中斷），對方又不支援冪等鍵。
                 return self.needs_confirmation(ts, task, key);
             }
         }
         self.execute(ts, task, key, exec, provider)
     }
 
-    /// 回傳 `Some(理由)` 表示不允許。
+    /// Info: (20261219 - Luphia) 回傳 `Some(理由)` 表示不允許。
     fn consult(
         &mut self,
         action: &Action,
@@ -302,6 +305,7 @@ impl<'a> Pipeline<'a> {
         Ok(ExecResult::NeedsConfirmation { key })
     }
 
+    /// Info: (20261219 - Luphia)
     /// 續跑：處理所有有意圖、沒有結果的動作。`actions` 以正規化雜湊查回原本的動作。
     /// 找不到原動作的意圖一律標為待確認。
     pub fn resume(
@@ -411,7 +415,7 @@ hosts = ["pypi.org"]
     struct FakeProvider {
         idempotent: bool,
         sent: Vec<Hash32>,
-        /// 送出後模擬當機（回傳前就中斷）。
+        /// Info: (20261219 - Luphia) 送出後模擬當機（回傳前就中斷）。
         crash: bool,
     }
 
@@ -433,7 +437,7 @@ hosts = ["pypi.org"]
             if self.crash {
                 panic!("simulated crash after send");
             }
-            // 冪等的對象：同一個鍵只生效一次
+            // Info: (20261219 - Luphia) 冪等的對象：同一個鍵只生效一次
             if !(self.idempotent && self.sent.contains(key)) {
                 self.sent.push(*key);
             }
@@ -551,7 +555,7 @@ hosts = ["pypi.org"]
             .unwrap();
         assert!(matches!(r, ExecResult::Deferred { .. }));
         assert!(prov.sent.is_empty());
-        // 不需要裁決的動作照常執行
+        // Info: (20261219 - Luphia) 不需要裁決的動作照常執行
         let w = Action::new(ActionClass::WriteWorkdir, "fs.write").with_path("a.md");
         let r = p
             .run(2, "t1", 2, &w, Situation::default(), &mut j, &mut prov)
@@ -684,7 +688,7 @@ hosts = ["pypi.org"]
         }
         assert!(prov.sent.is_empty());
         assert!(log.pending_intents().is_empty());
-        // 模型重試同一步：仍然不會盲目重送
+        // Info: (20261219 - Luphia) 模型重試同一步：仍然不會盲目重送
         let mut j = FixedJudge::new(true, 0.95);
         let mut p = Pipeline::new(&e, &mut log);
         let r = p

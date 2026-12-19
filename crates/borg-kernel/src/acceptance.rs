@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 驗收檢查在 Kernel 的部分（PLAN §6.1「驗收檢查」，v0.59；規則在 `borg_mind::acceptance`；
 //! `docs/decisions/2026-11-23-acceptance-checks.md`）。
 //!
@@ -13,14 +14,14 @@ use borg_mind::acceptance::{self as ac, Item, Record, Revision};
 use borg_mind::ModelAction;
 use std::path::Path;
 
-/// 驗收檢查沒過時 done 的回覆開頭。
+/// Info: (20261219 - Luphia) 驗收檢查沒過時 done 的回覆開頭。
 pub const ACCEPTANCE_FAILED: &str = "驗收檢查沒有通過";
-/// 每項失敗輸出放進觀察的上限（字元）。
+/// Info: (20261219 - Luphia) 每項失敗輸出放進觀察的上限（字元）。
 const OUTPUT_TAIL: usize = 600;
 
-/// 宣告完成時的驗收結果。
+/// Info: (20261219 - Luphia) 宣告完成時的驗收結果。
 pub(crate) enum Gate {
-    /// 沒有 Kernel 保管的清單（關閉，或模型沒寫出可執行的檢查）：照原本的流程。
+    /// Info: (20261219 - Luphia) 沒有 Kernel 保管的清單（關閉，或模型沒寫出可執行的檢查）：照原本的流程。
     Off,
     Passed,
     Failed(String),
@@ -37,11 +38,12 @@ fn tail(s: &str, max: usize) -> String {
 }
 
 impl TaskState {
-    /// Kernel 保管的驗收清單。
+    /// Info: (20261219 - Luphia) Kernel 保管的驗收清單。
     pub fn acceptance(&self) -> Option<Record> {
         self.stages.get(ACCEPTANCE).and_then(|s| Record::decode(s))
     }
 
+    /// Info: (20261219 - Luphia)
     /// 最後一個產生或修改檔案的步驟之後，看 `shot` 的 look 的綜合結論（「通過」「有問題」「無法判斷」）。
     /// 沒有看過時 None。
     pub fn looked_since_output(&self, shot: &str) -> Option<&'static str> {
@@ -55,7 +57,7 @@ impl TaskState {
                         !s.is_error() && !path.ends_with(".png")
                     }
                     Some(ModelAction::Run { .. }) => {
-                        // 產生截圖本身（tool shot）不算改動產出
+                        // Info: (20261219 - Luphia) 產生截圖本身（tool shot）不算改動產出
                         let shooting = s
                             .action
                             .as_deref()
@@ -79,7 +81,7 @@ impl TaskState {
         })
     }
 
-    /// 交付摘要的附註：修改過的驗收清單（主人交辦的任務）、沒有檢查的畫面。
+    /// Info: (20261219 - Luphia) 交付摘要的附註：修改過的驗收清單（主人交辦的任務）、沒有檢查的畫面。
     pub fn acceptance_note(&self) -> String {
         let Some(r) = self.acceptance() else {
             return String::new();
@@ -110,7 +112,7 @@ impl TaskState {
 }
 
 impl Kernel {
-    /// `revise_acceptance`：模型修改驗收清單，要寫正當理由。
+    /// Info: (20261219 - Luphia) `revise_acceptance`：模型修改驗收清單，要寫正當理由。
     pub(crate) fn revise_acceptance(
         &mut self,
         now: u64,
@@ -174,7 +176,7 @@ impl Kernel {
         Ok(())
     }
 
-    /// 宣告完成時：執行驗收清單的檢查。
+    /// Info: (20261219 - Luphia) 宣告完成時：執行驗收清單的檢查。
     pub(crate) fn acceptance_gate(
         &mut self,
         now: u64,
@@ -194,7 +196,7 @@ impl Kernel {
         for (i, it) in r.items.clone().iter().enumerate() {
             let status = match it.verify.as_str() {
                 ac::COMMAND => {
-                    // 每次宣告完成用自己的標籤：產出改過之後要重跑，不能拿到上一次的結果
+                    // Info: (20261219 - Luphia) 每次宣告完成用自己的標籤：產出改過之後要重跑，不能拿到上一次的結果
                     let label = format!("{id}.accept-{}-s{n}", i + 1);
                     match self.rerun_output(now, &label, &it.check, workdir, &genome)? {
                         Some((true, _)) => "pass",
@@ -264,7 +266,7 @@ impl Kernel {
         )))
     }
 
-    /// 給獨立審查的驗收說明：要人判斷的項目，以及 Kernel 已執行的檢查（審查者也判斷檢查有沒有真的驗到）。
+    /// Info: (20261219 - Luphia) 給獨立審查的驗收說明：要人判斷的項目，以及 Kernel 已執行的檢查（審查者也判斷檢查有沒有真的驗到）。
     pub(crate) fn acceptance_review_context(state: &TaskState) -> String {
         let Some(r) = state.acceptance().filter(Record::gated) else {
             return String::new();

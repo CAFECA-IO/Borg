@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 似然稽核（LOCUTUS §6；CHAIN.md §4.11；M5 第 3 步）。
 //!
 //! 照實以登記的模型、確定性設定產生的輸出，幾乎每個 token 都是模型的第一名；以較小的模型冒充或捏造答案時，
@@ -13,35 +14,35 @@
 use crate::proto::{LocutusReply, LocutusRequest};
 use serde::{Deserialize, Serialize};
 
-/// 排名看前幾名。
+/// Info: (20261219 - Luphia) 排名看前幾名。
 pub const TOP_K: u32 = 5;
-/// 判定：相符、不符（與協定 `borg_protocol::locutus::{MATCH, MISMATCH}` 相同）。
+/// Info: (20261219 - Luphia) 判定：相符、不符（與協定 `borg_protocol::locutus::{MATCH, MISMATCH}` 相同）。
 pub const MATCH: u8 = 1;
 pub const MISMATCH: u8 = 2;
-/// 預設的 `locutus.fraud_ratio`（萬分比）。
+/// Info: (20261219 - Luphia) 預設的 `locutus.fraud_ratio`（萬分比）。
 pub const FRAUD_RATIO_BP: u32 = 500;
 
-/// 送稽核的證據。
+/// Info: (20261219 - Luphia) 送稽核的證據。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Evidence {
     pub request: LocutusRequest,
     pub reply: LocutusReply,
 }
 
-/// 稽核結果。
+/// Info: (20261219 - Luphia) 稽核結果。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Verdict {
     pub tokens: usize,
-    /// 不在前 [`TOP_K`] 名的 token 數。
+    /// Info: (20261219 - Luphia) 不在前 [`TOP_K`] 名的 token 數。
     pub outside: usize,
-    /// 第一名的比例。
+    /// Info: (20261219 - Luphia) 第一名的比例。
     pub top1: f64,
     pub ratio: f64,
-    /// [`MATCH`] 或 [`MISMATCH`]。
+    /// Info: (20261219 - Luphia) [`MATCH`] 或 [`MISMATCH`]。
     pub option: u8,
 }
 
-/// 依名次判定。
+/// Info: (20261219 - Luphia) 依名次判定。
 pub fn judge(ranks: &[u32], fraud_ratio_bp: u32) -> Verdict {
     let n = ranks.len();
     let outside = ranks.iter().filter(|r| **r > TOP_K).count();
@@ -64,6 +65,7 @@ pub fn judge(ranks: &[u32], fraud_ratio_bp: u32) -> Verdict {
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// 多份證據合併判定：所有回覆的 token 一起算比例（2026-11-19 實測：單一短回覆的比例變動大，同一個 Locutus
 /// 的多筆稽核合併後，照實與冒充分得開）。
 pub fn combine(vs: &[Verdict], fraud_ratio_bp: u32) -> Verdict {
@@ -81,12 +83,12 @@ pub fn combine(vs: &[Verdict], fraud_ratio_bp: u32) -> Verdict {
     v
 }
 
-/// 計算輸出 token 的名次。
+/// Info: (20261219 - Luphia) 計算輸出 token 的名次。
 pub trait Ranker {
     fn ranks(&mut self, req: &LocutusRequest, output: &str) -> Result<Vec<u32>, String>;
 }
 
-/// 稽核一份證據：簽章、對應的請求、排名、判定。
+/// Info: (20261219 - Luphia) 稽核一份證據：簽章、對應的請求、排名、判定。
 pub fn audit(
     ev: &Evidence,
     accused: &str,
@@ -101,11 +103,11 @@ pub fn audit(
     Ok(judge(&ranks, fraud_ratio_bp))
 }
 
-/// llama.cpp 相容伺服器的排名（`base_url` 不含 `/v1`，例如 `http://127.0.0.1:8080`）。
+/// Info: (20261219 - Luphia) llama.cpp 相容伺服器的排名（`base_url` 不含 `/v1`，例如 `http://127.0.0.1:8080`）。
 pub struct LlamaRanker {
     pub base_url: String,
     pub timeout: std::time::Duration,
-    /// 聊天模板的參數；預設關閉思考（`{"enable_thinking": false}`），與稽核請求的送法相同。
+    /// Info: (20261219 - Luphia) 聊天模板的參數；預設關閉思考（`{"enable_thinking": false}`），與稽核請求的送法相同。
     pub template_kwargs: serde_json::Value,
 }
 
@@ -139,7 +141,7 @@ fn post(
     serde_json::from_str(&text).map_err(|e| format!("{url}: {e}"))
 }
 
-/// `/tokenize` 的結果（數字陣列，或 `{id, piece}` 物件陣列）。
+/// Info: (20261219 - Luphia) `/tokenize` 的結果（數字陣列，或 `{id, piece}` 物件陣列）。
 pub fn parse_tokens(v: &serde_json::Value) -> Result<Vec<u64>, String> {
     v["tokens"]
         .as_array()
@@ -153,7 +155,7 @@ pub fn parse_tokens(v: &serde_json::Value) -> Result<Vec<u64>, String> {
         .collect()
 }
 
-/// `/completion`（`n_probs`）的回覆中，下一個 token 的候選 id（依機率排序）。
+/// Info: (20261219 - Luphia) `/completion`（`n_probs`）的回覆中，下一個 token 的候選 id（依機率排序）。
 pub fn parse_top(v: &serde_json::Value) -> Result<Vec<u64>, String> {
     let first = &v["completion_probabilities"][0];
     let list = first["top_logprobs"]
@@ -167,7 +169,7 @@ pub fn parse_top(v: &serde_json::Value) -> Result<Vec<u64>, String> {
         .collect())
 }
 
-/// `id` 在候選中的名次（不在其中為 `TOP_K + 1`）。
+/// Info: (20261219 - Luphia) `id` 在候選中的名次（不在其中為 `TOP_K + 1`）。
 pub fn rank_of(top: &[u64], id: u64) -> u32 {
     top.iter()
         .take(TOP_K as usize)
@@ -181,7 +183,7 @@ impl Ranker for LlamaRanker {
         let body = borg_llm::http::chat_body(&req.model, &llm);
         let b = self.base_url.trim_end_matches('/');
         let t = self.timeout;
-        // 與服務時相同的聊天模板
+        // Info: (20261219 - Luphia) 與服務時相同的聊天模板
         let prompt = post(
             &format!("{b}/apply-template"),
             &serde_json::json!({
@@ -209,8 +211,8 @@ impl Ranker for LlamaRanker {
         let out = &full[p.len()..];
         let mut ranks = Vec::with_capacity(out.len());
         for i in 0..out.len() {
-            // 下一個 token 是不完整的 UTF-8 字元（中文常拆成多個 token）時，伺服器會先不回這一步的機率；
-            // 這時多產生幾個 token，取第一個
+            // Info: (20261219 - Luphia) 下一個 token 是不完整的 UTF-8 字元（中文常拆成多個 token）時，伺服器會先不回這一步的機率；
+            // Info: (20261219 - Luphia) 這時多產生幾個 token，取第一個
             let mut top = None;
             for n in [1, 4] {
                 let v = post(
@@ -220,7 +222,7 @@ impl Ranker for LlamaRanker {
                         "n_predict": n,
                         "n_probs": TOP_K,
                         "temperature": 0,
-                        // 模型在這裡想結束時也要給候選
+                        // Info: (20261219 - Luphia) 模型在這裡想結束時也要給候選
                         "ignore_eos": true,
                         "cache_prompt": true,
                     }),
@@ -244,7 +246,7 @@ mod tests {
     use borg_llm::{Section, Usage};
     use k256::ecdsa::SigningKey;
 
-    /// 假的模型：照實的輸出每個 token 都第一名；冒充者有 30% 的 token 不在前 5 名。
+    /// Info: (20261219 - Luphia) 假的模型：照實的輸出每個 token 都第一名；冒充者有 30% 的 token 不在前 5 名。
     struct Fake(Vec<u32>);
     impl Ranker for Fake {
         fn ranks(&mut self, _: &LocutusRequest, _: &str) -> Result<Vec<u32>, String> {
@@ -292,7 +294,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!((honest.option, honest.outside), (MATCH, 0));
-        // 一兩個 token 掉出前 5（文法約束、數值誤差）仍算相符
+        // Info: (20261219 - Luphia) 一兩個 token 掉出前 5（文法約束、數值誤差）仍算相符
         let mut near = vec![1; 40];
         near[3] = 7;
         near[9] = 2;
@@ -304,14 +306,14 @@ mod tests {
         let v = audit(&ev, &op, Some("abc"), &mut Fake(fake), FRAUD_RATIO_BP).unwrap();
         assert_eq!(v.option, MISMATCH);
         assert!(v.ratio > 0.3);
-        // 合併：照實的回覆中偶爾有幾個 token 掉出前 5，合併後仍相符
+        // Info: (20261219 - Luphia) 合併：照實的回覆中偶爾有幾個 token 掉出前 5，合併後仍相符
         let a = judge(&near, FRAUD_RATIO_BP);
         assert_eq!(
             combine(&[honest.clone(), a.clone(), v.clone()], FRAUD_RATIO_BP).option,
             MISMATCH
         );
         assert_eq!(combine(&[honest, a], FRAUD_RATIO_BP).option, MATCH);
-        // 不是被稽核者簽的、或改過內容的證據不能用
+        // Info: (20261219 - Luphia) 不是被稽核者簽的、或改過內容的證據不能用
         let other = SigningKey::from_slice(&[4u8; 32]).unwrap();
         assert!(audit(
             &evidence(&other, "2"),
@@ -337,11 +339,11 @@ mod tests {
             (rank_of(&top, 9), rank_of(&top, 4), rank_of(&top, 77)),
             (1, 2, 6)
         );
-        // 目前的 llama.cpp（2026-11）：top_logprobs
+        // Info: (20261219 - Luphia) 目前的 llama.cpp（2026-11）：top_logprobs
         let v = serde_json::json!({"completion_probabilities": [{"id": 11, "token": ",", "logprob": -1.1,
             "top_logprobs": [{"id": 11, "token": ",", "logprob": -1.1}, {"id": 0, "token": "!", "logprob": -1.4}]}]});
         assert_eq!(parse_top(&v).unwrap(), vec![11, 0]);
-        // 舊版 llama.cpp 的格式
+        // Info: (20261219 - Luphia) 舊版 llama.cpp 的格式
         let v = serde_json::json!({"completion_probabilities": [{"probs": [{"tok_id": 5, "prob": 0.9}]}]});
         assert_eq!(parse_top(&v).unwrap(), vec![5]);
     }

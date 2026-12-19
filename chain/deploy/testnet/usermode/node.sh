@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Supervises one node without root: restarts it when it exits and rotates its log at 200 MB.
-# Normally started by start.sh inside a detached `screen` session.
+# Info: (20261219 - Luphia) Supervises one node without root: restarts it when it exits and rotates its log at 200 MB.
+# Info: (20261219 - Luphia) Normally started by start.sh inside a detached `screen` session.
 #
-#   node.sh <index>          (reads ~/borgchain/n<index>/args)
+# Info: (20261219 - Luphia)   node.sh <index>          (reads ~/borgchain/n<index>/args)
 set -uo pipefail
 I=$1
 ROOT=$HOME/borgchain

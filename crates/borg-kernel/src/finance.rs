@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 財務反思在 Kernel 的部分（PLAN §7.4、§7.5；規則在 `borg_mind::finance`）：睡眠時對帳，不呼叫模型。
 //!
 //! - 期間：上一次 `Finance` 事件之後到現在；期初的餘額與主人累計的撥款、提領取自上一次的事件。
@@ -28,7 +29,7 @@ impl Kernel {
                 None => return Ok(None),
             },
         };
-        // 上一次的對帳
+        // Info: (20261219 - Luphia) 上一次的對帳
         let prev = self.log.events().iter().rev().find_map(|e| match &e.body {
             EventBody::Finance {
                 epoch,
@@ -40,7 +41,7 @@ impl Kernel {
             _ => None,
         });
         let since = prev.map_or(since_sleep, |p| p.0);
-        // 任務 → 來源；子任務的花費記在最上層的任務
+        // Info: (20261219 - Luphia) 任務 → 來源；子任務的花費記在最上層的任務
         let mut from: HashMap<String, String> = HashMap::new();
         for e in self.log.events() {
             if let (Some(t), EventBody::TaskStart { from: f, .. }) = (e.task.as_deref(), &e.body) {
@@ -65,7 +66,7 @@ impl Kernel {
         let mut ended: Vec<String> = Vec::new();
         for e in self.log.events().iter().filter(|e| e.seq >= since) {
             let Some(t) = e.task.as_deref() else { continue };
-            // 階段、檢查等標籤（`<任務>.frontier`…）也歸到那個任務
+            // Info: (20261219 - Luphia) 階段、檢查等標籤（`<任務>.frontier`…）也歸到那個任務
             let owner = if from.contains_key(t) {
                 root(t)
             } else {
@@ -109,7 +110,7 @@ impl Kernel {
             funded: prev.map_or(0, |p| funded_total - p.3),
             withdrawn: prev.map_or(0, |p| withdrawn_total - p.4),
             regen_fee: life.regen_fee as i128,
-            // 達標可領的身份獎勵至少等於再生費（思考津貼另計，不估）
+            // Info: (20261219 - Luphia) 達標可領的身份獎勵至少等於再生費（思考津貼另計，不估）
             unit_value: life.regen_fee as i128 / needed,
             tasks,
         };

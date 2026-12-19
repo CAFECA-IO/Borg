@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Jury primitive, good standing, incidents and ask-before-accusing (CHAIN.md §4.10; C2 part ②).
 //!
 //! - **`good_standing(a)`**: a living active drone, no debt, not paused, at least 6 regen fees
@@ -28,14 +29,14 @@ pub const KIND_AUDIT: u8 = 1;
 pub const KIND_COMMISSION: u8 = 2;
 pub const KIND_BAD_FAITH: u8 = 3;
 pub const KIND_REPORT: u8 = 4;
-/// A Locutus fraud report (options: `locutus::MATCH`, `locutus::MISMATCH`).
+/// Info: (20261219 - Luphia) A Locutus fraud report (options: `locutus::MATCH`, `locutus::MISMATCH`).
 pub const KIND_LOCUTUS: u8 = 5;
 
-/// Audit options.
+/// Info: (20261219 - Luphia) Audit options.
 pub const ACCEPT: u8 = 1;
 pub const REJECT: u8 = 2;
 pub const FLAG: u8 = 3;
-/// `bad_faith` options.
+/// Info: (20261219 - Luphia) `bad_faith` options.
 pub const NO: u8 = 1;
 pub const BAD_FAITH: u8 = 2;
 
@@ -43,7 +44,7 @@ const STATUS_OPEN: u64 = 1;
 const STATUS_DECIDED: u64 = 2;
 const STATUS_CLOSED: u64 = 3;
 
-/// Incident kinds.
+/// Info: (20261219 - Luphia) Incident kinds.
 pub const INCIDENT_FLAG: u8 = 1;
 pub const INCIDENT_BAD_FAITH: u8 = 2;
 pub const INCIDENT_FRAUD: u8 = 3;
@@ -62,6 +63,7 @@ fn block(st: &mut Store<'_>) -> Result<u64, String> {
     st.get_u64(slot("block", &[]))
 }
 
+/// Info: (20261219 - Luphia)
 /// Owner identity for conflicts: drones by owner id (ownerless = one shared owner), humans by
 /// their own owner id.
 fn owner_key(st: &mut Store<'_>, a: Address) -> Result<u64, String> {
@@ -70,7 +72,7 @@ fn owner_key(st: &mut Store<'_>, a: Address) -> Result<u64, String> {
         return Ok(if id == 0 { u64::MAX } else { id });
     }
     let id = st.get_u64(slot("owner.id", &[a.as_slice()]))?;
-    // A human without an owner id conflicts only with itself.
+    // Info: (20261219 - Luphia) A human without an owner id conflicts only with itself.
     Ok(if id == 0 {
         u64::from_be_bytes(a.0[..8].try_into().expect("8 bytes")) | 1 << 63
     } else {
@@ -78,12 +80,12 @@ fn owner_key(st: &mut Store<'_>, a: Address) -> Result<u64, String> {
     })
 }
 
-/// Same owner (CHAIN.md §4.10).
+/// Info: (20261219 - Luphia) Same owner (CHAIN.md §4.10).
 pub fn conflict(st: &mut Store<'_>, a: Address, b: Address) -> Result<bool, String> {
     Ok(a == b || owner_key(st, a)? == owner_key(st, b)?)
 }
 
-/// Last epoch with an established incident and the count in the last 365 epochs.
+/// Info: (20261219 - Luphia) Last epoch with an established incident and the count in the last 365 epochs.
 fn incident_epoch(st: &mut Store<'_>, a: Address) -> Result<Option<u64>, String> {
     let n = st.get_u64(slot("inc.n", &[a.as_slice()]))?;
     if n == 0 {
@@ -92,12 +94,12 @@ fn incident_epoch(st: &mut Store<'_>, a: Address) -> Result<Option<u64>, String>
     Ok(Some(st.get_u64(slot("inc", &[a.as_slice(), &(n - 1).to_be_bytes(), b"epoch"]))?))
 }
 
-/// Whether `a` has an incident recorded at or after epoch `since`.
+/// Info: (20261219 - Luphia) Whether `a` has an incident recorded at or after epoch `since`.
 pub(crate) fn incident_since(st: &mut Store<'_>, a: Address, since: u64) -> Result<bool, String> {
     Ok(matches!(incident_epoch(st, a)?, Some(i) if i >= since))
 }
 
-/// CHAIN.md §4.10.
+/// Info: (20261219 - Luphia) CHAIN.md §4.10.
 pub fn good_standing(st: &mut Store<'_>, a: Address) -> Result<bool, String> {
     if st.acct_u64(a, Field::Kind)? != KIND_DRONE as u64
         || st.acct_u64(a, Field::Status)? != STATUS_ACTIVE as u64
@@ -115,7 +117,7 @@ pub fn good_standing(st: &mut Store<'_>, a: Address) -> Result<bool, String> {
     Ok(!matches!(incident_epoch(st, a)?, Some(i) if e < i + 90))
 }
 
-/// Records an established incident (`flag` or `bad_faith`) against `a`.
+/// Info: (20261219 - Luphia) Records an established incident (`flag` or `bad_faith`) against `a`.
 pub(crate) fn add_incident(
     st: &mut Store<'_>,
     a: Address,
@@ -133,7 +135,7 @@ pub(crate) fn add_incident(
     if kind == INCIDENT_FLAG || kind == INCIDENT_BAD_FAITH {
         crate::device::on_incident(st, a)?;
     }
-    // A second bad_faith within a year goes to the platform for a suspension review.
+    // Info: (20261219 - Luphia) A second bad_faith within a year goes to the platform for a suspension review.
     let mut recent = 0;
     for i in 0..=n {
         let g = |f: &[u8]| slot("inc", &[a.as_slice(), &i.to_be_bytes(), f]);
@@ -155,7 +157,7 @@ pub(crate) fn add_incident(
     Ok(())
 }
 
-/// The beacon for draws in the current epoch: of two epochs earlier, else the latest before it.
+/// Info: (20261219 - Luphia) The beacon for draws in the current epoch: of two epochs earlier, else the latest before it.
 pub(crate) fn seed(st: &mut Store<'_>) -> Result<B256, String> {
     let e = crate::epoch(st)?;
     let mut x = e.checked_sub(2).ok_or("no beacon yet for drawing a jury")?;
@@ -170,6 +172,7 @@ pub(crate) fn seed(st: &mut Store<'_>) -> Result<B256, String> {
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// Candidate pool: good-standing drones with weight 1, or — for commission disputes — drones
 /// with a work record, weighted by the fees they burnt (at most 3× the average), topped up with
 /// good-standing drones when fewer than `k`.
@@ -193,7 +196,7 @@ fn pool(st: &mut Store<'_>, kind: u8, k: u64) -> Result<Vec<(Address, U256)>, St
             good.push((a, U256::from(1)));
         }
     }
-    // Missed deadlines lower the weight (halved per miss, at least 1 in 2^8).
+    // Info: (20261219 - Luphia) Missed deadlines lower the weight (halved per miss, at least 1 in 2^8).
     let lower = |st: &mut Store<'_>, a: Address, w: U256| -> Result<U256, String> {
         let m = st.acct_u64(a, Field::JuryMissed)?.min(8);
         Ok((w >> m as usize).max(U256::from(1)))
@@ -208,7 +211,7 @@ fn pool(st: &mut Store<'_>, kind: u8, k: u64) -> Result<Vec<(Address, U256)>, St
         }
     }
     if (out.len() as u64) < k {
-        // Weighted work-record jurors keep their weight; good-standing drones weigh the average.
+        // Info: (20261219 - Luphia) Weighted work-record jurors keep their weight; good-standing drones weigh the average.
         let avg = if out.is_empty() {
             U256::from(1)
         } else {
@@ -222,7 +225,7 @@ fn pool(st: &mut Store<'_>, kind: u8, k: u64) -> Result<Vec<(Address, U256)>, St
     Ok(out)
 }
 
-/// Opens a case and draws its jurors. `parties` are excluded with everyone in conflict with them.
+/// Info: (20261219 - Luphia) Opens a case and draws its jurors. `parties` are excluded with everyone in conflict with them.
 pub(crate) fn open(
     st: &mut Store<'_>,
     kind: u8,
@@ -250,17 +253,17 @@ pub(crate) fn open(
     };
     if k == 0 {
         write_head(st)?;
-        st.set_u64(c(id, "k"), 0)?; // the platform rules
+        st.set_u64(c(id, "k"), 0)?; // Info: (20261219 - Luphia) the platform rules
         log(st, &I::CaseOpened { caseId: id, kind, subject, level, jurors: Vec::new().into() });
         return Ok(id);
     }
-    // An appeal is heard by new jurors: the lower levels' jurors are excluded.
+    // Info: (20261219 - Luphia) An appeal is heard by new jurors: the lower levels' jurors are excluded.
     let exclude = lower_jurors(st, parent)?;
     let chosen = draw(st, kind, subject, id, &parties, level, k as usize, &exclude, &[], 0)?;
     if (chosen.len() as u64) < k {
         return Err(format!("not enough eligible jurors ({} of {k})", chosen.len()));
     }
-    // Nothing is written before the draw succeeded.
+    // Info: (20261219 - Luphia) Nothing is written before the draw succeeded.
     write_head(st)?;
     let deadline = b + param_u64(st, "jury.deadline")?;
     st.set_u64(c(id, "k"), k)?;
@@ -281,7 +284,7 @@ pub(crate) fn open(
     Ok(id)
 }
 
-/// Jurors of the lower levels of an escalation chain (`parent` and below).
+/// Info: (20261219 - Luphia) Jurors of the lower levels of an escalation chain (`parent` and below).
 fn lower_jurors(st: &mut Store<'_>, parent: u64) -> Result<Vec<Address>, String> {
     let mut exclude = Vec::new();
     let mut p = parent;
@@ -294,6 +297,7 @@ fn lower_jurors(st: &mut Store<'_>, parent: u64) -> Result<Vec<Address>, String>
     Ok(exclude)
 }
 
+/// Info: (20261219 - Luphia)
 /// Draws up to `k` jurors with the beacon, skipping `exclude`, the `seated` jurors, conflicts with
 /// the parties and a second ownerless drone (the seated jurors count toward that rule). `salt`
 /// separates the redraws that replace a recused juror.
@@ -312,7 +316,7 @@ fn draw(
 ) -> Result<Vec<Address>, String> {
     let beacon = seed(st)?;
     let raw = if kind == KIND_LOCUTUS && level == 1 {
-        // A fraud report is checked by other staked public Locutus.
+        // Info: (20261219 - Luphia) A fraud report is checked by other staked public Locutus.
         crate::locutus::auditors(st, parties[1])?.into_iter().map(|a| (a, U256::from(1))).collect()
     } else {
         pool(st, kind, k as u64)?
@@ -324,7 +328,7 @@ fn draw(
         Ok(st.acct_u64(a, Field::Kind)? == KIND_DRONE as u64
             && st.acct_u64(a, Field::OwnerId)? == 0)
     };
-    // The case's remaining jurors count toward the one-ownerless-drone rule.
+    // Info: (20261219 - Luphia) The case's remaining jurors count toward the one-ownerless-drone rule.
     let mut ownerless = false;
     for a in seated {
         ownerless |= is_ownerless(st, *a)?;
@@ -387,13 +391,13 @@ fn juror_index(st: &mut Store<'_>, id: u64, me: Address) -> Result<Option<u64>, 
 
 fn options(kind: u64) -> u8 {
     match kind as u8 {
-        KIND_COMMISSION => 5, // provider gets 0, 25, 50, 75 or 100%
+        KIND_COMMISSION => 5, // Info: (20261219 - Luphia) provider gets 0, 25, 50, 75 or 100%
         KIND_AUDIT | KIND_REPORT => 3,
         _ => 2,
     }
 }
 
-/// Decides an open case: majority (level 1) or 2/3 (level 2); 0 = no finding.
+/// Info: (20261219 - Luphia) Decides an open case: majority (level 1) or 2/3 (level 2); 0 = no finding.
 fn decide(st: &mut Store<'_>, id: u64) -> Result<u8, String> {
     let k = st.get_u64(c(id, "k"))?;
     let level = st.get_u64(c(id, "level"))?;
@@ -412,7 +416,7 @@ fn decide(st: &mut Store<'_>, id: u64) -> Result<u8, String> {
     Ok(counts.iter().position(|&n| n >= need).map_or(0, |o| o as u8))
 }
 
-/// The case at the top of an escalation chain starting at `id`.
+/// Info: (20261219 - Luphia) The case at the top of an escalation chain starting at `id`.
 fn top(st: &mut Store<'_>, mut id: u64) -> Result<u64, String> {
     loop {
         let up = st.get_u64(c(id, "appeal"))?;
@@ -423,6 +427,7 @@ fn top(st: &mut Store<'_>, mut id: u64) -> Result<u64, String> {
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// Closes the chain whose final case is `last` with `outcome`: bonds back (forfeited by a lower
 /// level's majority that was overturned), 0.5 points to accurate jurors who agreed, check
 /// answers recorded; returns the root case id for the kind-specific effects.
@@ -473,6 +478,7 @@ fn close(st: &mut Store<'_>, last: u64, outcome: u8) -> Result<u64, String> {
     Ok(root)
 }
 
+/// Info: (20261219 - Luphia)
 /// Arbiters of a closed chain rooted at `root`: the jurors of its final level who voted for the final
 /// outcome (none when the platform ruled).
 pub(crate) fn arbiters(st: &mut Store<'_>, root: u64) -> Result<Vec<Address>, String> {
@@ -491,6 +497,7 @@ pub(crate) fn arbiters(st: &mut Store<'_>, root: u64) -> Result<Vec<Address>, St
     Ok(out)
 }
 
+/// Info: (20261219 - Luphia)
 /// The arbitration fee of a dispute over `amount` (CHAIN.md §4.1; owner decision 2026-11-15: a share
 /// of the disputed amount, `commission.arbitration_fee` basis points). The losing side pays in
 /// proportion to what it lost: `a` (who keeps `1 − won` of the amount) and `b` (who gets `won`
@@ -511,7 +518,7 @@ pub(crate) fn arbitration_fee(
     if arb.is_empty() || fee.is_zero() {
         return Ok((U256::ZERO, U256::ZERO));
     }
-    // b won `won_quarters`/4 of the amount: a lost that much, b lost the rest
+    // Info: (20261219 - Luphia) b won `won_quarters`/4 of the amount: a lost that much, b lost the rest
     let fee_a = fee * U256::from(won_quarters) / U256::from(4);
     let fee_b = fee - fee_a;
     let mut collected = U256::ZERO;
@@ -538,7 +545,7 @@ pub(crate) fn arbitration_fee(
     Ok((ta, tb))
 }
 
-/// Last 30 check answers: (answered, right).
+/// Info: (20261219 - Luphia) Last 30 check answers: (answered, right).
 fn checks(st: &mut Store<'_>, a: Address) -> Result<(u32, u32), String> {
     let h = st.acct(a, Field::Checks)?;
     let n = (h >> 32usize).to::<u64>().min(30) as u32;
@@ -554,7 +561,7 @@ fn record_check(st: &mut Store<'_>, a: Address, right: bool) -> Result<(), Strin
     st.set_acct(a, Field::Checks, (U256::from(n + 1) << 32usize) | U256::from(bits))
 }
 
-/// At least one check answered and ≥ 80% of the last 30 right.
+/// Info: (20261219 - Luphia) At least one check answered and ≥ 80% of the last 30 right.
 fn accurate(st: &mut Store<'_>, a: Address) -> Result<bool, String> {
     let (n, r) = checks(st, a)?;
     Ok(n > 0 && r * 5 >= n * 4)
@@ -582,7 +589,7 @@ fn effects(st: &mut Store<'_>, root: u64, outcome: u8) -> Result<(), String> {
     }
 }
 
-/// Escalates `id` to the next level (appeal or automatic).
+/// Info: (20261219 - Luphia) Escalates `id` to the next level (appeal or automatic).
 fn escalate(st: &mut Store<'_>, id: u64) -> Result<u64, String> {
     let level = st.get_u64(c(id, "level"))?;
     if level >= 3 {
@@ -597,7 +604,7 @@ fn escalate(st: &mut Store<'_>, id: u64) -> Result<u64, String> {
     Ok(up)
 }
 
-/// Opens a `bad_faith` case after an `ask` (CHAIN.md §4.10).
+/// Info: (20261219 - Luphia) Opens a `bad_faith` case after an `ask` (CHAIN.md §4.10).
 fn bad_faith(
     st: &mut Store<'_>,
     me: Address,
@@ -694,9 +701,9 @@ pub fn write(st: &mut Store<'_>, me: Address, call: &Call) -> Result<Option<u64>
             G_WRITE * 2
         }
         Call::recuse(x) => {
-            // A drawn juror that must stay out (its owner forbids contributing, or it has a
-            // private stake with a party) steps aside before voting: no bond, no penalty, and a
-            // replacement is drawn with a full period (CHAIN.md §4.10, v0.43).
+            // Info: (20261219 - Luphia) A drawn juror that must stay out (its owner forbids contributing, or it has a
+            // Info: (20261219 - Luphia) private stake with a party) steps aside before voting: no bond, no penalty, and a
+            // Info: (20261219 - Luphia) replacement is drawn with a full period (CHAIN.md §4.10, v0.43).
             let id = x.caseId;
             if st.get_u64(c(id, "status"))? != STATUS_OPEN {
                 return Err("the case is not open".into());
@@ -757,11 +764,11 @@ pub fn write(st: &mut Store<'_>, me: Address, call: &Call) -> Result<Option<u64>
             st.set_u64(c(id, "outcome"), outcome as u64)?;
             st.set_u64(c(id, "status"), STATUS_DECIDED)?;
             st.set_u64(c(id, "decided"), now)?;
-            // Check case: score the jurors against the committed answer, once revealed.
+            // Info: (20261219 - Luphia) Check case: score the jurors against the committed answer, once revealed.
             let kind = st.get_u64(c(id, "kind"))? as u8;
             let level = st.get_u64(c(id, "level"))?;
             log(st, &I::CaseDecided { caseId: id, outcome });
-            // Automatic escalation of a flag or bad_faith finding at level 1.
+            // Info: (20261219 - Luphia) Automatic escalation of a flag or bad_faith finding at level 1.
             let auto = level == 1
                 && ((kind == KIND_AUDIT && outcome == FLAG)
                     || (kind == KIND_BAD_FAITH && outcome == BAD_FAITH));
@@ -783,7 +790,7 @@ pub fn write(st: &mut Store<'_>, me: Address, call: &Call) -> Result<Option<u64>
             if now > st.get_u64(c(id, "decided"))? + param_u64(st, "jury.deadline")? {
                 return Err("the appeal period is over".into());
             }
-            // The appellant's bond: returned if the result changes, burnt if it stands.
+            // Info: (20261219 - Luphia) The appellant's bond: returned if the result changes, burnt if it stands.
             let level = st.get_u64(c(id, "level"))?;
             let fee = bond(st, level + 1)?;
             crate::spend(st, me, fee)?;
@@ -886,7 +893,7 @@ pub fn write(st: &mut Store<'_>, me: Address, call: &Call) -> Result<Option<u64>
             G_WRITE * 10
         }
         Call::report(x) => {
-            // Generic reports (Hive, Vinculum hiding, file takedown): a k = 3 case on a subject.
+            // Info: (20261219 - Luphia) Generic reports (Hive, Vinculum hiding, file takedown): a k = 3 case on a subject.
             if !good_standing(st, me)? && st.acct_u64(me, Field::Kind)? == KIND_DRONE as u64 {
                 return Err("only drones in good standing report".into());
             }
@@ -897,22 +904,22 @@ pub fn write(st: &mut Store<'_>, me: Address, call: &Call) -> Result<Option<u64>
     }))
 }
 
-/// Default jury parameters (CHAIN.md §5.3).
+/// Info: (20261219 - Luphia) Default jury parameters (CHAIN.md §5.3).
 pub(crate) fn default_param(name: &str) -> Option<U256> {
     Some(match name {
-        // 3 days of 6-second slots
+        // Info: (20261219 - Luphia) 3 days of 6-second slots
         "jury.deadline" => U256::from(43_200),
         "ask.answer_days" => U256::from(3),
         _ => return None,
     })
 }
 
-/// Opens a k = 3 audit of a sampled unit (economy).
+/// Info: (20261219 - Luphia) Opens a k = 3 audit of a sampled unit (economy).
 pub(crate) fn open_audit(st: &mut Store<'_>, account: Address, unit: B256) -> Result<u64, String> {
     open(st, KIND_AUDIT, unit, [account, Address::ZERO], 1, 0, B256::ZERO)
 }
 
-/// Opens a fraud report against Locutus `op` (other Locutus judge it).
+/// Info: (20261219 - Luphia) Opens a fraud report against Locutus `op` (other Locutus judge it).
 pub(crate) fn open_fraud(
     st: &mut Store<'_>,
     subject: B256,
@@ -922,7 +929,7 @@ pub(crate) fn open_fraud(
     open(st, KIND_LOCUTUS, subject, [reporter, op], 1, 0, B256::ZERO)
 }
 
-/// Opens a k = 3 commission dispute (work-record jurors).
+/// Info: (20261219 - Luphia) Opens a k = 3 commission dispute (work-record jurors).
 pub(crate) fn open_commission(
     st: &mut Store<'_>,
     subject: B256,
@@ -932,7 +939,7 @@ pub(crate) fn open_commission(
     open(st, KIND_COMMISSION, subject, [client, provider], 1, 0, B256::ZERO)
 }
 
-/// (closed, final outcome) of the chain rooted at `case`.
+/// Info: (20261219 - Luphia) (closed, final outcome) of the chain rooted at `case`.
 pub(crate) fn final_outcome(st: &mut Store<'_>, case: u64) -> Result<(bool, u8), String> {
     Ok((st.get_u64(c(case, "status"))? == STATUS_CLOSED, st.get_u64(c(case, "final"))? as u8))
 }

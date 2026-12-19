@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Path-keyed, incrementally updated Merkle-Patricia trie.
 //!
 //! Every node is stored under its nibble path from the root (like geth's path-based scheme), so a
@@ -13,25 +14,26 @@ use alloy_rlp::{EMPTY_STRING_CODE, Encodable, Header};
 use alloy_trie::EMPTY_ROOT_HASH;
 use std::collections::BTreeMap;
 
-/// Nibble path, one nibble (0..16) per byte.
+/// Info: (20261219 - Luphia) Nibble path, one nibble (0..16) per byte.
 pub type Path = Vec<u8>;
 
-/// Source of persisted nodes, keyed by nibble path. Values are the node's RLP encoding.
+/// Info: (20261219 - Luphia) Source of persisted nodes, keyed by nibble path. Values are the node's RLP encoding.
 pub trait NodeSource {
-    /// Error type of the backing store.
+    /// Info: (20261219 - Luphia) Error type of the backing store.
     type Error;
-    /// Returns the RLP of the node stored at `path`, if any.
+    /// Info: (20261219 - Luphia) Returns the RLP of the node stored at `path`, if any.
     fn node(&self, path: &[u8]) -> Result<Option<Vec<u8>>, Self::Error>;
 }
 
-/// Node writes produced by a commit: `Some(rlp)` to store, `None` to delete.
+/// Info: (20261219 - Luphia) Node writes produced by a commit: `Some(rlp)` to store, `None` to delete.
 pub type NodeWrites = BTreeMap<Path, Option<Vec<u8>>>;
 
+/// Info: (20261219 - Luphia)
 /// Reference to a child as embedded in its parent: the RLP itself when shorter than 32 bytes,
 /// otherwise the 32-byte hash. `None` means "modified, recompute at commit".
 type ChildRef = Option<Vec<u8>>;
 
-// Branches dominate the size, but nodes are short-lived and mostly branches anyway.
+// Info: (20261219 - Luphia) Branches dominate the size, but nodes are short-lived and mostly branches anyway.
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Node {
@@ -40,27 +42,27 @@ enum Node {
     Branch { children: [Option<ChildRef>; 16] },
 }
 
-/// Error from trie operations.
+/// Info: (20261219 - Luphia) Error from trie operations.
 #[derive(Debug, thiserror::Error)]
 pub enum TrieError<E> {
-    /// The backing store failed.
+    /// Info: (20261219 - Luphia) The backing store failed.
     #[error("node source: {0:?}")]
     Source(E),
-    /// A persisted node could not be decoded, or the structure is inconsistent.
+    /// Info: (20261219 - Luphia) A persisted node could not be decoded, or the structure is inconsistent.
     #[error("corrupt trie node at path {0:?}")]
     Corrupt(Path),
 }
 
-/// A trie being modified on top of a [`NodeSource`].
+/// Info: (20261219 - Luphia) A trie being modified on top of a [`NodeSource`].
 #[derive(Debug)]
 pub struct Trie<'a, S> {
     source: &'a S,
-    /// Nodes changed in this session. `None` = deleted.
+    /// Info: (20261219 - Luphia) Nodes changed in this session. `None` = deleted.
     dirty: BTreeMap<Path, Option<Node>>,
 }
 
 impl<'a, S: NodeSource> Trie<'a, S> {
-    /// Starts a modification session.
+    /// Info: (20261219 - Luphia) Starts a modification session.
     pub fn new(source: &'a S) -> Self {
         Self { source, dirty: BTreeMap::new() }
     }
@@ -85,7 +87,7 @@ impl<'a, S: NodeSource> Trie<'a, S> {
         self.dirty.insert(path, None);
     }
 
-    /// Inserts or replaces the value at a 32-byte key.
+    /// Info: (20261219 - Luphia) Inserts or replaces the value at a 32-byte key.
     pub fn insert(&mut self, key: &B256, value: Vec<u8>) -> Result<(), TrieError<S::Error>> {
         debug_assert!(!value.is_empty(), "use remove() for empty values");
         let full = to_nibbles(key);
@@ -129,7 +131,7 @@ impl<'a, S: NodeSource> Trie<'a, S> {
                         rest = &rest[c..];
                         continue;
                     }
-                    // Split: branch at path+c. The old child keeps its absolute path.
+                    // Info: (20261219 - Luphia) Split: branch at path+c. The old child keeps its absolute path.
                     let bpath = [&path[..], &ekey[..c]].concat();
                     let mut children: [Option<ChildRef>; 16] = Default::default();
                     children[ekey[c] as usize] = Some(None);
@@ -161,10 +163,10 @@ impl<'a, S: NodeSource> Trie<'a, S> {
         }
     }
 
-    /// Removes the value at a 32-byte key. Removing a missing key is a no-op.
+    /// Info: (20261219 - Luphia) Removes the value at a 32-byte key. Removing a missing key is a no-op.
     pub fn remove_key(&mut self, key: &B256) -> Result<(), TrieError<S::Error>> {
         let full = to_nibbles(key);
-        // Walk down, remembering (path, node) for every node visited.
+        // Info: (20261219 - Luphia) Walk down, remembering (path, node) for every node visited.
         let mut stack: Vec<(Path, Node)> = Vec::new();
         let mut path: Path = Vec::new();
         let mut rest: &[u8] = &full;
@@ -198,10 +200,10 @@ impl<'a, S: NodeSource> Trie<'a, S> {
             }
         }
 
-        // Remove the leaf, then repair ancestors bottom-up.
+        // Info: (20261219 - Luphia) Remove the leaf, then repair ancestors bottom-up.
         let (leaf_path, _) = stack.pop().expect("leaf pushed");
         self.remove(leaf_path.clone());
-        // `replaced`: what now sits at the child path we came from (None = empty).
+        // Info: (20261219 - Luphia) `replaced`: what now sits at the child path we came from (None = empty).
         let mut child_path = leaf_path;
         let mut replaced: Option<Node> = None;
         while let Some((p, node)) = stack.pop() {
@@ -215,7 +217,7 @@ impl<'a, S: NodeSource> Trie<'a, S> {
                         self.put(p.clone(), Node::Branch { children });
                         replaced = self.dirty.get(&p).cloned().flatten();
                     } else {
-                        // Collapse the branch into its single remaining child.
+                        // Info: (20261219 - Luphia) Collapse the branch into its single remaining child.
                         let i = remaining[0] as u8;
                         let cpath = [&p[..], &[i]].concat();
                         let c =
@@ -236,8 +238,8 @@ impl<'a, S: NodeSource> Trie<'a, S> {
                     }
                 }
                 Node::Ext { key, .. } => {
-                    // An extension's child is always a branch; after a collapse it may be a
-                    // leaf or extension that must be merged into this node.
+                    // Info: (20261219 - Luphia) An extension's child is always a branch; after a collapse it may be a
+                    // Info: (20261219 - Luphia) leaf or extension that must be merged into this node.
                     let new = match replaced.take() {
                         Some(Node::Leaf { key: k2, value }) => {
                             self.remove(child_path.clone());
@@ -260,7 +262,7 @@ impl<'a, S: NodeSource> Trie<'a, S> {
         Ok(())
     }
 
-    /// Recomputes hashes along modified paths. Returns the root hash and node writes.
+    /// Info: (20261219 - Luphia) Recomputes hashes along modified paths. Returns the root hash and node writes.
     pub fn commit(mut self) -> Result<(B256, NodeWrites), TrieError<S::Error>> {
         let mut writes = NodeWrites::new();
         let root = match self.get(&[])? {
@@ -270,7 +272,7 @@ impl<'a, S: NodeSource> Trie<'a, S> {
                 keccak256(rlp)
             }
         };
-        // Deleted paths that were not re-created.
+        // Info: (20261219 - Luphia) Deleted paths that were not re-created.
         for (path, node) in &self.dirty {
             if node.is_none() {
                 writes.entry(path.clone()).or_insert(None);
@@ -280,7 +282,7 @@ impl<'a, S: NodeSource> Trie<'a, S> {
         Ok((root, writes))
     }
 
-    /// Returns the RLP of the node at `path`, recomputing it (and recording the write) if dirty.
+    /// Info: (20261219 - Luphia) Returns the RLP of the node at `path`, recomputing it (and recording the write) if dirty.
     fn encode_at(
         &mut self,
         path: &[u8],
@@ -323,7 +325,7 @@ impl<'a, S: NodeSource> Trie<'a, S> {
     }
 }
 
-/// Splits a 32-byte key into 64 nibbles.
+/// Info: (20261219 - Luphia) Splits a 32-byte key into 64 nibbles.
 pub fn to_nibbles(key: &B256) -> Path {
     key.iter().flat_map(|b| [b >> 4, b & 0x0f]).collect()
 }
@@ -336,7 +338,7 @@ fn child_ref(rlp: &[u8]) -> Vec<u8> {
     if rlp.len() < 32 { rlp.to_vec() } else { keccak256(rlp).to_vec() }
 }
 
-/// Hex-prefix encoding of a nibble path.
+/// Info: (20261219 - Luphia) Hex-prefix encoding of a nibble path.
 fn hex_prefix(nibbles: &[u8], leaf: bool) -> Vec<u8> {
     let odd = nibbles.len() % 2 == 1;
     let flag = (if leaf { 2 } else { 0 }) + u8::from(odd);
@@ -371,7 +373,7 @@ fn hex_prefix_decode(bytes: &[u8]) -> Option<(Path, bool)> {
     Some((out, flag & 2 == 2))
 }
 
-/// Appends a child reference: raw RLP if inline, else an RLP string of the 32-byte hash.
+/// Info: (20261219 - Luphia) Appends a child reference: raw RLP if inline, else an RLP string of the 32-byte hash.
 fn encode_ref(r: &[u8], out: &mut Vec<u8>) {
     if r.len() == 32 {
         r.encode(out);
@@ -400,7 +402,7 @@ fn encode_node(node: &Node) -> Vec<u8> {
                     }
                 }
             }
-            payload.push(EMPTY_STRING_CODE); // branch value: always empty in a secure trie
+            payload.push(EMPTY_STRING_CODE); // Info: (20261219 - Luphia) branch value: always empty in a secure trie
         }
     }
     let mut out = Vec::with_capacity(payload.len() + 3);
@@ -409,7 +411,7 @@ fn encode_node(node: &Node) -> Vec<u8> {
     out
 }
 
-/// Splits an RLP list payload into its raw items (each item including its own header).
+/// Info: (20261219 - Luphia) Splits an RLP list payload into its raw items (each item including its own header).
 fn raw_items(mut buf: &[u8]) -> Option<Vec<&[u8]>> {
     let mut items = Vec::new();
     while !buf.is_empty() {
@@ -436,7 +438,7 @@ fn decode_ref(item: &[u8]) -> Option<Vec<u8>> {
     let mut b = item;
     let h = Header::decode(&mut b).ok()?;
     if h.list {
-        Some(item.to_vec()) // inline child node
+        Some(item.to_vec()) // Info: (20261219 - Luphia) inline child node
     } else if h.payload_length == 32 {
         Some(b[..32].to_vec())
     } else {
@@ -473,6 +475,7 @@ fn decode_node(rlp: &[u8]) -> Option<Node> {
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// Merkle proof of `key` (EIP-1186 style): the RLP of every node on the path from the root,
 /// root first, leaving out nodes shorter than 32 bytes (those are embedded in their parent).
 /// Proves presence when the path ends at the key's leaf, absence otherwise. Empty for an empty
@@ -510,7 +513,7 @@ pub fn proof<S: NodeSource>(source: &S, key: &B256) -> Result<Vec<Vec<u8>>, Trie
     Ok(out)
 }
 
-/// In-memory node store, used in tests and as a reference.
+/// Info: (20261219 - Luphia) In-memory node store, used in tests and as a reference.
 #[derive(Debug, Default, Clone)]
 pub struct MemNodes(pub BTreeMap<Path, Vec<u8>>);
 
@@ -522,7 +525,7 @@ impl NodeSource for MemNodes {
 }
 
 impl MemNodes {
-    /// Applies commit writes.
+    /// Info: (20261219 - Luphia) Applies commit writes.
     pub fn apply(&mut self, writes: NodeWrites) {
         for (p, w) in writes {
             match w {
@@ -540,12 +543,12 @@ mod tests {
     use alloy_trie::root::storage_root_unhashed;
     use proptest::prelude::*;
 
-    /// Reference root: storage trie of (slot -> value), computed from scratch by alloy-trie.
+    /// Info: (20261219 - Luphia) Reference root: storage trie of (slot -> value), computed from scratch by alloy-trie.
     fn reference(map: &BTreeMap<B256, U256>) -> B256 {
         storage_root_unhashed(map.iter().filter(|(_, v)| !v.is_zero()).map(|(k, v)| (*k, *v)))
     }
 
-    /// Applies (slot, value) updates to our trie (value 0 = delete), returns the new root.
+    /// Info: (20261219 - Luphia) Applies (slot, value) updates to our trie (value 0 = delete), returns the new root.
     fn apply(nodes: &mut MemNodes, updates: &[(B256, U256)]) -> B256 {
         let mut t = Trie::new(&*nodes);
         for (slot, v) in updates {
@@ -577,9 +580,9 @@ mod tests {
     fn proofs_verify_against_alloy() {
         use alloy_trie::{Nibbles, proof::verify_proof};
         let mut nodes = MemNodes::default();
-        // Empty trie: an empty proof proves absence.
+        // Info: (20261219 - Luphia) Empty trie: an empty proof proves absence.
         assert!(proof(&nodes, &keccak256(B256::ZERO)).unwrap().is_empty());
-        // Mix of short values (inline nodes) and long ones, many shared prefixes.
+        // Info: (20261219 - Luphia) Mix of short values (inline nodes) and long ones, many shared prefixes.
         let updates: Vec<(B256, U256)> = (0u64..300)
             .map(|i| {
                 (
@@ -599,7 +602,7 @@ mod tests {
                 .map(|(_, v)| alloy_rlp::encode(v));
             verify_proof(root, Nibbles::unpack(key), expected.clone(), &p)
                 .unwrap_or_else(|e| panic!("slot {i}: {e:?}"));
-            // A wrong value must not verify.
+            // Info: (20261219 - Luphia) A wrong value must not verify.
             let wrong = Some(alloy_rlp::encode(U256::from(123_456_789u64)));
             assert!(verify_proof(root, Nibbles::unpack(key), wrong, &p).is_err(), "slot {i}");
         }
@@ -614,7 +617,7 @@ mod tests {
     }
 
     fn slot_strategy() -> impl Strategy<Value = B256> {
-        // Small domain so batches collide: exercises replace, delete and re-insert.
+        // Info: (20261219 - Luphia) Small domain so batches collide: exercises replace, delete and re-insert.
         (0u16..400).prop_map(|i| B256::from(U256::from(i)))
     }
 
@@ -622,13 +625,14 @@ mod tests {
         prop_oneof![
             3 => (1u64..u64::MAX).prop_map(U256::from),
             1 => Just(U256::ZERO),
-            1 => (1u8..16).prop_map(U256::from), // short values -> inline (<32 byte) nodes
+            1 => (1u8..16).prop_map(U256::from), // Info: (20261219 - Luphia) short values -> inline (<32 byte) nodes
         ]
     }
 
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(200))]
 
+        /// Info: (20261219 - Luphia)
         /// Incremental updates across several commits always equal a from-scratch recomputation,
         /// and the persisted node set equals the node set of a trie built in one shot.
         #[test]
@@ -645,7 +649,7 @@ mod tests {
                 }
                 prop_assert_eq!(root, reference(&model));
             }
-            // No stale nodes: rebuilding from the final model yields the identical node set.
+            // Info: (20261219 - Luphia) No stale nodes: rebuilding from the final model yields the identical node set.
             let mut fresh = MemNodes::default();
             let all: Vec<_> = model.iter().map(|(k, v)| (*k, *v)).collect();
             apply(&mut fresh, &all);

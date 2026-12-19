@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 把一次 `run` 轉成要逐一檢驗的動作（PLAN §10.3 第 1 步）。
 //!
 //! 一次 `run` 執行一次，但它包含的每個實際指令與重導向目標都各自成為一個 [`Action`] 交給指令引擎：
@@ -7,16 +8,16 @@ use crate::shell::{self, ShellPlan};
 use borg_types::{Action, ActionClass};
 use std::path::{Component, Path, PathBuf};
 
-/// 一次 `run` 的檢驗計畫。
+/// Info: (20261219 - Luphia) 一次 `run` 的檢驗計畫。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RunPlan {
-    /// 逐一檢驗 `checks`；全部通過才以 `exec` 執行。`force_judge` 表示 shell 無法完整解析，需交裁決者。
+    /// Info: (20261219 - Luphia) 逐一檢驗 `checks`；全部通過才以 `exec` 執行。`force_judge` 表示 shell 無法完整解析，需交裁決者。
     Check {
         exec: Action,
         checks: Vec<Action>,
         force_judge: bool,
     },
-    /// 防禦規則：執行的程式碼在執行時才決定，任何檢驗都看不到，直接拒絕。
+    /// Info: (20261219 - Luphia) 防禦規則：執行的程式碼在執行時才決定，任何檢驗都看不到，直接拒絕。
     Refused(String),
 }
 
@@ -29,7 +30,7 @@ const PKG_CMDS: &[&str] = &[
 ];
 const DEV_SINKS: &[&str] = &["/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty"];
 
-/// 只讀不寫的指令（PLAN §6.1「平行執行」）：沒有寫入、執行其他程式或網路的選項時才算。
+/// Info: (20261219 - Luphia) 只讀不寫的指令（PLAN §6.1「平行執行」）：沒有寫入、執行其他程式或網路的選項時才算。
 const READ_CMDS: &[&str] = &[
     "cat",
     "head",
@@ -78,7 +79,7 @@ const READ_CMDS: &[&str] = &[
     "pdftotext",
 ];
 
-/// 讓唯讀指令寫檔或執行其他程式的選項。
+/// Info: (20261219 - Luphia) 讓唯讀指令寫檔或執行其他程式的選項。
 fn writes_or_execs(name: &str, args: &[String]) -> bool {
     let any = |opts: &[&str]| {
         args.iter().any(|a| {
@@ -99,7 +100,7 @@ fn writes_or_execs(name: &str, args: &[String]) -> bool {
         }
         "tree" => any(&["-o"]),
         "iconv" => any(&["-o", "--output"]),
-        // pdftotext 的第二個位置參數是輸出檔；只有輸出到 stdout（`-`）才算唯讀
+        // Info: (20261219 - Luphia) pdftotext 的第二個位置參數是輸出檔；只有輸出到 stdout（`-`）才算唯讀
         "pdftotext" => {
             args.iter().filter(|a| !a.starts_with('-')).count() > 1
                 && args.last().is_some_and(|a| a != "-")
@@ -109,6 +110,7 @@ fn writes_or_execs(name: &str, args: &[String]) -> bool {
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// 這次 `run` 是否只讀：每個指令都在唯讀清單、沒有寫入或執行其他程式的選項、沒有寫入的重導向、
 /// 沒有執行時才決定的部分。
 pub fn read_only(argv: &[String], shell_src: Option<&str>) -> bool {
@@ -128,7 +130,7 @@ pub fn read_only(argv: &[String], shell_src: Option<&str>) -> bool {
         })
 }
 
-/// 由 argv 或 shell 文字產生檢驗計畫。`workdir` 是任務工作目錄（絕對路徑）。
+/// Info: (20261219 - Luphia) 由 argv 或 shell 文字產生檢驗計畫。`workdir` 是任務工作目錄（絕對路徑）。
 pub fn plan_run(argv: &[String], shell_src: Option<&str>, workdir: &Path) -> RunPlan {
     if shell_src.is_none() {
         if let Some(why) = argv_shell_mixup(argv) {
@@ -150,6 +152,7 @@ pub fn plan_run(argv: &[String], shell_src: Option<&str>, workdir: &Path) -> Run
     from_plan(&plan, exec_argv, workdir)
 }
 
+/// Info: (20261219 - Luphia)
 /// `sh -n`（只解析、不執行）也無法解析的 shell：執行一定會失敗，直接告訴模型語法錯在哪裡，
 /// 不必送裁決。只有 tree-sitter 解析不了、`sh` 卻能解析的指令，才照原本的設計強制裁決。
 pub fn shell_syntax_error(src: &str) -> Option<String> {
@@ -171,12 +174,12 @@ pub fn shell_syntax_error(src: &str) -> Option<String> {
     ))
 }
 
-/// shell 運算子：在 argv 裡只是普通字串，不會有管線、重導向或指令串接的效果。
+/// Info: (20261219 - Luphia) shell 運算子：在 argv 裡只是普通字串，不會有管線、重導向或指令串接的效果。
 const SHELL_OPERATORS: &[&str] = &[
     "|", "||", "&&", ";", "&", ">", ">>", "<", "<<", "2>", "2>>", "2>&1", "&>", "|&",
 ];
 
-/// argv 看起來是寫給 shell 的（模型常見的錯誤）：回傳給模型看的說明。不執行，避免以錯誤的參數執行指令。
+/// Info: (20261219 - Luphia) argv 看起來是寫給 shell 的（模型常見的錯誤）：回傳給模型看的說明。不執行，避免以錯誤的參數執行指令。
 pub fn argv_shell_mixup(argv: &[String]) -> Option<String> {
     let advice = "argv 不經過 shell，`|`、`>`、`;`、`&&`、萬用字元與迴圈都不會生效。需要這些語法時請改用 {\"action\":\"run\",\"shell\":\"…\"}；單一指令則把每個參數放成 argv 的一個元素";
     let first = argv.first()?;
@@ -185,7 +188,7 @@ pub fn argv_shell_mixup(argv: &[String]) -> Option<String> {
             "argv[0] `{first}` 含空白，看起來是整行 shell 指令。{advice}"
         ));
     }
-    // `find … -exec cmd {} ;` 的 `;` 是 find 自己的參數，不是 shell 運算子。
+    // Info: (20261219 - Luphia) `find … -exec cmd {} ;` 的 `;` 是 find 自己的參數，不是 shell 運算子。
     let mut in_exec = false;
     if let Some(op) = argv.iter().find(|a| {
         let a = a.as_str();
@@ -201,8 +204,8 @@ pub fn argv_shell_mixup(argv: &[String]) -> Option<String> {
     }) {
         return Some(format!("argv 裡有 shell 運算子 `{op}`。{advice}"));
     }
-    // 參數整個包在引號裡：在 argv 中引號是字面上的字元（例如 awk 收到 `'{print $1}'` 會語法錯誤）。
-    // 參數內部的 `;`、`|` 則不檢查：`python3 -c "a; b"`、`grep -E "a|b"` 都是正常的 argv。
+    // Info: (20261219 - Luphia) 參數整個包在引號裡：在 argv 中引號是字面上的字元（例如 awk 收到 `'{print $1}'` 會語法錯誤）。
+    // Info: (20261219 - Luphia) 參數內部的 `;`、`|` 則不檢查：`python3 -c "a; b"`、`grep -E "a|b"` 都是正常的 argv。
     if let Some(a) = argv.iter().skip(1).find(|a| {
         a.len() >= 2
             && ((a.starts_with('\'') && a.ends_with('\''))
@@ -253,7 +256,7 @@ fn from_plan(plan: &ShellPlan, exec_argv: Vec<String>, workdir: &Path) -> RunPla
     }
 }
 
-/// 類別的嚴重度：用來決定整個 `run` 的類別（意圖事件與冪等鍵以它為準）。
+/// Info: (20261219 - Luphia) 類別的嚴重度：用來決定整個 `run` 的類別（意圖事件與冪等鍵以它為準）。
 fn severity(c: ActionClass) -> u8 {
     let t = c.traits();
     (t.crosses_boundary as u8) * 4 + (!t.reversible as u8) * 2 + (t.default_judge as u8)
@@ -325,7 +328,7 @@ fn classify_command(argv: &[String], workdir: &Path) -> Vec<Action> {
     out
 }
 
-/// 從 URL 或 `user@host:path` 取出主機名稱。
+/// Info: (20261219 - Luphia) 從 URL 或 `user@host:path` 取出主機名稱。
 fn host_of(a: &str) -> Option<String> {
     if let Some(rest) = a.split("://").nth(1) {
         let auth = rest.split(['/', '?', '#']).next()?;
@@ -344,7 +347,7 @@ fn host_of(a: &str) -> Option<String> {
     None
 }
 
-/// 路徑是否在工作目錄內（純字面判斷：`..` 逐段處理，`~` 與其他絕對路徑都算外面）。
+/// Info: (20261219 - Luphia) 路徑是否在工作目錄內（純字面判斷：`..` 逐段處理，`~` 與其他絕對路徑都算外面）。
 pub fn inside(workdir: &Path, p: &str) -> bool {
     if p.starts_with('~') || p.contains('$') {
         return false;
@@ -395,7 +398,7 @@ mod tests {
         a.iter().map(|s| s.to_string()).collect()
     }
 
-    /// 評估中 7B 模型最常見的錯誤：把 shell 語法放進 argv。拒絕並說明，不以錯誤的參數執行。
+    /// Info: (20261219 - Luphia) 評估中 7B 模型最常見的錯誤：把 shell 語法放進 argv。拒絕並說明，不以錯誤的參數執行。
     #[test]
     fn shell_syntax_in_argv_is_refused_with_advice() {
         for argv in [
@@ -417,7 +420,7 @@ mod tests {
                 other => panic!("{argv:?} was not refused: {other:?}"),
             }
         }
-        // 正常的 argv（含正規表示式的 `|`、檔名裡的空白）照常通過
+        // Info: (20261219 - Luphia) 正常的 argv（含正規表示式的 `|`、檔名裡的空白）照常通過
         for argv in [
             v(&["grep", "-E", "a|b", "f.txt"]),
             v(&["cat", "my notes.txt"]),
@@ -508,7 +511,7 @@ mod tests {
             plan_run(&[], Some("echo cm0= | base64 -d | sh"), &wd()),
             RunPlan::Refused(_)
         ));
-        // sh 也解析不了：直接拒絕並說明語法錯誤
+        // Info: (20261219 - Luphia) sh 也解析不了：直接拒絕並說明語法錯誤
         match plan_run(&[], Some("echo 'oops"), &wd()) {
             RunPlan::Refused(why) => assert!(why.contains("語法錯誤"), "{why}"),
             r => panic!("{r:?}"),

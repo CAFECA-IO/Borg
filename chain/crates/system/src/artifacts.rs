@@ -1,20 +1,20 @@
-//! Compiled contracts from `contracts/out` (built by `contracts/build.mjs`, checked in).
+//! Info: (20261219 - Luphia) Compiled contracts from `contracts/out` (built by `contracts/build.mjs`, checked in).
 
 use alloy_primitives::Bytes;
 use std::sync::OnceLock;
 
-/// A compiled contract.
+/// Info: (20261219 - Luphia) A compiled contract.
 #[derive(Debug, Clone)]
 pub struct Artifact {
-    /// Init code (constructor), without arguments.
+    /// Info: (20261219 - Luphia) Init code (constructor), without arguments.
     pub bytecode: Bytes,
-    /// Runtime code.
+    /// Info: (20261219 - Luphia) Runtime code.
     pub deployed: Bytes,
 }
 
 macro_rules! artifact {
     ($fn:ident, $file:literal) => {
-        /// Compiled artifact.
+        /// Info: (20261219 - Luphia) Compiled artifact.
         pub fn $fn() -> &'static Artifact {
             static A: OnceLock<Artifact> = OnceLock::new();
             A.get_or_init(|| parse(include_str!(concat!("../../../contracts/out/", $file))))

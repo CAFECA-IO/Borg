@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! BorgChain的介面層（PLAN §7.1、CHAIN.md）。
 //!
 //! [`Chain`] 介面、[`MockChain`]（模擬鏈，單元測試用）與 [`RpcChain`]（BorgChain節點，C1 起的開發鏈；
@@ -16,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-/// 交易冪等鍵的保留時間（CHAIN.md `tx.idem_ttl`）。
+/// Info: (20261219 - Luphia) 交易冪等鍵的保留時間（CHAIN.md `tx.idem_ttl`）。
 pub const IDEM_TTL_S: u64 = 30 * 24 * 3600;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -29,7 +30,7 @@ pub enum DirectiveKind {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum TxKind {
-    /// 平台登記一個 drone 帳戶（M1 以平台交易代替主人身分憑證的自動登記）。
+    /// Info: (20261219 - Luphia) 平台登記一個 drone 帳戶（M1 以平台交易代替主人身分憑證的自動登記）。
     Register {
         account: String,
         owner: Option<String>,
@@ -52,18 +53,19 @@ pub enum TxKind {
         kind: DirectiveKind,
         drone: Option<String>,
     },
-    /// 事件日誌的雜湊錨定（PLAN §10.4）。
+    /// Info: (20261219 - Luphia) 事件日誌的雜湊錨定（PLAN §10.4）。
     Anchor {
         head: Hash32,
         events: u64,
     },
-    /// drone 以主人身分憑證登記自己（CHAIN.md §4.3；開發鏈 C1 起）。`credential` 是發行者簽章（hex）。
+    /// Info: (20261219 - Luphia) drone 以主人身分憑證登記自己（CHAIN.md §4.3；開發鏈 C1 起）。`credential` 是發行者簽章（hex）。
     RegisterSelf {
         owner: Option<String>,
         nullifier: Hash32,
         credential: String,
         node_id: String,
     },
+    /// Info: (20261219 - Luphia)
     /// 無主的 drone 以配對得到的第 2 版憑證綁定主人（`claimOwner`，配對第二步）。`credential` 是 73 個
     /// 位元組的 hex：發行者簽章，接著 8 個位元組的到期區塊。
     ClaimOwner {
@@ -71,8 +73,9 @@ pub enum TxKind {
         nullifier: Hash32,
         credential: String,
     },
-    /// 讀到有效的平台指令後啟動：開始心跳與成熟期（CHAIN.md §4.8）。
+    /// Info: (20261219 - Luphia) 讀到有效的平台指令後啟動：開始心跳與成熟期（CHAIN.md §4.8）。
     Activate,
+    /// Info: (20261219 - Luphia)
     /// 平台改派 drone 的主人（`new_owner = None` 表示成為無主 drone）。舊主人的控制權與主人指令立即失效
     /// （PLAN §10.5）。開發鏈需要新主人的身分憑證（`credential`，發行者簽章 hex）。
     ReassignOwner {
@@ -81,7 +84,7 @@ pub enum TxKind {
         nullifier: Hash32,
         credential: String,
     },
-    /// 把主人設為控制者（`None` 取消）。協定只接受登錄上的現任主人。
+    /// Info: (20261219 - Luphia) 把主人設為控制者（`None` 取消）。協定只接受登錄上的現任主人。
     SetController {
         controller: Option<String>,
     },
@@ -99,7 +102,7 @@ pub struct Receipt {
     pub block: u64,
     pub ok: bool,
     pub detail: String,
-    /// 這是重送：回傳的是第一次的結果，沒有再執行。
+    /// Info: (20261219 - Luphia) 這是重送：回傳的是第一次的結果，沒有再執行。
     #[serde(default)]
     pub duplicate: bool,
 }
@@ -118,31 +121,32 @@ pub struct Account {
     pub last_anchor: Option<(Hash32, u64)>,
 }
 
-/// 生命狀態（PLAN §5；CHAIN.md §4.6、§4.8）：生存監視器的輸入。金額都是 micro-nanite。
+/// Info: (20261219 - Luphia) 生命狀態（PLAN §5；CHAIN.md §4.6、§4.8）：生存監視器的輸入。金額都是 micro-nanite。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Life {
     pub balance: MicroNanite,
     pub debt: MicroNanite,
-    /// 轉出下限（成熟期與之後的遞減期）。
+    /// Info: (20261219 - Luphia) 轉出下限（成熟期與之後的遞減期）。
     pub floor: MicroNanite,
-    /// 協定的狀態：1 已登記、2 存活、3 死亡、4 凍結。
+    /// Info: (20261219 - Luphia) 協定的狀態：1 已登記、2 存活、3 死亡、4 凍結。
     pub status: u8,
     pub activated_epoch: u64,
     pub epoch: u64,
-    /// 每期的區塊數。
+    /// Info: (20261219 - Luphia) 每期的區塊數。
     pub epoch_slots: u64,
     pub height: u64,
     pub regen_fee: MicroNanite,
-    /// 成熟期（期數）。
+    /// Info: (20261219 - Luphia) 成熟期（期數）。
     pub maturation: u64,
-    /// 這一期已認領的得分（半分）與門檻（半分）。
+    /// Info: (20261219 - Luphia) 這一期已認領的得分（半分）與門檻（半分）。
     pub score_half: u64,
     pub score_needed_half: u64,
-    /// 連續未達標的期數。
+    /// Info: (20261219 - Luphia) 連續未達標的期數。
     pub missed: u64,
-    /// 成熟期預支還能用的額度。
+    /// Info: (20261219 - Luphia) 成熟期預支還能用的額度。
     pub credit_available: MicroNanite,
     pub good_standing: bool,
+    /// Info: (20261219 - Luphia)
     /// 主人（控制者）累計撥入與提領的金額（PLAN §7.5：財務反思把這些記為撥款／提領，不算 drone 自己的盈虧）。
     /// 鏈沒有提供時是 0。
     #[serde(default)]
@@ -152,16 +156,16 @@ pub struct Life {
 }
 
 impl Life {
-    /// 這一期還剩幾個區塊。
+    /// Info: (20261219 - Luphia) 這一期還剩幾個區塊。
     pub fn blocks_left(&self) -> u64 {
         if self.epoch_slots == 0 {
             return 0;
         }
-        // 第 e 期是區塊 e·slots+1 … (e+1)·slots
+        // Info: (20261219 - Luphia) 第 e 期是區塊 e·slots+1 … (e+1)·slots
         ((self.epoch + 1) * self.epoch_slots).saturating_sub(self.height)
     }
 
-    /// 還在成熟期。
+    /// Info: (20261219 - Luphia) 還在成熟期。
     pub fn maturing(&self) -> bool {
         self.epoch.saturating_sub(self.activated_epoch) < self.maturation
     }
@@ -175,12 +179,13 @@ pub enum ChainError {
     State(String),
 }
 
-/// drone 對鏈的需求。
+/// Info: (20261219 - Luphia) drone 對鏈的需求。
 pub trait Chain: Send {
     fn height(&self) -> u64;
     fn account(&self, addr: &str) -> Option<Account>;
-    /// 送出交易。同一個冪等鍵在保留期內只執行一次，重送時回傳第一次的收據（`duplicate = true`）。
+    /// Info: (20261219 - Luphia) 送出交易。同一個冪等鍵在保留期內只執行一次，重送時回傳第一次的收據（`duplicate = true`）。
     fn submit(&mut self, tx: Tx, now_s: u64) -> Result<Receipt, ChainError>;
+    /// Info: (20261219 - Luphia)
     /// `DirectiveRegistry.current(kind, drone)`。`Ok(None)` 表示鏈上沒有；連不上節點時回傳錯誤，
     /// 呼叫者依已同步的指令繼續運行（PLAN §10.5「節點落後」）。
     fn directive(
@@ -188,7 +193,7 @@ pub trait Chain: Send {
         kind: DirectiveKind,
         drone: Option<&str>,
     ) -> Result<Option<DirectiveRecord>, ChainError>;
-    /// 生命狀態；鏈沒有經濟模組（模擬鏈預設）時 `Ok(None)`。
+    /// Info: (20261219 - Luphia) 生命狀態；鏈沒有經濟模組（模擬鏈預設）時 `Ok(None)`。
     fn life(&self, _addr: &str) -> Result<Option<Life>, ChainError> {
         Ok(None)
     }
@@ -200,15 +205,15 @@ struct State {
     platform: String,
     accounts: BTreeMap<String, Account>,
     directives: BTreeMap<String, DirectiveRecord>,
-    /// 測試設定的生命狀態（餘額以帳戶為準）。
+    /// Info: (20261219 - Luphia) 測試設定的生命狀態（餘額以帳戶為準）。
     #[serde(default)]
     life: BTreeMap<String, Life>,
-    /// 撤銷後保留最後的版本號，新版本不能比它小。
+    /// Info: (20261219 - Luphia) 撤銷後保留最後的版本號，新版本不能比它小。
     last_version: BTreeMap<String, u32>,
     idem: BTreeMap<String, (Receipt, u64)>,
 }
 
-/// 模擬鏈：每筆交易一個區塊；可選擇存成 JSON 檔（每筆交易後寫入）。
+/// Info: (20261219 - Luphia) 模擬鏈：每筆交易一個區塊；可選擇存成 JSON 檔（每筆交易後寫入）。
 pub struct MockChain {
     s: State,
     path: Option<PathBuf>,
@@ -222,7 +227,7 @@ fn dkey(kind: DirectiveKind, drone: Option<&str>) -> String {
 }
 
 impl MockChain {
-    /// `platform` 是平台地址：只有它能發布平台指令、登記帳戶與鑄幣。
+    /// Info: (20261219 - Luphia) `platform` 是平台地址：只有它能發布平台指令、登記帳戶與鑄幣。
     pub fn new(platform: impl Into<String>) -> MockChain {
         MockChain {
             s: State {
@@ -233,7 +238,7 @@ impl MockChain {
         }
     }
 
-    /// 開啟（不存在就建立）一個存成檔案的模擬鏈。
+    /// Info: (20261219 - Luphia) 開啟（不存在就建立）一個存成檔案的模擬鏈。
     pub fn open(
         path: impl AsRef<Path>,
         platform: impl Into<String>,
@@ -397,7 +402,7 @@ impl MockChain {
                 }
                 let a = self.s.accounts.get_mut(drone).ok_or("unknown account")?;
                 a.owner = new_owner.clone();
-                // 舊主人的主人指令作廢
+                // Info: (20261219 - Luphia) 舊主人的主人指令作廢
                 self.s
                     .directives
                     .remove(&dkey(DirectiveKind::Owner, Some(drone)));
@@ -415,7 +420,7 @@ impl MockChain {
 }
 
 impl MockChain {
-    /// 測試用：設定一個帳戶的生命狀態（餘額另以帳戶為準）。
+    /// Info: (20261219 - Luphia) 測試用：設定一個帳戶的生命狀態（餘額另以帳戶為準）。
     pub fn set_life(&mut self, addr: &str, life: Life) {
         self.s.life.insert(addr.to_owned(), life);
     }
@@ -522,7 +527,7 @@ mod tests {
         assert!(r1.ok && !r1.duplicate);
         assert!(r2.duplicate && r2.block == r1.block);
         assert_eq!(c.account("drone-1").unwrap().balance, 90 * NANITE);
-        // 保留期過後同一個鍵視為新交易
+        // Info: (20261219 - Luphia) 保留期過後同一個鍵視為新交易
         let r3 = c.submit(t, 100 + IDEM_TTL_S).unwrap();
         assert!(!r3.duplicate);
         assert_eq!(c.account("drone-1").unwrap().balance, 80 * NANITE);
@@ -612,7 +617,7 @@ mod tests {
                 .text,
             "v2"
         );
-        // 主人指令：只接受帳戶登錄上的現任主人
+        // Info: (20261219 - Luphia) 主人指令：只接受帳戶登錄上的現任主人
         assert!(
             !c.submit(
                 tx(
@@ -644,7 +649,7 @@ mod tests {
                 .text,
             "mine"
         );
-        // 撤銷後沒有有效指令；之後不能用舊版本號重新發布
+        // Info: (20261219 - Luphia) 撤銷後沒有有效指令；之後不能用舊版本號重新發布
         assert!(
             c.submit(
                 tx(

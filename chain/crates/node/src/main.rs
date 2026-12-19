@@ -1,4 +1,4 @@
-//! BorgChain node binary.
+//! Info: (20261219 - Luphia) BorgChain node binary.
 
 use borgchain::{bench, compute, devnet, follow, keys, swarm, validator, wallet};
 
@@ -16,65 +16,86 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
+    // Info: (20261219 - Luphia)
     /// Genesis file tools.
     #[command(subcommand)]
     Genesis(GenesisCmd),
+    // Info: (20261219 - Luphia)
     /// Print the protocol constants this binary was built with.
     Params,
+    // Info: (20261219 - Luphia)
     /// Validator key tools.
     #[command(subcommand)]
     Keys(keys::KeysCmd),
+    // Info: (20261219 - Luphia)
     /// Account wallet: create a key, check balances, send nanite, stake, publish a history peer.
     #[command(subcommand)]
     Wallet(wallet::WalletCmd),
+    // Info: (20261219 - Luphia)
     /// SwarmStorage (ADR 0014): store encrypted files with paid providers, offer storage.
     #[command(subcommand)]
     Storage(swarm::StorageCmd),
+    // Info: (20261219 - Luphia)
     /// AI compute market (ADR 0011), provider side: register, serve jobs with an
     /// OpenAI-compatible backend (llama.cpp, Ollama, vLLM), collect earnings.
     #[command(subcommand)]
     Provider(compute::ProviderCmd),
+    // Info: (20261219 - Luphia)
     /// AI compute market, requester side: post a prompt, read the result, approve or dispute.
     #[command(subcommand)]
     Job(compute::JobCmd),
+    // Info: (20261219 - Luphia)
     /// AI model registry (ADR 0011): register a model by its weights CID, list models, declare
     /// which ones a provider serves.
     #[command(subcommand)]
     Model(compute::ModelCmd),
+    // Info: (20261219 - Luphia)
     /// Agent runtime images and their measurements (ADR 0013).
     #[command(subcommand)]
     Image(borgchain::tee::ImageCmd),
+    // Info: (20261219 - Luphia)
     /// Intel attestation collateral on chain: submit Intel's current documents, show them.
     #[command(subcommand)]
     Collateral(borgchain::tee::CollateralCmd),
+    // Info: (20261219 - Luphia)
     /// TEE machine operators: register and offer machines, bond, activate leases, run a
     /// (simulated) agent runtime.
     #[command(subcommand)]
     Enclave(borgchain::tee::EnclaveCmd),
+    // Info: (20261219 - Luphia)
     /// Rent a TEE to run an AI agent: offers, leases, local verification, secrets, migration,
     /// the agent's limited wallet.
     #[command(subcommand)]
     Lease(borgchain::tee::LeaseCmd),
+    // Info: (20261219 - Luphia)
     /// Verifier program for `--verifier-cmd`: re-runs a disputed compute job on an
     /// OpenAI-compatible backend and prints `fault`, `ok` or `abstain` (job from `BORGCHAIN_*`).
     Judge(compute::JudgeArgs),
+    // Info: (20261219 - Luphia)
     /// Run a single-producer development network with JSON-RPC, announcing blocks over IPFS.
     Devnet(devnet::DevnetArgs),
+    // Info: (20261219 - Luphia)
     /// Follow a producer: sync blocks over IPFS, serve JSON-RPC, forward transactions.
     Follow(follow::FollowArgs),
+    // Info: (20261219 - Luphia)
     /// Run a validator: take part in consensus, produce and finalize blocks.
     Validator(validator::ValidatorArgs),
+    // Info: (20261219 - Luphia)
     /// Mine: follow the chain and seal blocks with RandomBORG until PoS starts, then keep
     /// following it (same as `validator --mine` without keys).
     Mine(validator::ValidatorArgs),
+    // Info: (20261219 - Luphia)
     /// Print the peer id of a node key (creating the key if missing).
     NodeId {
+        // Info: (20261219 - Luphia)
         /// Node key file.
         #[arg(long)]
         node_key: PathBuf,
     },
+    // Info: (20261219 - Luphia)
     /// Benchmark block execution (transfers and the worst-case pairing block).
     Bench(bench::BenchArgs),
+    // Info: (20261219 - Luphia)
     /// History tools.
     #[command(subcommand)]
     History(HistoryCmd),
@@ -82,18 +103,23 @@ enum Command {
 
 #[derive(Debug, Subcommand)]
 enum HistoryCmd {
+    // Info: (20261219 - Luphia)
     /// Export one epoch's blocks (index, envelopes, headers, bodies) as a CAR file, e.g. for
     /// `ipfs dag import` or long-term archiving.
     Export {
+        // Info: (20261219 - Luphia)
         /// Genesis file.
         #[arg(long, default_value = "genesis/dev.json")]
         genesis: PathBuf,
+        // Info: (20261219 - Luphia)
         /// Data directory (the node must be stopped).
         #[arg(long)]
         datadir: PathBuf,
+        // Info: (20261219 - Luphia)
         /// Epoch.
         #[arg(long)]
         epoch: u64,
+        // Info: (20261219 - Luphia)
         /// Output file.
         #[arg(long)]
         out: PathBuf,
@@ -102,26 +128,34 @@ enum HistoryCmd {
 
 #[derive(Debug, Subcommand)]
 enum GenesisCmd {
+    // Info: (20261219 - Luphia)
     /// Validate a genesis file and print its block hash and state root.
     Inspect {
+        // Info: (20261219 - Luphia)
         /// Path to genesis.json.
         path: PathBuf,
     },
+    // Info: (20261219 - Luphia)
     /// Write a dev-chain genesis. With validators (insecure deterministic dev keys, staked at
     /// genesis) the chain runs PoS from block 1; with `--validators 0` it starts mined.
     MakeDev {
+        // Info: (20261219 - Luphia)
         /// Output file.
         #[arg(long)]
         out: PathBuf,
+        // Info: (20261219 - Luphia)
         /// Chain id (8017 produces a mainnet-shaped test genesis: no validators, no funds).
         #[arg(long, default_value_t = 1337)]
         chain_id: u64,
+        // Info: (20261219 - Luphia)
         /// Number of genesis validators (dev chains only).
         #[arg(long, default_value_t = 7)]
         validators: u32,
+        // Info: (20261219 - Luphia)
         /// Accounts to fund with 10,000 nanite each (dev chains only).
         #[arg(long)]
         fund: Vec<alloy_primitives::Address>,
+        // Info: (20261219 - Luphia)
         /// Header extra data.
         #[arg(long, default_value = "BorgChain dev")]
         extra: String,
@@ -134,7 +168,7 @@ fn main() -> Result<()> {
             tracing_subscriber::EnvFilter::try_from_default_env()
                 .unwrap_or_else(|_| "info,libmdbx=warn".into()),
         )
-        // Colours only on a terminal: log files and journald get plain text.
+        // Info: (20261219 - Luphia) Colours only on a terminal: log files and journald get plain text.
         .with_ansi(std::io::IsTerminal::is_terminal(&std::io::stdout()))
         .init();
     borgchain::raise_open_file_limit();
@@ -268,6 +302,7 @@ fn main() -> Result<()> {
     Ok(())
 }
 
+// Info: (20261219 - Luphia)
 /// Dev genesis with deterministic validator keys staked at genesis (PoS from block 1), or a
 /// mined start without validators.
 fn make_dev_genesis(
@@ -314,8 +349,8 @@ fn make_dev_genesis(
         timestamp: 0,
         extra_data: extra.as_bytes().to_vec().into(),
         dev_validators,
-        // Dev chains trust the simulated attestation PKI (ADR 0013), so `enclave runtime
-        // --simulate` machines verify.
+        // Info: (20261219 - Luphia) Dev chains trust the simulated attestation PKI (ADR 0013), so `enclave runtime
+        // Info: (20261219 - Luphia) --simulate` machines verify.
         dev_tee_root: dev.then(|| {
             let (x, y) = borgchain_attest::sim::SimIntel::dev().root_point();
             [alloy_primitives::B256::from(x), alloy_primitives::B256::from(y)]

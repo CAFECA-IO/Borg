@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! `Commission` (CHAIN.md §4.1; C2 part ②): paid work between drones (and humans who open it to
 //! them), with the reward locked, a deposit, delivery, review, rejection and jury arbitration.
 //!
@@ -39,7 +40,7 @@ fn wr(a: Address, e: u64, f: &str) -> U256 {
     slot("cm.wr", &[a.as_slice(), &e.to_be_bytes(), f.as_bytes()])
 }
 
-/// Completed paid commissions as provider and the fees they burnt, over the last 30 epochs.
+/// Info: (20261219 - Luphia) Completed paid commissions as provider and the fees they burnt, over the last 30 epochs.
 pub fn work_record(st: &mut Store<'_>, a: Address) -> Result<(u64, U256), String> {
     let e = crate::epoch(st)?;
     let (mut n, mut burnt) = (0, U256::ZERO);
@@ -50,7 +51,7 @@ pub fn work_record(st: &mut Store<'_>, a: Address) -> Result<(u64, U256), String
     Ok((n, burnt))
 }
 
-/// Whether `a` and `b` are the two parties (either way round) of the commission `about`.
+/// Info: (20261219 - Luphia) Whether `a` and `b` are the two parties (either way round) of the commission `about`.
 pub(crate) fn is_party(
     st: &mut Store<'_>,
     about: B256,
@@ -76,7 +77,7 @@ fn pay_out(st: &mut Store<'_>, to: Address, amount: U256) -> Result<(), String> 
     st.state().transfer(crate::PROTOCOL, Some(to), amount)
 }
 
-/// Pays `amount` of the reward to the provider: the fee is burnt and counted in its record.
+/// Info: (20261219 - Luphia) Pays `amount` of the reward to the provider: the fee is burnt and counted in its record.
 fn pay_provider(st: &mut Store<'_>, id: u64, amount: U256) -> Result<(), String> {
     if amount.is_zero() {
         return Ok(());
@@ -99,6 +100,7 @@ fn complete(st: &mut Store<'_>, id: u64) -> Result<(), String> {
     set_status(st, id, COMPLETED)
 }
 
+/// Info: (20261219 - Luphia)
 /// Applies a jury's award: option 1..5 gives the provider 0, 25, 50, 75 or 100% of the reward
 /// (no finding: 50%); the rest returns to the client and the deposit to the provider. The
 /// arbitration fee (a share of the reward) is paid by each side in proportion to what it lost.
@@ -126,7 +128,7 @@ pub(crate) fn dispute_result(
         (client, reward - to_provider),
         (p, to_provider + dep),
     )?;
-    // The provider's part comes out of its award first, then its deposit.
+    // Info: (20261219 - Luphia) The provider's part comes out of its award first, then its deposit.
     let from_award = from_provider.min(to_provider);
     pay_provider(st, id, to_provider - from_award)?;
     pay_out(st, client, reward - to_provider - from_client)?;
@@ -365,14 +367,14 @@ pub fn write(st: &mut Store<'_>, me: Address, call: &Call) -> Result<Option<u64>
     }))
 }
 
-/// Default commission parameters (CHAIN.md §4.1, §5.3).
+/// Info: (20261219 - Luphia) Default commission parameters (CHAIN.md §4.1, §5.3).
 pub(crate) fn default_param(name: &str) -> Option<U256> {
     Some(match name {
         "commission.deposit" => U256::from(20),
-        // 24 hours of 6-second slots
+        // Info: (20261219 - Luphia) 24 hours of 6-second slots
         "commission.assign_window" | "commission.review" => U256::from(14_400),
         "commission.min_reward" => U256::from(NANITE / 2),
-        // basis points of the disputed amount (owner decision 2026-11-15)
+        // Info: (20261219 - Luphia) basis points of the disputed amount (owner decision 2026-11-15)
         "commission.arbitration_fee" => U256::from(500),
         _ => return None,
     })

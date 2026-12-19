@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Genesis file format, validation and genesis header construction.
 //!
 //! BorgChain has no genesis token allocation and no privileged accounts: every account in `alloc`
@@ -26,74 +27,79 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub use crate::bls::{BlsPublicKey, BlsSignature};
 
-/// Genesis file.
+/// Info: (20261219 - Luphia) Genesis file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Genesis {
+    /// Info: (20261219 - Luphia)
     /// Local development chain: allows funded accounts and genesis validators, forbids chain id
     /// 8017.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub dev: bool,
-    /// Chain parameters fixed at genesis.
+    /// Info: (20261219 - Luphia) Chain parameters fixed at genesis.
     pub config: ChainConfig,
-    /// Genesis timestamp (unix seconds).
+    /// Info: (20261219 - Luphia) Genesis timestamp (unix seconds).
     pub timestamp: u64,
-    /// Header extra data, at most 32 bytes.
+    /// Info: (20261219 - Luphia) Header extra data, at most 32 bytes.
     #[serde(default)]
     pub extra_data: Bytes,
+    /// Info: (20261219 - Luphia)
     /// Dev chains only: validators staked at genesis. With any, the chain runs PoS from block 1
     /// (no mining phase).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dev_validators: Vec<DevValidator>,
+    /// Info: (20261219 - Luphia)
     /// Dev chains only: a test attestation root (P-256 public key `x ‖ y`) replacing the Intel
     /// SGX Root CA in `TeeCollateral`, so simulated TDX quotes verify (ADR 0013).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dev_tee_root: Option<[B256; 2]>,
-    /// Predeployed contracts. Balances must be zero outside dev chains.
+    /// Info: (20261219 - Luphia) Predeployed contracts. Balances must be zero outside dev chains.
     #[serde(default)]
     pub alloc: BTreeMap<Address, GenesisAccount>,
 }
 
-/// Chain parameters.
+/// Info: (20261219 - Luphia) Chain parameters.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ChainConfig {
-    /// EIP-155 chain id.
+    /// Info: (20261219 - Luphia) EIP-155 chain id.
     pub chain_id: u64,
-    /// PoS slot length in seconds.
+    /// Info: (20261219 - Luphia) PoS slot length in seconds.
     pub slot_seconds: u64,
-    /// Blocks per epoch.
+    /// Info: (20261219 - Luphia) Blocks per epoch.
     pub epoch_slots: u64,
-    /// Committee seats per epoch.
+    /// Info: (20261219 - Luphia) Committee seats per epoch.
     pub committee_size: u32,
+    /// Info: (20261219 - Luphia)
     /// Gas limit of the genesis block; later blocks move it by at most 1/1024 of the parent's
     /// (block producers vote), within [`GAS_LIMIT_RANGE`].
     pub gas_limit: u64,
-    /// Minimum base fee in wei.
+    /// Info: (20261219 - Luphia) Minimum base fee in wei.
     pub min_base_fee_wei: u64,
-    /// Mining phase.
+    /// Info: (20261219 - Luphia) Mining phase.
     #[serde(default)]
     pub pow: PowConfig,
-    /// Dev chains only: stake-finality (phase B) threshold on the number of stakers.
+    /// Info: (20261219 - Luphia) Dev chains only: stake-finality (phase B) threshold on the number of stakers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checkpoint_min_stakers: Option<u32>,
-    /// Dev chains only: stake-finality threshold on total stake, in whole nanite.
+    /// Info: (20261219 - Luphia) Dev chains only: stake-finality threshold on total stake, in whole nanite.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checkpoint_min_stake_nanite: Option<u64>,
-    /// Dev chains only: depth at which mined blocks become checkpoints.
+    /// Info: (20261219 - Luphia) Dev chains only: depth at which mined blocks become checkpoints.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checkpoint_depth: Option<u64>,
+    /// Info: (20261219 - Luphia)
     /// Dev chains only: epochs of history every validator keeps (older ones are sharded and
     /// audited).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub history_recent_epochs: Option<u64>,
-    /// Dev chains only: PoS threshold on the number of stakers.
+    /// Info: (20261219 - Luphia) Dev chains only: PoS threshold on the number of stakers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pos_min_stakers: Option<u32>,
-    /// Dev chains only: PoS threshold on total stake, in whole nanite.
+    /// Info: (20261219 - Luphia) Dev chains only: PoS threshold on total stake, in whole nanite.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pos_min_stake_nanite: Option<u64>,
-    /// Dev chains only: epochs the thresholds must hold (at most 14).
+    /// Info: (20261219 - Luphia) Dev chains only: epochs the thresholds must hold (at most 14).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pos_streak_epochs: Option<u64>,
 }
@@ -120,7 +126,7 @@ impl Default for ChainConfig {
 }
 
 impl ChainConfig {
-    /// Stake-finality thresholds: (stakers, total stake in whole nanite).
+    /// Info: (20261219 - Luphia) Stake-finality thresholds: (stakers, total stake in whole nanite).
     pub fn checkpoint_thresholds(&self) -> (u32, u64) {
         (
             self.checkpoint_min_stakers.unwrap_or(CHECKPOINT_MIN_STAKERS),
@@ -128,17 +134,17 @@ impl ChainConfig {
         )
     }
 
-    /// Epochs of history every validator keeps.
+    /// Info: (20261219 - Luphia) Epochs of history every validator keeps.
     pub fn history_recent_epochs(&self) -> u64 {
         self.history_recent_epochs.unwrap_or(RECENT_PINNED_EPOCHS)
     }
 
-    /// Checkpoint depth.
+    /// Info: (20261219 - Luphia) Checkpoint depth.
     pub fn checkpoint_depth(&self) -> u64 {
         self.checkpoint_depth.unwrap_or(CHECKPOINT_DEPTH)
     }
 
-    /// PoS thresholds: (stakers, total stake in whole nanite, streak in epochs).
+    /// Info: (20261219 - Luphia) PoS thresholds: (stakers, total stake in whole nanite, streak in epochs).
     pub fn pos_thresholds(&self) -> (u32, u64, u64) {
         (
             self.pos_min_stakers.unwrap_or(POS_MIN_STAKERS),
@@ -148,29 +154,29 @@ impl ChainConfig {
     }
 }
 
-/// Proof-of-work algorithm.
+/// Info: (20261219 - Luphia) Proof-of-work algorithm.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum PowAlgorithm {
-    /// RandomX with BorgChain parameters (the only one allowed outside dev chains).
+    /// Info: (20261219 - Luphia) RandomX with BorgChain parameters (the only one allowed outside dev chains).
     #[default]
     RandomBorg,
-    /// keccak256: a fast stand-in for tests on dev chains.
+    /// Info: (20261219 - Luphia) keccak256: a fast stand-in for tests on dev chains.
     Keccak,
 }
 
-/// Mining-phase parameters.
+/// Info: (20261219 - Luphia) Mining-phase parameters.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PowConfig {
-    /// Algorithm.
+    /// Info: (20261219 - Luphia) Algorithm.
     #[serde(default)]
     pub algorithm: PowAlgorithm,
-    /// Difficulty of blocks 1 and 2.
+    /// Info: (20261219 - Luphia) Difficulty of blocks 1 and 2.
     pub initial_difficulty: U256,
-    /// Target block spacing, in seconds.
+    /// Info: (20261219 - Luphia) Target block spacing, in seconds.
     pub block_seconds: u64,
-    /// ASERT half-life, in seconds.
+    /// Info: (20261219 - Luphia) ASERT half-life, in seconds.
     pub half_life_seconds: u64,
 }
 
@@ -185,44 +191,44 @@ impl Default for PowConfig {
     }
 }
 
-/// A validator staked at genesis (dev chains only).
+/// Info: (20261219 - Luphia) A validator staked at genesis (dev chains only).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DevValidator {
-    /// Name, for humans.
+    /// Info: (20261219 - Luphia) Name, for humans.
     pub name: String,
-    /// BLS12-381 public key used for votes and RANDAO reveals.
+    /// Info: (20261219 - Luphia) BLS12-381 public key used for votes and RANDAO reveals.
     pub bls_pubkey: BlsPublicKey,
-    /// Proof of possession of the BLS key (rules out rogue-key attacks on aggregate signatures).
+    /// Info: (20261219 - Luphia) Proof of possession of the BLS key (rules out rogue-key attacks on aggregate signatures).
     pub proof_of_possession: BlsSignature,
-    /// Owner of the stake.
+    /// Info: (20261219 - Luphia) Owner of the stake.
     pub owner: Address,
-    /// Receives rewards and tips.
+    /// Info: (20261219 - Luphia) Receives rewards and tips.
     pub fee_recipient: Address,
-    /// Stake, in whole nanite (at least the minimum stake).
+    /// Info: (20261219 - Luphia) Stake, in whole nanite (at least the minimum stake).
     pub stake_nanite: u64,
 }
 
-/// A predeployed account.
+/// Info: (20261219 - Luphia) A predeployed account.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GenesisAccount {
-    /// Account nonce.
+    /// Info: (20261219 - Luphia) Account nonce.
     #[serde(default)]
     pub nonce: u64,
-    /// Balance. Must be zero: BorgChain has no genesis allocation.
+    /// Info: (20261219 - Luphia) Balance. Must be zero: BorgChain has no genesis allocation.
     #[serde(default)]
     pub balance: U256,
-    /// Contract code.
+    /// Info: (20261219 - Luphia) Contract code.
     #[serde(default)]
     pub code: Bytes,
-    /// Initial storage.
+    /// Info: (20261219 - Luphia) Initial storage.
     #[serde(default)]
     pub storage: BTreeMap<B256, B256>,
 }
 
 impl GenesisAccount {
-    /// The account as stored in the state trie.
+    /// Info: (20261219 - Luphia) The account as stored in the state trie.
     pub fn trie_account(&self) -> TrieAccount {
         let storage = self
             .storage
@@ -238,7 +244,7 @@ impl GenesisAccount {
     }
 }
 
-/// Reasons a genesis file is rejected.
+/// Info: (20261219 - Luphia) Reasons a genesis file is rejected.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum GenesisError {
     #[error("chain id must be {CHAIN_ID}, got {0}")]
@@ -280,14 +286,14 @@ pub enum GenesisError {
 }
 
 impl Genesis {
-    /// Parses and validates a genesis JSON document.
+    /// Info: (20261219 - Luphia) Parses and validates a genesis JSON document.
     pub fn from_json(json: &str) -> Result<Self, GenesisLoadError> {
         let genesis: Self = serde_json::from_str(json)?;
         genesis.validate()?;
         Ok(genesis)
     }
 
-    /// Checks every protocol rule a genesis must satisfy.
+    /// Info: (20261219 - Luphia) Checks every protocol rule a genesis must satisfy.
     pub fn validate(&self) -> Result<(), GenesisError> {
         let c = &self.config;
         if self.dev && c.chain_id == CHAIN_ID {
@@ -297,8 +303,8 @@ impl Genesis {
             return Err(GenesisError::ChainId(c.chain_id));
         }
         if self.dev {
-            // Dev chains may use short epochs, small committees and low thresholds (vote counters
-            // are 16-bit per epoch, committees at most 4096 seats).
+            // Info: (20261219 - Luphia) Dev chains may use short epochs, small committees and low thresholds (vote counters
+            // Info: (20261219 - Luphia) are 16-bit per epoch, committees at most 4096 seats).
             if c.slot_seconds == 0 || !(2..=65_535).contains(&c.epoch_slots) {
                 return Err(GenesisError::SlotTiming);
             }
@@ -372,7 +378,7 @@ impl Genesis {
             if !self.dev && !acc.balance.is_zero() {
                 return Err(GenesisError::NonZeroBalance(*addr));
             }
-            // Protocol predeploys and the system contract range 0xB017000000000000000000000000000000xxxx.
+            // Info: (20261219 - Luphia) Protocol predeploys and the system contract range 0xB017000000000000000000000000000000xxxx.
             let system = addr[0] == 0xb0 && addr[1] == 0x17 && addr[2..18].iter().all(|b| *b == 0);
             if protocol_predeploys().contains_key(addr) || system {
                 return Err(GenesisError::ReservedAddress(*addr));
@@ -381,18 +387,19 @@ impl Genesis {
         Ok(())
     }
 
-    /// Whether the chain starts with mined blocks (no genesis validators).
+    /// Info: (20261219 - Luphia) Whether the chain starts with mined blocks (no genesis validators).
     pub fn starts_with_pow(&self) -> bool {
         self.dev_validators.is_empty()
     }
 
-    /// `alloc` plus the protocol predeploys every Osaka chain needs (EIP-4788, EIP-2935).
+    /// Info: (20261219 - Luphia) `alloc` plus the protocol predeploys every Osaka chain needs (EIP-4788, EIP-2935).
     pub fn effective_alloc(&self) -> BTreeMap<Address, GenesisAccount> {
         let mut all = self.alloc.clone();
         all.extend(protocol_predeploys());
         all
     }
 
+    /// Info: (20261219 - Luphia)
     /// Initial randomness seed: keccak of the chain id, timestamp and extra data (nobody can
     /// choose it after the genesis file is published).
     pub fn initial_seed(&self) -> B256 {
@@ -407,6 +414,7 @@ impl Genesis {
         )
     }
 
+    /// Info: (20261219 - Luphia)
     /// The genesis block header for a given state root, with every Osaka-era field populated. The
     /// state root depends on the system contracts, computed by `borgchain_system::genesis_header`.
     pub fn header_with_state_root(&self, state_root: B256) -> Header {
@@ -430,17 +438,17 @@ impl Genesis {
             withdrawals_root: Some(EMPTY_ROOT_HASH),
             blob_gas_used: Some(0),
             excess_blob_gas: Some(0),
-            // Carries the parent QC hash on later blocks; genesis has no parent.
+            // Info: (20261219 - Luphia) Carries the parent QC hash on later blocks; genesis has no parent.
             parent_beacon_block_root: Some(B256::ZERO),
             requests_hash: Some(EMPTY_REQUESTS_HASH),
-            // Amsterdam fields: not part of Osaka.
+            // Info: (20261219 - Luphia) Amsterdam fields: not part of Osaka.
             block_access_list_hash: None,
             slot_number: None,
         }
     }
 }
 
-/// Protocol-level predeploys, identical to Ethereum mainnet deployments.
+/// Info: (20261219 - Luphia) Protocol-level predeploys, identical to Ethereum mainnet deployments.
 pub fn protocol_predeploys() -> BTreeMap<Address, GenesisAccount> {
     let acc = |code: &Bytes| GenesisAccount { nonce: 1, code: code.clone(), ..Default::default() };
     BTreeMap::from([
@@ -449,7 +457,7 @@ pub fn protocol_predeploys() -> BTreeMap<Address, GenesisAccount> {
     ])
 }
 
-/// Error loading a genesis file.
+/// Info: (20261219 - Luphia) Error loading a genesis file.
 #[derive(Debug, thiserror::Error)]
 pub enum GenesisLoadError {
     #[error("invalid genesis JSON: {0}")]
@@ -611,6 +619,7 @@ mod tests {
         assert_eq!(g.validate(), Err(GenesisError::ReservedAddress(BEACON_ROOTS_ADDRESS)));
     }
 
+    /// Info: (20261219 - Luphia)
     /// The mainnet template is complete except for the launch timestamp: no validators, no
     /// multisig, no allocation.
     #[test]

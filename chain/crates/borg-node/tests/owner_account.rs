@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! An owner whose address is a contract (ERC-1271; Borg decision 2026-12-10): the reference
 //! `BorgOwnerAccount` checks Passkey (WebAuthn, P-256 through the P256VERIFY precompile) and
 //! session-key signatures for the drone's RPC, and acts on chain for the owner through
@@ -49,7 +50,7 @@ fn b64url(b: &[u8]) -> String {
     out
 }
 
-/// A Passkey: signs WebAuthn assertions whose challenge is `hash`.
+/// Info: (20261219 - Luphia) A Passkey: signs WebAuthn assertions whose challenge is `hash`.
 struct Passkey {
     id: B256,
     key: SigningKey,
@@ -88,7 +89,7 @@ impl Passkey {
     }
 }
 
-/// A session key's signature of the hash itself (as borg-rpc signs a request digest).
+/// Info: (20261219 - Luphia) A session key's signature of the hash itself (as borg-rpc signs a request digest).
 fn session_sig(k: &k256::ecdsa::SigningKey, hash: B256) -> Bytes {
     let (sig, rec) = k.sign_prehash_recoverable(hash.as_slice()).unwrap();
     let mut b = sig.to_bytes().to_vec();
@@ -139,7 +140,7 @@ fn a_contract_owner_signs_with_passkeys_and_session_keys_and_acts_through_execut
     let pk = Passkey { id: keccak256(b"phone"), key: p256_key(b"phone") };
     let (x, y) = pk.xy();
 
-    // Deploy the account (any relayer pays; here the funded human account).
+    // Info: (20261219 - Luphia) Deploy the account (any relayer pays; here the funded human account).
     let art: serde_json::Value =
         serde_json::from_str(include_str!("../../../contracts/out/BorgOwnerAccount.json")).unwrap();
     let mut init = hex::decode(art["bytecode"].as_str().unwrap().trim_start_matches("0x")).unwrap();
@@ -152,14 +153,14 @@ fn a_contract_owner_signs_with_passkeys_and_session_keys_and_acts_through_execut
         "the account receives nanite"
     );
 
-    // A drone whose registered owner is the contract.
+    // Info: (20261219 - Luphia) A drone whose registered owner is the contract.
     let drone = fresh();
     assert!(n.register(&drone, account, B256::repeat_byte(4)).unwrap());
     assert!(n.proto(&drone, I::activateCall {}, true).unwrap());
     let a = n.call(I::accountOfCall { account: drone.address() });
     assert_eq!(a.owner, account);
 
-    // ERC-1271 for the RPC: a Passkey assertion over the request digest.
+    // Info: (20261219 - Luphia) ERC-1271 for the RPC: a Passkey assertion over the request digest.
     let digest = keccak256(b"borg-rpc request digest");
     assert!(valid(&n, account, digest, pk.assert(digest, 0x05)));
     assert!(!valid(&n, account, keccak256(b"other"), pk.assert(digest, 0x05)), "another digest");
@@ -167,7 +168,7 @@ fn a_contract_owner_signs_with_passkeys_and_session_keys_and_acts_through_execut
     let stranger = Passkey { id: pk.id, key: p256_key(b"stranger") };
     assert!(!valid(&n, account, digest, stranger.assert(digest, 0x05)), "another key");
 
-    // Owner actions through `execute`, signed by the Passkey and relayed by anyone.
+    // Info: (20261219 - Luphia) Owner actions through `execute`, signed by the Passkey and relayed by anyone.
     let exec = |to: Address, value: U256, data: Vec<u8>| -> bool {
         let nonce = n.call_on(account, IOwner::nonceCall {});
         let d = IOwner::executeDigestCall {
@@ -188,7 +189,7 @@ fn a_contract_owner_signs_with_passkeys_and_session_keys_and_acts_through_execut
         raw_tx(&n, &relayer, TxKind::Call(account), U256::ZERO, call.abi_encode())
     };
 
-    // A session key (for a service that chats with the drone) signs RPC requests, not `execute`.
+    // Info: (20261219 - Luphia) A session key (for a service that chats with the drone) signs RPC requests, not `execute`.
     let session = k256::ecdsa::SigningKey::from_slice(keccak256(b"session").as_slice()).unwrap();
     let session_addr = Address::from_raw_public_key(
         &session.verifying_key().to_encoded_point(false).as_bytes()[1..],
@@ -201,7 +202,7 @@ fn a_contract_owner_signs_with_passkeys_and_session_keys_and_acts_through_execut
     ));
     assert!(valid(&n, account, digest, session_sig(&session, digest)));
     assert!(!valid(&n, account, keccak256(b"x"), session_sig(&session, digest)));
-    // a session key cannot execute
+    // Info: (20261219 - Luphia) a session key cannot execute
     let nonce = n.call_on(account, IOwner::nonceCall {});
     let d = IOwner::executeDigestCall {
         to: account,
@@ -219,7 +220,7 @@ fn a_contract_owner_signs_with_passkeys_and_session_keys_and_acts_through_execut
         sig: session_sig(&session, h),
     };
     assert!(!raw_tx(&n, &relayer, TxKind::Call(account), U256::ZERO, bad.abi_encode()));
-    // revoked: expiry 1 is in the past
+    // Info: (20261219 - Luphia) revoked: expiry 1 is in the past
     assert!(exec(
         account,
         U256::ZERO,
@@ -227,7 +228,7 @@ fn a_contract_owner_signs_with_passkeys_and_session_keys_and_acts_through_execut
     ));
     assert!(!valid(&n, account, digest, session_sig(&session, digest)), "revoked");
 
-    // The owner sets limits and an owner directive.
+    // Info: (20261219 - Luphia) The owner sets limits and an owner directive.
     let limits = I::setLimitsCall { drone: drone.address(), perTx: nanite(3), daily: nanite(9) };
     assert!(exec(PROTOCOL, U256::ZERO, limits.abi_encode()));
     let l = n.call(I::limitsOfCall { drone: drone.address() });
@@ -241,7 +242,7 @@ fn a_contract_owner_signs_with_passkeys_and_session_keys_and_acts_through_execut
     assert!(exec(PROTOCOL, U256::ZERO, dir.abi_encode()));
     assert_eq!(n.call(I::directiveCall { kind: 1, drone: drone.address() }).text, "be kind");
 
-    // Funding through `fund`: counts when the caller is the owner (the contract), not otherwise.
+    // Info: (20261219 - Luphia) Funding through `fund`: counts when the caller is the owner (the contract), not otherwise.
     let before = n.balance(drone.address());
     assert!(exec(PROTOCOL, nanite(5), I::fundCall { drone: drone.address() }.abi_encode()));
     assert_eq!(n.balance(drone.address()), before + nanite(5));
@@ -259,7 +260,7 @@ fn a_contract_owner_signs_with_passkeys_and_session_keys_and_acts_through_execut
         nanite(5),
         "not the owner"
     );
-    // `fund` only takes a drone; no other call takes value
+    // Info: (20261219 - Luphia) `fund` only takes a drone; no other call takes value
     assert!(!raw_tx(
         &n,
         &relayer,
@@ -269,7 +270,7 @@ fn a_contract_owner_signs_with_passkeys_and_session_keys_and_acts_through_execut
     ));
     assert!(!raw_tx(&n, &relayer, TxKind::Call(PROTOCOL), nanite(1), I::epochCall {}.abi_encode()));
 
-    // A signature works once: replaying an `execute` fails (the nonce moved).
+    // Info: (20261219 - Luphia) A signature works once: replaying an `execute` fails (the nonce moved).
     let nonce = n.call_on(account, IOwner::nonceCall {});
     let d = IOwner::executeDigestCall {
         to: PROTOCOL,

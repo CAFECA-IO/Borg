@@ -1,20 +1,20 @@
-//! Committees: stake-weighted seat sampling (ADR 0006 §2).
+//! Info: (20261219 - Luphia) Committees: stake-weighted seat sampling (ADR 0006 §2).
 
 use alloy_primitives::{B256, Bytes, U256, keccak256};
 
-/// A committee as stored in `ConsensusRegistry`.
+/// Info: (20261219 - Luphia) A committee as stored in `ConsensusRegistry`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Committee {
-    /// Validator ids, in consensus index order (order of first seat).
+    /// Info: (20261219 - Luphia) Validator ids, in consensus index order (order of first seat).
     pub members: Vec<u32>,
-    /// Seats per member.
+    /// Info: (20261219 - Luphia) Seats per member.
     pub weights: Vec<u16>,
-    /// Member index of each seat, in leader order.
+    /// Info: (20261219 - Luphia) Member index of each seat, in leader order.
     pub seats: Vec<u16>,
 }
 
 impl Committee {
-    /// Every validator gets one seat, in the given order (the bootstrap committee).
+    /// Info: (20261219 - Luphia) Every validator gets one seat, in the given order (the bootstrap committee).
     pub fn equal(ids: &[u32]) -> Self {
         Self {
             members: ids.to_vec(),
@@ -23,6 +23,7 @@ impl Committee {
         }
     }
 
+    /// Info: (20261219 - Luphia)
     /// Samples `size` seats with replacement, each validator with probability proportional to its
     /// stake. `ids` and `stakes` must be sorted by id. Deterministic in (seed, epoch, inputs).
     pub fn sample(seed: B256, epoch: u64, ids: &[u32], stakes: &[U256], size: u32) -> Self {
@@ -44,7 +45,7 @@ impl Committee {
             buf[32..40].copy_from_slice(&epoch.to_be_bytes());
             buf[40..44].copy_from_slice(&i.to_be_bytes());
             let r = U256::from_be_bytes(keccak256(buf).0) % total;
-            // first validator whose cumulative stake exceeds r
+            // Info: (20261219 - Luphia) first validator whose cumulative stake exceeds r
             let k = cumulative.partition_point(|c| *c <= r);
             let id = ids[k];
             let m = *index_of.entry(id).or_insert_with(|| {
@@ -58,18 +59,18 @@ impl Committee {
         c
     }
 
-    /// Seats as big-endian u16s (the `bytes seats` argument of `ConsensusRegistry`).
+    /// Info: (20261219 - Luphia) Seats as big-endian u16s (the `bytes seats` argument of `ConsensusRegistry`).
     pub fn seats_bytes(&self) -> Bytes {
         self.seats.iter().flat_map(|s| s.to_be_bytes()).collect::<Vec<u8>>().into()
     }
 
-    /// From the values returned by `ConsensusRegistry.committee(epoch)`.
+    /// Info: (20261219 - Luphia) From the values returned by `ConsensusRegistry.committee(epoch)`.
     pub fn from_parts(members: Vec<u32>, weights: Vec<u16>, seats: &[u8]) -> Self {
         let seats = seats.chunks_exact(2).map(|c| u16::from_be_bytes([c[0], c[1]])).collect();
         Self { members, weights, seats }
     }
 
-    /// Whether the committee has no members.
+    /// Info: (20261219 - Luphia) Whether the committee has no members.
     pub fn is_empty(&self) -> bool {
         self.members.is_empty()
     }
@@ -90,7 +91,7 @@ mod tests {
         assert_eq!(a.weights.iter().map(|w| *w as u32).sum::<u32>(), 4096);
         let seats_of =
             |id: u32| a.members.iter().position(|m| *m == id).map(|i| a.weights[i] as f64).unwrap();
-        // expected 512, 512, 1024, 2048
+        // Info: (20261219 - Luphia) expected 512, 512, 1024, 2048
         assert!((seats_of(4) / 2048.0 - 1.0).abs() < 0.08);
         assert!((seats_of(1) / 512.0 - 1.0).abs() < 0.15);
         let c = Committee::sample(B256::repeat_byte(8), 3, &ids, &stakes, 4096);

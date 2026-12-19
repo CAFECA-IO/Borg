@@ -1,20 +1,21 @@
+//! Info: (20261219 - Luphia)
 //! BLS12-381 keys and signatures (public keys in G1, signatures in G2, as on Ethereum), proofs of
 //! possession, and the binding between a validator's BLS key and its fee-recipient address.
 
 use alloy_primitives::{Address, B256, FixedBytes, Signature, eip191_hash_message};
 use blst::{BLST_ERROR, min_pk};
 
-/// Compressed G1 public key.
+/// Info: (20261219 - Luphia) Compressed G1 public key.
 pub type BlsPublicKey = FixedBytes<48>;
-/// Compressed G2 signature.
+/// Info: (20261219 - Luphia) Compressed G2 signature.
 pub type BlsSignature = FixedBytes<96>;
 
-/// Signature DST (the proof-of-possession ciphersuite from the IETF BLS draft, as Ethereum).
+/// Info: (20261219 - Luphia) Signature DST (the proof-of-possession ciphersuite from the IETF BLS draft, as Ethereum).
 pub const SIG_DST: &[u8] = b"BLS_SIG_BLS12381G2_XMD:SHA-256_SSWU_RO_POP_";
-/// Proof-of-possession DST.
+/// Info: (20261219 - Luphia) Proof-of-possession DST.
 pub const POP_DST: &[u8] = b"BLS_POP_BLS12381G2_XMD:SHA-256_SSWU_RO_POP_";
 
-/// A BLS secret key.
+/// Info: (20261219 - Luphia) A BLS secret key.
 #[derive(Clone)]
 pub struct BlsSecretKey(min_pk::SecretKey);
 
@@ -25,39 +26,39 @@ impl std::fmt::Debug for BlsSecretKey {
 }
 
 impl BlsSecretKey {
-    /// Derives a key from at least 32 bytes of input key material (IETF KeyGen).
+    /// Info: (20261219 - Luphia) Derives a key from at least 32 bytes of input key material (IETF KeyGen).
     pub fn from_ikm(ikm: &[u8]) -> Option<Self> {
         min_pk::SecretKey::key_gen(ikm, &[]).ok().map(Self)
     }
 
-    /// Generates a fresh random key.
+    /// Info: (20261219 - Luphia) Generates a fresh random key.
     pub fn random() -> Self {
         let mut ikm = [0u8; 32];
         getrandom(&mut ikm);
         Self::from_ikm(&ikm).expect("32 bytes of IKM")
     }
 
-    /// Big-endian scalar encoding.
+    /// Info: (20261219 - Luphia) Big-endian scalar encoding.
     pub fn to_bytes(&self) -> [u8; 32] {
         self.0.to_bytes()
     }
 
-    /// Parses a big-endian scalar.
+    /// Info: (20261219 - Luphia) Parses a big-endian scalar.
     pub fn from_bytes(b: &[u8]) -> Option<Self> {
         min_pk::SecretKey::from_bytes(b).ok().map(Self)
     }
 
-    /// Compressed public key.
+    /// Info: (20261219 - Luphia) Compressed public key.
     pub fn public_key(&self) -> BlsPublicKey {
         BlsPublicKey::from(self.0.sk_to_pk().compress())
     }
 
-    /// Signs `msg`.
+    /// Info: (20261219 - Luphia) Signs `msg`.
     pub fn sign(&self, msg: &[u8]) -> BlsSignature {
         BlsSignature::from(self.0.sign(msg, SIG_DST, &[]).compress())
     }
 
-    /// Proof of possession: a signature over the public key under the PoP DST.
+    /// Info: (20261219 - Luphia) Proof of possession: a signature over the public key under the PoP DST.
     pub fn proof_of_possession(&self) -> BlsSignature {
         BlsSignature::from(self.0.sign(self.public_key().as_slice(), POP_DST, &[]).compress())
     }
@@ -65,22 +66,24 @@ impl BlsSecretKey {
 
 fn getrandom(buf: &mut [u8]) {
     use std::io::Read;
-    // /dev/urandom is available on every platform BorgChain targets (Linux, macOS).
+    // Info: (20261219 - Luphia) /dev/urandom is available on every platform BorgChain targets (Linux, macOS).
     std::fs::File::open("/dev/urandom")
         .and_then(|mut f| f.read_exact(buf))
         .expect("reading /dev/urandom");
 }
 
+/// Info: (20261219 - Luphia)
 /// EIP-2537 encoding of a public key: x || y, each padded to 64 bytes (128 bytes). `None` if the
 /// key is invalid.
 pub fn pubkey_point(pk_bytes: &BlsPublicKey) -> Option<[u8; 128]> {
-    let raw = pk(pk_bytes)?.serialize(); // x || y, 48 bytes each
+    let raw = pk(pk_bytes)?.serialize(); // Info: (20261219 - Luphia) x || y, 48 bytes each
     let mut out = [0u8; 128];
     out[16..64].copy_from_slice(&raw[0..48]);
     out[80..128].copy_from_slice(&raw[48..96]);
     Some(out)
 }
 
+/// Info: (20261219 - Luphia)
 /// EIP-2537 encoding of a signature: x.c0 || x.c1 || y.c0 || y.c1, each padded to 64 bytes
 /// (256 bytes). blst serializes G2 as x.c1 || x.c0 || y.c1 || y.c0. `None` if invalid.
 pub fn signature_point(s: &BlsSignature) -> Option<[u8; 256]> {
@@ -93,7 +96,7 @@ pub fn signature_point(s: &BlsSignature) -> Option<[u8; 256]> {
 }
 
 fn pk(pk: &BlsPublicKey) -> Option<min_pk::PublicKey> {
-    // key_validate checks the encoding, that the point is not infinity and is in the subgroup.
+    // Info: (20261219 - Luphia) key_validate checks the encoding, that the point is not infinity and is in the subgroup.
     min_pk::PublicKey::key_validate(pk.as_slice()).ok()
 }
 
@@ -101,12 +104,12 @@ fn sig(s: &BlsSignature) -> Option<min_pk::Signature> {
     min_pk::Signature::sig_validate(s.as_slice(), true).ok()
 }
 
-/// Whether `pk` is a valid, non-identity G1 point in the prime-order subgroup.
+/// Info: (20261219 - Luphia) Whether `pk` is a valid, non-identity G1 point in the prime-order subgroup.
 pub fn is_valid_public_key(p: &BlsPublicKey) -> bool {
     pk(p).is_some()
 }
 
-/// Counts a verification and its duration in the node metrics.
+/// Info: (20261219 - Luphia) Counts a verification and its duration in the node metrics.
 struct Timed(std::time::Instant);
 
 impl Timed {
@@ -122,7 +125,7 @@ impl Drop for Timed {
     }
 }
 
-/// Verifies a single signature.
+/// Info: (20261219 - Luphia) Verifies a single signature.
 pub fn verify(p: &BlsPublicKey, msg: &[u8], s: &BlsSignature) -> bool {
     let _t = Timed::start();
     match (pk(p), sig(s)) {
@@ -133,7 +136,7 @@ pub fn verify(p: &BlsPublicKey, msg: &[u8], s: &BlsSignature) -> bool {
     }
 }
 
-/// Verifies a proof of possession.
+/// Info: (20261219 - Luphia) Verifies a proof of possession.
 pub fn verify_possession(p: &BlsPublicKey, pop: &BlsSignature) -> bool {
     match (pk(p), sig(pop)) {
         (Some(pk_), Some(s)) => {
@@ -143,6 +146,7 @@ pub fn verify_possession(p: &BlsPublicKey, pop: &BlsSignature) -> bool {
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// A public key decoded and checked once (encoding, not infinity, subgroup), for committees that
 /// verify many messages with the same keys. Decoding dominates an aggregate check: for 342 keys
 /// it is ~24 of ~26 ms.
@@ -155,12 +159,12 @@ impl std::fmt::Debug for PreparedKey {
     }
 }
 
-/// Decodes and validates a public key once. `None` if it is invalid.
+/// Info: (20261219 - Luphia) Decodes and validates a public key once. `None` if it is invalid.
 pub fn prepare(p: &BlsPublicKey) -> Option<PreparedKey> {
     pk(p).map(PreparedKey)
 }
 
-/// [`verify`] with a prepared key.
+/// Info: (20261219 - Luphia) [`verify`] with a prepared key.
 pub fn verify_prepared(p: &PreparedKey, msg: &[u8], s: &BlsSignature) -> bool {
     let _t = Timed::start();
     sig(s).is_some_and(|s| {
@@ -168,7 +172,7 @@ pub fn verify_prepared(p: &PreparedKey, msg: &[u8], s: &BlsSignature) -> bool {
     })
 }
 
-/// [`fast_aggregate_verify`] with prepared keys (same rogue-key caveat).
+/// Info: (20261219 - Luphia) [`fast_aggregate_verify`] with prepared keys (same rogue-key caveat).
 pub fn fast_aggregate_verify_prepared(
     pks: &[&PreparedKey],
     msg: &[u8],
@@ -182,7 +186,7 @@ pub fn fast_aggregate_verify_prepared(
         })
 }
 
-/// Aggregates signatures (all over the same message, for a QC).
+/// Info: (20261219 - Luphia) Aggregates signatures (all over the same message, for a QC).
 pub fn aggregate(sigs: &[BlsSignature]) -> Option<BlsSignature> {
     let parsed: Vec<min_pk::Signature> = sigs.iter().map(sig).collect::<Option<_>>()?;
     let refs: Vec<&min_pk::Signature> = parsed.iter().collect();
@@ -190,6 +194,7 @@ pub fn aggregate(sigs: &[BlsSignature]) -> Option<BlsSignature> {
     Some(BlsSignature::from(agg.to_signature().compress()))
 }
 
+/// Info: (20261219 - Luphia)
 /// Verifies an aggregate signature by `pks` over one message. Callers must only pass keys whose
 /// proof of possession was checked (genesis or staking contract), which rules out rogue-key
 /// attacks.
@@ -203,7 +208,7 @@ pub fn fast_aggregate_verify(pks: &[BlsPublicKey], msg: &[u8], agg: &BlsSignatur
     }
 }
 
-/// Text a validator's fee-recipient address signs (EIP-191 `personal_sign`) to claim a BLS key.
+/// Info: (20261219 - Luphia) Text a validator's fee-recipient address signs (EIP-191 `personal_sign`) to claim a BLS key.
 pub fn binding_message(chain_id: u64, bls: &BlsPublicKey, address: &Address) -> String {
     format!(
         "BorgChain validator key binding\nchain id: {chain_id}\nBLS public key: {bls}\naddress: {}",
@@ -211,11 +216,12 @@ pub fn binding_message(chain_id: u64, bls: &BlsPublicKey, address: &Address) -> 
     )
 }
 
-/// EIP-191 hash of the binding message.
+/// Info: (20261219 - Luphia) EIP-191 hash of the binding message.
 pub fn binding_hash(chain_id: u64, bls: &BlsPublicKey, address: &Address) -> B256 {
     eip191_hash_message(binding_message(chain_id, bls, address))
 }
 
+/// Info: (20261219 - Luphia)
 /// Verifies that `signature` (65 bytes, r || s || v) over the binding message was made by
 /// `address`.
 pub fn verify_binding(
@@ -229,6 +235,7 @@ pub fn verify_binding(
         .is_ok_and(|a| a == *address)
 }
 
+/// Info: (20261219 - Luphia)
 /// Signs the binding message with a secp256k1 secret key (the fee-recipient address's key).
 /// Returns the 65-byte `r || s || v` signature, the same bytes `personal_sign` produces.
 pub fn sign_binding(
@@ -244,11 +251,12 @@ pub fn sign_binding(
     Some((address, sig.as_bytes().to_vec().into()))
 }
 
-/// Deterministic development secp256k1 key `index` for fee-recipient addresses. **Insecure.**
+/// Info: (20261219 - Luphia) Deterministic development secp256k1 key `index` for fee-recipient addresses. **Insecure.**
 pub fn dev_eth_key(index: u32) -> [u8; 32] {
     alloy_primitives::keccak256(format!("borgchain-insecure-dev-fee-recipient-{index}")).0
 }
 
+/// Info: (20261219 - Luphia)
 /// Deterministic development key `index`. **Insecure**: anyone can derive it. Used only by dev
 /// genesis files and tests.
 pub fn dev_key(index: u32) -> BlsSecretKey {
@@ -280,7 +288,7 @@ mod tests {
         let k = BlsSecretKey::random();
         assert!(is_valid_public_key(&k.public_key()));
         assert!(verify_possession(&k.public_key(), &k.proof_of_possession()));
-        // A plain signature over the key bytes is not a PoP (different DST).
+        // Info: (20261219 - Luphia) A plain signature over the key bytes is not a PoP (different DST).
         assert!(!verify_possession(&k.public_key(), &k.sign(k.public_key().as_slice())));
         assert!(!is_valid_public_key(&BlsPublicKey::repeat_byte(1)));
         assert!(!is_valid_public_key(&BlsPublicKey::ZERO));

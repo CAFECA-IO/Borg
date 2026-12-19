@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Runs on 211.22.118.149. From block START (default 3300) sends each local node wallet's nanite,
-# keeping 30 for gas, to the staking wallet on 211.22.118.148, which stakes 8 more validators
-# so the testnet reaches PoS (16 validators, 100,000 nanite).
+# Info: (20261219 - Luphia) Runs on 211.22.118.149. From block START (default 3300) sends each local node wallet's nanite,
+# Info: (20261219 - Luphia) keeping 30 for gas, to the staking wallet on 211.22.118.148, which stakes 8 more validators
+# Info: (20261219 - Luphia) so the testnet reaches PoS (16 validators, 100,000 nanite).
 set -u
 START=${START:-3300}
 TO=0xee893ae843ec50f290141367953afdbc2721d3ab

@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Bitswap 1.2.0 (`/ipfs/bitswap/1.2.0`), wire-compatible with Kubo and Helia.
 //!
 //! Messages are unsigned-varint length-prefixed protobufs on outbound streams; a peer answers
@@ -20,83 +21,83 @@ use std::{
 };
 use tokio::sync::broadcast;
 
-/// Protocol id.
+/// Info: (20261219 - Luphia) Protocol id.
 pub const PROTOCOL: StreamProtocol = StreamProtocol::new("/ipfs/bitswap/1.2.0");
 
-/// Largest message accepted (bitswap convention: 4 MiB).
+/// Info: (20261219 - Luphia) Largest message accepted (bitswap convention: 4 MiB).
 pub const MAX_MESSAGE: usize = 4 << 20;
 
-/// Protobuf schema of bitswap messages (`message.proto` from the bitswap spec).
+/// Info: (20261219 - Luphia) Protobuf schema of bitswap messages (`message.proto` from the bitswap spec).
 pub mod pb {
-    /// Top-level message.
+    /// Info: (20261219 - Luphia) Top-level message.
     #[derive(Clone, PartialEq, prost::Message)]
     pub struct Message {
-        /// Wants.
+        /// Info: (20261219 - Luphia) Wants.
         #[prost(message, optional, tag = "1")]
         pub wantlist: Option<Wantlist>,
-        /// Bitswap 1.0.0 blocks (unused here, kept for decoding).
+        /// Info: (20261219 - Luphia) Bitswap 1.0.0 blocks (unused here, kept for decoding).
         #[prost(bytes = "vec", repeated, tag = "2")]
         pub blocks: Vec<Vec<u8>>,
-        /// Blocks with CID prefix (1.1.0+).
+        /// Info: (20261219 - Luphia) Blocks with CID prefix (1.1.0+).
         #[prost(message, repeated, tag = "3")]
         pub payload: Vec<Block>,
-        /// HAVE / DONT_HAVE answers (1.2.0).
+        /// Info: (20261219 - Luphia) HAVE / DONT_HAVE answers (1.2.0).
         #[prost(message, repeated, tag = "4")]
         pub block_presences: Vec<BlockPresence>,
-        /// Bytes queued for the peer.
+        /// Info: (20261219 - Luphia) Bytes queued for the peer.
         #[prost(int32, tag = "5")]
         pub pending_bytes: i32,
     }
 
-    /// A wantlist.
+    /// Info: (20261219 - Luphia) A wantlist.
     #[derive(Clone, PartialEq, prost::Message)]
     pub struct Wantlist {
-        /// Entries.
+        /// Info: (20261219 - Luphia) Entries.
         #[prost(message, repeated, tag = "1")]
         pub entries: Vec<Entry>,
-        /// Whether this replaces the whole list.
+        /// Info: (20261219 - Luphia) Whether this replaces the whole list.
         #[prost(bool, tag = "2")]
         pub full: bool,
     }
 
-    /// A want entry.
+    /// Info: (20261219 - Luphia) A want entry.
     #[derive(Clone, PartialEq, prost::Message)]
     pub struct Entry {
-        /// CID bytes.
+        /// Info: (20261219 - Luphia) CID bytes.
         #[prost(bytes = "vec", tag = "1")]
         pub block: Vec<u8>,
-        /// Priority.
+        /// Info: (20261219 - Luphia) Priority.
         #[prost(int32, tag = "2")]
         pub priority: i32,
-        /// Cancel a previous want.
+        /// Info: (20261219 - Luphia) Cancel a previous want.
         #[prost(bool, tag = "3")]
         pub cancel: bool,
-        /// 0 = Block, 1 = Have.
+        /// Info: (20261219 - Luphia) 0 = Block, 1 = Have.
         #[prost(int32, tag = "4")]
         pub want_type: i32,
-        /// Ask for DONT_HAVE if missing.
+        /// Info: (20261219 - Luphia) Ask for DONT_HAVE if missing.
         #[prost(bool, tag = "5")]
         pub send_dont_have: bool,
     }
 
-    /// A block with its CID prefix.
+    /// Info: (20261219 - Luphia) A block with its CID prefix.
     #[derive(Clone, PartialEq, prost::Message)]
     pub struct Block {
-        /// CID prefix: version, codec, multihash code, digest length (varints).
+        /// Info: (20261219 - Luphia) CID prefix: version, codec, multihash code, digest length (varints).
         #[prost(bytes = "vec", tag = "1")]
         pub prefix: Vec<u8>,
-        /// Block data.
+        /// Info: (20261219 - Luphia) Block data.
         #[prost(bytes = "vec", tag = "2")]
         pub data: Vec<u8>,
     }
 
-    /// HAVE / DONT_HAVE.
+    /// Info: (20261219 - Luphia) HAVE / DONT_HAVE.
     #[derive(Clone, PartialEq, prost::Message)]
     pub struct BlockPresence {
-        /// CID bytes.
+        /// Info: (20261219 - Luphia) CID bytes.
         #[prost(bytes = "vec", tag = "1")]
         pub cid: Vec<u8>,
-        /// 0 = Have, 1 = DontHave.
+        /// Info: (20261219 - Luphia) 0 = Have, 1 = DontHave.
         #[prost(int32, tag = "2")]
         pub r#type: i32,
     }
@@ -107,13 +108,13 @@ const WANT_HAVE: i32 = 1;
 const HAVE: i32 = 0;
 const DONT_HAVE: i32 = 1;
 
-/// Where served blocks come from.
+/// Info: (20261219 - Luphia) Where served blocks come from.
 pub trait BlockSource: Send + Sync + 'static {
-    /// Returns the block if held locally.
+    /// Info: (20261219 - Luphia) Returns the block if held locally.
     fn get(&self, cid: &Cid) -> Option<Vec<u8>>;
 }
 
-/// Encodes a CID prefix (everything but the digest).
+/// Info: (20261219 - Luphia) Encodes a CID prefix (everything but the digest).
 pub fn cid_prefix(cid: &Cid) -> Vec<u8> {
     let mut out = Vec::with_capacity(8);
     let mut b = unsigned_varint::encode::u64_buffer();
@@ -125,7 +126,7 @@ pub fn cid_prefix(cid: &Cid) -> Vec<u8> {
     out
 }
 
-/// Rebuilds a CID from a prefix and the block data, hashing with the prefix's function.
+/// Info: (20261219 - Luphia) Rebuilds a CID from a prefix and the block data, hashing with the prefix's function.
 fn cid_from_prefix(prefix: &[u8], data: &[u8]) -> Option<Cid> {
     let mut rest = prefix;
     let mut next = || {
@@ -172,38 +173,38 @@ async fn read_msg(stream: &mut libp2p::Stream) -> std::io::Result<Option<pb::Mes
     pb::Message::decode(buf.as_slice()).map(Some).map_err(|e| std::io::Error::other(e.to_string()))
 }
 
-/// Fetch failure.
+/// Info: (20261219 - Luphia) Fetch failure.
 #[derive(Debug, thiserror::Error)]
 #[error("timed out fetching {} block(s)", missing.len())]
 pub struct FetchError {
-    /// CIDs that did not arrive.
+    /// Info: (20261219 - Luphia) CIDs that did not arrive.
     pub missing: Vec<Cid>,
 }
 
-/// Something a waiting fetch may care about.
+/// Info: (20261219 - Luphia) Something a waiting fetch may care about.
 #[derive(Debug, Clone)]
 enum Arrival {
     Block(PeerId, Cid, Arc<Vec<u8>>),
     DontHave(PeerId, Cid),
 }
 
-/// The bitswap engine.
+/// Info: (20261219 - Luphia) The bitswap engine.
 #[derive(Clone)]
 pub struct Bitswap {
     control: libp2p_stream::Control,
     source: Arc<dyn BlockSource>,
-    /// Blocks received and verified, and DONT_HAVE answers, announced to waiting fetches.
+    /// Info: (20261219 - Luphia) Blocks received and verified, and DONT_HAVE answers, announced to waiting fetches.
     arrivals: broadcast::Sender<Arrival>,
-    /// CIDs some local fetch is waiting for (unsolicited blocks are dropped).
+    /// Info: (20261219 - Luphia) CIDs some local fetch is waiting for (unsolicited blocks are dropped).
     wanted: Arc<Mutex<HashSet<Cid>>>,
-    /// One outbound stream per peer, reused for every message.
+    /// Info: (20261219 - Luphia) One outbound stream per peer, reused for every message.
     outbound: Arc<Mutex<HashMap<PeerId, OutboundSlot>>>,
 }
 
-/// A peer's reusable outbound stream (`None` until opened, or after it failed).
+/// Info: (20261219 - Luphia) A peer's reusable outbound stream (`None` until opened, or after it failed).
 type OutboundSlot = Arc<tokio::sync::Mutex<Option<libp2p::Stream>>>;
 
-/// Outbound streams kept at most (the least recently opened are dropped beyond this).
+/// Info: (20261219 - Luphia) Outbound streams kept at most (the least recently opened are dropped beyond this).
 const MAX_OUTBOUND_STREAMS: usize = 512;
 
 impl std::fmt::Debug for Bitswap {
@@ -213,7 +214,7 @@ impl std::fmt::Debug for Bitswap {
 }
 
 impl Bitswap {
-    /// Creates the engine and starts serving inbound streams.
+    /// Info: (20261219 - Luphia) Creates the engine and starts serving inbound streams.
     pub fn new(mut control: libp2p_stream::Control, source: Arc<dyn BlockSource>) -> Self {
         let incoming = control.accept(PROTOCOL).expect("bitswap protocol registered once");
         let (arrivals, _) = broadcast::channel(1024);
@@ -244,9 +245,9 @@ impl Bitswap {
                         }
                     }
                 }
-                // Close our side too: a peer that opened this stream for one message (Helia,
-                // Kubo) waits for it before its stream counts as closed, and stops sending once
-                // too many are still open.
+                // Info: (20261219 - Luphia) Close our side too: a peer that opened this stream for one message (Helia,
+                // Info: (20261219 - Luphia) Kubo) waits for it before its stream counts as closed, and stops sending once
+                // Info: (20261219 - Luphia) too many are still open.
                 let _ = stream.close().await;
             });
         }
@@ -260,7 +261,7 @@ impl Bitswap {
             presences = msg.block_presences.len(),
             "bitswap message"
         );
-        // Answer wants.
+        // Info: (20261219 - Luphia) Answer wants.
         if let Some(wl) = msg.wantlist {
             let mut reply = pb::Message::default();
             for e in wl.entries.iter().filter(|e| !e.cancel) {
@@ -288,13 +289,13 @@ impl Bitswap {
                 "bitswap reply"
             );
             if !reply.payload.is_empty() || !reply.block_presences.is_empty() {
-                // Split so no single message exceeds the limit.
+                // Info: (20261219 - Luphia) Split so no single message exceeds the limit.
                 for part in split(reply) {
                     self.send(peer, &part).await;
                 }
             }
         }
-        // A peer that does not have a block yet: let the fetch move on to other peers now.
+        // Info: (20261219 - Luphia) A peer that does not have a block yet: let the fetch move on to other peers now.
         for p in msg.block_presences {
             if p.r#type == DONT_HAVE
                 && let Ok(cid) = Cid::try_from(p.cid.as_slice())
@@ -303,7 +304,7 @@ impl Bitswap {
                 let _ = self.arrivals.send(Arrival::DontHave(peer, cid));
             }
         }
-        // Accept blocks we asked for.
+        // Info: (20261219 - Luphia) Accept blocks we asked for.
         for b in msg.payload {
             let Some(cid) = cid_from_prefix(&b.prefix, &b.data) else { continue };
             if !self.wanted.lock().contains(&cid) || verify(&cid, &b.data).is_err() {
@@ -317,14 +318,14 @@ impl Bitswap {
         let slot = {
             let mut out = self.outbound.lock();
             if out.len() >= MAX_OUTBOUND_STREAMS && !out.contains_key(&peer) {
-                // Drop idle streams (nobody holds their lock) to make room.
+                // Info: (20261219 - Luphia) Drop idle streams (nobody holds their lock) to make room.
                 out.retain(|_, s| Arc::strong_count(s) > 1);
             }
             out.entry(peer).or_default().clone()
         };
         let mut stream = slot.lock().await;
-        // Write on the existing stream; on failure (peer closed it, connection replaced) open a
-        // fresh one and retry once.
+        // Info: (20261219 - Luphia) Write on the existing stream; on failure (peer closed it, connection replaced) open a
+        // Info: (20261219 - Luphia) fresh one and retry once.
         for attempt in 0..2 {
             if stream.is_none() {
                 let mut control = self.control.clone();
@@ -371,6 +372,7 @@ impl Bitswap {
         }
     }
 
+    /// Info: (20261219 - Luphia)
     /// Fetches `cids`. `peers[0]` (usually whoever relayed the announcement) is asked first; the
     /// others are asked as soon as it answers DONT_HAVE or after `fan_out_after`. Wants are
     /// repeated every `fan_out_after` until `timeout`, since peers that are still importing the
@@ -435,7 +437,7 @@ impl Bitswap {
                 Ok(Err(broadcast::error::RecvError::Lagged(_))) => {}
                 Ok(Err(broadcast::error::RecvError::Closed)) => break,
                 Err(_) if tokio::time::Instant::now() < deadline => {
-                    // Periodic round: ask everyone again.
+                    // Info: (20261219 - Luphia) Periodic round: ask everyone again.
                     fanned = true;
                     ask(self, &todo, peers.iter().take(MAX_PEERS).copied().collect());
                     next_round = tokio::time::Instant::now() + fan_out_after;
@@ -459,6 +461,7 @@ impl Bitswap {
 }
 
 impl Bitswap {
+    /// Info: (20261219 - Luphia)
     /// Asks `peer` alone for `cid`, ignoring the local blockstore (storage audits: did this
     /// provider serve the data?). Returns the verified block, or an error on DONT_HAVE or
     /// timeout.
@@ -498,7 +501,7 @@ impl Bitswap {
     }
 }
 
-/// Splits a reply so each part stays under [`MAX_MESSAGE`].
+/// Info: (20261219 - Luphia) Splits a reply so each part stays under [`MAX_MESSAGE`].
 fn split(msg: pb::Message) -> Vec<pb::Message> {
     let mut parts = Vec::new();
     let mut cur = pb::Message { block_presences: msg.block_presences, ..Default::default() };
@@ -534,9 +537,9 @@ mod tests {
 
     #[test]
     fn message_encoding_matches_protobuf_field_numbers() {
-        // wantlist{entries[{block:[1,2], wantType: Block, sendDontHave: true}]}
+        // Info: (20261219 - Luphia) wantlist{entries[{block:[1,2], wantType: Block, sendDontHave: true}]}
         let m = Bitswap::want_message(&[]);
-        assert!(m.encode_to_vec().starts_with(&[0x0a])); // field 1, length-delimited
+        assert!(m.encode_to_vec().starts_with(&[0x0a])); // Info: (20261219 - Luphia) field 1, length-delimited
         let b = pb::Message {
             payload: vec![pb::Block { prefix: vec![1], data: vec![2] }],
             ..Default::default()

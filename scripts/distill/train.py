@@ -15,7 +15,7 @@ MAX_LEN, EPOCHS, LR, ACCUM = 4096, 2, 1e-4, 8
 random.seed(0)
 torch.manual_seed(0)
 
-tok = AutoTokenizer.from_pretrained(BASE)  # 只訓練文字：不需要影像處理器（torchvision）
+tok = AutoTokenizer.from_pretrained(BASE)  # Info: (20261219 - Luphia) 只訓練文字：不需要影像處理器（torchvision）
 
 def chat(msgs, gen):
     kw = dict(tokenize=True, add_generation_prompt=gen, return_dict=False)
@@ -45,7 +45,7 @@ for f in FILES:
         rows.append((full, labels))
 random.shuffle(rows)
 SMOKE = os.environ.get("SMOKE") == "1"
-if SMOKE:  # 煙霧測試：16 個例子、1 輪、不存檔
+if SMOKE:  # Info: (20261219 - Luphia) 煙霧測試：16 個例子、1 輪、不存檔
     rows, EPOCHS, ACCUM = rows[:16], 1, 8
 print(f"{len(rows)} examples from {len(FILES)} files; avg {sum(len(r[0]) for r in rows)/max(1,len(rows)):.0f} tokens", flush=True)
 print("sample target:", tok.decode([t for t in rows[0][1] if t != -100])[:300], flush=True)
@@ -55,7 +55,7 @@ model.gradient_checkpointing_enable()
 model.enable_input_require_grads()
 cfg = LoraConfig(
     r=16, lora_alpha=32, lora_dropout=0.05, bias="none",
-    # 只改語言模型的投影層（視覺與音訊編碼器不動）
+    # Info: (20261219 - Luphia) 只改語言模型的投影層（視覺與音訊編碼器不動）
     target_modules=r".*language_model.*\.(q_proj|k_proj|v_proj|o_proj|gate_proj|up_proj|down_proj)",
 )
 model = get_peft_model(model, cfg)
@@ -89,7 +89,7 @@ model.save_pretrained(f"{OUT}/adapter")
 merged = model.merge_and_unload()
 merged.save_pretrained(f"{OUT}/merged")
 tok.save_pretrained(f"{OUT}/merged")
-# 模型設定也引用處理器的檔案：一併複製
+# Info: (20261219 - Luphia) 模型設定也引用處理器的檔案：一併複製
 import shutil
 for n in ("processor_config.json", "chat_template.jinja", "generation_config.json"):
     if os.path.exists(f"{BASE}/{n}"):

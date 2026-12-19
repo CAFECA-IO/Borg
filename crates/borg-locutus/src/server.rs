@@ -1,4 +1,4 @@
-//! Locutus 節點的處理邏輯（與傳輸無關）。
+//! Info: (20261219 - Luphia) Locutus 節點的處理邏輯（與傳輸無關）。
 
 use crate::proto::{LocutusReply, LocutusRequest, WireResponse};
 use borg_llm::pool::Locutus;
@@ -9,31 +9,31 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::Duration;
 
-/// 冪等鍵保留回覆的時間（LOCUTUS §3.2）。
+/// Info: (20261219 - Luphia) 冪等鍵保留回覆的時間（LOCUTUS §3.2）。
 pub const IDEM_TTL_S: u64 = 24 * 3600;
 
-/// 每個送出者的用量（計量；付費模式下用來對帳兌付的憑證）。
+/// Info: (20261219 - Luphia) 每個送出者的用量（計量；付費模式下用來對帳兌付的憑證）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Meter {
     pub requests: u64,
     pub tokens_in: u64,
     pub tokens_cached: u64,
     pub tokens_out: u64,
-    /// 以冪等鍵回傳舊回覆的次數（不另計算、不另計費）。
+    /// Info: (20261219 - Luphia) 以冪等鍵回傳舊回覆的次數（不另計算、不另計費）。
     pub replays: u64,
-    /// 付費模式下依登記價格與回報用量算出的應付（micro-nanite），和收到的憑證對帳。
+    /// Info: (20261219 - Luphia) 付費模式下依登記價格與回報用量算出的應付（micro-nanite），和收到的憑證對帳。
     #[serde(default)]
     pub billed: u64,
 }
 
-/// 付費模式的付款檢查：送出者要有對這個 Locutus 開啟的推論通道，而且應付減去已收的憑證不能超過額度。
+/// Info: (20261219 - Luphia) 付費模式的付款檢查：送出者要有對這個 Locutus 開啟的推論通道，而且應付減去已收的憑證不能超過額度。
 #[derive(Clone, Copy, Debug)]
 pub struct Payment {
-    /// 登記的價格（`LocutusRegistry`）；應付依這個價格與回報的用量計算。
+    /// Info: (20261219 - Luphia) 登記的價格（`LocutusRegistry`）；應付依這個價格與回報的用量計算。
     pub price: borg_llm::Price,
-    /// 可以先用後付的額度（micro-nanite）。drone 每次請求附上前一次的憑證，所以至少要容得下一次請求。
+    /// Info: (20261219 - Luphia) 可以先用後付的額度（micro-nanite）。drone 每次請求附上前一次的憑證，所以至少要容得下一次請求。
     pub unpaid_limit: u64,
-    /// 容許 drone 以自己重算的 token 數付得比回報少的比例（%）：應付打這個折扣後再和憑證比。
+    /// Info: (20261219 - Luphia) 容許 drone 以自己重算的 token 數付得比回報少的比例（%）：應付打這個折扣後再和憑證比。
     pub tolerance_pct: u8,
 }
 
@@ -52,44 +52,45 @@ impl Default for Payment {
     }
 }
 
-/// 送出者對這個 Locutus 的推論通道（鏈上的 `channelId`、`channelOf`）。
+/// Info: (20261219 - Luphia) 送出者對這個 Locutus 的推論通道（鏈上的 `channelId`、`channelOf`）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ChannelState {
     pub id: u64,
-    /// 押在通道裡的金額（micro-nanite）。
+    /// Info: (20261219 - Luphia) 押在通道裡的金額（micro-nanite）。
     pub locked: u64,
     pub open: bool,
 }
 
-/// 查送出者的通道（沒有是 `None`；查詢失敗也是 `None`，之後再查）。
+/// Info: (20261219 - Luphia) 查送出者的通道（沒有是 `None`；查詢失敗也是 `None`，之後再查）。
 pub type ChannelOf = Box<dyn Fn(&str) -> Option<ChannelState> + Send>;
 
-/// 通道查詢結果的快取時間：有開啟的通道 5 分鐘，沒有 30 秒（剛開的通道很快就能用）。
+/// Info: (20261219 - Luphia) 通道查詢結果的快取時間：有開啟的通道 5 分鐘，沒有 30 秒（剛開的通道很快就能用）。
 const CHANNEL_TTL_S: u64 = 300;
 const NO_CHANNEL_TTL_S: u64 = 30;
 
 pub struct Config {
-    /// 服務的模型 id（`ModelRegistry` 的名稱）。
+    /// Info: (20261219 - Luphia) 服務的模型 id（`ModelRegistry` 的名稱）。
     pub model: String,
-    /// 模型檔的 sha256（簽進每個回覆）。
+    /// Info: (20261219 - Luphia) 模型檔的 sha256（簽進每個回覆）。
     pub model_sha256: String,
-    /// 能看圖片（`LocutusRegistry` 的 `vision`）；不是的話，帶圖片的請求一律拒絕。
+    /// Info: (20261219 - Luphia) 能看圖片（`LocutusRegistry` 的 `vision`）；不是的話，帶圖片的請求一律拒絕。
     pub vision: bool,
-    /// 私有模式：只服務帳戶登錄上主人為這個地址的 drone（LOCUTUS §9）。
+    /// Info: (20261219 - Luphia) 私有模式：只服務帳戶登錄上主人為這個地址的 drone（LOCUTUS §9）。
     pub private_owner: Option<String>,
+    /// Info: (20261219 - Luphia)
     /// 送出者白名單（Noise 驗證過的地址，不分大小寫）；空的話不限制。
     /// 給沒有鏈可查主人、又不想公開服務的節點用（例如共用機器上的試用節點）。
     pub allow: Vec<String>,
     pub timeout: Duration,
-    /// 用量寫到這個檔案（JSON）；沒有就只在記憶體。
+    /// Info: (20261219 - Luphia) 用量寫到這個檔案（JSON）；沒有就只在記憶體。
     pub meter_file: Option<PathBuf>,
-    /// 付費模式的鏈 id：收下請求附的憑證（驗證是送出者簽的），留下每個通道最新的一張等兌付。
+    /// Info: (20261219 - Luphia) 付費模式的鏈 id：收下請求附的憑證（驗證是送出者簽的），留下每個通道最新的一張等兌付。
     pub chain_id: Option<u64>,
-    /// 收下的憑證寫到這個檔案（JSON）。
+    /// Info: (20261219 - Luphia) 收下的憑證寫到這個檔案（JSON）。
     pub voucher_file: Option<PathBuf>,
 }
 
-/// 查詢某個地址在帳戶登錄上的主人（私有模式用；通常接開發鏈）。
+/// Info: (20261219 - Luphia) 查詢某個地址在帳戶登錄上的主人（私有模式用；通常接開發鏈）。
 pub type OwnerOf = Box<dyn Fn(&str) -> Option<String> + Send>;
 
 pub struct LocutusServer {
@@ -99,14 +100,14 @@ pub struct LocutusServer {
     owner_of: Option<OwnerOf>,
     idem: HashMap<String, (u64, LocutusReply)>,
     meters: HashMap<String, Meter>,
-    /// 通道編號 → (付款人, 最新的憑證)。
+    /// Info: (20261219 - Luphia) 通道編號 → (付款人, 最新的憑證)。
     vouchers: HashMap<u64, (String, borg_llm::Voucher)>,
     payment: Option<(Payment, ChannelOf)>,
-    /// 送出者 → (查詢時間, 通道)。
+    /// Info: (20261219 - Luphia) 送出者 → (查詢時間, 通道)。
     channels: HashMap<String, (u64, Option<ChannelState>)>,
 }
 
-/// 憑證的鏈上摘要（Collective 部分不是 0 時是分項憑證，`redeemSplit`）。
+/// Info: (20261219 - Luphia) 憑證的鏈上摘要（Collective 部分不是 0 時是分項憑證，`redeemSplit`）。
 pub fn voucher_digest(chain_id: u64, v: &borg_llm::Voucher) -> Option<(u64, [u8; 32])> {
     let ch: u64 = v.channel.parse().ok()?;
     let wei = |m: u64| m as u128 * borg_chain::rpc::WEI_PER_MICRO;
@@ -157,13 +158,13 @@ impl LocutusServer {
         }
     }
 
-    /// 付費模式：服務前檢查送出者的通道與未付金額（`locutusd` 在有鏈、價格不是 0 時開啟）。
+    /// Info: (20261219 - Luphia) 付費模式：服務前檢查送出者的通道與未付金額（`locutusd` 在有鏈、價格不是 0 時開啟）。
     pub fn with_payment(mut self, p: Payment, channel_of: ChannelOf) -> LocutusServer {
         self.payment = Some((p, channel_of));
         self
     }
 
-    /// 送出者的通道（快取；憑證的累計超過快取的押金時重查，可能補了押金）。
+    /// Info: (20261219 - Luphia) 送出者的通道（快取；憑證的累計超過快取的押金時重查，可能補了押金）。
     fn channel(&mut self, sender: &str, now_s: u64, need: u64) -> Option<ChannelState> {
         let (_, f) = self.payment.as_ref()?;
         let fresh = |(t, c): &(u64, Option<ChannelState>)| {
@@ -182,7 +183,7 @@ impl LocutusServer {
         c
     }
 
-    /// 付款檢查；`Err` 是拒絕的理由。
+    /// Info: (20261219 - Luphia) 付款檢查；`Err` 是拒絕的理由。
     fn check_payment(&mut self, sender: &str, now_s: u64) -> Result<(), String> {
         let Some((p, _)) = self.payment.as_ref() else {
             return Ok(());
@@ -216,12 +217,12 @@ impl LocutusServer {
         Ok(())
     }
 
-    /// 收下的憑證：通道編號 → (付款人, 最新的憑證)。
+    /// Info: (20261219 - Luphia) 收下的憑證：通道編號 → (付款人, 最新的憑證)。
     pub fn vouchers(&self) -> &HashMap<u64, (String, borg_llm::Voucher)> {
         &self.vouchers
     }
 
-    /// 收下一張憑證：必須是送出者簽的、累計不能倒退。回傳是否收下。
+    /// Info: (20261219 - Luphia) 收下一張憑證：必須是送出者簽的、累計不能倒退。回傳是否收下。
     pub fn accept_voucher(&mut self, sender: &str, v: &borg_llm::Voucher) -> bool {
         let Some(chain_id) = self.cfg.chain_id else {
             return false;
@@ -263,7 +264,7 @@ impl LocutusServer {
         &self.meters
     }
 
-    /// 記下經平台連線服務的請求（計量的鍵是 `platform:<集線器位址>`）。
+    /// Info: (20261219 - Luphia) 記下經平台連線服務的請求（計量的鍵是 `platform:<集線器位址>`）。
     pub fn meter_platform(&mut self, hub: &str, tokens_in: u64, tokens_out: u64) {
         let m = self.meters.entry(format!("platform:{hub}")).or_default();
         m.requests += 1;
@@ -283,7 +284,7 @@ impl LocutusServer {
         }
     }
 
-    /// 處理一個請求。`sender` 是 Noise 驗證過的送出者地址。
+    /// Info: (20261219 - Luphia) 處理一個請求。`sender` 是 Noise 驗證過的送出者地址。
     pub fn handle(&mut self, sender: &str, req: &LocutusRequest, now_s: u64) -> WireResponse {
         if req.model != self.cfg.model {
             return WireResponse::Refused(format!(
@@ -316,7 +317,7 @@ impl LocutusServer {
         if let Some(v) = &req.voucher {
             self.accept_voucher(sender, v);
         }
-        // 冪等鍵：24 小時內同一個送出者重送同一個鍵，回傳第一次的回覆（不另計算、不另計費）
+        // Info: (20261219 - Luphia) 冪等鍵：24 小時內同一個送出者重送同一個鍵，回傳第一次的回覆（不另計算、不另計費）
         self.idem
             .retain(|_, (t, _)| now_s.saturating_sub(*t) < IDEM_TTL_S);
         let idem = format!("{}:{}", sender.to_ascii_lowercase(), req.idem_key);
@@ -474,17 +475,17 @@ mod tests {
             v
         };
         assert!(s.accept_voucher(&me, &signed(100, 0)));
-        // 同一張或更小的累計不收
+        // Info: (20261219 - Luphia) 同一張或更小的累計不收
         assert!(!s.accept_voucher(&me, &signed(100, 0)));
         assert!(!s.accept_voucher(&me, &signed(50, 0)));
-        // 分項憑證
+        // Info: (20261219 - Luphia) 分項憑證
         assert!(s.accept_voucher(&me, &signed(300, 120)));
-        // 簽章者不是送出請求的人
+        // Info: (20261219 - Luphia) 簽章者不是送出請求的人
         assert!(!s.accept_voucher(
             "0x0000000000000000000000000000000000000001",
             &signed(400, 0)
         ));
-        // 竄改累計
+        // Info: (20261219 - Luphia) 竄改累計
         let mut v = signed(500, 0);
         v.cumulative = 900;
         assert!(!s.accept_voucher(&me, &v));
@@ -503,15 +504,15 @@ mod tests {
             (m.requests, m.replays, m.tokens_in, m.tokens_out),
             (1, 1, 12, 3)
         );
-        // 同一個鍵換了內容：拒絕
+        // Info: (20261219 - Luphia) 同一個鍵換了內容：拒絕
         assert!(matches!(
             s.handle("0xd1", &req("other", 1), 300),
             WireResponse::Refused(_)
         ));
-        // 超過 24 小時：重新計算
+        // Info: (20261219 - Luphia) 超過 24 小時：重新計算
         s.handle("0xd1", &req("hi", 1), 100 + IDEM_TTL_S + 1);
         assert_eq!(*calls.lock().unwrap(), 2);
-        // 回覆有簽章、對應請求
+        // Info: (20261219 - Luphia) 回覆有簽章、對應請求
         let WireResponse::Ok(r) = a else { panic!() };
         r.verify(&req("hi", 1), &s.address(), Some("sha")).unwrap();
     }
@@ -594,26 +595,26 @@ mod tests {
             v.sig = hex::encode(borg_chain::rpc::sign_digest(&payer, &d).unwrap());
             v
         };
-        // 沒有通道：不做事
+        // Info: (20261219 - Luphia) 沒有通道：不做事
         assert!(
             matches!(s.handle("0xd2", &req("hi", 1), 0), WireResponse::Refused(e) if e.contains("channel"))
         );
         assert_eq!(*calls.lock().unwrap(), 0);
-        // 第一次請求先用後付：每次 12 token × 10 nanite／百萬 = 120 micro-nanite
+        // Info: (20261219 - Luphia) 第一次請求先用後付：每次 12 token × 10 nanite／百萬 = 120 micro-nanite
         assert!(matches!(
             s.handle(&me, &req("a", 2), 0),
             WireResponse::Ok(_)
         ));
-        // 沒附憑證、欠款超過額度：拒絕
+        // Info: (20261219 - Luphia) 沒附憑證、欠款超過額度：拒絕
         assert!(
             matches!(s.handle(&me, &req("b", 3), 0), WireResponse::Refused(e) if e.contains("voucher"))
         );
-        // 同一個冪等鍵重送不另計費，也不檢查
+        // Info: (20261219 - Luphia) 同一個冪等鍵重送不另計費，也不檢查
         assert!(matches!(
             s.handle(&me, &req("a", 2), 0),
             WireResponse::Ok(_)
         ));
-        // 附上前一次的憑證就繼續服務
+        // Info: (20261219 - Luphia) 附上前一次的憑證就繼續服務
         let mut r = req("b", 3);
         r.voucher = Some(voucher(120));
         assert!(matches!(s.handle(&me, &r, 0), WireResponse::Ok(_)));

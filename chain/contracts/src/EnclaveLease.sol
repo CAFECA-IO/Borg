@@ -21,8 +21,8 @@ interface ICollateralStatus {
     function revoked(bytes32 issuer, bytes32 serial) external view returns (bool);
 }
 
-/// @title Leasing remote TEEs to run AI agents (ADR 0013).
-/// @notice Operators register machines with an attestation that names the hardware (Intel TDX:
+/// @title Info: (20261219 - Luphia) Leasing remote TEEs to run AI agents (ADR 0013).
+/// @notice Info: (20261219 - Luphia) Operators register machines with an attestation that names the hardware (Intel TDX:
 /// verified here by `TdxVerifier`; TPM 2.0 measured-boot devices: endorsed by the verifier
 /// panel), and offer them by the hour. A renter escrows payment for an image and an agent
 /// package; the enclave proves, bound to fresh keys and this lease, that it runs them; from
@@ -31,47 +31,47 @@ interface ICollateralStatus {
 /// the same version can only come from a broken TEE: the operator's whole bond is slashed and
 /// the machine blacklisted.
 contract EnclaveLease is SystemContract {
-    // ------------------------------------------------------------------ constants
+    // Info: (20261219 - Luphia) ------------------------------------------------------------------ constants
 
     uint8 public constant TDX = 1;
     uint8 public constant TPM = 3;
 
     uint256 public constant HOUR = 1 hours;
-    /// Notice an operator gives before leaving a lease (charged as usual meanwhile).
+    /// Info: (20261219 - Luphia) Notice an operator gives before leaving a lease (charged as usual meanwhile).
     uint256 public constant EXIT_NOTICE = 24 hours;
-    /// Missing checkpoints for this long lets the renter move the lease without the operator.
+    /// Info: (20261219 - Luphia) Missing checkpoints for this long lets the renter move the lease without the operator.
     uint256 public constant ABSENCE = 2 hours;
-    /// Earnings withheld into the bond until it reaches BOND_TARGET (as ComputeMarket).
+    /// Info: (20261219 - Luphia) Earnings withheld into the bond until it reaches BOND_TARGET (as ComputeMarket).
     uint256 public constant BOND_BPS = 2_000;
     uint256 public constant BOND_TARGET = 64 ether;
     uint256 public constant UNBOND_DELAY = 14 days;
     uint256 public constant MAX_RELAY_FEE = 0.1 ether;
-    /// A panel request not decided within this time may be retried.
+    /// Info: (20261219 - Luphia) A panel request not decided within this time may be retried.
     uint256 public constant REQUEST_TIMEOUT = 1 days;
 
     bytes32 internal constant CHECKPOINT = keccak256("borgchain/checkpoint/v1");
     bytes32 internal constant MACHINE = keccak256("borgchain/machine/v1");
     bytes32 internal constant ENCLAVE = keccak256("borgchain/enclave/v1");
 
-    // ------------------------------------------------------------------ machines
+    // Info: (20261219 - Luphia) ------------------------------------------------------------------ machines
 
     struct Machine {
         address operator;
         uint8 kind;
         bool verified;
         bool available;
-        uint8 tcbStatus; // TDX: TeeCollateral status at the last check
+        uint8 tcbStatus; // Info: (20261219 - Luphia) TDX: TeeCollateral status at the last check
         uint128 pricePerHour;
-        bytes32 machineId; // TDX: keccak256(PPID); TPM: keccak256(EK public key)
+        bytes32 machineId; // Info: (20261219 - Luphia) TDX: keccak256(PPID); TPM: keccak256(EK public key)
         uint32 cpus;
         uint32 memGiB;
-        uint32 leases; // active leases
+        uint32 leases; // Info: (20261219 - Luphia) active leases
         uint64 registeredAt;
         string gpu;
-        string endpoint; // where the operator's enclave host answers (panel challenges)
+        string endpoint; // Info: (20261219 - Luphia) where the operator's enclave host answers (panel challenges)
     }
 
-    /// The TCB of a TDX machine as last attested (for `recheck`).
+    /// Info: (20261219 - Luphia) The TCB of a TDX machine as last attested (for `recheck`).
     struct TdxTcb {
         bytes6 fmspc;
         uint16 pcesvn;
@@ -85,11 +85,11 @@ contract EnclaveLease is SystemContract {
 
     Machine[] internal machines;
     mapping(uint64 => TdxTcb) internal tdxTcb;
-    /// Machine ID → machine index (one operator per machine).
+    /// Info: (20261219 - Luphia) Machine ID → machine index (one operator per machine).
     mapping(bytes32 => uint64) public machineIndex;
     mapping(bytes32 => bool) public blacklisted;
 
-    // ------------------------------------------------------------------ operators
+    // Info: (20261219 - Luphia) ------------------------------------------------------------------ operators
 
     struct Operator {
         uint256 bond;
@@ -100,13 +100,13 @@ contract EnclaveLease is SystemContract {
 
     mapping(address => Operator) public operators;
     mapping(address => uint256) public balanceOf;
-    /// Slashed funds kept locked forever (burned).
+    /// Info: (20261219 - Luphia) Slashed funds kept locked forever (burned).
     uint256 public burned;
 
-    // ------------------------------------------------------------------ leases
+    // Info: (20261219 - Luphia) ------------------------------------------------------------------ leases
 
-    uint8 public constant PENDING = 1; // waiting for the enclave's attestation
-    uint8 public constant VERIFYING = 2; // attestation with the verifier panel
+    uint8 public constant PENDING = 1; // Info: (20261219 - Luphia) waiting for the enclave's attestation
+    uint8 public constant VERIFYING = 2; // Info: (20261219 - Luphia) attestation with the verifier panel
     uint8 public constant ACTIVE = 3;
     uint8 public constant ENDED = 4;
 
@@ -115,45 +115,45 @@ contract EnclaveLease is SystemContract {
         uint64 machine;
         uint64 image;
         uint8 state;
-        uint8 minTcb; // worst TCB status accepted (TDX)
-        bool degraded; // platform fell below minTcb after activation
+        uint8 minTcb; // Info: (20261219 - Luphia) worst TCB status accepted (TDX)
+        bool degraded; // Info: (20261219 - Luphia) platform fell below minTcb after activation
         uint128 pricePerHour;
         uint128 escrow;
-        uint128 relayFee; // paid per checkpoint/activation to whoever submits it
+        uint128 relayFee; // Info: (20261219 - Luphia) paid per checkpoint/activation to whoever submits it
         uint128 minBond;
         bytes32 agentHash;
-        bytes32 nonce; // fresh per activation
-        address signer; // the active enclave's signing key
-        bytes32 encKey; // its X25519 encryption key
-        uint64 version; // last on-chain checkpoint version
+        bytes32 nonce; // Info: (20261219 - Luphia) fresh per activation
+        address signer; // Info: (20261219 - Luphia) the active enclave's signing key
+        bytes32 encKey; // Info: (20261219 - Luphia) its X25519 encryption key
+        uint64 version; // Info: (20261219 - Luphia) last on-chain checkpoint version
         uint64 activatedAt;
         uint64 lastCheckpointAt;
         uint64 lastPaidAt;
-        uint64 exitAt; // operator's announced exit (0 = none)
+        uint64 exitAt; // Info: (20261219 - Luphia) operator's announced exit (0 = none)
         uint64 hoursPaid;
         bytes32 stateRoot;
         bytes stateCid;
     }
 
     Lease[] internal leases;
-    /// Every enclave key ever active, and for which lease (equivocation evidence).
+    /// Info: (20261219 - Luphia) Every enclave key ever active, and for which lease (equivocation evidence).
     mapping(address => uint256) public signerLease;
-    /// …and on which machine it ran.
+    /// Info: (20261219 - Luphia) …and on which machine it ran.
     mapping(address => uint64) public signerMachine;
 
-    // ------------------------------------------------------------------ panel requests
+    // Info: (20261219 - Luphia) ------------------------------------------------------------------ panel requests
 
     uint8 public constant REQ_MACHINE = 1;
     uint8 public constant REQ_ACTIVATE = 2;
 
     struct Request {
         uint8 kind;
-        uint8 state; // 1 waiting, 2 approved, 3 rejected
+        uint8 state; // Info: (20261219 - Luphia) 1 waiting, 2 approved, 3 rejected
         uint64 machine;
         uint256 lease;
         address signer;
         bytes32 encKey;
-        bytes32 evidence; // sha256 of the evidence bundle the panel fetches from the machine
+        bytes32 evidence; // Info: (20261219 - Luphia) sha256 of the evidence bundle the panel fetches from the machine
         uint64 epoch;
         uint64 requestedAt;
     }
@@ -162,7 +162,7 @@ contract EnclaveLease is SystemContract {
     uint256[] internal unassigned;
     mapping(uint64 => uint32[]) internal panels;
 
-    // ------------------------------------------------------------------ events
+    // Info: (20261219 - Luphia) ------------------------------------------------------------------ events
 
     event MachineRegistered(uint64 indexed machine, address indexed operator, uint8 kind, bytes32 machineId);
     event MachineVerified(uint64 indexed machine, bytes32 machineId, uint8 tcbStatus);
@@ -180,7 +180,7 @@ contract EnclaveLease is SystemContract {
     event AttestationRecorded(uint256 indexed request, bool ok, bytes32 machineId);
     event BondChanged(address indexed operator, uint256 bond);
 
-    // ------------------------------------------------------------------ errors
+    // Info: (20261219 - Luphia) ------------------------------------------------------------------ errors
 
     error BadParams();
     error BadState();
@@ -192,8 +192,9 @@ contract EnclaveLease is SystemContract {
     error InsufficientBond();
     error TooEarly();
 
-    // ================================================================== machines
+    // Info: (20261219 - Luphia) ================================================================== machines
 
+    /// Info: (20261219 - Luphia)
     /// Registers a machine. TDX: `attestation` is a TD quote whose REPORT_DATA[0:32] is
     /// `machineBinding(msg.sender)`; verified here. TPM: `attestation` is the sha256 of the
     /// evidence bundle (EK certificate, AK, quote, event log) the panel fetches from `endpoint`.
@@ -233,7 +234,7 @@ contract EnclaveLease is SystemContract {
         }
     }
 
-    /// What a machine's registration attestation binds: this chain, this contract, the operator.
+    /// Info: (20261219 - Luphia) What a machine's registration attestation binds: this chain, this contract, the operator.
     function machineBinding(address operator) public view returns (bytes32) {
         return keccak256(abi.encode(MACHINE, block.chainid, address(this), operator));
     }
@@ -261,7 +262,7 @@ contract EnclaveLease is SystemContract {
         t.seamAttributes = r.seamAttributes;
     }
 
-    /// The operator sets the machine's hourly price and whether it takes new leases.
+    /// Info: (20261219 - Luphia) The operator sets the machine's hourly price and whether it takes new leases.
     function setOffer(uint64 m, uint128 pricePerHour, bool available) external {
         Machine storage mc = _machine(m);
         if (msg.sender != mc.operator) revert NotAllowed();
@@ -271,7 +272,7 @@ contract EnclaveLease is SystemContract {
         emit OfferSet(m, pricePerHour, available);
     }
 
-    // ================================================================== bonds
+    // Info: (20261219 - Luphia) ================================================================== bonds
 
     function depositBond() external payable {
         Operator storage o = operators[msg.sender];
@@ -279,7 +280,7 @@ contract EnclaveLease is SystemContract {
         emit BondChanged(msg.sender, o.bond);
     }
 
-    /// Starts unbonding `amount`; it can be withdrawn after UNBOND_DELAY (the evidence window).
+    /// Info: (20261219 - Luphia) Starts unbonding `amount`; it can be withdrawn after UNBOND_DELAY (the evidence window).
     function unbond(uint256 amount) external {
         Operator storage o = operators[msg.sender];
         if (amount == 0 || amount > o.bond) revert BadParams();
@@ -307,8 +308,9 @@ contract EnclaveLease is SystemContract {
         balanceOf[op] += amount - toBond;
     }
 
-    // ================================================================== leases
+    // Info: (20261219 - Luphia) ================================================================== leases
 
+    /// Info: (20261219 - Luphia)
     /// Rents machine `m` for image `image` running the agent package `agentHash`, escrowing
     /// `msg.value` (at least one hour). `minTcb`: worst TDX TCB status accepted (1 = up to
     /// date). `minBond`: the operator's bond required. `relayFee`: paid out of the escrow to
@@ -347,18 +349,19 @@ contract EnclaveLease is SystemContract {
         emit LeaseCreated(id, msg.sender, m, image, l.nonce);
     }
 
-    /// Adds to a lease's escrow.
+    /// Info: (20261219 - Luphia) Adds to a lease's escrow.
     function topUp(uint256 id) external payable {
         Lease storage l = _lease(id);
         if (l.state == ENDED || msg.value == 0) revert BadState();
         l.escrow += uint128(msg.value);
     }
 
-    /// What an enclave's attestation must bind (TDX REPORT_DATA[0:32], TPM qualifyingData).
+    /// Info: (20261219 - Luphia) What an enclave's attestation must bind (TDX REPORT_DATA[0:32], TPM qualifyingData).
     function enclaveBinding(uint256 id, address signer, bytes32 encKey) public view returns (bytes32) {
         return keccak256(abi.encode(ENCLAVE, block.chainid, address(this), id, signer, encKey, leases[id - 1].nonce));
     }
 
+    /// Info: (20261219 - Luphia)
     /// Activates lease `id` with the enclave keys `signer` (secp256k1 address) and `encKey`
     /// (X25519). TDX: `attestation` is a TD quote from the leased machine whose REPORT_DATA is
     /// `enclaveBinding ‖ agentHash` and whose measurement the image lists; anyone may submit it
@@ -411,7 +414,7 @@ contract EnclaveLease is SystemContract {
         }
     }
 
-    /// Digest the enclave signs (EIP-191) for a checkpoint of lease `id`.
+    /// Info: (20261219 - Luphia) Digest the enclave signs (EIP-191) for a checkpoint of lease `id`.
     function checkpointDigest(uint256 id, uint64 version, bytes32 stateRoot, bytes32 cidHash, bytes32 seenBlockhash)
         public
         view
@@ -421,6 +424,7 @@ contract EnclaveLease is SystemContract {
         return keccak256(abi.encodePacked("\x19Ethereum Signed Message:\n32", h));
     }
 
+    /// Info: (20261219 - Luphia)
     /// Records a checkpoint signed by the lease's active enclave; anyone may submit it (earning
     /// the relay fee). The first checkpoint at least an hour after the last payment pays the
     /// operator one hour. `seenBlock` must be one of the last 256 blocks.
@@ -468,6 +472,7 @@ contract EnclaveLease is SystemContract {
         bytes sig;
     }
 
+    /// Info: (20261219 - Luphia)
     /// Two different checkpoints for the same lease and version, both signed by one enclave key
     /// (on chain or intermediate): the TEE is broken. The operator's whole bond is slashed (half
     /// to the reporter, half burned) and the machine blacklisted.
@@ -493,7 +498,7 @@ contract EnclaveLease is SystemContract {
         if (l.state != ENDED && l.machine == signerMachine[sa]) _end(id, l);
     }
 
-    /// The renter ends the lease at any time; it pays only up to the last checkpoint.
+    /// Info: (20261219 - Luphia) The renter ends the lease at any time; it pays only up to the last checkpoint.
     function terminate(uint256 id) external {
         Lease storage l = _lease(id);
         if (msg.sender != l.renter) revert NotAllowed();
@@ -501,20 +506,20 @@ contract EnclaveLease is SystemContract {
         _end(id, l);
     }
 
-    /// The operator announces leaving the lease after EXIT_NOTICE (billed as usual meanwhile).
+    /// Info: (20261219 - Luphia) The operator announces leaving the lease after EXIT_NOTICE (billed as usual meanwhile).
     function exit(uint256 id) external {
         Lease storage l = _lease(id);
         if (msg.sender != machines[l.machine - 1].operator) revert NotAllowed();
         if (l.state == ENDED || l.exitAt != 0) revert BadState();
         if (l.state != ACTIVE) {
-            _end(id, l); // never started: nothing to give notice for
+            _end(id, l); // Info: (20261219 - Luphia) never started: nothing to give notice for
             return;
         }
         l.exitAt = uint64(block.timestamp + EXIT_NOTICE);
         emit ExitAnnounced(id, l.exitAt);
     }
 
-    /// Ends a lease whose operator's notice has run out.
+    /// Info: (20261219 - Luphia) Ends a lease whose operator's notice has run out.
     function finish(uint256 id) external {
         Lease storage l = _lease(id);
         if (l.state == ENDED || l.exitAt == 0 || block.timestamp < l.exitAt) revert BadState();
@@ -531,6 +536,7 @@ contract EnclaveLease is SystemContract {
         emit Ended(id, refund);
     }
 
+    /// Info: (20261219 - Luphia)
     /// The renter moves the lease to machine `to`, keeping its escrow, image and checkpoint
     /// version: the new enclave must attest before it becomes active, and the old enclave's key
     /// is no longer accepted. Allowed while the lease is pending, degraded, its operator is
@@ -561,6 +567,7 @@ contract EnclaveLease is SystemContract {
         emit Migrated(id, from, to, l.nonce);
     }
 
+    /// Info: (20261219 - Luphia)
     /// Re-evaluates a TDX lease's platform against the current collateral: a status worse than
     /// the lease accepts, or a revoked PCK certificate, marks it degraded (no more payments; the
     /// renter may migrate). Anyone may call it.
@@ -579,7 +586,7 @@ contract EnclaveLease is SystemContract {
         }
     }
 
-    // ================================================================== verifier panel
+    // Info: (20261219 - Luphia) ================================================================== verifier panel
 
     function _request(uint8 kind, uint64 m, uint256 leaseId, address signer, bytes32 encKey, bytes32 evidence) internal {
         requests.push(
@@ -600,12 +607,13 @@ contract EnclaveLease is SystemContract {
         emit AttestationRequested(r, kind, m, leaseId, evidence);
     }
 
+    /// Info: (20261219 - Luphia)
     /// Every block with waiting attestation requests: the node assigns them to the current
     /// epoch's verifier panel (drawn once per epoch, as for ComputeMarket disputes).
     function assignAttestations(uint64 epoch, uint32[] calldata members) external onlySystem {
         uint256 n = unassigned.length;
         if (n == 0) return;
-        // Requests are assigned as they come; the epoch's panel is fixed by the first.
+        // Info: (20261219 - Luphia) Requests are assigned as they come; the epoch's panel is fixed by the first.
         if (panels[epoch].length == 0) panels[epoch] = members;
         for (uint256 i = 0; i < n; i++) {
             requests[unassigned[i] - 1].epoch = epoch;
@@ -614,6 +622,7 @@ contract EnclaveLease is SystemContract {
         emit PanelAssigned(epoch, n);
     }
 
+    /// Info: (20261219 - Luphia)
     /// The panel's certified result (checked by the node against the panel's keys): whether the
     /// evidence is genuine and matches, and the machine ID it names (keccak256 of the EK key).
     function recordAttestation(uint256 r, bool ok, bytes32 machineId) external onlySystem returns (bool) {
@@ -645,6 +654,7 @@ contract EnclaveLease is SystemContract {
         return true;
     }
 
+    /// Info: (20261219 - Luphia)
     /// A panel request nobody decided within REQUEST_TIMEOUT is dropped; an activation goes back
     /// to pending so it can be retried.
     function expireRequest(uint256 r) external {
@@ -658,13 +668,13 @@ contract EnclaveLease is SystemContract {
         emit AttestationRecorded(r, false, 0);
     }
 
-    // ================================================================== withdrawals
+    // Info: (20261219 - Luphia) ================================================================== withdrawals
 
     function withdraw(address to) external {
         _send(msg.sender, to);
     }
 
-    /// Pushes `account`'s balance to it (anyone may: the owner needs no gas).
+    /// Info: (20261219 - Luphia) Pushes `account`'s balance to it (anyone may: the owner needs no gas).
     function payout(address account) external {
         _send(account, account);
     }
@@ -677,8 +687,9 @@ contract EnclaveLease is SystemContract {
         if (!ok) revert BadParams();
     }
 
-    // ================================================================== views
+    // Info: (20261219 - Luphia) ================================================================== views
 
+    /// Info: (20261219 - Luphia)
     /// The enclave key currently acting for lease `id` (0 unless active and healthy); the
     /// limited wallet accepts session calls from it.
     function activeSigner(uint256 id) external view returns (address) {
@@ -721,7 +732,7 @@ contract EnclaveLease is SystemContract {
         return panels[epoch];
     }
 
-    // ================================================================== internal
+    // Info: (20261219 - Luphia) ================================================================== internal
 
     function _machine(uint64 m) internal view returns (Machine storage) {
         if (m == 0 || m > machines.length) revert BadParams();

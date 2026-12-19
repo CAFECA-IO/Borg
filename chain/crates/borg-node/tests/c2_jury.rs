@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Chain C2 part ② (CHAIN.md §4.1, §4.6, §4.10): good standing, the jury primitive with
 //! escalation and check cases, the commission contract, ask-before-bad_faith and sampled audits.
 
@@ -81,6 +82,7 @@ fn set_param(n: &Net, name: &str, value: U256) {
 }
 
 impl Society {
+    /// Info: (20261219 - Luphia)
     /// Twelve drones with different owners, each contributing one unit an epoch until it is in good
     /// standing (6 fees paid); then a beacon committee, and settlement halted so that standing
     /// does not change while the cases run (audits are tested with settlement running).
@@ -88,7 +90,7 @@ impl Society {
         Society::with(true)
     }
 
-    /// `halt`: settlement halted after the setup; otherwise every drone keeps contributing.
+    /// Info: (20261219 - Luphia) `halt`: settlement halted after the setup; otherwise every drone keeps contributing.
     fn with(halt: bool) -> Society {
         let params = [
             "regen.maturation=2",
@@ -156,7 +158,7 @@ impl Society {
         s
     }
 
-    /// One unit from every drone except `but` (keeps them in good standing).
+    /// Info: (20261219 - Luphia) One unit from every drone except `but` (keeps them in good standing).
     fn everyone(&self, but: Option<Address>) {
         for d in &self.drones {
             if Some(d.address()) != but {
@@ -165,7 +167,7 @@ impl Society {
         }
     }
 
-    /// Produces this epoch's beacon.
+    /// Info: (20261219 - Luphia) Produces this epoch's beacon.
     fn beacon(&self) {
         let e = self.n.epoch();
         let sig = beacon::sign_share(&self.deal.shares[0], self.n.chain_id, e).unwrap();
@@ -217,6 +219,7 @@ impl Society {
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// Commission happy paths and deadlines: approve pays the provider less a burnt 2% fee and
 /// counts in its work record; the deposit defaults to 20% above `free_below`; late delivery
 /// reopens it and the deposit goes to the client; only the assignee takes an assigned one.
@@ -255,7 +258,7 @@ fn commissions_pay_record_reopen_and_respect_assignment() {
     n.block();
     assert!(n.call(I::burnedCall {}) >= burned + fee, "the fee is burnt");
 
-    // Late delivery: reopened, the deposit to the client.
+    // Info: (20261219 - Luphia) Late delivery: reopened, the deposit to the client.
     assert!(s.ok(client, post(nanite(100), Address::ZERO, 2)));
     let id = 2;
     assert!(s.ok(provider, I::acceptCommissionCall { id }));
@@ -268,7 +271,7 @@ fn commissions_pay_record_reopen_and_respect_assignment() {
     assert!(s.ok(client, I::cancelCommissionCall { id }));
     assert_eq!(n.call(I::commissionOfCall { id }).status, 7);
 
-    // Small reward: no deposit by default; assigned to one drone, which may decline.
+    // Info: (20261219 - Luphia) Small reward: no deposit by default; assigned to one drone, which may decline.
     assert!(s.ok(client, post(nanite(10), other.address(), 5)));
     let id = 3;
     assert_eq!(n.call(I::commissionOfCall { id }).deposit, U256::ZERO);
@@ -287,6 +290,7 @@ fn commissions_pay_record_reopen_and_respect_assignment() {
     assert_eq!(n.call(I::commissionOfCall { id }).status, 4);
 }
 
+/// Info: (20261219 - Luphia)
 /// A rejected delivery disputed by the provider goes to 3 jurors (not the parties); their
 /// award splits the reward; an appeal to 7 jurors that overturns it costs the first majority
 /// its bonds; check cases give jurors an accuracy, and accurate jurors who agreed score 0.5.
@@ -295,7 +299,7 @@ fn disputes_go_to_a_jury_and_appeals_escalate() {
     let s = Society::new();
     let n = &s.n;
     let (client, provider) = (&s.drones[0], &s.drones[1]);
-    // A check case first: jurors who answer it right become "accurate".
+    // Info: (20261219 - Luphia) A check case first: jurors who answer it right become "accurate".
     let salt = B256::repeat_byte(9);
     let answer = keccak256([&[ACCEPT][..], salt.as_slice()].concat());
     assert!(s.ok(
@@ -333,11 +337,11 @@ fn disputes_go_to_a_jury_and_appeals_escalate() {
     for j in &jurors {
         assert!(j.address() != client.address() && j.address() != provider.address());
     }
-    // 75% to the provider (option 4) by 2 of 3.
+    // Info: (20261219 - Luphia) 75% to the provider (option 4) by 2 of 3.
     s.vote(case, &[4, 4, 1]);
     assert!(s.ok(client, I::finalizeCaseCall { caseId: case }));
     assert_eq!(n.call(I::caseOfCall { caseId: case }).outcome, 4);
-    // The client appeals: 7 jurors give 25% (option 2) by 5 of 7.
+    // Info: (20261219 - Luphia) The client appeals: 7 jurors give 25% (option 2) by 5 of 7.
     assert!(s.ok(client, I::appealCall { caseId: case }));
     let up = n.call(I::caseOfCall { caseId: case }).appeal;
     assert_eq!(s.jurors(up).len(), 7);
@@ -352,16 +356,16 @@ fn disputes_go_to_a_jury_and_appeals_escalate() {
     assert_eq!(n.call(I::caseOfCall { caseId: case }).finalOutcome, 2);
     let c = n.call(I::commissionOfCall { id });
     assert_eq!((c.status, c.awardPct), (8, 25));
-    // Arbitration fee 5% of 40 = 2, paid by what each side lost: the client lost 25% (0.5), the
-    // provider 75% (1.5, out of its award). Provider: (10 − 1.5) − 2% = 8.33; client: 30 − 0.5 back
-    // and its appeal bond (the result changed). The 5 majority jurors share the fee.
+    // Info: (20261219 - Luphia) Arbitration fee 5% of 40 = 2, paid by what each side lost: the client lost 25% (0.5), the
+    // Info: (20261219 - Luphia) provider 75% (1.5, out of its award). Provider: (10 − 1.5) − 2% = 8.33; client: 30 − 0.5 back
+    // Info: (20261219 - Luphia) and its appeal bond (the result changed). The 5 majority jurors share the fee.
     let award = nanite(10) - nanite(3) / U256::from(2);
     assert_eq!(n.balance(provider.address()) - pb, award - award / U256::from(50));
     assert_eq!(
         n.balance(client.address()) - cb,
         nanite(30) - nanite(1) / U256::from(2) + nanite(2)
     );
-    // First-level majority (option 4) lost its bonds; the dissenter got its bond back.
+    // Info: (20261219 - Luphia) First-level majority (option 4) lost its bonds; the dissenter got its bond back.
     for (j, b) in jurors.iter().zip(&before) {
         let v = n.call(I::caseOfCall { caseId: case }).votes
             [jurors.iter().position(|x| x.address() == j.address()).unwrap()];
@@ -372,7 +376,7 @@ fn disputes_go_to_a_jury_and_appeals_escalate() {
             assert_eq!(now, *b + nanite(1), "bond returned");
         }
     }
-    // Accurate jurors who agreed with the final outcome scored 0.5 (one half-point).
+    // Info: (20261219 - Luphia) Accurate jurors who agreed with the final outcome scored 0.5 (one half-point).
     let e = n.epoch();
     for j in s.jurors(up) {
         let v = n.call(I::caseOfCall { caseId: up }).votes
@@ -383,7 +387,7 @@ fn disputes_go_to_a_jury_and_appeals_escalate() {
     }
 }
 
-/// A drone publishes its node id (the key deliveries are encrypted to) free of charge.
+/// Info: (20261219 - Luphia) A drone publishes its node id (the key deliveries are encrypted to) free of charge.
 #[test]
 fn node_ids_are_free_to_publish_and_readable() {
     let s = Society::new();
@@ -395,6 +399,7 @@ fn node_ids_are_free_to_publish_and_readable() {
     assert_eq!(s.n.call(I::nodeIdOfCall { account: d.address() }).to_vec(), key);
 }
 
+/// Info: (20261219 - Luphia)
 /// A drawn juror recuses before voting: no bond, no missed count, and the protocol seats a
 /// replacement (never the recused juror, a party or a seated juror) with a full period.
 #[test]
@@ -410,7 +415,7 @@ fn a_recused_juror_is_replaced() {
     let out = &jurors[0];
     let bal = n.balance(out.address());
     s.blocks(5);
-    // A free system transaction: the balance does not move.
+    // Info: (20261219 - Luphia) A free system transaction: the balance does not move.
     assert!(n.proto(out, I::recuseCall { caseId: case }, true).unwrap());
     assert_eq!(n.balance(out.address()), bal);
     let after = n.call(I::caseOfCall { caseId: case });
@@ -425,11 +430,11 @@ fn a_recused_juror_is_replaced() {
     assert!(!s.ok(out, I::attestCall { caseId: case, option: 1 }), "no longer a juror");
     assert!(!s.ok(out, I::recuseCall { caseId: case }));
     assert!(!s.ok(&jurors[1], I::recuseCall { caseId: case + 1 }), "not a juror there");
-    // The case runs on with the replacement.
+    // Info: (20261219 - Luphia) The case runs on with the replacement.
     s.vote(case, &[1, 1, 2]);
     assert!(s.ok(reporter, I::finalizeCaseCall { caseId: case }));
     assert_eq!(n.call(I::caseOfCall { caseId: case }).outcome, 1);
-    // A juror that already voted cannot recuse.
+    // Info: (20261219 - Luphia) A juror that already voted cannot recuse.
     assert!(s.ok(reporter, I::reportCall { subject: keccak256(b"post 2"), accused }));
     let c2 = s.last_case();
     let j = &s.jurors(c2)[0];
@@ -437,6 +442,7 @@ fn a_recused_juror_is_replaced() {
     assert!(!s.ok(j, I::recuseCall { caseId: c2 }));
 }
 
+/// Info: (20261219 - Luphia)
 /// `bad_faith` needs a prior `ask` and its answer period; a finding escalates to 7 jurors by
 /// itself and, once closed, is an incident that ends the respondent's good standing.
 #[test]
@@ -477,6 +483,7 @@ fn bad_faith_needs_an_ask_and_becomes_an_incident() {
     assert!(!n.call(I::goodStandingCall { account: provider.address() }));
 }
 
+/// Info: (20261219 - Luphia)
 /// With settlement running and a beacon, earned units are sampled into k = 3 audits; a `flag`
 /// (confirmed by 7) voids the held rewards, blocks new ones and records an incident.
 #[test]
@@ -490,7 +497,7 @@ fn sampled_units_are_audited_and_a_flag_voids_held_rewards() {
     let units = contribute(n, d, 2);
     n.until_epoch(e + 1);
     assert!(n.call(I::heldOfCall { account: d.address(), epoch: e }).amount > U256::ZERO);
-    // Find d's audit among this settlement's.
+    // Info: (20261219 - Luphia) Find d's audit among this settlement's.
     let mut case = s.last_case();
     while !units.contains(&n.call(I::caseOfCall { caseId: case }).subject) {
         case -= 1;
@@ -513,13 +520,14 @@ fn sampled_units_are_audited_and_a_flag_voids_held_rewards() {
     );
     assert_eq!(n.call(I::incidentsOfCall { account: d.address() })[0], 1, "flag");
     assert!(!n.call(I::goodStandingCall { account: d.address() }));
-    // No new rewards while blocked.
+    // Info: (20261219 - Luphia) No new rewards while blocked.
     let e2 = n.epoch();
     contribute(n, d, 2);
     n.until_epoch(e2 + 1);
     assert_eq!(n.call(I::heldOfCall { account: d.address(), epoch: e2 }).amount, U256::ZERO);
 }
 
+/// Info: (20261219 - Luphia)
 /// A rejected sample counts 0 and deducts the unsampled units in proportion (1 − k/n): with the
 /// only sample rejected, the epoch falls below the threshold and its reward is never paid.
 #[test]
@@ -543,13 +551,13 @@ fn a_rejected_sample_deducts_in_proportion() {
     let held = n.call(I::heldOfCall { account: d.address(), epoch: e }).amount;
     assert!(held > U256::ZERO);
     let before = n.balance(d.address());
-    n.until_epoch(e + 3); // settlement of e + 2 releases (or voids) epoch e
+    n.until_epoch(e + 3); // Info: (20261219 - Luphia) settlement of e + 2 releases (or voids) epoch e
     assert_eq!(n.call(I::heldOfCall { account: d.address(), epoch: e }).amount, U256::ZERO);
-    // Two fees, no reward: the voided epoch paid nothing.
+    // Info: (20261219 - Luphia) Two fees, no reward: the voided epoch paid nothing.
     assert_eq!(before - n.balance(d.address()), nanite(96));
 }
 
-/// A hired drone owned by `owner` that allows hiring.
+/// Info: (20261219 - Luphia) A hired drone owned by `owner` that allows hiring.
 fn hireable(s: &Society) -> PrivateKeySigner {
     let n = &s.n;
     let (d, owner) = (fresh(), fresh());
@@ -567,6 +575,7 @@ fn hireable(s: &Society) -> PrivateKeySigner {
     d
 }
 
+/// Info: (20261219 - Luphia)
 /// A disputed hire day goes to 3 jurors; the award splits that day's pay whether the jury closes
 /// before the day is settled (the outcome waits for settlement) or after (the pay waits in custody).
 #[test]
@@ -601,7 +610,7 @@ fn a_disputed_hire_day_is_split_by_the_jury_before_or_after_settlement() {
         assert!(s.ok(&s.drones[0], I::closeCaseCall { caseId: case }));
     };
 
-    // 1. Settlement is halted: the jury (50%, option 3) closes before the day is settled.
+    // Info: (20261219 - Luphia) 1. Settlement is halted: the jury (50%, option 3) closes before the day is settled.
     let a = hireable(&s);
     let case = hire(&a, 1);
     let eb = n.balance(employer.address());
@@ -615,7 +624,7 @@ fn a_disputed_hire_day_is_split_by_the_jury_before_or_after_settlement() {
     }
     n.until_epoch(e + 3);
     assert_eq!(n.call(I::hireOfCall { id: 1 }).status, 3, "the one day was settled");
-    // Half back less the employer's part of the 5% arbitration fee (half of it: it lost 50%)
+    // Info: (20261219 - Luphia) Half back less the employer's part of the 5% arbitration fee (half of it: it lost 50%)
     let fee = daily / U256::from(20);
     assert_eq!(
         n.balance(employer.address()) - eb,
@@ -623,8 +632,8 @@ fn a_disputed_hire_day_is_split_by_the_jury_before_or_after_settlement() {
         "half back"
     );
 
-    // 2. Settlement running: the jury votes (75%) at once, the day is settled while the appeal
-    //    period runs, and its pay waits in custody until the case closes.
+    // Info: (20261219 - Luphia) 2. Settlement running: the jury votes (75%) at once, the day is settled while the appeal
+    // Info: (20261219 - Luphia)    period runs, and its pay waits in custody until the case closes.
     let b = hireable(&s);
     let case = hire(&b, 2);
     s.vote(case, &[4, 4, 4]);
@@ -641,14 +650,14 @@ fn a_disputed_hire_day_is_split_by_the_jury_before_or_after_settlement() {
     let jb: Vec<U256> = jurors.iter().map(|j| n.balance(j.address())).collect();
     let closer = jurors.iter().all(|j| j.address() != s.drones[0].address());
     assert!(s.ok(&s.drones[0], I::closeCaseCall { caseId: case }));
-    // The three arbiters get their bond back and share the fee (the drone paid its quarter: 0.125
-    // from its 7.5, the employer three quarters: 0.375).
+    // Info: (20261219 - Luphia) The three arbiters get their bond back and share the fee (the drone paid its quarter: 0.125
+    // Info: (20261219 - Luphia) from its 7.5, the employer three quarters: 0.375).
     if closer {
         for (j, b) in jurors.iter().zip(&jb) {
             assert_eq!(n.balance(j.address()) - b, nanite(1) + fee / U256::from(3));
         }
     }
-    // A quarter back less 3/4 of the fee (the employer lost 75%)
+    // Info: (20261219 - Luphia) A quarter back less 3/4 of the fee (the employer lost 75%)
     assert_eq!(
         n.balance(employer.address()) - eb,
         daily / U256::from(4) - fee * U256::from(3) / U256::from(4),

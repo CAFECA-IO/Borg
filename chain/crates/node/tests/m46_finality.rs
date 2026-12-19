@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! M4.6 acceptance (ADR 0007): the whole path A → B → C.
 //!
 //! Three nodes mine with RandomBORG; validator keys are spread over two of the miners and a third,
@@ -198,7 +199,7 @@ fn view<C: SolCall>(chain: &Chain, to: Address, c: C) -> C::Return {
     borgchain_system::queries::call(&borgchain_store::StateView::latest(&r), 1338, to, c).unwrap()
 }
 
-/// Copies canonical blocks `from..=to` of `src` into `dst`.
+/// Info: (20261219 - Luphia) Copies canonical blocks `from..=to` of `src` into `dst`.
 fn copy_blocks(src: &Chain, dst: &Chain, from: u64, to: u64) {
     for n in from..=to {
         let r = src.store().reader().unwrap();
@@ -234,7 +235,7 @@ async fn mining_then_stake_finality_then_pos() {
     let heads = || all.iter().map(|n| head(n)).collect::<Vec<_>>();
     let fins = || all.iter().map(|n| fin(n)).collect::<Vec<_>>();
 
-    // Phase A: two validators register in epoch 0.
+    // Info: (20261219 - Luphia) Phase A: two validators register in epoch 0.
     wait_until("block 1", 120, || head(&m0) >= 1).await;
     for k in 0..2 {
         submit(&miners, &register_tx(k));
@@ -244,19 +245,19 @@ async fn mining_then_stake_finality_then_pos() {
         .await;
     assert!(head(&m0) < EPOCH, "registered in epoch 0");
 
-    // T1 held at blocks 9 and 17: phase B from epoch 4 (blocks 33..40).
+    // Info: (20261219 - Luphia) T1 held at blocks 9 and 17: phase B from epoch 4 (blocks 33..40).
     wait_until("phase B scheduled", 240, || c0.phase().unwrap().checkpoint_epoch.is_some()).await;
     let phase = c0.phase().unwrap();
     assert_eq!(phase.checkpoint_epoch, Some(4));
     assert_eq!(phase.pos_epoch, None);
 
-    // The other two register once phase B is under way (block 33+).
+    // Info: (20261219 - Luphia) The other two register once phase B is under way (block 33+).
     wait_until("block 34", 300, || head(&m0) >= 34).await;
     for k in 2..4 {
         submit(&miners, &register_tx(k));
     }
 
-    // Checkpoints become final on every node, followers included, while mining goes on.
+    // Info: (20261219 - Luphia) Checkpoints become final on every node, followers included, while mining goes on.
     let mut last = std::time::Instant::now();
     wait_until("checkpoints of epoch 4", 300, || {
         if last.elapsed() > Duration::from_secs(10) {
@@ -268,8 +269,8 @@ async fn mining_then_stake_finality_then_pos() {
     .await;
     eprintln!("phase B running: heads {:?} finalized {:?}", heads(), fins());
 
-    // A heavier private branch forking below the finalized checkpoint is refused; a node that
-    // had not learned about that finality would have followed it.
+    // Info: (20261219 - Luphia) A heavier private branch forking below the finalized checkpoint is refused; a node that
+    // Info: (20261219 - Luphia) had not learned about that finality would have followed it.
     let f = fin(&f0);
     let fork = f - 2;
     let lone = {
@@ -327,13 +328,13 @@ async fn mining_then_stake_finality_then_pos() {
     }
     assert!(matches!(outcome, Some(MinedOutcome::Reorged { .. })), "{outcome:?}");
 
-    // T2 held at blocks 41 and 49: PoS from epoch 8; the terminal block is 64.
+    // Info: (20261219 - Luphia) T2 held at blocks 41 and 49: PoS from epoch 8; the terminal block is 64.
     wait_until("PoS scheduled", 300, || c0.phase().unwrap().pos_epoch.is_some()).await;
     let phase = c0.phase().unwrap();
     assert_eq!(phase.pos_epoch, Some(8));
     let terminal = phase.terminal_height(c0.rules()).unwrap();
     assert_eq!(terminal, 8 * EPOCH);
-    // Epoch 4's checkpoint voters were paid at block 41 (40% of the epoch's consensus emission).
+    // Info: (20261219 - Luphia) Epoch 4's checkpoint voters were paid at block 41 (40% of the epoch's consensus emission).
     let paid: U256 = [1u32, 2]
         .iter()
         .map(|id| view(&c0, REWARDS, IRewardDistributor::rewardsCall { id: *id }))
@@ -341,7 +342,7 @@ async fn mining_then_stake_finality_then_pos() {
     eprintln!("checkpoint voters earned {paid} wei");
     assert!(paid > U256::ZERO, "voters paid");
 
-    // PoS: every node follows the committee's blocks after the finalized terminal block.
+    // Info: (20261219 - Luphia) PoS: every node follows the committee's blocks after the finalized terminal block.
     let target = terminal + 5;
     wait_until("PoS blocks on every node", 300, || {
         if last.elapsed() > Duration::from_secs(10) {
@@ -360,7 +361,7 @@ async fn mining_then_stake_finality_then_pos() {
     for h in terminal + 1..=common {
         assert!(r.header(h).unwrap().unwrap().difficulty.is_zero(), "block {h} is PoS");
     }
-    // The first PoS block carries the proof that the terminal block is final.
+    // Info: (20261219 - Luphia) The first PoS block carries the proof that the terminal block is final.
     let root = r.envelope_root(terminal + 1).unwrap().unwrap();
     let env = borgchain_ipld::Envelope::decode(&r.ipld(&root).unwrap().unwrap()).unwrap();
     assert!(
@@ -372,7 +373,7 @@ async fn mining_then_stake_finality_then_pos() {
     );
     drop(r);
 
-    // A fresh node syncs everything: seals and checkpoint proofs, then PoS proofs.
+    // Info: (20261219 - Luphia) A fresh node syncs everything: seals and checkpoint proofs, then PoS proofs.
     let fresh = node(&g, &mut boot, vec![], None).await;
     let target = all.iter().map(|n| head(n)).min().unwrap();
     wait_until("fresh sync", 240, || head(&fresh) >= target).await;

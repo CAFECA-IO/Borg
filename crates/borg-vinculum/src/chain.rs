@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Vinculum on the chain: repository calls to the protocol precompile and object blocks through
 //! `borgchain_hostBlocks` / `borgchain_getBlocks`.
 
@@ -6,14 +7,14 @@ use borg_chain::rpc::PROTOCOL;
 use borg_chain::RpcChain;
 use serde_json::json;
 
-/// Largest block a node accepts.
+/// Info: (20261219 - Luphia) Largest block a node accepts.
 pub const MAX_BLOCK: usize = 1 << 20;
-/// Most blocks per `borgchain_getBlocks`.
+/// Info: (20261219 - Luphia) Most blocks per `borgchain_getBlocks`.
 const GET_BATCH: usize = 256;
-/// Raw bytes per `borgchain_hostBlocks`.
+/// Info: (20261219 - Luphia) Raw bytes per `borgchain_hostBlocks`.
 const PUT_BATCH: usize = 4 << 20;
 
-/// Repository kinds (`borg_protocol::vinculum`).
+/// Info: (20261219 - Luphia) Repository kinds (`borg_protocol::vinculum`).
 pub const REPO_GENOME: u8 = 1;
 pub const REPO_PACKAGE: u8 = 2;
 pub const REPO_DATASET: u8 = 3;
@@ -31,7 +32,7 @@ pub fn kind_of(name: &str) -> Option<u8> {
     })
 }
 
-/// CIDv1 (raw, sha2-256) of a digest, multibase base32.
+/// Info: (20261219 - Luphia) CIDv1 (raw, sha2-256) of a digest, multibase base32.
 pub fn cid(digest: &[u8; 32]) -> String {
     let mut b = vec![0x01, 0x55, 0x12, 0x20];
     b.extend_from_slice(digest);
@@ -52,20 +53,20 @@ pub fn cid(digest: &[u8; 32]) -> String {
     out
 }
 
-/// Plain SHA-256 (git object ids and IPFS digests; not `borg_types::sha256`, which separates parts).
+/// Info: (20261219 - Luphia) Plain SHA-256 (git object ids and IPFS digests; not `borg_types::sha256`, which separates parts).
 pub fn digest(data: &[u8]) -> [u8; 32] {
     use sha2::Digest as _;
     sha2::Sha256::digest(data).into()
 }
 
-/// Repository id: `keccak256(owner ‖ name)`.
+/// Info: (20261219 - Luphia) Repository id: `keccak256(owner ‖ name)`.
 pub fn repo_id(owner: &Addr, name: &str) -> [u8; 32] {
     let mut b = owner.to_vec();
     b.extend_from_slice(name.as_bytes());
     eth::keccak(&b)
 }
 
-/// A repository as the protocol records it.
+/// Info: (20261219 - Luphia) A repository as the protocol records it.
 #[derive(Debug, Clone)]
 pub struct Repo {
     pub owner: Addr,
@@ -76,7 +77,7 @@ pub struct Repo {
     pub root: [u8; 32],
 }
 
-/// Packs refs for `setRefs`.
+/// Info: (20261219 - Luphia) Packs refs for `setRefs`.
 pub fn pack_refs(refs: &[(String, [u8; 32])]) -> Vec<u8> {
     let mut out = Vec::new();
     for (name, oid) in refs {
@@ -87,7 +88,7 @@ pub fn pack_refs(refs: &[(String, [u8; 32])]) -> Vec<u8> {
     out
 }
 
-/// Chain access for Vinculum.
+/// Info: (20261219 - Luphia) Chain access for Vinculum.
 pub struct Vinculum {
     pub chain: RpcChain,
 }
@@ -189,7 +190,7 @@ impl Vinculum {
         )
     }
 
-    /// Two-phase commit, first half: `promise(keccak256(unit ‖ contributor))`.
+    /// Info: (20261219 - Luphia) Two-phase commit, first half: `promise(keccak256(unit ‖ contributor))`.
     pub fn promise(&self, commitment: &[u8; 32]) -> Result<(), String> {
         self.send(
             eth::call("promise(bytes32)", &[Abi::Word(*commitment)]),
@@ -197,7 +198,7 @@ impl Vinculum {
         )
     }
 
-    /// The Collective model the platform named (empty when none; CHAIN.md §4.2).
+    /// Info: (20261219 - Luphia) The Collective model the platform named (empty when none; CHAIN.md §4.2).
     pub fn collective_model(&self) -> Result<String, String> {
         let out = self
             .chain
@@ -206,7 +207,7 @@ impl Vinculum {
         Ret(&out).string(0)
     }
 
-    /// The Locutus the beacon designates for a promised unit's frontier check.
+    /// Info: (20261219 - Luphia) The Locutus the beacon designates for a promised unit's frontier check.
     pub fn frontier_locutus(&self, commitment: &[u8; 32]) -> Result<Vec<Addr>, String> {
         let out = self
             .chain
@@ -218,7 +219,7 @@ impl Vinculum {
         Ret(&out).addrs(0)
     }
 
-    /// Claims a unit with its frontier check (template, record hash, Locutus asked, query cost).
+    /// Info: (20261219 - Luphia) Claims a unit with its frontier check (template, record hash, Locutus asked, query cost).
     #[allow(clippy::too_many_arguments)]
     pub fn claim_frontier(
         &self,
@@ -247,7 +248,7 @@ impl Vinculum {
         )
     }
 
-    /// Claims a unit without a frontier check (maturing drones' starter units; CHAIN.md §4.6).
+    /// Info: (20261219 - Luphia) Claims a unit without a frontier check (maturing drones' starter units; CHAIN.md §4.6).
     pub fn claim(&self, repo: &[u8; 32], unit: &[u8; 32], commit: &[u8; 32]) -> Result<(), String> {
         self.send(
             eth::call(
@@ -258,7 +259,7 @@ impl Vinculum {
         )
     }
 
-    /// Withdraws a published commit (errata, PLAN §9.7.6); owner or maintainer only.
+    /// Info: (20261219 - Luphia) Withdraws a published commit (errata, PLAN §9.7.6); owner or maintainer only.
     pub fn retract(&self, repo: &[u8; 32], commit: &[u8; 32], reason: &str) -> Result<(), String> {
         self.send(
             eth::call(
@@ -269,7 +270,7 @@ impl Vinculum {
         )
     }
 
-    /// `Some(reason)` when the commit was withdrawn.
+    /// Info: (20261219 - Luphia) `Some(reason)` when the commit was withdrawn.
     pub fn retracted(&self, repo: &[u8; 32], commit: &[u8; 32]) -> Result<Option<String>, String> {
         let out = self
             .chain
@@ -282,7 +283,7 @@ impl Vinculum {
         Ok(r.bool(0)?.then(|| r.string(1).unwrap_or_default()))
     }
 
-    /// The three escrow holders' keys (33 bytes each) for `repo`, drawn with the beacon of `epoch`.
+    /// Info: (20261219 - Luphia) The three escrow holders' keys (33 bytes each) for `repo`, drawn with the beacon of `epoch`.
     pub fn escrow_holders(&self, repo: &[u8; 32], epoch: u64) -> Result<Vec<Vec<u8>>, String> {
         let out = self
             .chain
@@ -294,7 +295,7 @@ impl Vinculum {
         Ok(Ret(&out).bytes(0)?.chunks(33).map(|c| c.to_vec()).collect())
     }
 
-    /// Escrows sealed shares (one per holder, in holder order).
+    /// Info: (20261219 - Luphia) Escrows sealed shares (one per holder, in holder order).
     pub fn escrow_key(
         &self,
         repo: &[u8; 32],
@@ -315,13 +316,13 @@ impl Vinculum {
         )
     }
 
-    /// The current epoch.
+    /// Info: (20261219 - Luphia) The current epoch.
     pub fn epoch(&self) -> Result<u64, String> {
         let out = self.chain.view(eth::call("epoch()", &[])).map_err(e)?;
         Ret(&out).u64(0)
     }
 
-    /// Stores blocks (each ≤ [`MAX_BLOCK`]); returns their digests.
+    /// Info: (20261219 - Luphia) Stores blocks (each ≤ [`MAX_BLOCK`]); returns their digests.
     pub fn put(&self, blocks: &[Vec<u8>]) -> Result<Vec<[u8; 32]>, String> {
         let mut digests = Vec::with_capacity(blocks.len());
         let mut batch: Vec<serde_json::Value> = Vec::new();
@@ -354,7 +355,7 @@ impl Vinculum {
         Ok(digests)
     }
 
-    /// Reads blocks by digest, checking each.
+    /// Info: (20261219 - Luphia) Reads blocks by digest, checking each.
     pub fn get(&self, digests: &[[u8; 32]]) -> Result<Vec<Vec<u8>>, String> {
         let mut out = Vec::with_capacity(digests.len());
         for chunk in digests.chunks(GET_BATCH) {
@@ -387,7 +388,7 @@ mod tests {
 
     #[test]
     fn cid_is_v1_raw_sha256() {
-        // The node checks every block against its CID, so the end-to-end tests cover the digest.
+        // Info: (20261219 - Luphia) The node checks every block against its CID, so the end-to-end tests cover the digest.
         let c = cid(&digest(b"hello\n"));
         assert_eq!(
             c,

@@ -10,37 +10,37 @@ interface IStaking {
     function totalActiveStake() external view returns (uint256);
 }
 
-/// @title Epochs, committees and equivocation evidence.
-/// @notice The node writes the committee of epoch e+1 at the first block of epoch e (see ADR 0006),
+/// @title Info: (20261219 - Luphia) Epochs, committees and equivocation evidence.
+/// @notice Info: (20261219 - Luphia) The node writes the committee of epoch e+1 at the first block of epoch e (see ADR 0006),
 /// so every committee is fixed one epoch ahead and readable from current state. It also tracks
 /// the PoW -> PoS switch (ADR 0007): no committees exist before PoS is scheduled.
 contract ConsensusRegistry is SystemContract {
     struct Committee {
-        uint32[] members; // validator ids, in consensus index order
-        uint16[] weights; // seats per member
-        bytes seats; // member index (uint16, big-endian) of each seat, in leader order
+        uint32[] members; // Info: (20261219 - Luphia) validator ids, in consensus index order
+        uint16[] weights; // Info: (20261219 - Luphia) seats per member
+        bytes seats; // Info: (20261219 - Luphia) member index (uint16, big-endian) of each seat, in leader order
     }
 
-    /// Committees older than this many epochs are deleted.
+    /// Info: (20261219 - Luphia) Committees older than this many epochs are deleted.
     uint64 public constant KEEP_EPOCHS = 32;
-    uint256 public constant BASE_SLASH_BPS = 500; // 5%
+    uint256 public constant BASE_SLASH_BPS = 500; // Info: (20261219 - Luphia) 5%
 
     uint64 public currentEpoch;
-    /// Whether stake finality of mined blocks is decided (phase B from `checkpointEpoch` on).
+    /// Info: (20261219 - Luphia) Whether stake finality of mined blocks is decided (phase B from `checkpointEpoch` on).
     bool public checkpointScheduled;
-    /// First epoch whose committee finalizes mined blocks (checkpoints), once scheduled.
+    /// Info: (20261219 - Luphia) First epoch whose committee finalizes mined blocks (checkpoints), once scheduled.
     uint64 public checkpointEpoch;
-    /// Whether the switch to PoS is decided (phase C from `posEpoch` on, ADR 0007 §5).
+    /// Info: (20261219 - Luphia) Whether the switch to PoS is decided (phase C from `posEpoch` on, ADR 0007 §5).
     bool public posScheduled;
-    /// First PoS epoch, once scheduled. Blocks of earlier epochs are mined (PoW).
+    /// Info: (20261219 - Luphia) First PoS epoch, once scheduled. Blocks of earlier epochs are mined (PoW).
     uint64 public posEpoch;
-    /// Consecutive epoch starts at which the checkpoint thresholds (T1) were met.
+    /// Info: (20261219 - Luphia) Consecutive epoch starts at which the checkpoint thresholds (T1) were met.
     uint64 public checkpointStreak;
-    /// Consecutive epoch starts at which the PoS thresholds (T2) were met.
+    /// Info: (20261219 - Luphia) Consecutive epoch starts at which the PoS thresholds (T2) were met.
     uint64 public thresholdStreak;
     mapping(uint64 => Committee) internal committees;
     mapping(bytes32 => bool) public evidenceUsed;
-    // Slashed amounts per epoch, in a ring of 16 (covers the 14-epoch correlation window).
+    // Info: (20261219 - Luphia) Slashed amounts per epoch, in a ring of 16 (covers the 14-epoch correlation window).
     uint256[16] internal slashedRing;
     uint64[16] internal slashedRingEpoch;
 
@@ -54,12 +54,13 @@ contract ConsensusRegistry is SystemContract {
     error EvidenceTooOld();
     error EvidenceUsed();
 
-    // Signed-message layouts (must match crates/consensus/src/types.rs).
+    // Info: (20261219 - Luphia) Signed-message layouts (must match crates/consensus/src/types.rs).
     bytes17 private constant VOTE_TAG = "borgchain/vote/v2";
     bytes21 private constant PROPOSAL_TAG = "borgchain/proposal/v2";
     uint256 private constant VOTE_LEN = 17 + 24 + 32;
     uint256 private constant PROPOSAL_LEN = 21 + 24 + 64;
 
+    /// Info: (20261219 - Luphia)
     /// Dev chains with genesis validators only: PoS from genesis, with the committee of epoch 0
     /// (block 1 draws epoch 1's). A regular genesis leaves the registry empty (PoW until the
     /// thresholds are met).
@@ -72,6 +73,7 @@ contract ConsensusRegistry is SystemContract {
         _store(0, memberIds, weights, seats);
     }
 
+    /// Info: (20261219 - Luphia)
     /// First block of epoch `epoch`. `checkpointMet` / `posMet`: whether stake met the phase B (T1)
     /// and phase C (T2) thresholds in the parent state. After `streakRequired` consecutive epochs a
     /// phase is scheduled to start two epochs later, so its first committee can be drawn one epoch
@@ -111,7 +113,7 @@ contract ConsensusRegistry is SystemContract {
         return (checkpointScheduled, checkpointEpoch, posScheduled, posEpoch);
     }
 
-    /// Stores the committee of `epoch` (drawn by the node at the start of `epoch - 1`).
+    /// Info: (20261219 - Luphia) Stores the committee of `epoch` (drawn by the node at the start of `epoch - 1`).
     function setCommittee(uint64 epoch, uint32[] calldata memberIds, uint16[] calldata weights, bytes calldata seats)
         external
         onlySystem
@@ -120,6 +122,7 @@ contract ConsensusRegistry is SystemContract {
         emit CommitteeSet(epoch, keccak256(abi.encode(memberIds, weights, seats)));
     }
 
+    /// Info: (20261219 - Luphia)
     /// (checkpoints scheduled, first checkpoint epoch, PoS scheduled, first PoS epoch, T1 streak,
     /// T2 streak).
     function phase() external view returns (bool, uint64, bool, uint64, uint64, uint64) {
@@ -140,6 +143,7 @@ contract ConsensusRegistry is SystemContract {
         return (c.members, c.weights);
     }
 
+    /// Info: (20261219 - Luphia)
     /// Slashes validator `id` for signing two conflicting votes, or two conflicting proposals, in
     /// the same epoch and round. `pubkeyPoint` is its key as an EIP-2537 G1 point; the signatures
     /// are EIP-2537 G2 points.
@@ -166,13 +170,14 @@ contract ConsensusRegistry is SystemContract {
         emit Equivocation(id, epoch, round, slashed, msg.sender);
     }
 
+    /// Info: (20261219 - Luphia)
     /// Current slashing rate: 5% plus three times the share of stake slashed in the last 14
     /// epochs, capped at 100%.
     function slashBps() external view returns (uint256) {
         return _slashBps();
     }
 
-    // ---------------------------------------------------------------- internal
+    // Info: (20261219 - Luphia) ---------------------------------------------------------------- internal
 
     function _store(uint64 epoch, uint32[] calldata m, uint16[] calldata w, bytes calldata s) private {
         Committee storage c = committees[epoch];
@@ -181,7 +186,7 @@ contract ConsensusRegistry is SystemContract {
         c.seats = s;
     }
 
-    /// Returns (epoch, round) if the two messages are conflicting votes or proposals on this chain.
+    /// Info: (20261219 - Luphia) Returns (epoch, round) if the two messages are conflicting votes or proposals on this chain.
     function _conflict(bytes calldata a, bytes calldata b) private view returns (uint64 epoch, uint64 round) {
         if (a.length != b.length || keccak256(a) == keccak256(b)) revert BadEvidence();
         uint256 tagLen;
@@ -194,7 +199,7 @@ contract ConsensusRegistry is SystemContract {
         } else {
             revert BadEvidence();
         }
-        // chain id, epoch and round must match; the remainder (block hash, payload hash) differs.
+        // Info: (20261219 - Luphia) chain id, epoch and round must match; the remainder (block hash, payload hash) differs.
         if (keccak256(a[tagLen:tagLen + 24]) != keccak256(b[tagLen:tagLen + 24])) revert BadEvidence();
         if (uint64(bytes8(a[tagLen:tagLen + 8])) != block.chainid) revert BadEvidence();
         epoch = uint64(bytes8(a[tagLen + 8:tagLen + 16]));

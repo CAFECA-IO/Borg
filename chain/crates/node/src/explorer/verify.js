@@ -1,21 +1,27 @@
-// BorgChain evidence verification (issue #1): hashing, RLP, Merkle-Patricia tries, ABI, Merkle
-// proof schemes and the verification steps behind the explorer's /verify page.
-//
-// Runs in three places, with no dependencies and no build step:
-//   - the page (`<script src="/verify.js">`, exposes `BorgChainVerify`),
-//   - a Worker (`new Worker("/verify.js")`), which hashes files off the main thread,
-//   - Node, for tests (`require` or `import` it; it also sets `globalThis.BorgChainVerify`).
-//
-// Nothing here uploads anything: files are hashed locally and only their hashes are used.
-// Every chain value the verdict depends on is checked against block hashes where the chain
-// allows it (header RLP -> block hash, transaction and receipt tries -> header roots, state
-// proofs -> stateRoot); what cannot be checked that way is marked as reported by the node.
+/**
+ * Info: (20261219 - Luphia)
+ * BorgChain evidence verification (issue #1): hashing, RLP, Merkle-Patricia tries, ABI, Merkle
+ * proof schemes and the verification steps behind the explorer's /verify page.
+ *
+ * Runs in three places, with no dependencies and no build step:
+ *   - the page (`<script src="/verify.js">`, exposes `BorgChainVerify`),
+ *   - a Worker (`new Worker("/verify.js")`), which hashes files off the main thread,
+ *   - Node, for tests (`require` or `import` it; it also sets `globalThis.BorgChainVerify`).
+ *
+ * Nothing here uploads anything: files are hashed locally and only their hashes are used.
+ * Every chain value the verdict depends on is checked against block hashes where the chain
+ * allows it (header RLP -> block hash, transaction and receipt tries -> header roots, state
+ * proofs -> stateRoot); what cannot be checked that way is marked as reported by the node.
+ */
 (function (G) {
   "use strict";
 
-  // ---------------------------------------------------------------------------------------
-  // bytes and hex
-  // ---------------------------------------------------------------------------------------
+  /**
+   * Info: (20261219 - Luphia)
+   * ---------------------------------------------------------------------------------------
+   * bytes and hex
+   * ---------------------------------------------------------------------------------------
+   */
   const HEX = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, "0"));
   function toHex(b) {
     let s = "0x";
@@ -56,7 +62,7 @@
     for (const x of b) v = (v << 8n) | BigInt(x);
     return v;
   }
-  /// Parses an integer given as a JSON number, decimal string, "0x" hex string or bigint.
+  /// Info: (20261219 - Luphia) Parses an integer given as a JSON number, decimal string, "0x" hex string or bigint.
   function toBig(v) {
     if (typeof v === "bigint") return v;
     if (typeof v === "number") {
@@ -70,9 +76,12 @@
     throw new Error(`not an integer: ${JSON.stringify(v)}`);
   }
 
-  // ---------------------------------------------------------------------------------------
-  // keccak-256 (32-bit lanes, streaming)
-  // ---------------------------------------------------------------------------------------
+  /**
+   * Info: (20261219 - Luphia)
+   * ---------------------------------------------------------------------------------------
+   * keccak-256 (32-bit lanes, streaming)
+   * ---------------------------------------------------------------------------------------
+   */
   const RC = [
     0x00000001, 0x00000000, 0x00008082, 0x00000000, 0x0000808a, 0x80000000, 0x80008000, 0x80000000,
     0x0000808b, 0x00000000, 0x80000001, 0x00000000, 0x80008081, 0x80000000, 0x00008009, 0x80000000,
@@ -80,19 +89,19 @@
     0x8000808b, 0x00000000, 0x0000008b, 0x80000000, 0x00008089, 0x80000000, 0x00008003, 0x80000000,
     0x00008002, 0x80000000, 0x00000080, 0x80000000, 0x0000800a, 0x00000000, 0x8000000a, 0x80000000,
     0x80008081, 0x80000000, 0x00008080, 0x80000000, 0x80000001, 0x00000000, 0x80008008, 0x80000000,
-  ]; // [lo, hi] per round
+  ]; // Info: (20261219 - Luphia) [lo, hi] per round
   const ROT = [0, 1, 62, 28, 27, 36, 44, 6, 55, 20, 3, 10, 43, 25, 39, 41, 45, 15, 21, 8, 18, 2, 61, 56, 14];
-  // pi: lane i = x + 5y moves to y + 5 * ((2x + 3y) % 5)
+  // Info: (20261219 - Luphia) pi: lane i = x + 5y moves to y + 5 * ((2x + 3y) % 5)
   const PI = Array.from({ length: 25 }, (_, i) => { const x = i % 5, y = (i / 5) | 0; return y + 5 * ((2 * x + 3 * y) % 5); });
 
-  // Lane tables for keccak-f (indices into the [lo, hi] state array).
+  // Info: (20261219 - Luphia) Lane tables for keccak-f (indices into the [lo, hi] state array).
   const RHO_SRC = new Int32Array(25), RHO_DST = new Int32Array(25), RHO_N = new Int32Array(25);
   for (let i = 0; i < 25; i++) { RHO_SRC[i] = 2 * i; RHO_DST[i] = 2 * PI[i]; RHO_N[i] = ROT[i]; }
   const KB = new Int32Array(50);
   function keccakF(s) {
     const b = KB;
     for (let r = 0; r < 48; r += 2) {
-      // theta
+      // Info: (20261219 - Luphia) theta
       const c0 = s[0] ^ s[10] ^ s[20] ^ s[30] ^ s[40], c1 = s[1] ^ s[11] ^ s[21] ^ s[31] ^ s[41];
       const c2 = s[2] ^ s[12] ^ s[22] ^ s[32] ^ s[42], c3 = s[3] ^ s[13] ^ s[23] ^ s[33] ^ s[43];
       const c4 = s[4] ^ s[14] ^ s[24] ^ s[34] ^ s[44], c5 = s[5] ^ s[15] ^ s[25] ^ s[35] ^ s[45];
@@ -107,7 +116,7 @@
         s[y] ^= d0; s[y + 1] ^= d1; s[y + 2] ^= d2; s[y + 3] ^= d3; s[y + 4] ^= d4;
         s[y + 5] ^= d5; s[y + 6] ^= d6; s[y + 7] ^= d7; s[y + 8] ^= d8; s[y + 9] ^= d9;
       }
-      // rho + pi
+      // Info: (20261219 - Luphia) rho + pi
       for (let i = 0; i < 25; i++) {
         const si = RHO_SRC[i], di = RHO_DST[i], n = RHO_N[i];
         const lo = s[si], hi = s[si + 1];
@@ -116,7 +125,7 @@
         else if (n === 32) { b[di] = hi; b[di + 1] = lo; }
         else { const m = n - 32; b[di + 1] = (lo << m) | (hi >>> (32 - m)); b[di] = (hi << m) | (lo >>> (32 - m)); }
       }
-      // chi
+      // Info: (20261219 - Luphia) chi
       for (let y = 0; y < 50; y += 10) {
         const b0 = b[y], b1 = b[y + 1], b2 = b[y + 2], b3 = b[y + 3], b4 = b[y + 4];
         const b5 = b[y + 5], b6 = b[y + 6], b7 = b[y + 7], b8 = b[y + 8], b9 = b[y + 9];
@@ -126,7 +135,7 @@
         s[y + 6] = b6 ^ (~b8 & b0); s[y + 7] = b7 ^ (~b9 & b1);
         s[y + 8] = b8 ^ (~b0 & b2); s[y + 9] = b9 ^ (~b1 & b3);
       }
-      // iota
+      // Info: (20261219 - Luphia) iota
       s[0] ^= RC[r]; s[1] ^= RC[r + 1];
     }
   }
@@ -164,9 +173,12 @@
   }
   const keccak256 = (b) => new Keccak256().update(b instanceof Uint8Array ? b : fromHex(b)).digest();
 
-  // ---------------------------------------------------------------------------------------
-  // sha-256 (streaming)
-  // ---------------------------------------------------------------------------------------
+  /**
+   * Info: (20261219 - Luphia)
+   * ---------------------------------------------------------------------------------------
+   * sha-256 (streaming)
+   * ---------------------------------------------------------------------------------------
+   */
   const K256 = new Uint32Array([
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,
     0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
@@ -224,9 +236,12 @@
   }
   const sha256 = (b) => new Sha256().update(b instanceof Uint8Array ? b : fromHex(b)).digest();
 
-  // ---------------------------------------------------------------------------------------
-  // RLP
-  // ---------------------------------------------------------------------------------------
+  /**
+   * Info: (20261219 - Luphia)
+   * ---------------------------------------------------------------------------------------
+   * RLP
+   * ---------------------------------------------------------------------------------------
+   */
   function rlpLen(len, offset) {
     if (len < 56) return Uint8Array.of(offset + len);
     const lb = bigToBytes(BigInt(len), Math.ceil(len.toString(16).length / 2));
@@ -241,6 +256,7 @@
     if (b.length === 1 && b[0] < 0x80) return b;
     return concat(rlpLen(b.length, 0x80), b);
   }
+  /// Info: (20261219 - Luphia)
   /// Decodes one RLP item. Strings come back as Uint8Array, lists as arrays; `raw` keeps the
   /// exact encoding of every list (needed to hash inline trie nodes).
   function rlpDecode(input) {
@@ -269,7 +285,7 @@
     items.raw = b.subarray(o, end);
     return [items, end];
   }
-  /// Minimal big-endian bytes of a non-negative integer (RLP's integer encoding).
+  /// Info: (20261219 - Luphia) Minimal big-endian bytes of a non-negative integer (RLP's integer encoding).
   function rlpBig(v) {
     const x = toBig(v);
     if (x === 0n) return new Uint8Array(0);
@@ -277,9 +293,12 @@
   }
   const rlpInt = (i) => (i === 0 ? new Uint8Array(0) : bigToBytes(BigInt(i), Math.ceil(i.toString(16).length / 2)));
 
-  // ---------------------------------------------------------------------------------------
-  // Merkle-Patricia trie: root of an ordered list, and proof verification
-  // ---------------------------------------------------------------------------------------
+  /**
+   * Info: (20261219 - Luphia)
+   * ---------------------------------------------------------------------------------------
+   * Merkle-Patricia trie: root of an ordered list, and proof verification
+   * ---------------------------------------------------------------------------------------
+   */
   const EMPTY_TRIE = "0x56e81f171bcc55a6ff8345e692c0f86e5b48e01b996cadc001622fb5e363b421";
   const nibbles = (b) => { const n = new Uint8Array(b.length * 2); for (let i = 0; i < b.length; i++) { n[2 * i] = b[i] >> 4; n[2 * i + 1] = b[i] & 15; } return n; };
   function hexPrefix(nib, leaf) {
@@ -297,10 +316,10 @@
     for (let i = 1; i < b.length; i++) n.push(b[i] >> 4, b[i] & 15);
     return { path: Uint8Array.from(n), leaf: (flag & 2) === 2 };
   }
-  /// Encoded node -> the reference its parent embeds (inline if shorter than 32 bytes).
+  /// Info: (20261219 - Luphia) Encoded node -> the reference its parent embeds (inline if shorter than 32 bytes).
   const nodeRef = (enc) => (enc.length < 32 ? { inline: enc } : keccak256(enc));
   function encodeNode(entries, depth) {
-    // entries: [{ k: nibbles, v: bytes }], all sharing the first `depth` nibbles, keys unique.
+    // Info: (20261219 - Luphia) entries: [{ k: nibbles, v: bytes }], all sharing the first `depth` nibbles, keys unique.
     if (entries.length === 1) {
       const e = entries[0];
       return rlpEncode([hexPrefix(e.k.subarray(depth), true), e.v]);
@@ -327,12 +346,13 @@
     if (here) slots[16] = here.v;
     return rlpEncode(slots);
   }
-  /// Root of the trie of an ordered list (transactions, receipts): key i = rlp(i).
+  /// Info: (20261219 - Luphia) Root of the trie of an ordered list (transactions, receipts): key i = rlp(i).
   function orderedTrieRoot(values) {
     if (!values.length) return EMPTY_TRIE;
     const entries = values.map((v, i) => ({ k: nibbles(rlpEncode(rlpInt(i))), v: v instanceof Uint8Array ? v : fromHex(v) }));
     return toHex(keccak256(encodeNode(entries, 0)));
   }
+  /// Info: (20261219 - Luphia)
   /// Verifies an EIP-1186 proof of `key` (32-byte trie key, already hashed) against `root`.
   /// Returns the value (Uint8Array) when present, `null` when the proof shows absence, and
   /// throws when the proof does not match the root.
@@ -363,16 +383,19 @@
         k += path.length;
         next = node[1];
       } else throw new Error("proof: bad node");
-      if (Array.isArray(next)) { node = next; continue; } // inline child
+      if (Array.isArray(next)) { node = next; continue; } // Info: (20261219 - Luphia) inline child
       if (next.length === 0) return null;
       if (next.length !== 32) throw new Error("proof: bad child reference");
       expect = next; node = null;
     }
   }
 
-  // ---------------------------------------------------------------------------------------
-  // headers, transactions, receipts
-  // ---------------------------------------------------------------------------------------
+  /**
+   * Info: (20261219 - Luphia)
+   * ---------------------------------------------------------------------------------------
+   * headers, transactions, receipts
+   * ---------------------------------------------------------------------------------------
+   */
   const HEADER_FIELDS = ["parentHash", "ommersHash", "beneficiary", "stateRoot", "transactionsRoot", "receiptsRoot", "logsBloom",
     "difficulty", "number", "gasLimit", "gasUsed", "timestamp", "extraData", "mixHash", "nonce", "baseFeePerGas",
     "withdrawalsRoot", "blobGasUsed", "excessBlobGas", "parentBeaconBlockRoot", "requestsHash"];
@@ -383,7 +406,7 @@
     items.forEach((v, i) => { const f = HEADER_FIELDS[i] || `field${i}`; h[f] = HEADER_INTS.has(f) ? bytesToBig(v) : toHex(v); });
     return h;
   }
-  /// EIP-2718 receipt -> { status, logs: [{ address, topics, data }] }.
+  /// Info: (20261219 - Luphia) EIP-2718 receipt -> { status, logs: [{ address, topics, data }] }.
   function decodeReceipt(raw) {
     let b = fromHex(raw);
     let type = 0;
@@ -397,10 +420,13 @@
     };
   }
 
-  // ---------------------------------------------------------------------------------------
-  // ABI: human-readable signatures, abi.encode / decode, abi.encodePacked
-  // ---------------------------------------------------------------------------------------
-  /// Parses a parameter list like "uint64 indexed epoch, (bytes32 a, uint256[] b) c".
+  /**
+   * Info: (20261219 - Luphia)
+   * ---------------------------------------------------------------------------------------
+   * ABI: human-readable signatures, abi.encode / decode, abi.encodePacked
+   * ---------------------------------------------------------------------------------------
+   */
+  /// Info: (20261219 - Luphia) Parses a parameter list like "uint64 indexed epoch, (bytes32 a, uint256[] b) c".
   function parseParams(src) {
     let i = 0;
     const s = src.trim();
@@ -410,7 +436,7 @@
       let t;
       if (s[i] === "(" || s.startsWith("tuple(", i)) {
         if (s[i] !== "(") i += 5;
-        i++; // (
+        i++; // Info: (20261219 - Luphia) (
         const comps = [];
         ws();
         if (s[i] === ")") i++;
@@ -470,13 +496,13 @@
     if (m && Number(m[1]) >= 1 && Number(m[1]) <= 32) return { kind: "fixedbytes", size: Number(m[1]) };
     throw new Error(`abi: unsupported type ${n}`);
   }
-  /// "Name(params)" -> { name, params, canonical, selector (4 bytes hex), topic (32 bytes hex) }.
+  /// Info: (20261219 - Luphia) "Name(params)" -> { name, params, canonical, selector (4 bytes hex), topic (32 bytes hex) }.
   function parseSignature(sig) {
     const s = sig.trim().replace(/^(event|function)\s+/, "");
     const open = s.indexOf("(");
     if (open <= 0 || !s.endsWith(")")) throw new Error(`abi: bad signature ${sig}`);
     const name = s.slice(0, open).trim();
-    // Split off a trailing "returns (...)" if present.
+    // Info: (20261219 - Luphia) Split off a trailing "returns (...)" if present.
     let body = s.slice(open + 1);
     let returns = null;
     const r = /\)\s*(?:external\s+|public\s+|view\s+|pure\s+)*returns\s*\((.*)\)$/.exec(body);
@@ -559,9 +585,9 @@
     }
   }
   const typeList = (types) => types.map((t) => (typeof t === "string" ? parseParams(t)[0].type : t.type || t));
-  /// abi.encode(values) for types given as strings ("uint256", "(bytes32,uint64)") or parsed.
+  /// Info: (20261219 - Luphia) abi.encode(values) for types given as strings ("uint256", "(bytes32,uint64)") or parsed.
   const abiEncode = (types, values) => abiEncodeTuple(typeList(types), values);
-  /// abi.encodePacked: words at their natural width, bytes/string raw, array elements padded.
+  /// Info: (20261219 - Luphia) abi.encodePacked: words at their natural width, bytes/string raw, array elements padded.
   function encodePacked(types, values) {
     const ts = typeList(types);
     if (ts.length !== values.length) throw new Error(`packed: expected ${ts.length} values, got ${values.length}`);
@@ -579,7 +605,7 @@
         if (t.kind === "uint" || t.kind === "int") return w.subarray(32 - t.bits / 8);
         if (t.kind === "address") return w.subarray(12);
         if (t.kind === "bool") return w.subarray(31);
-        return w.subarray(0, t.size); // fixedbytes
+        return w.subarray(0, t.size); // Info: (20261219 - Luphia) fixedbytes
       }
     }
   }
@@ -627,6 +653,7 @@
   }
   const abiDecode = (types, data) => abiDecodeTuple(typeList(types).map((type) => ({ type, name: "" })), fromHex(data), 0);
 
+  /// Info: (20261219 - Luphia)
   /// Decodes an event log against a signature. Returns { name, args } where indexed dynamic
   /// parameters are their topic (a hash), as the chain only stores that.
   function decodeLog(sig, log) {
@@ -650,7 +677,7 @@
     });
     return { name: ev.name, canonical: ev.canonical, args };
   }
-  /// Resolves "commitment.balanceRoot" / "2.3" in decoded values.
+  /// Info: (20261219 - Luphia) Resolves "commitment.balanceRoot" / "2.3" in decoded values.
   function getField(values, path) {
     let v = values;
     for (const part of String(path).split(".")) {
@@ -660,10 +687,14 @@
     return v;
   }
 
-  // ---------------------------------------------------------------------------------------
-  // Merkle proof schemes
-  // ---------------------------------------------------------------------------------------
-  const B1_00 = pad32(Uint8Array.of(0x00)), B1_01 = pad32(Uint8Array.of(0x01)); // abi.encode(bytes1(..))
+  /**
+   * Info: (20261219 - Luphia)
+   * ---------------------------------------------------------------------------------------
+   * Merkle proof schemes
+   * ---------------------------------------------------------------------------------------
+   */
+  const B1_00 = pad32(Uint8Array.of(0x00)), B1_01 = pad32(Uint8Array.of(0x01)); // Info: (20261219 - Luphia) abi.encode(bytes1(..))
+  /// Info: (20261219 - Luphia)
   /// Parses `path`: a bitmap (number, decimal or 0x string; bit i = 1 means sibling i is on the
   /// left) or an array of 0/1 in the same sense.
   function pathBits(path, n) {
@@ -731,6 +762,7 @@
       },
     },
   };
+  /// Info: (20261219 - Luphia)
   /// Recomputes the root of a Merkle proof. `content` is the leaf content resolved from the
   /// proof file ({ hash } or { types, values }). Returns { leaf, root, steps }.
   function merkleRoot(scheme, content, leafSpec, siblings, path) {
@@ -752,10 +784,13 @@
     return { leaf: { hash: toHex(leaf.hash), sums: leaf.sums, contentHash: leaf.contentHash }, root: { hash: toHex(cur.hash), sums: cur.sums } };
   }
 
-  // ---------------------------------------------------------------------------------------
-  // canonical JSON and report hash
-  // ---------------------------------------------------------------------------------------
-  /// JSON with sorted keys and bigints as decimal strings: the bytes the report hash covers.
+  /**
+   * Info: (20261219 - Luphia)
+   * ---------------------------------------------------------------------------------------
+   * canonical JSON and report hash
+   * ---------------------------------------------------------------------------------------
+   */
+  /// Info: (20261219 - Luphia) JSON with sorted keys and bigints as decimal strings: the bytes the report hash covers.
   function canonicalJson(v) {
     if (typeof v === "bigint") return JSON.stringify(v.toString());
     if (v instanceof Uint8Array) return JSON.stringify(toHex(v));
@@ -765,7 +800,7 @@
     }
     return JSON.stringify(v ?? null);
   }
-  /// Plain JSON form of decoded values (bigints -> strings, named tuple members only).
+  /// Info: (20261219 - Luphia) Plain JSON form of decoded values (bigints -> strings, named tuple members only).
   function plain(v) {
     if (typeof v === "bigint") return v.toString();
     if (v instanceof Uint8Array) return toHex(v);
@@ -782,9 +817,12 @@
   }
   const reportHash = (report) => { const r = { ...report }; delete r.reportHash; return toHex(keccak256(utf8(canonicalJson(r)))); };
 
-  // ---------------------------------------------------------------------------------------
-  // file hashing (in a Worker when available)
-  // ---------------------------------------------------------------------------------------
+  /**
+   * Info: (20261219 - Luphia)
+   * ---------------------------------------------------------------------------------------
+   * file hashing (in a Worker when available)
+   * ---------------------------------------------------------------------------------------
+   */
   const CHUNK = 4 << 20;
   async function hashBlob(blob, onProgress) {
     const k = new Keccak256(), s = new Sha256();
@@ -795,6 +833,7 @@
     }
     return { size: blob.size, keccak256: toHex(k.digest()), sha256: toHex(s.digest()) };
   }
+  /// Info: (20261219 - Luphia)
   /// Hashes a File/Blob with keccak-256 and sha-256. Uses a Worker running this same script
   /// when one can be started, so large files do not freeze the page.
   function hashFile(file, onProgress, scriptUrl) {
@@ -813,25 +852,31 @@
     });
   }
 
-  // ---------------------------------------------------------------------------------------
-  // evidence verification
-  // ---------------------------------------------------------------------------------------
+  /**
+   * Info: (20261219 - Luphia)
+   * ---------------------------------------------------------------------------------------
+   * evidence verification
+   * ---------------------------------------------------------------------------------------
+   */
   const lc = (x) => String(x).toLowerCase();
   const isBytes32 = (x) => typeof x === "string" && /^0x[0-9a-fA-F]{64}$/.test(x);
   const addrOk = (x) => typeof x === "string" && /^0x[0-9a-fA-F]{40}$/.test(x);
-  // Candidate base slots of an ERC-20 `balances` mapping: plain layouts put it in one of the
-  // first slots; OpenZeppelin's upgradeable ERC20 keeps it at its ERC-7201 namespace.
+  /**
+   * Info: (20261219 - Luphia)
+   * Candidate base slots of an ERC-20 `balances` mapping: plain layouts put it in one of the
+   * first slots; OpenZeppelin's upgradeable ERC20 keeps it at its ERC-7201 namespace.
+   */
   const OZ_ERC20_NAMESPACE = "0x52c63247e1f47db19d5ce0460030c497f067ca4cebf71ba98eeadabe20bace00";
   const mappingSlot = (holder, base) => toHex(keccak256(concat(abiEncode(["address"], [holder]), bigToBytes(toBig(base), 32))));
 
-  /// Verifies the header a node served: its keccak must be the block hash it claims.
+  /// Info: (20261219 - Luphia) Verifies the header a node served: its keccak must be the block hash it claims.
   function checkHeader(check, block, label) {
     const h = decodeHeader(block.header);
     check(`${label}.header`, lc(h.hash) === lc(block.hash) && h.number === BigInt(block.number),
       `keccak256(header) = ${h.hash}, block ${h.number}`, "verified");
     return h;
   }
-  /// Verifies an account proof against a header's stateRoot; returns the account.
+  /// Info: (20261219 - Luphia) Verifies an account proof against a header's stateRoot; returns the account.
   function verifiedAccount(check, header, p, label) {
     const want = rlpEncode([rlpBig(p.nonce), rlpBig(p.balance), fromHex(p.storageHash), fromHex(p.codeHash)]);
     let got;
@@ -870,7 +915,7 @@
     }
     const log = rc.logs[li];
     if (A.contract) check("log.contract", lc(log.address) === lc(A.contract), `log emitted by ${log.address}`, "verified");
-    // Without a signature the log is read as raw 32-byte words: topics.N and data.N.
+    // Info: (20261219 - Luphia) Without a signature the log is read as raw 32-byte words: topics.N and data.N.
     const d = ev ? decodeLog(ev, log) : { args: { topics: log.topics, data: dataWords(log.data) } };
     if (ev) check("log.event", true, `${ev.canonical}, topic ${ev.topic}`, "verified");
     chain.anchor = {
@@ -888,6 +933,7 @@
 
   const dataWords = (data) => { const b = fromHex(data); const w = []; for (let o = 0; o + 32 <= b.length; o += 32) w.push(toHex(b.subarray(o, o + 32))); return w; };
 
+  /// Info: (20261219 - Luphia)
   /// Finds where any of `hashes` appears as a 32-byte word in the logs of a transaction.
   /// Only locates candidates (from the node's data); verifyEvidence then checks them properly.
   async function findInTransaction(txHash, hashes, fetchJson) {
@@ -964,14 +1010,18 @@
     };
   }
 
+  /// Info: (20261219 - Luphia)
   /// Runs a verification. `proof` is the proof file (object); `file` the uploaded file's
   /// hashes ({ size, keccak256, sha256 }) or null; `fetchJson(path)` reads the explorer API
   /// (`/api/<path>`). Never throws: errors become a failed check. Returns the report.
   async function verifyEvidence({ proof, file, fetchJson, origin, now }) {
     const checks = [];
-    // trust: "verified" (checked against block hashes), "local" (computed here), "node"
-    // (reported by the node), "latest" (latest state, not the anchor's block). Checks with
-    // decisive = false are shown but do not decide the result.
+    /**
+     * Info: (20261219 - Luphia)
+     * trust: "verified" (checked against block hashes), "local" (computed here), "node"
+     * (reported by the node), "latest" (latest state, not the anchor's block). Checks with
+     * decisive = false are shown but do not decide the result.
+     */
     const check = (id, ok, detail, trust, decisive = true) => { checks.push({ id, ok: !!ok, detail, trust: trust || "verified", decisive }); return ok; };
     const report = {
       format: "borgchain-evidence-report/1",
@@ -995,14 +1045,17 @@
         ? await resolveLogAnchor(A, fetchJson, check, report.chain)
         : type === "call" ? await resolveCallAnchor(A, fetchJson, check, report.chain)
           : (() => { throw new Error(`anchor.type "${type}" (expected log or call)`); })();
-      // The contract's code hash, proven against the latest state (so people can compare it
-      // with the published source).
+      /**
+       * Info: (20261219 - Luphia)
+       * The contract's code hash, proven against the latest state (so people can compare it
+       * with the published source).
+       */
       try {
         const cp = await fetchJson(`proof/${contract}`);
         const ch = checkHeader(() => {}, cp.block, "code");
         const acct = verifiedAccount(() => {}, ch, cp.proof, "code");
         if (acct) report.chain.contract = { address: contract, codeHash: acct.codeHash, block: cp.block.number };
-      } catch (_) { /* informational only */ }
+      } catch (_) { /* Info: (20261219 - Luphia) informational only */ }
 
       const onChain = plain(getField(values, A.field || "0"));
       const leafSpec = proof.leaf || (file ? { file: "keccak256" } : null);
@@ -1046,18 +1099,21 @@
     return report;
   }
 
-  // ---------------------------------------------------------------------------------------
-  // evidence certificates (ADR 0016)
-  // ---------------------------------------------------------------------------------------
+  /**
+   * Info: (20261219 - Luphia)
+   * ---------------------------------------------------------------------------------------
+   * evidence certificates (ADR 0016)
+   * ---------------------------------------------------------------------------------------
+   */
   const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-  /// 10 bytes (hex or bytes) -> 16 Crockford base-32 characters.
+  /// Info: (20261219 - Luphia) 10 bytes (hex or bytes) -> 16 Crockford base-32 characters.
   function encodeCode(b) {
     const x = bytesToBig(fromHex(b));
     let s = "";
     for (let i = 15; i >= 0; i--) s += CROCKFORD[Number((x >> BigInt(5 * i)) & 31n)];
     return s;
   }
-  /// Parses a code (any case, dashes and spaces ignored, I/L = 1, O = 0) -> "0x" + 10 bytes, or null.
+  /// Info: (20261219 - Luphia) Parses a code (any case, dashes and spaces ignored, I/L = 1, O = 0) -> "0x" + 10 bytes, or null.
   function decodeCode(str) {
     const t = String(str || "").toUpperCase().replace(/[\s-]/g, "").replace(/[IL]/g, "1").replace(/O/g, "0");
     if (t.length !== 16) return null;
@@ -1079,12 +1135,12 @@
     for (const ch of s) { const d = B32.indexOf(ch); if (d < 0) throw new Error("bad base32"); val = (val << 5) | d; bits += 5; if (bits >= 8) { out.push((val >>> (bits - 8)) & 255); bits -= 8; } }
     return Uint8Array.from(out);
   }
-  /// CIDv1 string of a raw (0x55) sha-256 block.
+  /// Info: (20261219 - Luphia) CIDv1 string of a raw (0x55) sha-256 block.
   const rawCid = (data) => "b" + base32(concat(Uint8Array.of(0x01, 0x55, 0x12, 0x20), sha256(data)));
-  /// CID string <-> binary CID bytes (base32 CIDv1 only).
+  /// Info: (20261219 - Luphia) CID string <-> binary CID bytes (base32 CIDv1 only).
   const cidBytes = (cid) => { if (cid[0] !== "b") throw new Error("unsupported CID"); return unbase32(cid.slice(1)); };
   const cidString = (bytes) => "b" + base32(fromHex(bytes));
-  /// Checks a block against its CID (sha-256 or keccak-256 multihash).
+  /// Info: (20261219 - Luphia) Checks a block against its CID (sha-256 or keccak-256 multihash).
   function checkCid(cid, data) {
     const d = cidDigest(cid);
     const got = d.code === 0x12 ? sha256(data) : d.code === 0x1b ? keccak256(data) : null;
@@ -1101,9 +1157,9 @@
   const CERT_EVENT = "Issued(bytes10 indexed code, address indexed issuer, bytes32 root, uint256 deal, bool publicFiles, bytes32[] keccak, bytes32[] sha, uint64[] sizes, bytes manifest, bytes dealRoot)";
   const CERT_ISSUE = "issue(bytes32 salt, bytes32[] k, bytes32[] s, uint64[] sizes, bool publicFiles, bytes manifest, bytes dealRoot, uint64 blocks, uint64 size, uint8 replicas, uint64 epochs, uint128 price)";
   const CHUNK_SIZE = 256 * 1024;
-  /// Leaf of a file in a certificate (the contract's leafOf).
+  /// Info: (20261219 - Luphia) Leaf of a file in a certificate (the contract's leafOf).
   const certLeafContent = (f) => keccak256(abiEncode(["bytes32", "bytes32", "uint64"], [f.keccak256, f.sha256, String(f.size)]));
-  /// Merkle root of a certificate's files and the proof of each (prefixed-abi-v1, lone node up).
+  /// Info: (20261219 - Luphia) Merkle root of a certificate's files and the proof of each (prefixed-abi-v1, lone node up).
   function certTree(files) {
     if (!files.length) throw new Error("no files");
     const S = SCHEMES["prefixed-abi-v1"];
@@ -1126,6 +1182,7 @@
   }
   const certCode = (root, issuer, salt) => toHex(keccak256(abiEncode(["bytes32", "address", "bytes32"], [root, issuer, salt])).subarray(0, 10));
 
+  /// Info: (20261219 - Luphia)
   /// Loads a certificate and checks its Issued event against the block hash (header -> receipt
   /// trie). Returns { cert (API view), event (decoded), files, checks, ok }.
   async function loadCertificate(code, fetchJson) {
@@ -1161,8 +1218,9 @@
       event: { root: d.root, issuer: d.issuer, deal: String(d.deal), publicFiles: d.publicFiles, manifest, dealRoot: d.dealRoot },
     };
   }
-  /// Index of each file (by its hashes and size) in the certificate, or -1.
+  /// Info: (20261219 - Luphia) Index of each file (by its hashes and size) in the certificate, or -1.
   const matchFile = (files, h) => files.findIndex((f) => lc(f.keccak256) === lc(h.keccak256) && lc(f.sha256) === lc(h.sha256) && f.size === h.size);
+  /// Info: (20261219 - Luphia)
   /// Downloads file `i` of a public certificate from the gateway, checking every block against
   /// its CID and the file against the certificate's hashes. Returns a Blob.
   async function downloadFile(loaded, i, fetchRaw, onProgress) {
@@ -1186,7 +1244,7 @@
     if (lc(toHex(k.digest())) !== lc(want.keccak256) || lc(toHex(s.digest())) !== lc(want.sha256)) throw new Error("the downloaded file does not match the certificate");
     return new Blob(parts);
   }
-  /// Cuts a file into CHUNK_SIZE blocks: [{ cid, data }], calling `each` as it goes.
+  /// Info: (20261219 - Luphia) Cuts a file into CHUNK_SIZE blocks: [{ cid, data }], calling `each` as it goes.
   async function chunkFile(blob, each) {
     const out = [];
     for (let o = 0; o < blob.size || (o === 0 && blob.size === 0); o += CHUNK_SIZE) {
@@ -1198,18 +1256,19 @@
     }
     return out;
   }
-  /// Body of POST /api/upload: [u32 length][bytes]…
+  /// Info: (20261219 - Luphia) Body of POST /api/upload: [u32 length][bytes]…
   function uploadBody(blocks) {
     const n = blocks.reduce((a, b) => a + 4 + b.length, 0);
     const out = new Uint8Array(n); const dv = new DataView(out.buffer); let o = 0;
     for (const b of blocks) { dv.setUint32(o, b.length); out.set(b, o + 4); o += 4 + b.length; }
     return out;
   }
+  /// Info: (20261219 - Luphia)
   /// The manifest kept in the storage deal: hashes and sizes (and the blocks, when public); no
   /// names. The certificate's salt makes it unique, so the same files can be certified again
   /// (a deal index backs only one certificate).
   const certManifest = (files, chunks, salt) => utf8(canonicalJson({ v: 1, type: "borgchain-certificate", salt, files: files.map((f, i) => ({ keccak256: f.keccak256, sha256: f.sha256, size: f.size, ...(chunks ? { chunks: chunks[i] } : {}) })) }));
-  /// Call data of Certificates.issue.
+  /// Info: (20261219 - Luphia) Call data of Certificates.issue.
   function issueCalldata(o) {
     const sig = parseSignature(CERT_ISSUE);
     return toHex(concat(fromHex(sig.selector), abiEncode(sig.params.map((p) => p.type), [
@@ -1217,7 +1276,7 @@
       o.manifest, o.dealRoot, String(o.blocks), String(o.size), String(o.replicas), String(o.epochs), String(o.price),
     ])));
   }
-  /// A proof file (docs/evidence-proof-format.md) for file `i` of a certificate.
+  /// Info: (20261219 - Luphia) A proof file (docs/evidence-proof-format.md) for file `i` of a certificate.
   function certProofFile(loaded, i, chainId) {
     const f = loaded.files[i];
     const p = certTree(loaded.files).proof(i);
@@ -1242,7 +1301,7 @@
     encodeCode, decodeCode, formatCode, rawCid, cidBytes, cidString, checkCid, CHUNK_SIZE, CERT_EVENT, CERT_ISSUE,
     certTree, certCode, certLeafContent, loadCertificate, matchFile, downloadFile, chunkFile, uploadBody, certManifest, issueCalldata, certProofFile,
   };
-  // As a Worker: hash the posted file.
+  // Info: (20261219 - Luphia) As a Worker: hash the posted file.
   if (typeof WorkerGlobalScope !== "undefined" && G instanceof WorkerGlobalScope) {
     G.onmessage = (e) => {
       hashBlob(e.data.file, (p) => G.postMessage({ progress: p }))

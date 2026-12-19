@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Settlement, identity rewards and issuance (CHAIN.md §4.6, §4.8, §5.2–§5.3; C2 part ①).
 //!
 //! Each epoch `E` is settled `settle.delay` blocks into epoch `E + 1` (at most half an epoch), by
@@ -30,14 +31,14 @@ use crate::{
 use alloy_primitives::{Address, B256, U256, address};
 use alloy_sol_types::SolCall;
 
-/// Training fund pool (13% of the regen part of released rewards, plus the bootstrap excess).
+/// Info: (20261219 - Luphia) Training fund pool (13% of the regen part of released rewards, plus the bootstrap excess).
 pub const TRAINING_POOL: Address = address!("0x000000000000000000000000000000000000b0a1");
-/// Frontier-check and audit subsidy pool (2%).
+/// Info: (20261219 - Luphia) Frontier-check and audit subsidy pool (2%).
 pub const SUBSIDY_POOL: Address = address!("0x000000000000000000000000000000000000b0a2");
 
-/// Owner pauses: at most this many epochs at once …
+/// Info: (20261219 - Luphia) Owner pauses: at most this many epochs at once …
 const OWNER_PAUSE_MAX: u64 = 30;
-/// … and this many in any 365-epoch window (CHAIN.md §4.8).
+/// Info: (20261219 - Luphia) … and this many in any 365-epoch window (CHAIN.md §4.8).
 const OWNER_PAUSE_YEAR: u64 = 60;
 
 fn e8(e: u64) -> [u8; 8] {
@@ -52,7 +53,7 @@ fn held_slots(a: Address, e: u64) -> (U256, U256) {
     (slot("eco.held", &[a.as_slice(), &e8(e)]), slot("eco.heldfee", &[a.as_slice(), &e8(e)]))
 }
 
-/// Adds `half_points` (or removes, when negative) to `a`'s score in the current epoch.
+/// Info: (20261219 - Luphia) Adds `half_points` (or removes, when negative) to `a`'s score in the current epoch.
 pub(crate) fn add_score(
     st: &mut Store<'_>,
     a: Address,
@@ -90,7 +91,7 @@ fn late_slots(a: Address, at: u64) -> (U256, U256, U256) {
     (k("amount"), k("fee"), k("epoch"))
 }
 
-/// A claimed unit: 1 point and an item that sampling can audit.
+/// Info: (20261219 - Luphia) A claimed unit: 1 point and an item that sampling can audit.
 pub(crate) fn add_unit(st: &mut Store<'_>, a: Address, e: u64, unit: B256) -> Result<(), String> {
     add_score(st, a, e, 2)?;
     let nk = items_n(a, e);
@@ -99,7 +100,7 @@ pub(crate) fn add_unit(st: &mut Store<'_>, a: Address, e: u64, unit: B256) -> Re
     st.set_u64(nk, n + 1)
 }
 
-/// A unit taken by an earlier promise: its point and item leave `a`'s epoch `e`.
+/// Info: (20261219 - Luphia) A unit taken by an earlier promise: its point and item leave `a`'s epoch `e`.
 pub(crate) fn remove_unit(
     st: &mut Store<'_>,
     a: Address,
@@ -122,12 +123,13 @@ pub(crate) fn remove_unit(
 }
 
 enum Audit {
-    /// A sampled unit's case is not closed yet.
+    /// Info: (20261219 - Luphia) A sampled unit's case is not closed yet.
     Pending,
-    /// The epoch's score after rejected samples and the proportional deduction.
+    /// Info: (20261219 - Luphia) The epoch's score after rejected samples and the proportional deduction.
     Score(u64),
 }
 
+/// Info: (20261219 - Luphia)
 /// Audit state of `a`'s epoch `r` (CHAIN.md §4.6): sampled cases closed? Over the 30-epoch window
 /// with `n` sampled and `k` rejected, unsampled units count `(1 − k/n)`, rejected ones 0.
 fn audit(st: &mut Store<'_>, a: Address, r: u64) -> Result<Audit, String> {
@@ -161,6 +163,7 @@ fn audit(st: &mut Store<'_>, a: Address, r: u64) -> Result<Audit, String> {
     Ok(Audit::Score(score.saturating_sub(2 * rejected_here).saturating_sub(cut)))
 }
 
+/// Info: (20261219 - Luphia)
 /// A closed audit case (jury effects): `flag` voids every held reward of `a`, blocks rewards
 /// for 90 epochs and records an incident; `reject` triples `a`'s sampling for 30 epochs.
 pub(crate) fn audit_result(
@@ -192,6 +195,7 @@ pub(crate) fn audit_result(
     Ok(())
 }
 
+/// Info: (20261219 - Luphia)
 /// Samples `a`'s units of epoch `e` (at least 10%, ×3 after a `reject`, at least one a week) and
 /// opens a k = 3 audit for each. Without a beacon or enough jurors nothing is sampled.
 fn sample_units(st: &mut Store<'_>, a: Address, e: u64) -> Result<(), String> {
@@ -231,7 +235,7 @@ fn sample_units(st: &mut Store<'_>, a: Address, e: u64) -> Result<(), String> {
     Ok(())
 }
 
-/// Starts the maturation credit of a drone that just activated.
+/// Info: (20261219 - Luphia) Starts the maturation credit of a drone that just activated.
 pub(crate) fn on_activate(st: &mut Store<'_>, a: Address) -> Result<(), String> {
     let c = param(st, "regen.maturation_credit")?;
     st.set_acct(a, Field::CreditAvail, c)
@@ -242,28 +246,28 @@ fn pct(v: U256, p: u64) -> U256 {
 }
 
 enum Rel {
-    /// Pay out the held reward in these slots.
+    /// Info: (20261219 - Luphia) Pay out the held reward in these slots.
     Pay(U256, U256),
-    /// Audit pending: move it to the late slots of this epoch (once, 7 epochs later).
+    /// Info: (20261219 - Luphia) Audit pending: move it to the late slots of this epoch (once, 7 epochs later).
     Defer(U256, U256, u64, u64),
-    /// Not paid (rejected below the threshold, or still pending when already late).
+    /// Info: (20261219 - Luphia) Not paid (rejected below the threshold, or still pending when already late).
     Void(U256, U256),
 }
 
 struct Plan {
     a: Address,
-    /// Minted into the account (released reward less repaid credit).
+    /// Info: (20261219 - Luphia) Minted into the account (released reward less repaid credit).
     mint: U256,
     repaid: U256,
     rels: Vec<Rel>,
-    /// Newly held reward (amount, regen part).
+    /// Info: (20261219 - Luphia) Newly held reward (amount, regen part).
     hold: Option<(U256, U256)>,
     fee: bool,
     pause_counts: bool,
     missed: u64,
 }
 
-/// Runs due settlements at block `number` (start of block, before transactions).
+/// Info: (20261219 - Luphia) Runs due settlements at block `number` (start of block, before transactions).
 pub(crate) fn begin_block(st: &mut Store<'_>, number: u64, slots: u64) -> Result<(), String> {
     let e = (number - 1) / slots;
     if e == 0 {
@@ -290,7 +294,7 @@ pub(crate) fn begin_block(st: &mut Store<'_>, number: u64, slots: u64) -> Result
 
 fn settle_epoch(st: &mut Store<'_>, ended: u64) -> Result<(), String> {
     if !has_platform_directive(st)? {
-        return Ok(()); // no valid platform directive: nobody pays, earns or dies
+        return Ok(()); // Info: (20261219 - Luphia) no valid platform directive: nobody pays, earns or dies
     }
     let fee = param(st, "regen.fee")?;
     let think = param(st, "reward.think")?;
@@ -300,7 +304,7 @@ fn settle_epoch(st: &mut Store<'_>, ended: u64) -> Result<(), String> {
     let hold = param_u64(st, "reward.hold_days")?;
     let release = ended.checked_sub(hold);
 
-    // Phase 1: read only.
+    // Info: (20261219 - Luphia) Phase 1: read only.
     let n = st.get_u64(slot("active.len", &[]))?;
     let mut plans = Vec::new();
     for i in 0..n {
@@ -367,7 +371,7 @@ fn settle_epoch(st: &mut Store<'_>, ended: u64) -> Result<(), String> {
         });
     }
 
-    // Phase 2: apply.
+    // Info: (20261219 - Luphia) Phase 2: apply.
     let (mut minted, mut burned, mut rewarded, mut died) = (U256::ZERO, U256::ZERO, 0u64, 0u64);
     let mut regen_part = U256::ZERO;
     for p in &plans {
@@ -431,7 +435,7 @@ fn settle_epoch(st: &mut Store<'_>, ended: u64) -> Result<(), String> {
         }
     }
 
-    // Issuance on top of the released regen parts.
+    // Info: (20261219 - Luphia) Issuance on top of the released regen parts.
     if !regen_part.is_zero() {
         let training = pct(regen_part, 13);
         let subsidy = pct(regen_part, 2);
@@ -565,11 +569,11 @@ pub fn write(st: &mut Store<'_>, me: Address, call: &Call) -> Result<Option<u64>
     }))
 }
 
-/// Default issuance parameters (CHAIN.md §5.3).
+/// Info: (20261219 - Luphia) Default issuance parameters (CHAIN.md §5.3).
 pub(crate) fn default_param(st: &mut Store<'_>, name: &str) -> Result<Option<U256>, String> {
     let fee = |st: &mut Store<'_>| param(st, "regen.fee");
     Ok(Some(match name {
-        // 0.25 nanite (docs/decisions/2026-11-06-reward-think.md)
+        // Info: (20261219 - Luphia) 0.25 nanite (docs/decisions/2026-11-06-reward-think.md)
         "reward.think" => U256::from(NANITE / 4),
         "reward.min_score" => U256::from(3),
         "reward.hold_days" => U256::from(7),

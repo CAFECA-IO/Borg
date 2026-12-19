@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 教訓的路由、自動升級與睡眠報告的反模式檢查（PLAN §9、§9.7；規則在 `borg_mind::lessons`）。
 //!
 //! 睡眠時執行（確定性，不呼叫模型）：
@@ -22,28 +23,28 @@ use borg_mind::lessons::{
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
-/// 一次睡眠的教訓處理結果。
+/// Info: (20261219 - Luphia) 一次睡眠的教訓處理結果。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LessonReport {
-    /// 這次路由的條目與去處。
+    /// Info: (20261219 - Luphia) 這次路由的條目與去處。
     pub routed: Vec<(String, String)>,
-    /// 這次升級的鍵與去處。
+    /// Info: (20261219 - Luphia) 這次升級的鍵與去處。
     pub escalated: Vec<(String, String)>,
-    /// 至今路由與升級中，做成機制的與寫成文字的數量。
+    /// Info: (20261219 - Luphia) 至今路由與升級中，做成機制的與寫成文字的數量。
     pub mechanism: usize,
     pub text: usize,
-    /// 反模式：承認了教訓但沒記錄、記錄了但沒落實、只修一個實例。
+    /// Info: (20261219 - Luphia) 反模式：承認了教訓但沒記錄、記錄了但沒落實、只修一個實例。
     pub unrecorded: Vec<String>,
     pub unimplemented: Vec<String>,
     pub instance_only: Vec<String>,
-    /// 標為 `verified` 但不是全部由實測主張支持、因此降為 `unverified` 的 knowledge 頁（PLAN §6.4）。
+    /// Info: (20261219 - Luphia) 標為 `verified` 但不是全部由實測主張支持、因此降為 `unverified` 的 knowledge 頁（PLAN §6.4）。
     pub downgraded: Vec<String>,
-    /// knowledge 的真值維護（PLAN §9.7.2）：過期、矛盾、歸因到 knowledge 的頁與它們的下游。
+    /// Info: (20261219 - Luphia) knowledge 的真值維護（PLAN §9.7.2）：過期、矛盾、歸因到 knowledge 的頁與它們的下游。
     pub truth: Vec<String>,
 }
 
 impl LessonReport {
-    /// 成長報告的段落。
+    /// Info: (20261219 - Luphia) 成長報告的段落。
     pub fn markdown(&self) -> String {
         let total = self.mechanism + self.text;
         let ratio = (self.mechanism * 100)
@@ -92,7 +93,7 @@ impl LessonReport {
     }
 }
 
-/// 這一步的結果是錯誤：Kernel 的錯誤，或指令以非 0 結束、被訊號中止、逾時。
+/// Info: (20261219 - Luphia) 這一步的結果是錯誤：Kernel 的錯誤，或指令以非 0 結束、被訊號中止、逾時。
 fn is_error(obs: &str) -> bool {
     let first = obs.lines().next().unwrap_or("");
     obs.starts_with(ERROR_PREFIX)
@@ -101,7 +102,7 @@ fn is_error(obs: &str) -> bool {
         || first.contains("timed out")
 }
 
-/// 一段結果裡的錯誤行：`[error]` 開頭、或含 error／錯誤／非 0 結束碼的第一行；都沒有時用第一行。
+/// Info: (20261219 - Luphia) 一段結果裡的錯誤行：`[error]` 開頭、或含 error／錯誤／非 0 結束碼的第一行；都沒有時用第一行。
 fn error_line(obs: &str) -> String {
     let body = obs.strip_prefix(ERROR_PREFIX).unwrap_or(obs);
     let hit = body.lines().find(|l| {
@@ -120,7 +121,7 @@ fn error_line(obs: &str) -> String {
 }
 
 impl Kernel {
-    /// 任務用過的 knowledge 頁：任務開始時附上的知識、recall 與讀檔的結果裡出現的 `knowledge/….md`。
+    /// Info: (20261219 - Luphia) 任務用過的 knowledge 頁：任務開始時附上的知識、recall 與讀檔的結果裡出現的 `knowledge/….md`。
     pub fn knowledge_used(&self, task: &str) -> Vec<String> {
         let mut texts: Vec<String> = Vec::new();
         for e in self
@@ -170,7 +171,7 @@ impl Kernel {
         self.cfg.genome_dir.join("mind/proposals")
     }
 
-    /// 所有提案：(檔名, 內容)。
+    /// Info: (20261219 - Luphia) 所有提案：(檔名, 內容)。
     pub fn proposals(&self) -> Vec<(String, String)> {
         let mut v: Vec<(String, String)> = std::fs::read_dir(self.proposals_dir())
             .into_iter()
@@ -196,9 +197,9 @@ impl Kernel {
         Ok(())
     }
 
-    /// 從事件日誌推導的錯誤（主任務；子任務與睡眠不算）。
+    /// Info: (20261219 - Luphia) 從事件日誌推導的錯誤（主任務；子任務與睡眠不算）。
     pub fn occurrences(&self) -> Result<Vec<Occurrence>, KernelError> {
-        // task → (時間, 事件編號, 層級, 最早的錯誤步驟)
+        // Info: (20261219 - Luphia) task → (時間, 事件編號, 層級, 最早的錯誤步驟)
         type Attr = (u64, u64, String, Option<u32>);
         let mut attributions: HashMap<String, Vec<Attr>> = HashMap::new();
         let mut ends: Vec<(String, u64, u64, TaskOutcome)> = Vec::new();
@@ -254,7 +255,7 @@ impl Kernel {
             let Some((_, ts, _, _)) = failed else {
                 continue;
             };
-            // 沒有歸因：最後一個錯誤的步驟
+            // Info: (20261219 - Luphia) 沒有歸因：最後一個錯誤的步驟
             if let Some(s) = st
                 .visible()
                 .filter(|s| s.observation.as_deref().is_some_and(is_error))
@@ -275,7 +276,7 @@ impl Kernel {
         Ok(out)
     }
 
-    /// 睡眠時的教訓處理：路由、自動升級、反模式檢查。`since` 是上一次睡眠之後的第一個事件編號。
+    /// Info: (20261219 - Luphia) 睡眠時的教訓處理：路由、自動升級、反模式檢查。`since` 是上一次睡眠之後的第一個事件編號。
     pub(crate) fn process_lessons(
         &mut self,
         now: u64,
@@ -283,7 +284,7 @@ impl Kernel {
     ) -> Result<LessonReport, KernelError> {
         let mut rep = LessonReport::default();
 
-        // 1. 路由：升為正式、還沒路由的經驗
+        // Info: (20261219 - Luphia) 1. 路由：升為正式、還沒路由的經驗
         for mut e in self.experiences() {
             if e.status != Status::Active || e.refs.iter().any(|r| r.starts_with("routed:")) {
                 continue;
@@ -330,7 +331,7 @@ impl Kernel {
             rep.routed.push((e.id.clone(), route.label()));
         }
 
-        // 2. 自動升級
+        // Info: (20261219 - Luphia) 2. 自動升級
         let occ = self.occurrences()?;
         let mut escalated_at: HashMap<String, u64> = HashMap::new();
         for e in self.log.events() {
@@ -342,7 +343,7 @@ impl Kernel {
             let id = short_id(&esc.key);
             match &esc.route {
                 Route::ModelErrata => {
-                    // 登錄簿的證據每次更新
+                    // Info: (20261219 - Luphia) 登錄簿的證據每次更新
                     self.write_genome(
                         &format!("knowledge/model-errata/{id}.md"),
                         &errata_page(&id, &self.cfg.model, &esc, now),
@@ -391,7 +392,7 @@ impl Kernel {
             rep.escalated.push((esc.key.clone(), esc.route.label()));
         }
 
-        // 3. 機制與文字的比例（至今）
+        // Info: (20261219 - Luphia) 3. 機制與文字的比例（至今）
         for e in self.log.events() {
             let r = match &e.body {
                 EventBody::LessonRouted { route, .. } | EventBody::Escalated { route, .. } => route,
@@ -404,7 +405,7 @@ impl Kernel {
             }
         }
 
-        // 4. 反模式
+        // Info: (20261219 - Luphia) 4. 反模式
         let drafted: HashSet<&str> = self
             .log
             .events()
@@ -454,7 +455,7 @@ impl Kernel {
         }
         rep.instance_only.sort();
 
-        // 5. knowledge 的 verified 只能來自實測主張
+        // Info: (20261219 - Luphia) 5. knowledge 的 verified 只能來自實測主張
         let root = self.cfg.genome_dir.join("knowledge");
         let mut stack = vec![root.clone()];
         while let Some(d) = stack.pop() {
@@ -491,7 +492,7 @@ impl Kernel {
         }
         rep.downgraded.sort();
 
-        // 6. knowledge 的真值維護（PLAN §9.7.2）
+        // Info: (20261219 - Luphia) 6. knowledge 的真值維護（PLAN §9.7.2）
         let root = self.cfg.genome_dir.clone();
         let mut changes = Vec::new();
         for e in self.log.events().iter().filter(|e| e.seq >= since) {

@@ -66,11 +66,11 @@ def rename(s, code):
                  ("BoltPrecompiles", "BorgPrecompiles"), ("BoltVerify", "BorgChainVerify"),
                  ("/bolt/", "/borgchain/"), ("WBOLT", "WNANITE"), ("wbolt", "wnanite")]:
         s = s.replace(a, b)
-    s = re.sub(r"\bBOLT_(?=[A-Z*])", "BORGCHAIN_", s)         # environment variables
-    s = s.replace("\\nbolt_", "\\nborgchain_")                  # metrics text after a newline
-    s = re.sub(r"\bbolt_(?=[A-Za-z{*])", "borgchain_", s)      # RPC methods, metrics, crates
+    s = re.sub(r"\bBOLT_(?=[A-Z*])", "BORGCHAIN_", s)         # Info: (20261219 - Luphia) environment variables
+    s = s.replace("\\nbolt_", "\\nborgchain_")                  # Info: (20261219 - Luphia) metrics text after a newline
+    s = re.sub(r"\bbolt_(?=[A-Za-z{*])", "borgchain_", s)      # Info: (20261219 - Luphia) RPC methods, metrics, crates
     s = re.sub(r"_bolt_", "_nanite_", s)
-    s = re.sub(r"\bbolt(?=[A-Z][a-z])", "nanite", s)              # boltFmt -> naniteFmt
+    s = re.sub(r"\bbolt(?=[A-Z][a-z])", "nanite", s)              # Info: (20261219 - Luphia) boltFmt -> naniteFmt
     s = s.replace('"bolt_"', '"borgchain_"')
     s = re.sub(r"_BOLT\b", "_NANITE", s)
     s = re.sub(r"_bolt\b", "_nanite", s)

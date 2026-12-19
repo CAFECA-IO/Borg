@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Commission deliveries (CHAIN.md §4.1, v0.44): the delivered files are bundled, encrypted with a
 //! fresh key (ChaCha20-Poly1305) and stored as content-addressed blocks; an envelope lists the
 //! blocks and the bundle key sealed to each reader's public key (the client; on a dispute the
@@ -11,16 +12,16 @@ use k256::ecdsa::SigningKey;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-/// At most this many bytes of files in one delivery.
+/// Info: (20261219 - Luphia) At most this many bytes of files in one delivery.
 pub const MAX_DELIVERY: usize = 32 << 20;
 
-/// The envelope stored next to the encrypted blocks.
+/// Info: (20261219 - Luphia) The envelope stored next to the encrypted blocks.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Envelope {
     pub v: u32,
-    /// Digests (hex) of the encrypted bundle's blocks, in order.
+    /// Info: (20261219 - Luphia) Digests (hex) of the encrypted bundle's blocks, in order.
     pub blocks: Vec<String>,
-    /// Lower-case `0x…` address → bundle key sealed to that account's public key (hex).
+    /// Info: (20261219 - Luphia) Lower-case `0x…` address → bundle key sealed to that account's public key (hex).
     pub keys: BTreeMap<String, String>,
 }
 
@@ -33,7 +34,7 @@ fn random<const N: usize>() -> Result<[u8; N], String> {
     Ok(b)
 }
 
-/// Bundles `files` (relative path, content): `u32 path length ‖ path ‖ u64 length ‖ data` each.
+/// Info: (20261219 - Luphia) Bundles `files` (relative path, content): `u32 path length ‖ path ‖ u64 length ‖ data` each.
 pub fn bundle(files: &[(String, Vec<u8>)]) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
     for (p, d) in files {
@@ -51,7 +52,7 @@ pub fn bundle(files: &[(String, Vec<u8>)]) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
-/// The files of a bundle; refuses absolute or escaping paths.
+/// Info: (20261219 - Luphia) The files of a bundle; refuses absolute or escaping paths.
 pub fn unbundle(mut b: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
     let mut out = Vec::new();
     let take = |b: &mut &[u8], n: usize| -> Result<Vec<u8>, String> {
@@ -77,7 +78,7 @@ pub fn unbundle(mut b: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
     Ok(out)
 }
 
-/// Encrypts with `key`: `nonce (12) ‖ ciphertext`.
+/// Info: (20261219 - Luphia) Encrypts with `key`: `nonce (12) ‖ ciphertext`.
 pub fn encrypt(key: &[u8; 32], plain: &[u8]) -> Result<Vec<u8>, String> {
     let nonce = random::<12>()?;
     let c = ChaCha20Poly1305::new(key.into());
@@ -96,7 +97,7 @@ pub fn decrypt(key: &[u8; 32], sealed: &[u8]) -> Result<Vec<u8>, String> {
         .map_err(|_| "cannot decrypt: wrong key".into())
 }
 
-/// Seals the bundle key to each reader `(address, compressed public key)`.
+/// Info: (20261219 - Luphia) Seals the bundle key to each reader `(address, compressed public key)`.
 pub fn seal_keys(
     key: &[u8; 32],
     readers: &[(String, Vec<u8>)],
@@ -107,7 +108,7 @@ pub fn seal_keys(
         .collect()
 }
 
-/// Opens the bundle key sealed to `me`.
+/// Info: (20261219 - Luphia) Opens the bundle key sealed to `me`.
 pub fn open_key(
     keys: &BTreeMap<String, String>,
     me: &str,
@@ -121,7 +122,7 @@ pub fn open_key(
 }
 
 impl Vinculum {
-    /// Stores a delivery for `readers`; returns (envelope digest, bundle key).
+    /// Info: (20261219 - Luphia) Stores a delivery for `readers`; returns (envelope digest, bundle key).
     pub fn put_delivery(
         &self,
         files: &[(String, Vec<u8>)],
@@ -149,7 +150,7 @@ impl Vinculum {
         serde_json::from_slice(&raw).map_err(|e| e.to_string())
     }
 
-    /// The delivered files, decrypted with `key`.
+    /// Info: (20261219 - Luphia) The delivered files, decrypted with `key`.
     pub fn delivery_files(
         &self,
         env: &Envelope,

@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 決策紀錄（PLAN §6.4）：由 Kernel 從事件日誌推導，不由模型撰寫。
 //!
 //! - **何時產生**：超過 50 步、超過 6 小時、無人看守（主動任務 `drive…` 或值勤 `duty…`）的任務，
@@ -14,24 +15,24 @@ use borg_mind::context::one_line;
 use borg_mind::ModelAction;
 use std::collections::HashSet;
 
-/// 產生決策紀錄的門檻。
+/// Info: (20261219 - Luphia) 產生決策紀錄的門檻。
 pub const LOG_STEPS: u32 = 50;
 pub const LOG_SECS: u64 = 6 * 3600;
-/// 決策紀錄的檔名。
+/// Info: (20261219 - Luphia) 決策紀錄的檔名。
 pub const DECISIONS_FILE: &str = "DECISIONS.md";
 
-/// 決策紀錄的一列。
+/// Info: (20261219 - Luphia) 決策紀錄的一列。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DecisionRow {
     pub stage: String,
     pub decision: String,
     pub reason: String,
-    /// 證據：事件編號。
+    /// Info: (20261219 - Luphia) 證據：事件編號。
     pub evidence: Vec<u64>,
     pub result: String,
 }
 
-/// 無人看守的任務：主動任務或值勤。
+/// Info: (20261219 - Luphia) 無人看守的任務：主動任務或值勤。
 pub fn unattended(from: &str) -> bool {
     from.starts_with("drive") || from.starts_with("duty")
 }
@@ -40,7 +41,7 @@ fn cell(s: &str, max: usize) -> String {
     one_line(s, max).replace('|', "／")
 }
 
-/// 決策紀錄的 Markdown 表格。
+/// Info: (20261219 - Luphia) 決策紀錄的 Markdown 表格。
 pub fn markdown(task: &str, rows: &[DecisionRow], dropped: usize) -> String {
     let mut s = format!(
         "# 決策紀錄：{task}\n\n由 Kernel 從事件日誌推導；只能附加，更正以新的一列取代。{}\n\n| 階段 | 決策 | 理由 | 證據 | 結果 |\n|---|---|---|---|---|\n",
@@ -65,7 +66,7 @@ pub fn markdown(task: &str, rows: &[DecisionRow], dropped: usize) -> String {
 }
 
 impl Kernel {
-    /// 從事件日誌推導任務的決策紀錄，並做自我稽核。回傳 (列, 刪除的列數)。
+    /// Info: (20261219 - Luphia) 從事件日誌推導任務的決策紀錄，並做自我稽核。回傳 (列, 刪除的列數)。
     pub fn decision_log(&self, id: &str) -> Result<(Vec<DecisionRow>, usize), KernelError> {
         let st = self.task(id)?;
         let mut rows: Vec<(u64, DecisionRow)> = Vec::new();
@@ -178,7 +179,7 @@ impl Kernel {
             };
             rows.push(r);
         }
-        // 模型的決策性行動（轉向、委派、放棄、完成）
+        // Info: (20261219 - Luphia) 模型的決策性行動（轉向、委派、放棄、完成）
         for s in st.visible() {
             let Some(a) = s.action.as_deref() else {
                 continue;
@@ -220,7 +221,7 @@ impl Kernel {
             rows.push(r);
         }
         rows.sort_by_key(|(seq, _)| *seq);
-        // 自我稽核：證據必須是這個任務的事件
+        // Info: (20261219 - Luphia) 自我稽核：證據必須是這個任務的事件
         let own: HashSet<u64> = self
             .log
             .events()
@@ -238,7 +239,7 @@ impl Kernel {
         Ok((rows, dropped))
     }
 
-    /// 任務結束時：符合門檻的任務寫決策紀錄。
+    /// Info: (20261219 - Luphia) 任務結束時：符合門檻的任務寫決策紀錄。
     pub(crate) fn write_decision_log(&mut self, now: u64, id: &str) -> Result<(), KernelError> {
         let st = self.task(id)?;
         let long = st.acting_steps() > LOG_STEPS || now.saturating_sub(st.started_at) > LOG_SECS;

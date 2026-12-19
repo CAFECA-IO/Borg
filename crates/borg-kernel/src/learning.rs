@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 學習議程在 Kernel 的部分（PLAN §9.1；規則在 `borg_mind::learning`）。
 //!
 //! - **練習**：「學習」驅力開啟時，主動議程挑一份還在進行的議程與下一題，發起主動任務
@@ -13,11 +14,11 @@ use crate::{Kernel, KernelError};
 use borg_events::{EventBody, TaskOutcome};
 use borg_mind::learning::{assess, next_exercise, Agenda, Exercise, ACTIVE, PASSED};
 
-/// 學習練習任務的 `from` 前綴。
+/// Info: (20261219 - Luphia) 學習練習任務的 `from` 前綴。
 pub const LEARNING_FROM: &str = "drive:learning:";
 
 impl Kernel {
-    /// 所有學習議程（`memory/notes/learn-*.md`，依能力名稱排序）。
+    /// Info: (20261219 - Luphia) 所有學習議程（`memory/notes/learn-*.md`，依能力名稱排序）。
     pub fn learning_agendas(&self) -> Vec<Agenda> {
         let dir = self.cfg.genome_dir.join("memory/notes");
         let mut v: Vec<Agenda> = std::fs::read_dir(dir)
@@ -31,7 +32,7 @@ impl Kernel {
         v
     }
 
-    /// 建立學習議程（主人交辦或驅力發現時）。題目另外放在 `knowledge/<能力>/exercises/`。
+    /// Info: (20261219 - Luphia) 建立學習議程（主人交辦或驅力發現時）。題目另外放在 `knowledge/<能力>/exercises/`。
     pub fn create_learning_agenda(&self, a: &Agenda) -> Result<(), KernelError> {
         if !borg_mind::learning::valid_ability(&a.ability) {
             return Err(KernelError::Invalid(format!(
@@ -46,7 +47,7 @@ impl Kernel {
         Ok(())
     }
 
-    /// 議程的練習題（依檔名排序；壞掉的略過）。
+    /// Info: (20261219 - Luphia) 議程的練習題（依檔名排序；壞掉的略過）。
     pub fn exercises(&self, a: &Agenda) -> Vec<Exercise> {
         let dir = self.cfg.genome_dir.join(a.exercises_dir());
         let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(dir)
@@ -66,7 +67,7 @@ impl Kernel {
             .collect()
     }
 
-    /// 練習紀錄：(題目, 是否通過)，依時間排序。
+    /// Info: (20261219 - Luphia) 練習紀錄：(題目, 是否通過)，依時間排序。
     pub fn practice_history(&self, ability: &str) -> Vec<(String, bool)> {
         self.log
             .events()
@@ -82,7 +83,7 @@ impl Kernel {
             .collect()
     }
 
-    /// 這份議程的練習已花的推論費（micro-nanite）。
+    /// Info: (20261219 - Luphia) 這份議程的練習已花的推論費（micro-nanite）。
     fn learning_spent(&self, ability: &str) -> u64 {
         let prefix = format!("{LEARNING_FROM}{ability}:");
         let tasks: std::collections::HashSet<&str> = self
@@ -103,7 +104,7 @@ impl Kernel {
             .sum()
     }
 
-    /// 學習驅力的候選：(驅力, 任務說明)。議程的預算用完的略過。
+    /// Info: (20261219 - Luphia) 學習驅力的候選：(驅力, 任務說明)。議程的預算用完的略過。
     pub(crate) fn learning_candidate(&self) -> Option<(String, String)> {
         for a in self.learning_agendas() {
             if a.status != ACTIVE || (a.budget > 0 && self.learning_spent(&a.ability) >= a.budget) {
@@ -126,7 +127,7 @@ impl Kernel {
         None
     }
 
-    /// 練習任務建立後：放進題目的設定檔。回傳題目的步數上限。
+    /// Info: (20261219 - Luphia) 練習任務建立後：放進題目的設定檔。回傳題目的步數上限。
     pub(crate) fn prepare_practice(&self, id: &str, from: &str) -> Result<(), KernelError> {
         let Some((ability, ex)) = from
             .strip_prefix(LEARNING_FROM)
@@ -155,7 +156,7 @@ impl Kernel {
         Ok(())
     }
 
-    /// 練習題的步數上限（建立任務前查）。
+    /// Info: (20261219 - Luphia) 練習題的步數上限（建立任務前查）。
     pub(crate) fn practice_steps(&self, drive: &str) -> Option<u32> {
         let (ability, ex) = drive.strip_prefix("learning:")?.split_once(':')?;
         let a = self
@@ -168,7 +169,7 @@ impl Kernel {
             .map(|e| e.max_steps)
     }
 
-    /// 練習任務結束：檢查、記錄、更新議程狀態。
+    /// Info: (20261219 - Luphia) 練習任務結束：檢查、記錄、更新議程狀態。
     pub(crate) fn finish_practice(
         &mut self,
         now: u64,
@@ -225,7 +226,7 @@ impl Kernel {
         Ok(())
     }
 
-    /// 成長報告的學習段落。
+    /// Info: (20261219 - Luphia) 成長報告的學習段落。
     pub(crate) fn learning_report(&self) -> String {
         let mut s = String::new();
         for a in self.learning_agendas() {
@@ -269,7 +270,7 @@ impl Kernel {
     }
 }
 
-/// 學習驅力的主動任務。
+/// Info: (20261219 - Luphia) 學習驅力的主動任務。
 pub fn is_practice(from: &str) -> bool {
     from.starts_with(LEARNING_FROM) && from.starts_with(DRIVE_FROM)
 }

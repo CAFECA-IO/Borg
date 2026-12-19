@@ -1,4 +1,4 @@
-//! L1 驗收：drone 經 libp2p 使用 Locutus、回覆簽章與冒充、冪等鍵、計量。
+//! Info: (20261219 - Luphia) L1 驗收：drone 經 libp2p 使用 Locutus、回覆簽章與冒充、冪等鍵、計量。
 
 use borg_llm::pool::{ApproxTokenizer, LlmReply, LlmRequest, Locutus, LocutusError, Pool, Purpose};
 use borg_llm::{Price, Prompt, Route, RouteInput, Section, Usage};
@@ -9,7 +9,7 @@ use borg_types::Hash32;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-/// 後端：回覆固定的行動，並回報誇大的 token 數（Kernel 不能採信）。
+/// Info: (20261219 - Luphia) 後端：回覆固定的行動，並回報誇大的 token 數（Kernel 不能採信）。
 struct Backend(Arc<Mutex<u32>>);
 
 impl Locutus for Backend {
@@ -94,7 +94,7 @@ fn a_drone_thinks_through_a_locutus_node_over_libp2p() {
     let addr = l.addrs[0].clone();
     let drone = Key::generate().unwrap();
 
-    // 經池使用：回覆通過簽章檢查；計費依 Kernel 重算的 token 數，不採信 Locutus 誇大的回報
+    // Info: (20261219 - Luphia) 經池使用：回覆通過簽章檢查；計費依 Kernel 重算的 token 數，不採信 Locutus 誇大的回報
     let mut pool = Pool::new(Box::new(ApproxTokenizer));
     pool.add(
         Box::new(
@@ -121,7 +121,7 @@ fn a_drone_thinks_through_a_locutus_node_over_libp2p() {
     assert!(c.text.contains("done"));
     assert!(c.billed.tokens_out < 1000, "{:?}", c.billed);
 
-    // 同一個冪等鍵重送（drone 當機後續跑）：同一份回覆，後端不再計算
+    // Info: (20261219 - Luphia) 同一個冪等鍵重送（drone 當機後續跑）：同一份回覆，後端不再計算
     let mut direct = P2pLocutus::new(
         "node",
         Route::Public,
@@ -139,7 +139,7 @@ fn a_drone_thinks_through_a_locutus_node_over_libp2p() {
     let m = server.lock().unwrap().meters()[&drone.address().to_ascii_lowercase()];
     assert_eq!((m.requests, m.replays), (1, 1));
 
-    // 冒充：drone 以為這個位址是另一個營運者 → 回覆簽章不符，拒收
+    // Info: (20261219 - Luphia) 冒充：drone 以為這個位址是另一個營運者 → 回覆簽章不符，拒收
     let other = Key::generate().unwrap();
     let mut wrong = P2pLocutus::new(
         "node",
@@ -154,7 +154,7 @@ fn a_drone_thinks_through_a_locutus_node_over_libp2p() {
         wrong.complete(&request(2), Duration::from_secs(10)),
         Err(LocutusError::Rejected(e)) if e.contains("signed by")
     ));
-    // 模型不符：拒收
+    // Info: (20261219 - Luphia) 模型不符：拒收
     let mut model = P2pLocutus::new(
         "node",
         Route::Public,
@@ -221,7 +221,7 @@ fn paid_thinking_hands_the_locutus_signed_vouchers() {
         public_reachable: true,
         ..RouteInput::default()
     };
-    // 第一次推論的憑證隨第二個請求送到；Locutus 收下並記住最新的一張
+    // Info: (20261219 - Luphia) 第一次推論的憑證隨第二個請求送到；Locutus 收下並記住最新的一張
     pool.complete(&request(1), route, Purpose::Step, &[], 0)
         .unwrap();
     assert!(server.lock().unwrap().vouchers().is_empty());

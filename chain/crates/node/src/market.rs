@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Explorer API for the markets: AI inference (`/api/compute…`, ADR 0011) and TEE leases
 //! (`/api/tee…`, ADR 0013). Read-only views of the contracts, plus block hosting so the page can
 //! post a compute job it sealed in the browser.
@@ -11,7 +12,7 @@ use borgchain_system::{abi::*, addresses::*, queries};
 use serde_json::{Value, json};
 
 const MAX: u64 = 50;
-/// Jobs scanned to find providers and a requester's jobs.
+/// Info: (20261219 - Luphia) Jobs scanned to find providers and a requester's jobs.
 const SCAN: u64 = 500;
 
 fn bad(msg: impl Into<String>) -> (u16, String) {
@@ -79,7 +80,7 @@ impl Explorer {
         })
     }
 
-    /// `GET /api/compute[?limit=n&requester=0x…]`: models, recent jobs, providers seen.
+    /// Info: (20261219 - Luphia) `GET /api/compute[?limit=n&requester=0x…]`: models, recent jobs, providers seen.
     pub(crate) fn compute(&self, r: &Tx<'_, RO>, query: &str) -> ApiResult {
         if !self.deployed(r, COMPUTE) {
             return Ok(json!({ "enabled": false }));
@@ -103,7 +104,7 @@ impl Explorer {
             crate::explorer::query_param(query, "requester").and_then(|a| a.parse().ok());
         let mut jobs = Vec::new();
         let mut providers: Vec<Address> = self.registered_providers(r);
-        // Recent prices per model (for the page's suggested prices).
+        // Info: (20261219 - Luphia) Recent prices per model (for the page's suggested prices).
         let mut prices: std::collections::HashMap<u64, (Vec<u128>, Vec<u128>)> = Default::default();
         for id in (count.saturating_sub(SCAN)..count).rev() {
             let j = self.v(r, COMPUTE, IComputeMarket::jobCall { id: U256::from(id) })?;
@@ -157,6 +158,7 @@ impl Explorer {
         }))
     }
 
+    /// Info: (20261219 - Luphia)
     /// Accounts that registered as providers or declared a model, from the address index (the
     /// most recent transactions to `ComputeMarket` and `ModelRegistry`).
     fn registered_providers(&self, r: &Tx<'_, RO>) -> Vec<Address> {
@@ -198,7 +200,7 @@ impl Explorer {
         out
     }
 
-    /// `GET /api/compute/job/<id>`.
+    /// Info: (20261219 - Luphia) `GET /api/compute/job/<id>`.
     pub(crate) fn compute_job(&self, r: &Tx<'_, RO>, id: &str) -> ApiResult {
         let id: u64 = id.parse().map_err(|_| bad("job id"))?;
         let count = self.v(r, COMPUTE, IComputeMarket::jobCountCall {})?.to::<u64>();
@@ -225,6 +227,7 @@ impl Explorer {
         Ok(out)
     }
 
+    /// Info: (20261219 - Luphia)
     /// `GET /api/compute/blocks?cids=a,b&root=r`: blocks of a sealed job file (fetched from the
     /// network when this node lacks them), hex.
     pub(crate) fn compute_blocks(&self, query: &str) -> ApiResult {
@@ -246,6 +249,7 @@ impl Explorer {
         Ok(json!({ "blocks": got.iter().map(hex::encode).collect::<Vec<_>>() }))
     }
 
+    /// Info: (20261219 - Luphia)
     /// `POST /api/compute/host` `{ "root": cid, "blocks": [[cid, hex]…] }`: keeps a sealed job
     /// file's blocks (each checked against its CID) and announces it to storage providers.
     pub(crate) fn compute_host(&self, body: &[u8]) -> ApiResult {
@@ -303,7 +307,7 @@ impl Explorer {
         })
     }
 
-    /// `GET /api/tee[?limit=n]`: machines, recent leases, images, collateral.
+    /// Info: (20261219 - Luphia) `GET /api/tee[?limit=n]`: machines, recent leases, images, collateral.
     pub(crate) fn tee(&self, r: &Tx<'_, RO>, query: &str) -> ApiResult {
         if !self.deployed(r, LEASES) {
             return Ok(json!({ "enabled": false }));
@@ -348,7 +352,7 @@ impl Explorer {
         }))
     }
 
-    /// `GET /api/tee/lease/<id>`.
+    /// Info: (20261219 - Luphia) `GET /api/tee/lease/<id>`.
     pub(crate) fn tee_lease(&self, r: &Tx<'_, RO>, id: &str) -> ApiResult {
         let id: u64 = id.parse().map_err(|_| bad("lease id"))?;
         let count = self.v(r, LEASES, IEnclaveLease::leaseCountCall {})?.to::<u64>();
@@ -361,7 +365,7 @@ impl Explorer {
         Ok(out)
     }
 
-    /// `GET /api/tee/machine/<id>`: a machine and its leases (most recent 200 scanned).
+    /// Info: (20261219 - Luphia) `GET /api/tee/machine/<id>`: a machine and its leases (most recent 200 scanned).
     pub(crate) fn tee_machine(&self, r: &Tx<'_, RO>, id: &str) -> ApiResult {
         let m: u64 = id.parse().map_err(|_| bad("machine id"))?;
         let n = self.v(r, LEASES, IEnclaveLease::machineCountCall {})?.to::<u64>();

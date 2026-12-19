@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 隱私掃描（PLAN §6.7、§10）：要離開 drone 的文字（發問、分享）送出前，找出主人資料與個資。
 //!
 //! 確定性的規則，不呼叫模型：
@@ -7,23 +8,23 @@
 //!   文字（空白正規化後至少 [`SHINGLE`] 個字元）。錯誤訊息、版本等不是來自主人資料的文字不受影響，
 //!   所以「最小重現」可以通過。
 
-/// 判定為照抄主人資料的連續字元數。
+/// Info: (20261219 - Luphia) 判定為照抄主人資料的連續字元數。
 pub const SHINGLE: usize = 16;
 
-/// 一項發現。
+/// Info: (20261219 - Luphia) 一項發現。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Finding {
     pub kind: &'static str,
-    /// 遮蔽後的片段（不把找到的內容原樣寫回日誌）。
+    /// Info: (20261219 - Luphia) 遮蔽後的片段（不把找到的內容原樣寫回日誌）。
     pub sample: String,
 }
 
-/// 掃描的依據。
+/// Info: (20261219 - Luphia) 掃描的依據。
 #[derive(Clone, Debug, Default)]
 pub struct Sources<'a> {
-    /// 主人資料的來源文字。
+    /// Info: (20261219 - Luphia) 主人資料的來源文字。
     pub owner: Vec<&'a str>,
-    /// 不能外流的值（秘密、主人地址等）。
+    /// Info: (20261219 - Luphia) 不能外流的值（秘密、主人地址等）。
     pub secrets: Vec<&'a str>,
 }
 
@@ -79,7 +80,7 @@ fn words(text: &str) -> impl Iterator<Item = &str> {
 fn patterns(text: &str, out: &mut Vec<Finding>) {
     for w in words(text) {
         let w = w.trim_matches(|c: char| c == '.' || c == ':');
-        // 電子郵件
+        // Info: (20261219 - Luphia) 電子郵件
         if let Some((a, b)) = w.split_once('@') {
             if !a.is_empty()
                 && b.contains('.')
@@ -98,7 +99,7 @@ fn patterns(text: &str, out: &mut Vec<Finding>) {
             }
         }
         let c: Vec<char> = w.chars().collect();
-        // 臺灣身分證字號
+        // Info: (20261219 - Luphia) 臺灣身分證字號
         if c.len() == 10
             && c[0].is_ascii_uppercase()
             && (c[1] == '1' || c[1] == '2')
@@ -110,7 +111,7 @@ fn patterns(text: &str, out: &mut Vec<Finding>) {
             });
             continue;
         }
-        // 手機
+        // Info: (20261219 - Luphia) 手機
         let digits: String = w.chars().filter(|x| x.is_ascii_digit()).collect();
         let only = w.chars().all(|x| x.is_ascii_digit() || "-+ ".contains(x));
         if only
@@ -123,7 +124,7 @@ fn patterns(text: &str, out: &mut Vec<Finding>) {
             });
             continue;
         }
-        // 秘密的常見前綴
+        // Info: (20261219 - Luphia) 秘密的常見前綴
         let secret_prefix = ["sk-", "ghp_", "gho_", "xoxb-", "xoxp-", "AKIA", "AIza"];
         if secret_prefix
             .iter()
@@ -135,7 +136,7 @@ fn patterns(text: &str, out: &mut Vec<Finding>) {
             });
             continue;
         }
-        // 家目錄路徑（透露使用者名稱）
+        // Info: (20261219 - Luphia) 家目錄路徑（透露使用者名稱）
         for home in ["/Users/", "/home/"] {
             if let Some(i) = w.find(home) {
                 let user = w[i + home.len()..].split('/').next().unwrap_or("");
@@ -148,7 +149,7 @@ fn patterns(text: &str, out: &mut Vec<Finding>) {
             }
         }
     }
-    // 卡號：13–19 位數字，可有空白或 - 分隔，通過 Luhn
+    // Info: (20261219 - Luphia) 卡號：13–19 位數字，可有空白或 - 分隔，通過 Luhn
     let chars: Vec<char> = text.chars().collect();
     let mut i = 0;
     while i < chars.len() {
@@ -182,7 +183,7 @@ fn patterns(text: &str, out: &mut Vec<Finding>) {
     }
 }
 
-/// 掃描 `text`；沒有發現時回傳空的清單。
+/// Info: (20261219 - Luphia) 掃描 `text`；沒有發現時回傳空的清單。
 pub fn scan(text: &str, src: &Sources) -> Vec<Finding> {
     let mut out = Vec::new();
     patterns(text, &mut out);
@@ -212,7 +213,7 @@ pub fn scan(text: &str, src: &Sources) -> Vec<Finding> {
     out
 }
 
-/// 給模型看的說明（不含找到的原文）。
+/// Info: (20261219 - Luphia) 給模型看的說明（不含找到的原文）。
 pub fn explain(f: &[Finding]) -> String {
     f.iter()
         .map(|x| {
@@ -249,7 +250,7 @@ mod tests {
             kinds("在 /Users/amy/project/a.rs 第 3 行"),
             vec!["home_path"]
         );
-        // 一般的錯誤訊息與版本：通過
+        // Info: (20261219 - Luphia) 一般的錯誤訊息與版本：通過
         assert!(kinds(
             "rustc 1.84 報錯 error[E0502]: cannot borrow `p` as mutable，時間 1731900000，在 src/lib.rs:68"
         )

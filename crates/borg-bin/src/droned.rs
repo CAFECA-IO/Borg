@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! droned：drone 常駐程式。
 //!
 //! ```text
@@ -99,7 +100,7 @@ fn config_path(args: &[String]) -> PathBuf {
         .unwrap_or_else(|| default_root().join("droned.toml"))
 }
 
-/// Removes the `[cafeca]` table (up to the next table), keeping everything else.
+/// Info: (20261219 - Luphia) Removes the `[cafeca]` table (up to the next table), keeping everything else.
 fn without_cafeca(text: &str) -> String {
     let mut out = String::new();
     let mut skip = false;
@@ -116,7 +117,7 @@ fn without_cafeca(text: &str) -> String {
     out
 }
 
-/// 寫入（或換掉）設定檔的 `[cafeca] url`，保留其他內容與註解。
+/// Info: (20261219 - Luphia) 寫入（或換掉）設定檔的 `[cafeca] url`，保留其他內容與註解。
 fn set_cafeca(path: &std::path::Path, url: &str) -> Result<(), String> {
     if !url.starts_with("https://") && !url.starts_with("http://") {
         return Err(format!(
@@ -133,6 +134,7 @@ fn set_cafeca(path: &std::path::Path, url: &str) -> Result<(), String> {
     DronedConfig::load(path).map(|_| ())
 }
 
+/// Info: (20261219 - Luphia)
 /// `droned cafeca URL [--config FILE]`：已初始化的 drone 改經 CAFECA 與主人對話（重啟 droned 後生效）；
 /// `droned cafeca off` 停用。
 fn cmd_cafeca(args: &[String]) -> Result<(), String> {
@@ -153,7 +155,7 @@ fn cmd_cafeca(args: &[String]) -> Result<(), String> {
     }
 }
 
-/// A TOML basic string.
+/// Info: (20261219 - Luphia) A TOML basic string.
 fn toml_str(s: &str) -> String {
     toml::Value::String(s.to_owned()).to_string()
 }
@@ -167,7 +169,7 @@ fn cmd_init(args: &[String]) -> Result<(), String> {
     let owner = match flag(args, "--owner") {
         Some(a) => a,
         None => {
-            // 沒指定主人：產生一把主人金鑰給 borg CLI 使用
+            // Info: (20261219 - Luphia) 沒指定主人：產生一把主人金鑰給 borg CLI 使用
             let kp = key_path(&root);
             let key = if kp.exists() {
                 Key::from_hex(&std::fs::read_to_string(&kp).map_err(|e| e.to_string())?)
@@ -204,7 +206,7 @@ fn cmd_init(args: &[String]) -> Result<(), String> {
         Some("devnet") => Some(borg_bin::DevnetInit {
             url: flag(args, "--chain-url").unwrap_or_else(|| "http://127.0.0.1:8545".into()),
             drone_key_hex: drone_key(&root)?.to_hex(),
-            // 測試網：發行者簽好的憑證（`borg-chain credential --issuer-key …`）
+            // Info: (20261219 - Luphia) 測試網：發行者簽好的憑證（`borg-chain credential --issuer-key …`）
             credential: match (flag(args, "--credential"), flag(args, "--nullifier")) {
                 (Some(signature), Some(nullifier)) => Some(borg_bin::IssuedCredential {
                     owner: flag(args, "--owner"),
@@ -224,7 +226,7 @@ fn cmd_init(args: &[String]) -> Result<(), String> {
         locutus,
         devnet,
     })?;
-    // 經 CAFECA 與主人對話：`--cafeca https://cafeca.io/api/borg/drone`
+    // Info: (20261219 - Luphia) 經 CAFECA 與主人對話：`--cafeca https://cafeca.io/api/borg/drone`
     if let Some(url) = flag(args, "--cafeca") {
         set_cafeca(&path, &url)?;
     }
@@ -240,6 +242,7 @@ fn cmd_init(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// Info: (20261219 - Luphia)
 /// `droned pair`：新的 drone 經發行者（CAFECA）加入主人（`docs/spec/pairing.md`）。主人同意、drone 驗證憑證後，
 /// 等同帶憑證的 `droned init`，並開啟與主人的對話。
 fn cmd_pair(args: &[String]) -> Result<(), String> {
@@ -248,7 +251,7 @@ fn cmd_pair(args: &[String]) -> Result<(), String> {
         .map(PathBuf::from)
         .unwrap_or_else(default_root);
     let cfg_path = root.join("droned.toml");
-    // 已初始化的 drone：無主時以第 2 版憑證 claimOwner（配對第二步）；有主人時不能配對
+    // Info: (20261219 - Luphia) 已初始化的 drone：無主時以第 2 版憑證 claimOwner（配對第二步）；有主人時不能配對
     let initialized = cfg_path.exists();
     let chain_url = match (flag(args, "--chain-url"), initialized) {
         (Some(u), _) => u,
@@ -315,8 +318,8 @@ fn cmd_pair(args: &[String]) -> Result<(), String> {
             .ok()
             .and_then(|v| v.try_into().ok())
             .ok_or("nullifier: not 32 bytes of hex")?;
-        // 執行中的 droned 用同一把金鑰送交易，nonce 可能相撞：沒等到收據就以同一個冪等鍵重送（只會執行一次），
-        // 以鏈上的主人為準
+        // Info: (20261219 - Luphia) 執行中的 droned 用同一把金鑰送交易，nonce 可能相撞：沒等到收據就以同一個冪等鍵重送（只會執行一次），
+        // Info: (20261219 - Luphia) 以鏈上的主人為準
         let want = borg_chain::eth::parse_addr(&a.owner)?;
         let mut last = String::new();
         for attempt in 0..4 {
@@ -384,6 +387,7 @@ fn cmd_pair(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// Info: (20261219 - Luphia)
 /// 基因組倉庫（Vinculum，CHAIN §4.5）：`push` 把 `<root>/drone` 的快照推到 `borg://<drone>/genome`（私人、加密）；
 /// `clone` 在另一台機器上以 drone 金鑰與基因組金鑰轉生。
 fn cmd_genome(args: &[String]) -> Result<(), String> {
@@ -395,7 +399,7 @@ fn cmd_genome(args: &[String]) -> Result<(), String> {
                 .url
                 .clone()
                 .ok_or("genome push needs a chain (droned init --chain devnet)")?;
-            // 臺灣用語檢查（PLAN §3.5）：私人倉庫不擋，只提醒
+            // Info: (20261219 - Luphia) 臺灣用語檢查（PLAN §3.5）：私人倉庫不擋，只提醒
             for w in borg_bin::toolpkg::tw_check(&cfg.root.join("drone")) {
                 eprintln!("warning: {w}");
             }
@@ -437,7 +441,7 @@ fn chain_url(cfg: &DronedConfig) -> Result<String, String> {
         .ok_or_else(|| "this needs a chain (droned init --chain devnet)".to_owned())
 }
 
-/// 在 drone 的執行世界（有沙箱就在沙箱內、不能連網）執行 `tool test <dir>`。
+/// Info: (20261219 - Luphia) 在 drone 的執行世界（有沙箱就在沙箱內、不能連網）執行 `tool test <dir>`。
 fn tool_self_test(cfg: &DronedConfig, dir: &std::path::Path) -> Result<(), String> {
     let bin = borg_kernel::tool_bin_dir().ok_or("the tool command is not next to droned")?;
     let mut exec: Box<dyn Executor> = if cfg.exec.sandbox {
@@ -471,7 +475,7 @@ fn tool_self_test(cfg: &DronedConfig, dir: &std::path::Path) -> Result<(), Strin
     }
 }
 
-/// 送出訓練資料單元（PLAN §9.6.2；M5）。
+/// Info: (20261219 - Luphia) 送出訓練資料單元（PLAN §9.6.2；M5）。
 fn cmd_unit(args: &[String]) -> Result<(), String> {
     if args.first().map(String::as_str) != Some("submit") {
         return Err(USAGE.to_owned());
@@ -589,7 +593,7 @@ fn cmd_tool(args: &[String]) -> Result<(), String> {
     }
 }
 
-/// drone 的金鑰：不存在就產生（0600）。
+/// Info: (20261219 - Luphia) drone 的金鑰：不存在就產生（0600）。
 fn drone_key(root: &std::path::Path) -> Result<Key, String> {
     let p = borg_bin::drone_key_path(root);
     if p.exists() {
@@ -602,7 +606,7 @@ fn drone_key(root: &std::path::Path) -> Result<Key, String> {
     Ok(k)
 }
 
-/// `droned aihub [--config FILE]`: the drone's AIHub key (opening one if needed), its cap and balance.
+/// Info: (20261219 - Luphia) `droned aihub [--config FILE]`: the drone's AIHub key (opening one if needed), its cap and balance.
 fn cmd_aihub(args: &[String]) -> Result<(), String> {
     let cfg = DronedConfig::load(&config_path(args))?;
     let l = cfg
@@ -648,7 +652,7 @@ fn write_secret(p: &std::path::Path, text: &str) -> Result<(), String> {
     f.write_all(text.as_bytes()).map_err(|e| e.to_string())
 }
 
-/// 以內嵌的 llama.cpp 載入離線後備模型。
+/// Info: (20261219 - Luphia) 以內嵌的 llama.cpp 載入離線後備模型。
 #[cfg(feature = "offline-llama")]
 fn load_gguf(
     id: &str,
@@ -677,7 +681,7 @@ fn load_gguf(
     ))
 }
 
-/// 沙箱不可用時的執行世界：一律拒絕（故障閉鎖）。
+/// Info: (20261219 - Luphia) 沙箱不可用時的執行世界：一律拒絕（故障閉鎖）。
 struct Refuse(String);
 
 impl Executor for Refuse {
@@ -713,7 +717,7 @@ type Egress = (
     Option<Arc<TlsMitm>>,
 );
 
-/// 出口代理的設定：宣告的網域、授權的私有網段、憑證（子程序只拿到假值；真值同時登記為 secret）。
+/// Info: (20261219 - Luphia) 出口代理的設定：宣告的網域、授權的私有網段、憑證（子程序只拿到假值；真值同時登記為 secret）。
 fn egress(cfg: &DronedConfig, pool: &mut Pool) -> Result<Egress, String> {
     if cfg.exec.allow_domains.is_empty() && cfg.exec.credential.is_empty() {
         return Ok((None, vec![], None));
@@ -779,7 +783,7 @@ fn cmd_sandbox_check(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// 從 `LocutusRegistry` 找到的 Locutus。
+/// Info: (20261219 - Luphia) 從 `LocutusRegistry` 找到的 Locutus。
 struct Discovered {
     id: String,
     endpoint: String,
@@ -787,10 +791,11 @@ struct Discovered {
     operator: String,
     price: borg_llm::Price,
     vision: bool,
-    /// 付費模式：要開推論通道。
+    /// Info: (20261219 - Luphia) 付費模式：要開推論通道。
     paid: bool,
 }
 
+/// Info: (20261219 - Luphia)
 /// `LocutusRegistry` 上公開的 Locutus。端點是 libp2p 位址（`/ip4/…/p2p/…`，L1）或開發用的 HTTP 端點。
 /// 免費模式（`locutus.free`）兩種都收；付費模式只收 libp2p（憑證隨請求送出，HTTP 端點沒有收憑證的地方）。
 fn discover_locutus(cfg: &DronedConfig) -> Result<Vec<Discovered>, String> {
@@ -824,7 +829,7 @@ fn discover_locutus(cfg: &DronedConfig) -> Result<Vec<Discovered>, String> {
         .collect())
 }
 
-/// 付費模式：確保對營運者有推論通道（不夠就補押金），回傳帶簽章者的通道。
+/// Info: (20261219 - Luphia) 付費模式：確保對營運者有推論通道（不夠就補押金），回傳帶簽章者的通道。
 fn open_paid_channel(cfg: &DronedConfig, operator: &str) -> Result<borg_llm::Channel, String> {
     use borg_bin::channels;
     let url = cfg.chain.url.as_deref().unwrap_or_default();
@@ -854,7 +859,7 @@ fn open_paid_channel(cfg: &DronedConfig, operator: &str) -> Result<borg_llm::Cha
 fn cmd_run(args: &[String]) -> Result<(), String> {
     let t0 = Instant::now();
     let cfg = DronedConfig::load(&config_path(args))?;
-    // 鏈 id 決定平台根地址（編譯進 Kernel 的表，`sig::platform_root`）與指令簽章的網域
+    // Info: (20261219 - Luphia) 鏈 id 決定平台根地址（編譯進 Kernel 的表，`sig::platform_root`）與指令簽章的網域
     let mut chain_id = borg_directive::sig::DEV_CHAIN_ID;
     let chain: Box<dyn Chain> = match cfg.chain.mode.as_str() {
         "mock" => Box::new(
@@ -875,8 +880,8 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
         m => return Err(format!("chain mode '{m}': expected mock or devnet")),
     };
 
-    // Locutus
-    // 用模型自己的 tokenizer 重算 token 數（LOCUTUS §3）；載入失敗時退回近似值，照常啟動
+    // Info: (20261219 - Luphia) Locutus
+    // Info: (20261219 - Luphia) 用模型自己的 tokenizer 重算 token 數（LOCUTUS §3）；載入失敗時退回近似值，照常啟動
     let tokenizer: Box<dyn Tokenizer> = match cfg.tokenizer_dir() {
         Some(dir) => match borg_llm::bpe::BpeTokenizer::load(&dir) {
             Ok(t) => Box::new(t),
@@ -905,7 +910,7 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
             continue;
         }
         if l.url.contains("/p2p/") {
-            // L1：/borg/locutus/1，回覆必須由登記的營運者簽署
+            // Info: (20261219 - Luphia) L1：/borg/locutus/1，回覆必須由登記的營運者簽署
             let op = l
                 .operator
                 .clone()
@@ -950,7 +955,7 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
             h = h.with_reasoning_effort(e.clone());
         }
         match l.provision.as_deref() {
-            // AIHub：以 drone 的帳戶金鑰自助開通 API 金鑰（docs/spec/aihub.md）
+            // Info: (20261219 - Luphia) AIHub：以 drone 的帳戶金鑰自助開通 API 金鑰（docs/spec/aihub.md）
             Some("aihub") => {
                 if l.api_key_env.is_some() {
                     return Err(format!(
@@ -988,7 +993,7 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
         }
         pool.add(Box::new(h), None);
     }
-    // 付費的 Locutus（雇用通道用）
+    // Info: (20261219 - Luphia) 付費的 Locutus（雇用通道用）
     let mut paid_ops: Vec<(String, borg_chain::eth::Addr)> = Vec::new();
     if cfg.chain.mode == "devnet" && cfg.chain.discover_locutus {
         for d in discover_locutus(&cfg)? {
@@ -1000,7 +1005,7 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
                 d.id, d.endpoint, d.model
             );
             if d.endpoint.contains("/p2p/") {
-                // L1：/borg/locutus/1，回覆必須由登記的營運者簽署
+                // Info: (20261219 - Luphia) L1：/borg/locutus/1，回覆必須由登記的營運者簽署
                 let addr = d
                     .endpoint
                     .parse()
@@ -1057,7 +1062,7 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
         eprintln!("droned: warning: no [[locutus]] configured; tasks will wait until one is added");
     }
 
-    // 執行世界
+    // Info: (20261219 - Luphia) 執行世界
     let exec: Box<dyn Executor> = if cfg.exec.sandbox {
         let (sb, base) = sandbox_for(&cfg)?;
         std::fs::create_dir_all(&base.workdir).map_err(|e| e.to_string())?;
@@ -1097,7 +1102,7 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
     kc.stage_variant = cfg.stage_variant.clone();
     kc.acceptance_checks = cfg.acceptance_checks;
     kc.commissions = cfg.commissions;
-    // 截圖工具（`tool shot`）找得到瀏覽器時，驗收清單才能用 look
+    // Info: (20261219 - Luphia) 截圖工具（`tool shot`）找得到瀏覽器時，驗收清單才能用 look
     kc.screenshot = borg_tools::shot::browser().is_some();
     kc.agenda = cfg.agenda.enabled;
     kc.agenda_daily = cfg.agenda.daily_nanite * borg_types::NANITE;
@@ -1112,7 +1117,7 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
         .or_else(|| chain.account(&cfg.drone_id).and_then(|a| a.owner));
     let hire_channels = pool.hire.clone();
     let kernel = Kernel::open(kc.clone(), chain, pool, exec).map_err(|e| e.to_string())?;
-    // 勘誤（PLAN §9.7.6）：每小時檢查安裝的工具，發布者撤回的版本移到 tool/.disabled/
+    // Info: (20261219 - Luphia) 勘誤（PLAN §9.7.6）：每小時檢查安裝的工具，發布者撤回的版本移到 tool/.disabled/
     if let Some(url) = cfg.chain.url.clone() {
         let (root, key) = (cfg.root.clone(), drone_key(&cfg.root)?.to_hex());
         std::thread::spawn(move || loop {
@@ -1127,7 +1132,7 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
             std::thread::sleep(Duration::from_secs(3600));
         });
     }
-    // 委託市場（PLAN §7.6）：發現、承接、交付、驗收、仲裁與期限
+    // Info: (20261219 - Luphia) 委託市場（PLAN §7.6）：發現、承接、交付、驗收、仲裁與期限
     if let (Some(url), true) = (cfg.chain.url.clone(), cfg.chain.commission_poll_s > 0) {
         let (root, key) = (cfg.root.clone(), drone_key(&cfg.root)?.to_hex());
         let every = Duration::from_secs(cfg.chain.commission_poll_s);
@@ -1143,7 +1148,7 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
             std::thread::sleep(every);
         });
     }
-    // 陪審值勤（PLAN §9.6.4）：案件交給 Kernel、送出迴避與 attest、推進結案
+    // Info: (20261219 - Luphia) 陪審值勤（PLAN §9.6.4）：案件交給 Kernel、送出迴避與 attest、推進結案
     if let (Some(url), true) = (cfg.chain.url.clone(), cfg.chain.jury_poll_s > 0) {
         let (root, key) = (cfg.root.clone(), drone_key(&cfg.root)?.to_hex());
         let every = Duration::from_secs(cfg.chain.jury_poll_s);
@@ -1165,8 +1170,8 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
         kc.state_dir.join("events.jsonl"),
     );
     let handle = Arc::new(handle);
-    // 經 CAFECA 與主人對話（CAFECA docs/borg-drone-inbox.md）：drone 自己去取訊息、回覆，不必對外開放網址。
-    // 執行中才配對到主人（claimOwner）時，設定檔多了 [cafeca]，由下面的主人監看啟動
+    // Info: (20261219 - Luphia) 經 CAFECA 與主人對話（CAFECA docs/borg-drone-inbox.md）：drone 自己去取訊息、回覆，不必對外開放網址。
+    // Info: (20261219 - Luphia) 執行中才配對到主人（claimOwner）時，設定檔多了 [cafeca]，由下面的主人監看啟動
     let cafeca_on = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let start_cafeca = {
         let (root, h, on) = (cfg.root.clone(), handle.clone(), cafeca_on.clone());
@@ -1188,7 +1193,7 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
     if let Some(url) = cfg.cafeca_url() {
         start_cafeca(url)?;
     }
-    // 執行中會變的角色：主人（claimOwner、平台改派）與雇主（按天雇用）
+    // Info: (20261219 - Luphia) 執行中會變的角色：主人（claimOwner、平台改派）與雇主（按天雇用）
     let live = Arc::new(std::sync::Mutex::new((owner.clone(), Vec::<String>::new())));
     let roles_now = {
         let (base, live) = (cfg.roles.clone(), live.clone());
@@ -1203,7 +1208,7 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
         }
     };
     let server = Arc::new(Server::new(handle, roles_now()));
-    // 按天雇用（PLAN §7.6）：邀約、雇用通道、每日工作報告；雇用中把雇主設成 RPC 的雇主角色
+    // Info: (20261219 - Luphia) 按天雇用（PLAN §7.6）：邀約、雇用通道、每日工作報告；雇用中把雇主設成 RPC 的雇主角色
     if let (Some(url), true) = (cfg.chain.url.clone(), cfg.chain.commission_poll_s > 0) {
         let (root, key) = (cfg.root.clone(), drone_key(&cfg.root)?.to_hex());
         let every = Duration::from_secs(cfg.chain.commission_poll_s);
@@ -1223,8 +1228,8 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
             std::thread::sleep(every);
         });
     }
-    // 主人監看（配對第二步）：主人不是設定檔指定的時候，每分鐘讀一次鏈上的主人；變了（claimOwner、平台改派）
-    // 就換 RPC 的主人角色，設定檔有 [cafeca] 而收件匣還沒開時開啟，不必重啟
+    // Info: (20261219 - Luphia) 主人監看（配對第二步）：主人不是設定檔指定的時候，每分鐘讀一次鏈上的主人；變了（claimOwner、平台改派）
+    // Info: (20261219 - Luphia) 就換 RPC 的主人角色，設定檔有 [cafeca] 而收件匣還沒開時開啟，不必重啟
     if let (Some(url), None) = (cfg.chain.url.clone(), cfg.roles.owner.clone()) {
         let (key, id) = (drone_key(&cfg.root)?.to_hex(), cfg.drone_id.clone());
         let (server, live, path) = (server.clone(), live.clone(), config_path(args));
@@ -1265,7 +1270,7 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
             }
         });
     }
-    // 合約帳戶的主人（ERC-1271，2026-12-10 主人決定）：簽章不是這個地址的 secp256k1 簽章時，問鏈上的合約
+    // Info: (20261219 - Luphia) 合約帳戶的主人（ERC-1271，2026-12-10 主人決定）：簽章不是這個地址的 secp256k1 簽章時，問鏈上的合約
     if let Some(url) = cfg.chain.url.clone() {
         let key = drone_key(&cfg.root)?.to_hex();
         server.set_contract_signatures(Arc::new(borg_bin::erc1271::ChainSignatures::new(

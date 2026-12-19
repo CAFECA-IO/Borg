@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! TEE agent leasing from the command line (ADR 0013).
 //!
 //! - `borgchain image`: register agent runtime images and their measurements.
@@ -37,15 +38,19 @@ use std::{
 
 const RPC: &str = "http://127.0.0.1:8545";
 
+// Info: (20261219 - Luphia)
 /// Machine kinds.
 pub const TDX: u8 = 1;
 #[allow(missing_docs)]
 pub const TPM: u8 = 3;
 
+// Info: (20261219 - Luphia)
 /// Lease states.
 pub mod state {
+    // Info: (20261219 - Luphia)
     /// Waiting for the enclave's attestation.
     pub const PENDING: u8 = 1;
+    // Info: (20261219 - Luphia)
     /// Attestation with the verifier panel.
     pub const VERIFYING: u8 = 2;
     #[allow(missing_docs)]
@@ -53,6 +58,7 @@ pub mod state {
     #[allow(missing_docs)]
     pub const ENDED: u8 = 4;
 
+    // Info: (20261219 - Luphia)
     /// Name of a state.
     pub fn name(s: u8) -> &'static str {
         match s {
@@ -65,6 +71,7 @@ pub mod state {
     }
 }
 
+// Info: (20261219 - Luphia)
 /// The simulated runtime's TDX measurements (MRTD, RTMR0–2) and its TPM boot image.
 pub const SIM_MRTD: [u8; 48] = [0x5a; 48];
 #[allow(missing_docs)]
@@ -72,6 +79,7 @@ pub const SIM_RTMR: [[u8; 48]; 3] = [[0x01; 48], [0x02; 48], [0x03; 48]];
 #[allow(missing_docs)]
 pub const SIM_TPM_IMAGE: &[u8] = b"borgchain-art simulated runtime";
 
+// Info: (20261219 - Luphia)
 /// The measurement bytes `ImageRegistry` takes for the simulated runtime of `kind`.
 pub fn sim_measurement(kind: u8) -> Vec<u8> {
     if kind == TDX {
@@ -99,6 +107,7 @@ fn kind_name(k: u8) -> &'static str {
     }
 }
 
+// Info: (20261219 - Luphia)
 /// eth_call against `to`.
 pub fn call<C: SolCall>(url: &str, to: Address, c: C) -> Result<C::Return> {
     let out = rpc(
@@ -126,6 +135,7 @@ fn hex32(s: &str) -> Result<B256> {
     s.parse::<B256>().with_context(|| format!("expected 32 bytes of hex: {s}"))
 }
 
+// Info: (20261219 - Luphia)
 /// A 32-byte hash given as hex, or the keccak256 of a file.
 fn hash_arg(s: &str) -> Result<B256> {
     if let Ok(h) = s.parse::<B256>() {
@@ -139,79 +149,103 @@ fn tcb_name(s: u8) -> &'static str {
     borgchain_attest::intel::status::name(s)
 }
 
-// ===================================================================== image
+// Info: (20261219 - Luphia) ===================================================================== image
 
+// Info: (20261219 - Luphia)
 /// `borgchain image`.
 #[derive(Debug, clap::Subcommand)]
 pub enum ImageCmd {
+    // Info: (20261219 - Luphia)
     /// Register a runtime image: its source (CID) and how to build it reproducibly.
     Register {
+        // Info: (20261219 - Luphia)
         /// Account key file (pays the gas).
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// Display name.
         #[arg(long)]
         name: String,
+        // Info: (20261219 - Luphia)
         /// CID (or URL) of the source tree.
         #[arg(long)]
         source: String,
+        // Info: (20261219 - Luphia)
         /// How to build it, e.g. "nix build .#borgchain-art".
         #[arg(long, default_value = "")]
         build: String,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// Add a measurement the image yields on some hardware (the image's registrant only).
     Measure {
+        // Info: (20261219 - Luphia)
         /// Account key file (the image's registrant).
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// Image id.
         #[arg(long)]
         image: u64,
+        // Info: (20261219 - Luphia)
         /// tdx or tpm.
         #[arg(long)]
         kind: String,
+        // Info: (20261219 - Luphia)
         /// TDX: MRTD ‖ RTMR0 ‖ RTMR1 ‖ RTMR2 (192 bytes, hex).
         #[arg(long)]
         tdx: Option<String>,
+        // Info: (20261219 - Luphia)
         /// TPM: a T2 machine's evidence file (its replayed PCRs are the measurement).
         #[arg(long)]
         evidence: Option<PathBuf>,
+        // Info: (20261219 - Luphia)
         /// The simulated runtime's measurement (development chains).
         #[arg(long)]
         simulate: bool,
+        // Info: (20261219 - Luphia)
         /// Hardware and firmware it applies to.
         #[arg(long, default_value = "")]
         platform: String,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// Declare that you rebuilt image `image` and got measurement `measurement`.
     Reproduce {
+        // Info: (20261219 - Luphia)
         /// Account key file.
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// Image id.
         #[arg(long)]
         image: u64,
+        // Info: (20261219 - Luphia)
         /// Measurement hash.
         #[arg(long)]
         measurement: String,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// List registered images, their measurements and how many others reproduced each.
     List {
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
 }
 
+// Info: (20261219 - Luphia)
 /// Runs `borgchain image`.
 pub fn run_image(cmd: ImageCmd) -> Result<()> {
     match cmd {
@@ -291,22 +325,28 @@ pub fn run_image(cmd: ImageCmd) -> Result<()> {
     Ok(())
 }
 
-// ===================================================================== collateral
+// Info: (20261219 - Luphia) ===================================================================== collateral
 
+// Info: (20261219 - Luphia)
 /// Intel collateral documents to submit.
 #[derive(Debug, Clone, Default)]
 pub struct CollateralSet {
+    // Info: (20261219 - Luphia)
     /// CA certificates under the root (DER).
     pub cas: Vec<Vec<u8>>,
+    // Info: (20261219 - Luphia)
     /// CRLs (DER).
     pub crls: Vec<Vec<u8>>,
+    // Info: (20261219 - Luphia)
     /// TDX TCB info documents (JSON).
     pub tcb_infos: Vec<String>,
+    // Info: (20261219 - Luphia)
     /// TD_QE identity (JSON).
     pub qe_identity: Option<String>,
 }
 
 impl CollateralSet {
+    // Info: (20261219 - Luphia)
     /// The simulated PKI's collateral (development chains).
     pub fn simulated() -> Self {
         let c = SimIntel::dev().collateral();
@@ -318,6 +358,7 @@ impl CollateralSet {
         }
     }
 
+    // Info: (20261219 - Luphia)
     /// Reads files saved from Intel's PCS: `*.der` certificates and CRLs (told apart by
     /// content), `tcb-info*.json`, `qe-identity.json`.
     pub fn from_dir(dir: &std::path::Path) -> Result<Self> {
@@ -330,7 +371,7 @@ impl CollateralSet {
             let b = std::fs::read(&p)?;
             if n.ends_with(".der") {
                 if borgchain_attest::der::Cert::parse(&b).is_ok() {
-                    // The root itself is compiled into the contract.
+                    // Info: (20261219 - Luphia) The root itself is compiled into the contract.
                     if !n.starts_with("root-ca.") {
                         out.cas.push(b);
                     }
@@ -346,6 +387,7 @@ impl CollateralSet {
         Ok(out)
     }
 
+    // Info: (20261219 - Luphia)
     /// Fetches the current documents from Intel's PCS for the given FMSPCs.
     pub fn fetch_intel(fmspcs: &[String]) -> Result<Self> {
         const PCS: &str = "https://api.trustedservices.intel.com";
@@ -394,13 +436,14 @@ impl CollateralSet {
         }
         let (qe, _) = get(&format!("{PCS}/tdx/certification/v4/qe/identity"), None)?;
         out.qe_identity = Some(String::from_utf8(qe)?);
-        // The root's own certificate is in the chains; the contract has its key.
+        // Info: (20261219 - Luphia) The root's own certificate is in the chains; the contract has its key.
         out.cas.retain(|c| {
             borgchain_attest::der::Cert::parse(c).map(|x| x.subject != x.issuer).unwrap_or(false)
         });
         Ok(out)
     }
 
+    // Info: (20261219 - Luphia)
     /// A local [`Collateral`] under `root` with everything that verifies at `now`.
     pub fn local(&self, root: borgchain_attest::Point, now: u64) -> Collateral {
         let mut c = Collateral::with_root(root);
@@ -439,6 +482,7 @@ fn percent_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+// Info: (20261219 - Luphia)
 /// Submits whatever in `set` the chain does not have yet (each call is simulated first;
 /// documents that are not newer are skipped). Returns how many were submitted.
 pub fn submit_collateral(url: &str, s: &PrivateKeySigner, set: &CollateralSet) -> Result<usize> {
@@ -451,7 +495,7 @@ pub fn submit_collateral(url: &str, s: &PrivateKeySigner, set: &CollateralSet) -
             json!([{"from": s.address(), "to": COLLATERAL, "data": hex::encode_prefixed(&data)}, "latest"]),
         );
         if let Err(e) = est {
-            // Already there, not newer, or not valid now.
+            // Info: (20261219 - Luphia) Already there, not newer, or not valid now.
             eprintln!("skipped {what}: {e:#}");
             return Ok(());
         }
@@ -460,9 +504,9 @@ pub fn submit_collateral(url: &str, s: &PrivateKeySigner, set: &CollateralSet) -
         sent += 1;
         Ok(())
     };
-    // CRLs from the root first (they may revoke a CA), then CAs, then the CAs' CRLs.
+    // Info: (20261219 - Luphia) CRLs from the root first (they may revoke a CA), then CAs, then the CAs' CRLs.
     let root = call(url, COLLATERAL, ITeeCollateral::rootCall {})?;
-    // The CAs alone: a document's signer is the CA whose key verifies it.
+    // Info: (20261219 - Luphia) The CAs alone: a document's signer is the CA whose key verifies it.
     let local = CollateralSet { cas: set.cas.clone(), ..Default::default() }
         .local((root.x.0, root.y.0), now);
     for crl in &set.crls {
@@ -487,7 +531,7 @@ pub fn submit_collateral(url: &str, s: &PrivateKeySigner, set: &CollateralSet) -
             ITeeCollateral::setCrlCall { der: crl.clone().into() }.abi_encode(),
         )?;
     }
-    // The signer of a document is the CA whose key verifies it.
+    // Info: (20261219 - Luphia) The signer of a document is the CA whose key verifies it.
     let signer_of = |doc: &str, tcb: bool| -> Option<B256> {
         let mut c = local.clone();
         if tcb {
@@ -523,39 +567,50 @@ fn unix_now() -> u64 {
         .unwrap_or(0)
 }
 
+// Info: (20261219 - Luphia)
 /// `borgchain collateral`.
 #[derive(Debug, clap::Subcommand)]
 pub enum CollateralCmd {
+    // Info: (20261219 - Luphia)
     /// Submit Intel's current collateral (anyone may: Intel signed it). Fetches from Intel's PCS
     /// unless `--dir` or `--simulated` is given; skips documents the chain already has.
     Update {
+        // Info: (20261219 - Luphia)
         /// Account key file (pays the gas).
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// FMSPCs whose TDX TCB info to fetch (hex), e.g. 00806F050000.
         #[arg(long, value_delimiter = ',', default_value = "00806F050000")]
         fmspc: Vec<String>,
+        // Info: (20261219 - Luphia)
         /// Read the documents from this directory instead of fetching them.
         #[arg(long)]
         dir: Option<PathBuf>,
+        // Info: (20261219 - Luphia)
         /// Submit the simulated PKI's collateral (development chains).
         #[arg(long)]
         simulated: bool,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// Show the collateral in force.
     Show {
+        // Info: (20261219 - Luphia)
         /// FMSPC (hex).
         #[arg(long, default_value = "00806F050000")]
         fmspc: String,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
 }
 
+// Info: (20261219 - Luphia)
 /// Runs `borgchain collateral`.
 pub fn run_collateral(cmd: CollateralCmd) -> Result<()> {
     match cmd {
@@ -598,14 +653,17 @@ pub fn run_collateral(cmd: CollateralCmd) -> Result<()> {
     Ok(())
 }
 
-// ===================================================================== enclave (operator)
+// Info: (20261219 - Luphia) ===================================================================== enclave (operator)
 
+// Info: (20261219 - Luphia)
 /// How an action reaches the chain: from a wallet, or through a relay (no nanite needed).
 #[derive(Debug, Clone, clap::Args)]
 pub struct Submit {
+    // Info: (20261219 - Luphia)
     /// Account key file that pays the gas.
     #[arg(long)]
     pub wallet: Option<PathBuf>,
+    // Info: (20261219 - Luphia)
     /// Relay endpoint (`borgchain_relay`) instead of a wallet.
     #[arg(long)]
     pub relay: Option<String>,
@@ -621,113 +679,149 @@ impl Submit {
     }
 }
 
+// Info: (20261219 - Luphia)
 /// `borgchain enclave`.
 #[derive(Debug, clap::Subcommand)]
 pub enum EnclaveCmd {
+    // Info: (20261219 - Luphia)
     /// Register this machine with an attestation from its runtime (one operator per machine).
     Register {
+        // Info: (20261219 - Luphia)
         /// Account key file (the operator).
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// The runtime's control endpoint (`enclave runtime`).
         #[arg(long, default_value = "http://127.0.0.1:9100")]
         runtime: String,
+        // Info: (20261219 - Luphia)
         /// Endpoint the verifier panel and renters reach the runtime at (default: --runtime).
         #[arg(long)]
         endpoint: Option<String>,
+        // Info: (20261219 - Luphia)
         /// CPU cores offered.
         #[arg(long, default_value_t = 4)]
         cpus: u32,
+        // Info: (20261219 - Luphia)
         /// Memory offered, GiB.
         #[arg(long, default_value_t = 16)]
         mem: u32,
+        // Info: (20261219 - Luphia)
         /// GPU, if any.
         #[arg(long, default_value = "")]
         gpu: String,
+        // Info: (20261219 - Luphia)
         /// Hourly price, nanite (offers the machine right away).
         #[arg(long)]
         price: Option<String>,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// Set a machine's hourly price and availability.
     Offer {
+        // Info: (20261219 - Luphia)
         /// Account key file (the operator).
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// Machine id.
         #[arg(long)]
         machine: u64,
+        // Info: (20261219 - Luphia)
         /// Hourly price, nanite.
         #[arg(long)]
         price: String,
+        // Info: (20261219 - Luphia)
         /// Stop taking new leases.
         #[arg(long)]
         unavailable: bool,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// Deposit, unbond or claim the operator bond.
     Bond {
+        // Info: (20261219 - Luphia)
         /// Account key file (the operator).
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// deposit, unbond or claim.
         action: String,
+        // Info: (20261219 - Luphia)
         /// Amount, nanite (deposit, unbond).
         amount: Option<String>,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// Start lease `lease` in the runtime and submit its attestation.
     Activate {
+        // Info: (20261219 - Luphia)
         /// Lease id.
         #[arg(long)]
         lease: u64,
+        // Info: (20261219 - Luphia)
         /// The runtime's control endpoint.
         #[arg(long, default_value = "http://127.0.0.1:9100")]
         runtime: String,
         #[command(flatten)]
         submit: Submit,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// Announce leaving a lease (after the notice period).
     Exit {
+        // Info: (20261219 - Luphia)
         /// Account key file (the operator).
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// Lease id.
         #[arg(long)]
         lease: u64,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// List registered machines.
     Machines {
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// Run an agent runtime. Only `--simulate` exists yet: a simulated TDX or TPM machine for
     /// development chains (the real `borgchain-art` images need the hardware).
     Runtime(RuntimeArgs),
+    // Info: (20261219 - Luphia)
     /// Withdraw earnings (and relay fees, refunds) held by EnclaveLease.
     Withdraw {
+        // Info: (20261219 - Luphia)
         /// Account key file.
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
 }
 
+// Info: (20261219 - Luphia)
 /// Runs `borgchain enclave`.
 pub fn run_enclave(cmd: EnclaveCmd) -> Result<()> {
     match cmd {
@@ -900,32 +994,40 @@ fn runtime_post(base: &str, path: &str, body: &Value) -> Result<Value> {
     Ok(serde_json::from_slice(&out)?)
 }
 
-// ===================================================================== simulated runtime
+// Info: (20261219 - Luphia) ===================================================================== simulated runtime
 
+// Info: (20261219 - Luphia)
 /// `borgchain enclave runtime`.
 #[derive(Debug, Clone, clap::Args)]
 pub struct RuntimeArgs {
+    // Info: (20261219 - Luphia)
     /// Simulate the hardware (development chains only: their genesis trusts the simulated
     /// Intel root, and their verifier panels the simulated TPM vendor).
     #[arg(long)]
     pub simulate: bool,
+    // Info: (20261219 - Luphia)
     /// tdx or tpm.
     #[arg(long, default_value = "tdx")]
     pub kind: String,
+    // Info: (20261219 - Luphia)
     /// Control and attestation endpoint.
     #[arg(long, default_value = "127.0.0.1:9100")]
     pub listen: String,
+    // Info: (20261219 - Luphia)
     /// Machine identity seed (same seed, same simulated machine).
     #[arg(long, default_value = "machine-1")]
     pub seed: String,
+    // Info: (20261219 - Luphia)
     /// Where the runtime keeps its (simulated sealed) state: leases, keys, checkpoint versions.
     #[arg(long)]
     pub state: PathBuf,
+    // Info: (20261219 - Luphia)
     /// Seconds between on-chain checkpoints (one hour on real leases).
     #[arg(long, default_value_t = 3600)]
     pub checkpoint_every: u64,
     #[command(flatten)]
     pub submit: Submit,
+    // Info: (20261219 - Luphia)
     /// JSON-RPC endpoint.
     #[arg(long, default_value = RPC)]
     pub rpc: String,
@@ -963,6 +1065,7 @@ impl Runtime {
         Ok(())
     }
 
+    // Info: (20261219 - Luphia)
     /// An attestation bound to `binding` ‖ `second`: a TD quote, or (TPM) the digest of the
     /// evidence now served.
     fn attest(&self, binding: B256, second: B256) -> Vec<u8> {
@@ -1018,7 +1121,7 @@ impl Runtime {
                 if l.state != state::PENDING {
                     bail!("lease {id} is {}", state::name(l.state));
                 }
-                // Fresh keys inside the enclave: the signing key S and the encryption key E.
+                // Info: (20261219 - Luphia) Fresh keys inside the enclave: the signing key S and the encryption key E.
                 let key = PrivateKeySigner::random();
                 let (esk, epk) = borgchain_vault::SecretKey::generate();
                 let enc = B256::from(epk.to_bytes());
@@ -1104,6 +1207,7 @@ impl Runtime {
         }
     }
 
+    // Info: (20261219 - Luphia)
     /// Signs and submits the next checkpoint of lease `id` (if this runtime holds its active
     /// key). Returns the version.
     fn checkpoint(&self, id: u64) -> Result<u64> {
@@ -1117,7 +1221,7 @@ impl Runtime {
         if active != key.address() {
             bail!("lease {id}: this runtime's key is not the active enclave");
         }
-        // The agent's state advances; a real runtime stores it (encrypted) and puts its CID here.
+        // Info: (20261219 - Luphia) The agent's state advances; a real runtime stores it (encrypted) and puts its CID here.
         let new_root = keccak256([hex::decode(root)?.as_slice(), &version.to_be_bytes()].concat());
         let cid = format!("sim-state:{id}:{version}:{new_root}").into_bytes();
         let head = rpc(url, "eth_blockNumber", json!([]))?;
@@ -1190,7 +1294,7 @@ fn run_runtime(a: RuntimeArgs) -> Result<()> {
     let listener =
         TcpListener::bind(&a.listen).with_context(|| format!("listening on {}", a.listen))?;
     println!("simulated {} runtime listening on {}", kind_name(kind), a.listen);
-    // Checkpoints.
+    // Info: (20261219 - Luphia) Checkpoints.
     let cp = rt.clone();
     std::thread::spawn(move || {
         loop {
@@ -1262,161 +1366,214 @@ fn serve(rt: &Runtime, mut s: TcpStream) -> Result<()> {
     Ok(())
 }
 
-// ===================================================================== lease (renter)
+// Info: (20261219 - Luphia) ===================================================================== lease (renter)
 
+// Info: (20261219 - Luphia)
 /// `borgchain lease`.
 #[derive(Debug, clap::Subcommand)]
 pub enum LeaseCmd {
+    // Info: (20261219 - Luphia)
     /// Machines on offer.
     Offers {
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// Rent a machine: escrows `hours` of its price plus relay fees.
     Create {
+        // Info: (20261219 - Luphia)
         /// Account key file (the renter).
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// Machine id.
         #[arg(long)]
         machine: u64,
+        // Info: (20261219 - Luphia)
         /// Image id (choose it yourself: the CLI never picks one).
         #[arg(long)]
         image: u64,
+        // Info: (20261219 - Luphia)
         /// The agent package: its keccak256 (hex) or a file to hash.
         #[arg(long)]
         agent: String,
+        // Info: (20261219 - Luphia)
         /// Hours to escrow.
         #[arg(long, default_value_t = 24)]
         hours: u64,
+        // Info: (20261219 - Luphia)
         /// Worst TDX TCB status accepted: 1 up to date … 5 out of date.
         #[arg(long, default_value_t = 1)]
         min_tcb: u8,
+        // Info: (20261219 - Luphia)
         /// Operator bond required, nanite.
         #[arg(long, default_value = "0")]
         min_bond: String,
+        // Info: (20261219 - Luphia)
         /// Fee per checkpoint for whoever submits it, nanite.
         #[arg(long, default_value = "0.001")]
         relay_fee: String,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// Show a lease.
     Show {
+        // Info: (20261219 - Luphia)
         /// Lease id.
         lease: u64,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// Verify the lease's enclave yourself (before giving it secrets): the attestation the
     /// runtime serves, against Intel's collateral fetched independently of the chain.
     Verify {
+        // Info: (20261219 - Luphia)
         /// Lease id.
         lease: u64,
+        // Info: (20261219 - Luphia)
         /// The runtime's endpoint (default: the machine's registered endpoint).
         #[arg(long)]
         runtime: Option<String>,
+        // Info: (20261219 - Luphia)
         /// Collateral from this directory instead of Intel's PCS.
         #[arg(long)]
         collateral: Option<PathBuf>,
+        // Info: (20261219 - Luphia)
         /// The simulated PKI (development chains).
         #[arg(long)]
         simulated: bool,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// Hand a secret (API key, state key…) to the enclave, encrypted to its key E.
     Deliver {
+        // Info: (20261219 - Luphia)
         /// Lease id.
         lease: u64,
+        // Info: (20261219 - Luphia)
         /// File holding the secret.
         #[arg(long)]
         file: PathBuf,
+        // Info: (20261219 - Luphia)
         /// The runtime's endpoint (default: the machine's registered endpoint).
         #[arg(long)]
         runtime: Option<String>,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// End a lease (pays up to the last checkpoint; the rest comes back).
     Terminate {
+        // Info: (20261219 - Luphia)
         /// Account key file (the renter).
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// Lease id.
         lease: u64,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// Move a lease to another machine (pending, degraded, operator leaving or slashed, or
     /// two hours without a checkpoint).
     Migrate {
+        // Info: (20261219 - Luphia)
         /// Account key file (the renter).
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// Lease id.
         lease: u64,
+        // Info: (20261219 - Luphia)
         /// New machine id.
         #[arg(long)]
         to: u64,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// Add to a lease's escrow.
     TopUp {
+        // Info: (20261219 - Luphia)
         /// Account key file.
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// Lease id.
         lease: u64,
+        // Info: (20261219 - Luphia)
         /// Amount, nanite.
         amount: String,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// Re-check a TDX lease's platform against the current collateral (anyone may).
     Recheck {
+        // Info: (20261219 - Luphia)
         /// Account key file (pays the gas).
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// Lease id.
         lease: u64,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// Give the lease's enclave a limited wallet: this account delegates (EIP-7702) to the
     /// limited-wallet code, and the enclave key may spend within the limits on the targets.
     Wallet {
+        // Info: (20261219 - Luphia)
         /// Account key file (the account the agent spends from).
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// Lease id (0 revokes).
         #[arg(long)]
         lease: u64,
+        // Info: (20261219 - Luphia)
         /// Daily limit, nanite.
         #[arg(long, default_value = "1")]
         daily: String,
+        // Info: (20261219 - Luphia)
         /// Per-transaction limit, nanite.
         #[arg(long, default_value = "0.1")]
         per_tx: String,
+        // Info: (20261219 - Luphia)
         /// Contracts or accounts it may call.
         #[arg(long, value_delimiter = ',')]
         target: Vec<Address>,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
 }
 
+// Info: (20261219 - Luphia)
 /// Runs `borgchain lease`.
 pub fn run_lease(cmd: LeaseCmd) -> Result<()> {
     match cmd {
@@ -1585,6 +1742,7 @@ pub fn run_lease(cmd: LeaseCmd) -> Result<()> {
     Ok(())
 }
 
+// Info: (20261219 - Luphia)
 /// Local verification of a lease's enclave (ADR 0013 §4.3).
 fn verify_lease(
     url: &str,
@@ -1614,7 +1772,7 @@ fn verify_lease(
         } else if let Some(d) = collateral {
             (CollateralSet::from_dir(&d)?, borgchain_attest::intel::INTEL_ROOT)
         } else {
-            // Which FMSPC: read it from the quote's PCK certificate.
+            // Info: (20261219 - Luphia) Which FMSPC: read it from the quote's PCK certificate.
             let fmspc = pck_fmspc(&quote)?;
             (
                 CollateralSet::fetch_intel(&[hex::encode_upper(fmspc)])?,

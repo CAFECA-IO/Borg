@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Single-producer development network: one node produces every block and announces it over
 //! IPFS (gossipsub + Bitswap). Followers (`borgchain follow`) sync from those announcements.
 //! M3 replaces the single producer with HotStuff-2.
@@ -12,43 +13,56 @@ use borgchain_rpc::{HeadState, RpcContext};
 use borgchain_txpool::{PoolConfig, TxPool};
 use std::{net::SocketAddr, path::PathBuf, sync::Arc, time::Duration};
 
+// Info: (20261219 - Luphia)
 /// Devnet options.
 #[derive(Debug, clap::Args)]
 pub struct DevnetArgs {
+    // Info: (20261219 - Luphia)
     /// Genesis file.
     #[arg(long, default_value = "genesis/dev.json")]
     pub genesis: PathBuf,
+    // Info: (20261219 - Luphia)
     /// Data directory.
     #[arg(long, default_value = "data/dev")]
     pub datadir: PathBuf,
+    // Info: (20261219 - Luphia)
     /// JSON-RPC listen address.
     #[arg(long, default_value = "127.0.0.1:8545")]
     pub rpc: SocketAddr,
+    // Info: (20261219 - Luphia)
     /// Fee recipient of produced blocks.
     #[arg(long, default_value_t = Address::ZERO)]
     pub coinbase: Address,
+    // Info: (20261219 - Luphia)
     /// Seconds between blocks (defaults to the genesis slot length).
     #[arg(long)]
     pub block_time: Option<u64>,
+    // Info: (20261219 - Luphia)
     /// Serve the block explorer (and the IPFS gateway) on this address, e.g. `127.0.0.1:8080`.
     #[arg(long, value_name = "ADDR")]
     pub explorer: Option<SocketAddr>,
+    // Info: (20261219 - Luphia)
     /// `Certificates` contract for the explorer's evidence certificates (ADR 0016).
     #[arg(long, value_name = "ADDRESS")]
     pub certificates: Option<Address>,
+    // Info: (20261219 - Luphia)
     /// IP-to-country database for the explorer's node map: DB-IP "IP to Country Lite" CSV
     /// (`.csv` or `.csv.gz`, <https://db-ip.com/db/download/ip-to-country-lite>).
     #[arg(long, value_name = "FILE")]
     pub geoip: Option<std::path::PathBuf>,
+    // Info: (20261219 - Luphia)
     /// CAFECA wallet the certificate page pays with.
     #[arg(long, default_value = "https://cafeca.io")]
     pub cafeca_wallet: String,
+    // Info: (20261219 - Luphia)
     /// Disable P2P (no announcements, no followers).
     #[arg(long)]
     pub no_p2p: bool,
+    // Info: (20261219 - Luphia)
     /// P2P options.
     #[command(flatten)]
     pub p2p: P2pArgs,
+    // Info: (20261219 - Luphia)
     /// Borg patch: block hosting for `borgchain_hostBlocks` / `borgchain_getBlocks` (Vinculum objects).
     #[arg(skip)]
     pub host: Option<Arc<dyn borgchain_rpc::BlockHost>>,
@@ -61,6 +75,7 @@ fn now() -> u64 {
         .unwrap_or_default()
 }
 
+// Info: (20261219 - Luphia)
 /// Loads and validates a genesis file.
 pub fn load_genesis(path: &std::path::Path) -> Result<Genesis> {
     let json =
@@ -68,6 +83,7 @@ pub fn load_genesis(path: &std::path::Path) -> Result<Genesis> {
     Ok(Genesis::from_json(&json)?)
 }
 
+// Info: (20261219 - Luphia)
 /// Runs the devnet until Ctrl-C.
 pub async fn run(args: DevnetArgs) -> Result<()> {
     let genesis = load_genesis(&args.genesis)?;
@@ -80,7 +96,7 @@ pub async fn run(args: DevnetArgs) -> Result<()> {
         chain: chain.clone(),
         pool: pool.clone(),
         client_version: crate::CLIENT_VERSION.to_string(),
-        host: args.host.clone(), // Borg patch
+        host: args.host.clone(), // Info: (20261219 - Luphia) Borg patch
         relay: None,
         forwarder: None,
     };
@@ -91,7 +107,7 @@ pub async fn run(args: DevnetArgs) -> Result<()> {
         None
     } else {
         let (net, mut events) = args.p2p.start(&args.datadir, chain.clone(), None).await?;
-        // Transactions forwarded by followers go into the local pool.
+        // Info: (20261219 - Luphia) Transactions forwarded by followers go into the local pool.
         let (chain2, pool2) = (chain.clone(), pool.clone());
         tokio::spawn(async move {
             while let Some(ev) = events.recv().await {
@@ -166,6 +182,7 @@ pub async fn run(args: DevnetArgs) -> Result<()> {
     Ok(())
 }
 
+// Info: (20261219 - Luphia)
 /// Produces one block from the pool.
 pub fn produce(chain: &Chain, pool: &TxPool, coinbase: Address) -> Result<BuiltBlock> {
     let base_fee = chain.next_base_fee()?;

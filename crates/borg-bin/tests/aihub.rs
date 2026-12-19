@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! The drone opens its own AIHub key (`docs/spec/aihub.md`): a stand-in AIHub hands out the
 //! sign-in message, checks the signature the way AIHub does (EIP-191, the signer is the drone's
 //! address) and issues keys; `ensure_key` keeps the key on disk and opens a new one only when
@@ -14,14 +15,14 @@ use std::sync::{Arc, Mutex};
 
 #[derive(Default)]
 struct Hub {
-    /// Keys issued so far; the last one is the valid one unless `revoked`.
+    /// Info: (20261219 - Luphia) Keys issued so far; the last one is the valid one unless `revoked`.
     issued: Vec<String>,
     revoked: bool,
     names: Vec<String>,
     limits: Vec<Value>,
 }
 
-/// Serves `/v1/auth/nonce`, `/v1/auth/keys` and `/v1/key` for `address`. Returns the base URL.
+/// Info: (20261219 - Luphia) Serves `/v1/auth/nonce`, `/v1/auth/keys` and `/v1/key` for `address`. Returns the base URL.
 fn stand_in(address: String, hub: Arc<Mutex<Hub>>) -> String {
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
     let host = l.local_addr().unwrap().to_string();
@@ -102,7 +103,7 @@ fn a_drone_opens_keeps_and_reopens_its_aihub_key() {
     let hub = Arc::new(Mutex::new(Hub::default()));
     let base = stand_in(key.address(), hub.clone());
 
-    // first start: signs in and keeps the key (0600)
+    // Info: (20261219 - Luphia) first start: signs in and keeps the key (0600)
     let (k1, new) = aihub::ensure_key(&base, &key, &path, Some(5)).unwrap();
     assert!(new);
     assert_eq!(k1, "sk-aihub-test-1");
@@ -115,26 +116,26 @@ fn a_drone_opens_keeps_and_reopens_its_aihub_key() {
         assert_eq!(h.limits, vec![json!(5)]);
     }
 
-    // next start: the key on disk still works, no new sign-in
+    // Info: (20261219 - Luphia) next start: the key on disk still works, no new sign-in
     let (k2, new) = aihub::ensure_key(&base, &key, &path, Some(5)).unwrap();
     assert!(!new);
     assert_eq!(k2, k1);
     assert_eq!(hub.lock().unwrap().issued.len(), 1);
 
-    // the key and its balance
+    // Info: (20261219 - Luphia) the key and its balance
     let info = aihub::Client::new(&base).key_info(&k1).unwrap();
     assert_eq!(info.account, key.address());
     assert_eq!(info.balance_usd, Some(95.0));
     assert_eq!(info.limit_usd, Some(5.0));
 
-    // AIHub no longer accepts the key: a new one replaces it
+    // Info: (20261219 - Luphia) AIHub no longer accepts the key: a new one replaces it
     hub.lock().unwrap().revoked = true;
     let (k3, new) = aihub::ensure_key(&base, &key, &path, None).unwrap();
     assert!(new);
     assert_eq!(k3, "sk-aihub-test-2");
     assert_eq!(std::fs::read_to_string(&path).unwrap(), k3);
 
-    // a sign-in message for another address is not signed (the stand-in always answers for the first drone)
+    // Info: (20261219 - Luphia) a sign-in message for another address is not signed (the stand-in always answers for the first drone)
     let other = Key::generate().unwrap();
     let e = aihub::provision(&aihub::Client::new(&base), &other, None).unwrap_err();
     assert!(matches!(e, aihub::AihubError::Message(_)), "{e}");
@@ -148,7 +149,7 @@ fn a_key_on_disk_is_used_when_aihub_cannot_be_reached() {
     let path = dir.join("aihub.key");
     std::fs::write(&path, "sk-aihub-kept\n").unwrap();
     let key = Key::generate().unwrap();
-    // nothing listens on this port
+    // Info: (20261219 - Luphia) nothing listens on this port
     let (k, new) = aihub::ensure_key("http://127.0.0.1:9/v1", &key, &path, None).unwrap();
     assert!(!new);
     assert_eq!(k, "sk-aihub-kept");

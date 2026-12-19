@@ -1,4 +1,4 @@
-//! Kernel 的端對端測試（PLAN §13 M1 驗收項目中不需要真實網路的部分）。
+//! Info: (20261219 - Luphia) Kernel 的端對端測試（PLAN §13 M1 驗收項目中不需要真實網路的部分）。
 
 use borg_chain::{Chain, DirectiveKind, MockChain, Tx, TxKind};
 use borg_events::blob::BlobStore;
@@ -29,7 +29,7 @@ argv0 = ["rm"]
 path_prefix = ["/etc"]
 "#;
 
-/// 依腳本回覆的 Locutus；裁決請求固定回覆 `judge_reply`。
+/// Info: (20261219 - Luphia) 依腳本回覆的 Locutus；裁決請求固定回覆 `judge_reply`。
 #[derive(Clone)]
 struct Script {
     id: String,
@@ -42,9 +42,9 @@ struct Script {
     vision: bool,
     images_seen: Arc<Mutex<usize>>,
     delay: Duration,
-    /// 先失敗幾次（像回覆被截斷時 Strata 回 HTTP 502）
+    /// Info: (20261219 - Luphia) 先失敗幾次（像回覆被截斷時 Strata 回 HTTP 502）
     fail: Arc<Mutex<u32>>,
-    /// 鏈上的營運者地址（前沿檢查的指定）
+    /// Info: (20261219 - Luphia) 鏈上的營運者地址（前沿檢查的指定）
     operator: String,
 }
 
@@ -128,7 +128,7 @@ impl Locutus for Script {
     }
 }
 
-/// 記下 argv、不真正執行的執行世界。
+/// Info: (20261219 - Luphia) 記下 argv、不真正執行的執行世界。
 #[derive(Clone, Default)]
 struct Recorder(Arc<Mutex<Vec<Vec<String>>>>);
 
@@ -146,12 +146,12 @@ impl Executor for Recorder {
     }
 }
 
-/// 測試用的設定：認知循環的前後階段（多出的模型呼叫）預設關閉，由 8 階段的測試另外打開。
+/// Info: (20261219 - Luphia) 測試用的設定：認知循環的前後階段（多出的模型呼叫）預設關閉，由 8 階段的測試另外打開。
 fn test_cfg(drone: &str, r: &std::path::Path) -> KernelConfig {
     let mut c = KernelConfig::new(drone, r);
     c.stages = false;
     c.agenda = false;
-    // 腳本化的理解目的回覆是舊格式（沒有驗證方法）；驗收檢查另有自己的測試
+    // Info: (20261219 - Luphia) 腳本化的理解目的回覆是舊格式（沒有驗證方法）；驗收檢查另有自己的測試
     c.acceptance_checks = false;
     c
 }
@@ -212,9 +212,9 @@ fn chain_with_directive() -> MockChain {
 fn kernel(name: &str, chain: MockChain, locutus: Vec<Script>, exec: Box<dyn Executor>) -> Kernel {
     let r = root(name);
     let mut cfg = test_cfg("drone-1", &r);
-    // 既有測試的腳本只送一次 done；逐項核對另外測（a_first_done_asks_for_an_itemized_check）
+    // Info: (20261219 - Luphia) 既有測試的腳本只送一次 done；逐項核對另外測（a_first_done_asks_for_an_itemized_check）
     cfg.checklist_before_done = false;
-    // 進度評估會多問一次模型；腳本化的測試另外測（a_progress_assessment_turns_into_a_kernel_decision）
+    // Info: (20261219 - Luphia) 進度評估會多問一次模型；腳本化的測試另外測（a_progress_assessment_turns_into_a_kernel_decision）
     cfg.assess_progress = false;
     let mut pool = Pool::new(Box::new(ApproxTokenizer));
     for l in locutus {
@@ -272,9 +272,9 @@ fn a_task_runs_to_completion_and_every_input_is_reconstructible() {
         std::fs::read_to_string(k.workdir(&id).join("hello.txt")).unwrap(),
         "hi"
     );
-    // 每個送進模型的輸入都能從日誌重建
+    // Info: (20261219 - Luphia) 每個送進模型的輸入都能從日誌重建
     assert_eq!(verify_inputs(k.log(), k.blobs()).unwrap(), 3);
-    // 推論有計費；第二步起固定開頭以快取價計費
+    // Info: (20261219 - Luphia) 推論有計費；第二步起固定開頭以快取價計費
     let infers: Vec<(u64, u64)> = k
         .log()
         .events()
@@ -290,7 +290,7 @@ fn a_task_runs_to_completion_and_every_input_is_reconstructible() {
         .collect();
     assert_eq!(infers[0].0, 0);
     assert!(infers[1].0 > 0, "{infers:?}");
-    // 寫檔前有快照、執行有工具結果
+    // Info: (20261219 - Luphia) 寫檔前有快照、執行有工具結果
     assert!(k
         .log()
         .events()
@@ -302,7 +302,7 @@ fn a_task_runs_to_completion_and_every_input_is_reconstructible() {
         .iter()
         .any(|e| matches!(e.body, EventBody::ToolResult { .. })));
 
-    // 重播：每一步的輸入都能由當時之前的日誌重現
+    // Info: (20261219 - Luphia) 重播：每一步的輸入都能由當時之前的日誌重現
     let rep = k.replay(&id, 1).unwrap();
     assert_eq!(rep.steps.len(), 3);
     assert!(rep.steps.iter().all(|s| s.input_reproduced), "{rep:?}");
@@ -310,7 +310,7 @@ fn a_task_runs_to_completion_and_every_input_is_reconstructible() {
     assert_eq!(rep.steps[1].verdicts_now, rep.steps[1].verdicts_recorded);
 }
 
-/// 完成前驗證：寫入之後沒讀出結果就 done，提醒一次；第二次 done 照常接受。讀出過就不提醒。
+/// Info: (20261219 - Luphia) 完成前驗證：寫入之後沒讀出結果就 done，提醒一次；第二次 done 照常接受。讀出過就不提醒。
 #[test]
 fn done_without_checking_the_output_is_questioned_once() {
     let loc = Script::new(
@@ -338,7 +338,7 @@ fn done_without_checking_the_output_is_questioned_once() {
     assert_eq!(obs.len(), 3, "{obs:?}");
     assert!(obs[1].contains(borg_kernel::task::VERIFY_NUDGE), "{obs:?}");
 
-    // 寫入後讀出過：不提醒
+    // Info: (20261219 - Luphia) 寫入後讀出過：不提醒
     let loc = Script::new(
         "loc-w",
         &[
@@ -395,7 +395,7 @@ fn no_platform_directive_means_standstill() {
             .any(|e| matches!(e.body, EventBody::Heartbeat)),
         "heartbeat stops"
     );
-    // 平台發布指令後自動恢復
+    // Info: (20261219 - Luphia) 平台發布指令後自動恢復
     k.chain_mut()
         .submit(
             Tx {
@@ -414,7 +414,7 @@ fn no_platform_directive_means_standstill() {
     k.heartbeat(4).unwrap();
     assert_eq!(k.status().state, "running");
     assert!(k.create_task(5, "x", "owner", None, None).is_ok());
-    // 撤銷：再次停擺，任務不再前進
+    // Info: (20261219 - Luphia) 撤銷：再次停擺，任務不再前進
     k.chain_mut()
         .submit(
             Tx {
@@ -499,10 +499,10 @@ fn high_risk_actions_need_two_other_locutus_and_defer_without_them() {
     assert_eq!(*jb.lock().unwrap() + *jc.lock().unwrap(), 2);
     assert_eq!(*jb.lock().unwrap(), 1, "two different judges");
     assert_eq!(rec.0.lock().unwrap().len(), 1);
-    // 裁決請求同樣可以從日誌重建
+    // Info: (20261219 - Luphia) 裁決請求同樣可以從日誌重建
     assert_eq!(verify_inputs(k.log(), k.blobs()).unwrap(), 3);
 
-    // 只剩產生動作的 Locutus 與離線模型：延後
+    // Info: (20261219 - Luphia) 只剩產生動作的 Locutus 與離線模型：延後
     let rec2 = Recorder::default();
     let producer = Script::new(
         "loc-a",
@@ -553,7 +553,7 @@ fn secrets_never_reach_locutus() {
     let sent = seen.lock().unwrap().join("\n");
     assert!(!sent.contains("sk-live-THISISSECRET"));
     assert!(sent.contains("[secret:deploy_key]"));
-    // 日誌記的也是遮蔽後實際送出的內容
+    // Info: (20261219 - Luphia) 日誌記的也是遮蔽後實際送出的內容
     assert_eq!(verify_inputs(k.log(), k.blobs()).unwrap(), 1);
 }
 
@@ -611,7 +611,7 @@ fn step_limit_and_self_check_signals() {
         .unwrap();
     let r = k.run_task(|| 2, &id).unwrap();
     assert_eq!(r, StepResult::Finished(TaskOutcome::StepsExhausted));
-    // 同一個動作、同一個錯誤重複 3 次 → 自檢訊號
+    // Info: (20261219 - Luphia) 同一個動作、同一個錯誤重複 3 次 → 自檢訊號
     let sigs: Vec<String> = k
         .log()
         .events()
@@ -703,7 +703,7 @@ fn daemon_runs_tasks_and_serves_events_from_disk() {
     let h = borg_kernel::daemon::spawn(k, Duration::from_millis(200), events.clone());
     let id = h.create_task("say hi", "owner", None, None).unwrap();
     let mut done = false;
-    // 最多等 10 秒（整組測試平行跑、機器忙時 2 秒不夠）
+    // Info: (20261219 - Luphia) 最多等 10 秒（整組測試平行跑、機器忙時 2 秒不夠）
     for _ in 0..500 {
         if h.task(&id).and_then(|v| v.outcome).is_some() {
             done = true;
@@ -718,12 +718,12 @@ fn daemon_runs_tasks_and_serves_events_from_disk() {
     let rep = h.replay(&id, 1).unwrap();
     assert!(rep.first_divergence.is_none());
     h.shutdown();
-    // 重新開啟：日誌完整、雜湊鏈有效
+    // Info: (20261219 - Luphia) 重新開啟：日誌完整、雜湊鏈有效
     let log = EventLog::open(&events).unwrap();
     assert!(log.len() > 5);
 }
 
-/// 送出交易後、寫入結果前當機的鏈：第一次送出成功後就「當機」。
+/// Info: (20261219 - Luphia) 送出交易後、寫入結果前當機的鏈：第一次送出成功後就「當機」。
 struct CrashAfterSubmit {
     inner: MockChain,
     crash: bool,
@@ -789,7 +789,7 @@ fn a_transaction_sent_before_a_crash_executes_exactly_once_after_resume() {
         amount: 5 * NANITE,
     };
 
-    // 第一次：送出交易後當機（意圖已落盤，結果沒有）
+    // Info: (20261219 - Luphia) 第一次：送出交易後當機（意圖已落盤，結果沒有）
     {
         let mut log = EventLog::open(&path).unwrap();
         let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -814,7 +814,7 @@ fn a_transaction_sent_before_a_crash_executes_exactly_once_after_resume() {
     }
     assert_eq!(chain.inner.account("drone-1").unwrap().balance, 95 * NANITE);
 
-    // 重新啟動：從磁碟讀回日誌，續跑以同一個冪等鍵重送
+    // Info: (20261219 - Luphia) 重新啟動：從磁碟讀回日誌，續跑以同一個冪等鍵重送
     chain.crash = false;
     let mut log = EventLog::open(&path).unwrap();
     assert_eq!(log.pending_intents().len(), 1);
@@ -835,13 +835,13 @@ fn a_transaction_sent_before_a_crash_executes_exactly_once_after_resume() {
         }
         r => panic!("{r:?}"),
     }
-    // 交易只執行一次
+    // Info: (20261219 - Luphia) 交易只執行一次
     assert_eq!(chain.inner.account("drone-1").unwrap().balance, 95 * NANITE);
     assert_eq!(chain.inner.account("bob").unwrap().balance, 5 * NANITE);
     assert!(log.pending_intents().is_empty());
 }
 
-/// think 是規劃：不計入步數預算；連續 think 兩次之後，第三次被拒絕並計入。
+/// Info: (20261219 - Luphia) think 是規劃：不計入步數預算；連續 think 兩次之後，第三次被拒絕並計入。
 #[test]
 fn thinking_does_not_use_up_the_step_budget() {
     let think = r#"{"action":"think","text":"plan"}"#;
@@ -862,7 +862,7 @@ fn thinking_does_not_use_up_the_step_budget() {
         vec![loc],
         Box::new(LocalExecutor),
     );
-    // 3 個行動步（run、run、done），加上 3 次 think 共 6 步，預算 3 就夠
+    // Info: (20261219 - Luphia) 3 個行動步（run、run、done），加上 3 次 think 共 6 步，預算 3 就夠
     let id = k
         .create_task(10, "echo twice", "owner", Some(3), None)
         .unwrap();
@@ -872,7 +872,7 @@ fn thinking_does_not_use_up_the_step_budget() {
     );
     assert_eq!(observations(&k, &id).len(), 6);
 
-    // 連續 think：第三次被拒絕（計入預算）；只 think 的模型最後步數用盡
+    // Info: (20261219 - Luphia) 連續 think：第三次被拒絕（計入預算）；只 think 的模型最後步數用盡
     let loc = Script::new("loc-tt", &[think; 12]);
     let mut k = kernel(
         "think-loop",
@@ -889,7 +889,7 @@ fn thinking_does_not_use_up_the_step_budget() {
     );
     let obs = observations(&k, &id);
     assert!(obs[2].contains("連續 think"), "{obs:?}");
-    // think, think, 拒絕, think, think, 拒絕 → 總步數到上限的兩倍（6）
+    // Info: (20261219 - Luphia) think, think, 拒絕, think, think, 拒絕 → 總步數到上限的兩倍（6）
     assert_eq!(obs.len(), 6, "{obs:?}");
 }
 
@@ -905,7 +905,7 @@ fn self_check_signals(k: &Kernel, id: &str) -> Vec<String> {
         .collect()
 }
 
-/// 還沒有 playbook 子目標時，每一步都得到新結果的任務不算停滯；一直得到同樣結果才算。
+/// Info: (20261219 - Luphia) 還沒有 playbook 子目標時，每一步都得到新結果的任務不算停滯；一直得到同樣結果才算。
 #[test]
 fn steady_progress_is_not_reported_as_stalled() {
     let echoes: Vec<String> = (0..10)
@@ -926,7 +926,7 @@ fn steady_progress_is_not_reported_as_stalled() {
     let sigs = self_check_signals(&k, &id);
     assert!(!sigs.iter().any(|s| s.contains("stalled")), "{sigs:?}");
 
-    // 同一個讀取重複 9 次：沒有新結果 → 停滯（也是重複動作）
+    // Info: (20261219 - Luphia) 同一個讀取重複 9 次：沒有新結果 → 停滯（也是重複動作）
     let cat = r#"{"action":"run","argv":["echo","same"]}"#;
     let mut k = kernel(
         "no-progress",
@@ -949,7 +949,7 @@ fn kernel_with_reviewer(name: &str, actor: Script, reviewer: Script) -> Kernel {
     pool.add_judge(Box::new(reviewer));
     let mut cfg = test_cfg("drone-1", &r);
     cfg.checklist_before_done = false;
-    // 進度評估會多問一次模型；腳本化的測試另外測（a_progress_assessment_turns_into_a_kernel_decision）
+    // Info: (20261219 - Luphia) 進度評估會多問一次模型；腳本化的測試另外測（a_progress_assessment_turns_into_a_kernel_decision）
     cfg.assess_progress = false;
     let mut k = Kernel::with_parts(
         cfg,
@@ -963,7 +963,7 @@ fn kernel_with_reviewer(name: &str, actor: Script, reviewer: Script) -> Kernel {
     k
 }
 
-/// 完成時的獨立審查：另一個 Locutus 認為沒完成就退回（附理由），修正後再審一次通過。
+/// Info: (20261219 - Luphia) 完成時的獨立審查：另一個 Locutus 認為沒完成就退回（附理由），修正後再審一次通過。
 #[test]
 fn done_is_reviewed_by_another_locutus() {
     let actor = Script::new(
@@ -1006,17 +1006,17 @@ fn done_is_reviewed_by_another_locutus() {
         "{obs:?}"
     );
     assert!(obs[2].contains("少了 code/ 目錄"), "{obs:?}");
-    // 審查者看到任務要求、實際讀出的內容與宣告的摘要
+    // Info: (20261219 - Luphia) 審查者看到任務要求、實際讀出的內容與宣告的摘要
     let first = seen.lock().unwrap()[0].clone();
     assert!(
         first.contains("例如 code/x.py:3")
             && first.contains("b.py:1")
             && first.contains("marks.txt 正確")
     );
-    // 審查的請求不算在步驟裡，步驟的輸入仍都能重建
+    // Info: (20261219 - Luphia) 審查的請求不算在步驟裡，步驟的輸入仍都能重建
     assert_eq!(verify_inputs(k.log(), k.blobs()).unwrap(), 6 + 2);
 
-    // 退回兩次之後，第三次 done 照常接受（不再審查）
+    // Info: (20261219 - Luphia) 退回兩次之後，第三次 done 照常接受（不再審查）
     let actor = Script::new(
         "loc-actor",
         &[
@@ -1038,7 +1038,7 @@ fn done_is_reviewed_by_another_locutus() {
     assert_eq!(seen.lock().unwrap().len(), 2);
 }
 
-/// 審查者看得到全部行動：較早的寫入（多檔修改的第一個檔案）不會落在視窗外。
+/// Info: (20261219 - Luphia) 審查者看得到全部行動：較早的寫入（多檔修改的第一個檔案）不會落在視窗外。
 #[test]
 fn the_reviewer_sees_early_writes_of_a_long_task() {
     let mut script = vec![
@@ -1062,7 +1062,7 @@ fn the_reviewer_sees_early_writes_of_a_long_task() {
     assert!(prompt.contains("step 7"));
 }
 
-// ---------- M2：指令的簽章、來源與生效（PLAN §10.5） ----------
+// Info: (20261219 - Luphia) ---------- M2：指令的簽章、來源與生效（PLAN §10.5） ----------
 
 use borg_directive::sig;
 
@@ -1116,7 +1116,7 @@ fn platform_text(version: u32, extra: &str) -> String {
     format!("[meta]\nkind = \"platform\"\nversion = {version}\n{extra}")
 }
 
-/// 沒有簽章、別的金鑰簽的、簽完被竄改的平台指令都無法運行。
+/// Info: (20261219 - Luphia) 沒有簽章、別的金鑰簽的、簽完被竄改的平台指令都無法運行。
 #[test]
 fn only_validly_signed_platform_directives_run() {
     let other = sig::key_from_hex(&"07".repeat(32)).unwrap();
@@ -1170,7 +1170,7 @@ fn only_validly_signed_platform_directives_run() {
     }
 }
 
-/// 連不上鏈節點時：已同步過的 drone 依已同步的指令繼續運行；從沒同步過的停擺。
+/// Info: (20261219 - Luphia) 連不上鏈節點時：已同步過的 drone 依已同步的指令繼續運行；從沒同步過的停擺。
 #[test]
 fn an_unreachable_chain_keeps_the_synced_directive() {
     struct Flaky {
@@ -1225,11 +1225,11 @@ fn an_unreachable_chain_keeps_the_synced_directive() {
         pool,
         Box::new(LocalExecutor),
     );
-    // 還沒同步過就斷線：停擺
+    // Info: (20261219 - Luphia) 還沒同步過就斷線：停擺
     *down.lock().unwrap() = true;
     k.heartbeat(1).unwrap();
     assert_eq!(k.status().state, "standstill");
-    // 同步之後斷線：照常運行，任務做得完
+    // Info: (20261219 - Luphia) 同步之後斷線：照常運行，任務做得完
     *down.lock().unwrap() = false;
     k.heartbeat(2).unwrap();
     *down.lock().unwrap() = true;
@@ -1244,7 +1244,7 @@ fn an_unreachable_chain_keeps_the_synced_directive() {
     )));
 }
 
-/// 新版本在區塊確認後的下一個動作就生效：任務進行中平台加上 forbid，下一步就被擋。
+/// Info: (20261219 - Luphia) 新版本在區塊確認後的下一個動作就生效：任務進行中平台加上 forbid，下一步就被擋。
 #[test]
 fn a_new_directive_version_applies_to_the_next_action() {
     let loc = Script::new(
@@ -1281,11 +1281,11 @@ fn a_new_directive_version_applies_to_the_next_action() {
     let obs = observations(&k, &id);
     assert!(obs[1].contains("P-2"), "{obs:?}");
     assert_eq!(k.status().platform_directive, Some(2));
-    // 只有第一個 echo 真的執行過
+    // Info: (20261219 - Luphia) 只有第一個 echo 真的執行過
     assert_eq!(rec.0.lock().unwrap().len(), 1);
 }
 
-/// 主人指令只在簽署者是帳戶登錄上的現任主人時生效；改派後舊主人的指令作廢、主人角色換人。
+/// Info: (20261219 - Luphia) 主人指令只在簽署者是帳戶登錄上的現任主人時生效；改派後舊主人的指令作廢、主人角色換人。
 #[test]
 fn owner_directives_follow_the_current_owner() {
     let drone = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8";
@@ -1320,7 +1320,7 @@ fn owner_directives_follow_the_current_owner() {
     let owner_body = |v: u32| {
         format!("[meta]\nkind = \"owner\"\nversion = {v}\n\n[[article]]\nid = \"O-1\"\neffect = \"forbid\"\ntext = \"不要用 curl。\"\nargv0 = [\"curl\"]\n")
     };
-    // bob 簽的（不是現任主人）寫不進合約；即使寫進去（合約被攻破）Kernel 也不接受：先放 alice 簽的
+    // Info: (20261219 - Luphia) bob 簽的（不是現任主人）寫不進合約；即使寫進去（合約被攻破）Kernel 也不接受：先放 alice 簽的
     let signed = |k, v| {
         sig::sign(
             &owner_body(v),
@@ -1355,7 +1355,7 @@ fn owner_directives_follow_the_current_owner() {
     assert_eq!(k.status().owner_directive, Some(1));
     assert_eq!(k.status().owner.as_deref(), Some(alice_addr.as_str()));
 
-    // 改派給 bob：alice 的主人指令作廢、主人角色換成 bob
+    // Info: (20261219 - Luphia) 改派給 bob：alice 的主人指令作廢、主人角色換成 bob
     assert!(
         k.chain_mut()
             .submit(
@@ -1377,7 +1377,7 @@ fn owner_directives_follow_the_current_owner() {
     k.heartbeat(3).unwrap();
     assert_eq!(k.status().owner_directive, None);
     assert_eq!(k.status().owner.as_deref(), Some(bob_addr.as_str()));
-    // bob 以自己的金鑰發布：生效；用 alice 的簽章冒用 bob 的位置：無效
+    // Info: (20261219 - Luphia) bob 以自己的金鑰發布：生效；用 alice 的簽章冒用 bob 的位置：無效
     assert!(publish(
         k.chain_mut(),
         &bob_addr,
@@ -1405,11 +1405,11 @@ fn owner_directives_follow_the_current_owner() {
     ));
     k.heartbeat(5).unwrap();
     assert_eq!(k.status().owner_directive, Some(3));
-    // 平台指令照常有效
+    // Info: (20261219 - Luphia) 平台指令照常有效
     assert_eq!(k.status().state, "running");
 }
 
-/// `fs.allow` 的授權只給目錄；與 state/ 重疊、根目錄與無法對應的樣式一律不給。
+/// Info: (20261219 - Luphia) `fs.allow` 的授權只給目錄；與 state/ 重疊、根目錄與無法對應的樣式一律不給。
 #[test]
 fn fs_allow_grants_become_sandbox_paths_but_never_state() {
     use borg_directive::check::FsGrant;
@@ -1435,7 +1435,7 @@ fn fs_allow_grants_become_sandbox_paths_but_never_state() {
     assert_eq!(rw, vec![PathBuf::from("/srv/out")]);
 }
 
-/// 寫入 state/ 不經指令與裁決者直接拒絕，`..` 繞路也一樣。
+/// Info: (20261219 - Luphia) 寫入 state/ 不經指令與裁決者直接拒絕，`..` 繞路也一樣。
 #[test]
 fn writes_into_state_are_refused_before_any_judge() {
     let r = root("state-guard");
@@ -1476,7 +1476,7 @@ fn writes_into_state_are_refused_before_any_judge() {
     assert_eq!(*judged.lock().unwrap(), 0);
 }
 
-/// 刪除沒有快照的資料：沒有唯讀預覽就被拒（不呼叫模型）；預覽過才交給裁決者。
+/// Info: (20261219 - Luphia) 刪除沒有快照的資料：沒有唯讀預覽就被拒（不呼叫模型）；預覽過才交給裁決者。
 #[test]
 fn deletes_without_a_read_only_preview_are_refused() {
     let rec = Recorder::default();
@@ -1490,7 +1490,7 @@ fn deletes_without_a_read_only_preview_are_refused() {
             r#"{"action":"done","summary":"cleaned"}"#,
         ],
     );
-    // 裁決在另一個 Locutus（刪除沒有快照的資料是一般風險，一個就夠）
+    // Info: (20261219 - Luphia) 裁決在另一個 Locutus（刪除沒有快照的資料是一般風險，一個就夠）
     let judge = Script::new("loc-b", &[]);
     let judged = judge.judged.clone();
     let mut pool = Pool::new(Box::new(ApproxTokenizer));
@@ -1512,16 +1512,16 @@ fn deletes_without_a_read_only_preview_are_refused() {
     k.run_task(|| 2, &id).unwrap();
     let obs = observations(&k, &id);
     let needs = borg_kernel::task::DELETE_NEEDS_PREVIEW;
-    // 直接刪、以及預覽和刪除寫在同一行：都被拒
+    // Info: (20261219 - Luphia) 直接刪、以及預覽和刪除寫在同一行：都被拒
     assert!(obs[0].contains(needs) && obs[1].contains(needs), "{obs:?}");
-    // 預覽之後：刪除交給裁決者（不是預覽檢查擋下）
+    // Info: (20261219 - Luphia) 預覽之後：刪除交給裁決者（不是預覽檢查擋下）
     assert!(!obs[3].contains(needs), "{obs:?}");
     let runs = rec.0.lock().unwrap().clone();
     assert_eq!(runs[0], vec!["ls", "-la", "/var/tmp/borg-old"]);
     assert!(*judged.lock().unwrap() >= 1);
 }
 
-/// 斷網時錨定排隊：送不出去不讓心跳失敗，連線後下一次心跳補送。
+/// Info: (20261219 - Luphia) 斷網時錨定排隊：送不出去不讓心跳失敗，連線後下一次心跳補送。
 #[test]
 fn anchors_queue_while_offline() {
     struct Offline {
@@ -1575,10 +1575,10 @@ fn anchors_queue_while_offline() {
             .count()
     };
     k.heartbeat(1).unwrap();
-    k.heartbeat(2).unwrap(); // 該錨定，但送不出去
+    k.heartbeat(2).unwrap(); // Info: (20261219 - Luphia) 該錨定，但送不出去
     assert_eq!(anchors(&k), 0);
     *down.lock().unwrap() = false;
-    k.heartbeat(3).unwrap(); // 不是錨定週期，但補送排隊的那一次
+    k.heartbeat(3).unwrap(); // Info: (20261219 - Luphia) 不是錨定週期，但補送排隊的那一次
     assert_eq!(anchors(&k), 1);
     assert!(k
         .chain_mut()
@@ -1588,7 +1588,7 @@ fn anchors_queue_while_offline() {
         .is_some());
 }
 
-/// 裁決者只看到指令、任務要求的摘要與動作本身：看不到先前的工具結果。
+/// Info: (20261219 - Luphia) 裁決者只看到指令、任務要求的摘要與動作本身：看不到先前的工具結果。
 #[test]
 fn judges_never_see_tool_results() {
     let loc = Script::new(
@@ -1606,7 +1606,7 @@ fn judges_never_see_tool_results() {
     pool.add(Box::new(loc), None);
     pool.add(Box::new(judge), None);
     let r = root("judge-isolation");
-    // 平台指令 P-J：ssh 一律交給裁決者
+    // Info: (20261219 - Luphia) 平台指令 P-J：ssh 一律交給裁決者
     let mut c = bare_chain();
     assert!(publish(
         &mut c,
@@ -1637,7 +1637,7 @@ fn judges_never_see_tool_results() {
     assert!(!prompts.contains("TOOL-OUTPUT-7f3a"), "{prompts}");
 }
 
-/// 接受過序號 2 的輪替金鑰之後，重啟的 Kernel 也不接受序號 1 的舊金鑰。
+/// Info: (20261219 - Luphia) 接受過序號 2 的輪替金鑰之後，重啟的 Kernel 也不接受序號 1 的舊金鑰。
 #[test]
 fn accepted_rotation_serials_survive_a_restart() {
     let root_key = sig::key_from_hex(sig::dev::PLATFORM_KEY).unwrap();
@@ -1683,7 +1683,7 @@ fn accepted_rotation_serials_survive_a_restart() {
         signed(&k2, 2, 1)
     ));
     assert_eq!(open(c).status().state, "running");
-    // 重啟後（新的 Kernel，同一個 state/）：序號 1 的金鑰簽的指令被拒
+    // Info: (20261219 - Luphia) 重啟後（新的 Kernel，同一個 state/）：序號 1 的金鑰簽的指令被拒
     let mut c = bare_chain();
     assert!(publish(
         &mut c,
@@ -1702,10 +1702,10 @@ fn accepted_rotation_serials_survive_a_restart() {
         .contains("older than the accepted serial 2"));
 }
 
-/// `look`：圖片只送支援視覺的 Locutus，判讀結果成為觀察；沒有視覺 Locutus 時記為「未檢查」（不改用離線模型）。
+/// Info: (20261219 - Luphia) `look`：圖片只送支援視覺的 Locutus，判讀結果成為觀察；沒有視覺 Locutus 時記為「未檢查」（不改用離線模型）。
 #[test]
 fn look_sends_images_to_a_vision_locutus_only() {
-    // 1×1 的 PNG
+    // Info: (20261219 - Luphia) 1×1 的 PNG
     const PNG: &[u8] = &[
         0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D, 0x49, 0x48, 0x44, 0x52, 0,
         0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 0x1F, 0x15, 0xC4, 0x89, 0, 0, 0, 0x0A, 0x49, 0x44,
@@ -1756,7 +1756,7 @@ fn look_sends_images_to_a_vision_locutus_only() {
     assert_eq!((actor_imgs, eye_imgs), (0, 1));
     assert!(obs[1].contains("只能看工作目錄內"), "{obs:?}");
     assert!(obs[2].contains("png、jpg、webp、gif"), "{obs:?}");
-    // 沒有視覺 Locutus：記為未檢查，行動用的 Locutus 不會收到圖片
+    // Info: (20261219 - Luphia) 沒有視覺 Locutus：記為未檢查，行動用的 Locutus 不會收到圖片
     let (obs, actor_imgs, _, _) = run("look-blind", false);
     assert!(
         obs[0].contains(borg_kernel::task::LOOK_UNAVAILABLE) && obs[0].contains("未檢查"),
@@ -1765,6 +1765,7 @@ fn look_sends_images_to_a_vision_locutus_only() {
     assert_eq!(actor_imgs, 0);
 }
 
+/// Info: (20261219 - Luphia)
 /// look 的審核者：`eyes` 依序是各視覺 Locutus 的回覆，`reviewers` 是 `look_reviewers`。
 /// 回傳（觀察, 每個視覺 Locutus 收到的請求）。
 fn run_look(name: &str, eyes: &[&str], reviewers: usize) -> (Vec<String>, Vec<Vec<String>>) {
@@ -1813,18 +1814,18 @@ fn run_look_with(
     std::fs::create_dir_all(k.workdir(&id)).unwrap();
     std::fs::write(k.workdir(&id).join("chart.png"), PNG).unwrap();
     k.run_task(|| 2, &id).unwrap();
-    // 沒有送出的請求不會留在日誌裡，每個請求都能由日誌重建
+    // Info: (20261219 - Luphia) 沒有送出的請求不會留在日誌裡，每個請求都能由日誌重建
     verify_inputs(k.log(), k.blobs()).unwrap();
     let seen = seen.iter().map(|s| s.lock().unwrap().clone()).collect();
     (observations(&k, &id), seen)
 }
 
-/// 主人決定（2026-11-03）：每次 look 同時問兩個視覺 Locutus，任一個說有問題就算有問題。
+/// Info: (20261219 - Luphia) 主人決定（2026-11-03）：每次 look 同時問兩個視覺 Locutus，任一個說有問題就算有問題。
 #[test]
 fn look_asks_two_vision_locutus_and_any_problem_counts() {
     const PASS: &str = "觀察：Y 軸 0–800\n問題：無\n結論：通過";
     const BAD: &str = "觀察：Y 軸刻度 0–800，沒有單位\n問題：第 1 張數值沒有單位\n結論：有問題";
-    // 一個通過、一個有問題 → 有問題，並指出是誰
+    // Info: (20261219 - Luphia) 一個通過、一個有問題 → 有問題，並指出是誰
     let (obs, seen) = run_look("look-two-bad", &[PASS, BAD], 2);
     assert!(
         obs[0].contains("（look，1 張，loc-eye1）")
@@ -1834,23 +1835,23 @@ fn look_asks_two_vision_locutus_and_any_problem_counts() {
     );
     assert_eq!(borg_kernel::look_verdict(&obs[0]), Some("有問題"));
     assert_eq!((seen[0].len(), seen[1].len()), (1, 1));
-    // 第二位是獨立判斷：看不到第一位的答案
+    // Info: (20261219 - Luphia) 第二位是獨立判斷：看不到第一位的答案
     assert!(seen[1][0].contains("第 2 位視覺審核者") && !seen[1][0].contains("Y 軸 0–800"));
     assert!(!seen[0][0].contains("第 2 位"));
-    // 兩個都通過 → 通過
+    // Info: (20261219 - Luphia) 兩個都通過 → 通過
     let (obs, _) = run_look("look-two-ok", &[PASS, PASS], 2);
     assert!(
         obs[0].ends_with("結論：通過（loc-eye1、loc-eye2 都沒有指出問題）"),
         "{obs:?}"
     );
-    // 第一個有問題、第二個通過 → 仍然有問題
+    // Info: (20261219 - Luphia) 第一個有問題、第二個通過 → 仍然有問題
     let (obs, _) = run_look("look-two-first-bad", &[BAD, PASS], 2);
     assert_eq!(
         borg_kernel::look_verdict(&obs[0]),
         Some("有問題"),
         "{obs:?}"
     );
-    // 只有一個視覺 Locutus：照原樣回報，不加綜合
+    // Info: (20261219 - Luphia) 只有一個視覺 Locutus：照原樣回報，不加綜合
     let (obs, seen) = run_look("look-one", &[PASS], 2);
     assert!(
         obs[0].ends_with("結論：通過") && !obs[0].contains("綜合"),
@@ -1859,7 +1860,7 @@ fn look_asks_two_vision_locutus_and_any_problem_counts() {
     assert_eq!(seen[0].len(), 1);
 }
 
-/// 兩位審核者同時送出：總時間約等於最慢的一位，不是相加。
+/// Info: (20261219 - Luphia) 兩位審核者同時送出：總時間約等於最慢的一位，不是相加。
 #[test]
 fn look_reviewers_run_in_parallel() {
     const PASS: &str = "結論：通過";
@@ -1876,7 +1877,7 @@ fn look_reviewers_run_in_parallel() {
     assert_eq!(borg_kernel::look_verdict(&obs[0]), Some("通過"));
 }
 
-/// 並行的一位斷線：改問下一個視覺 Locutus，仍然湊滿兩位；日誌可以重建。
+/// Info: (20261219 - Luphia) 並行的一位斷線：改問下一個視覺 Locutus，仍然湊滿兩位；日誌可以重建。
 #[test]
 fn a_reviewer_that_is_down_is_replaced_by_the_next() {
     const PASS: &str = "結論：通過";
@@ -1891,11 +1892,11 @@ fn a_reviewer_that_is_down_is_replaced_by_the_next() {
         "{obs:?}"
     );
     assert_eq!(borg_kernel::look_verdict(&obs[0]), Some("有問題"));
-    // eye1 收到請求但斷線；eye3 是第 3 位（編號不和失敗的那一位重複）
+    // Info: (20261219 - Luphia) eye1 收到請求但斷線；eye3 是第 3 位（編號不和失敗的那一位重複）
     assert!(seen[2][0].contains("第 3 位視覺審核者"), "{:?}", seen[2]);
 }
 
-/// 兩位都「無法判斷」時再問第三位；只問一位（`look_reviewers = 1`）時，「無法判斷」改問下一位。
+/// Info: (20261219 - Luphia) 兩位都「無法判斷」時再問第三位；只問一位（`look_reviewers = 1`）時，「無法判斷」改問下一位。
 #[test]
 fn look_asks_one_more_when_every_reviewer_cannot_tell() {
     const UNSURE: &str = "觀察：太模糊\n問題：無\n結論：無法判斷";
@@ -1908,13 +1909,13 @@ fn look_asks_one_more_when_every_reviewer_cannot_tell() {
     );
     assert_eq!(seen.iter().map(Vec::len).collect::<Vec<_>>(), vec![1, 1, 1]);
     assert!(seen[2][0].contains("loc-eye1、loc-eye2）對這些圖片回答「無法判斷」"));
-    // 沒有第三位：綜合為無法判斷
+    // Info: (20261219 - Luphia) 沒有第三位：綜合為無法判斷
     let (obs, _) = run_look("look-unsure-2", &[UNSURE, UNSURE], 2);
     assert!(
         obs[0].ends_with("結論：無法判斷（審核者都無法判斷）"),
         "{obs:?}"
     );
-    // 只問一位
+    // Info: (20261219 - Luphia) 只問一位
     let (obs, seen) = run_look("look-single", &[UNSURE, BAD], 1);
     assert_eq!(
         borg_kernel::look_verdict(&obs[0]),
@@ -1922,7 +1923,7 @@ fn look_asks_one_more_when_every_reviewer_cannot_tell() {
         "{obs:?}"
     );
     assert!(seen[1][0].contains("loc-eye1）對這些圖片回答「無法判斷」"));
-    // 只問一位、回答通過：不再問別人
+    // Info: (20261219 - Luphia) 只問一位、回答通過：不再問別人
     let (_, seen) = run_look("look-single-ok", &["結論：通過", BAD], 1);
     assert_eq!((seen[0].len(), seen[1].len()), (1, 0));
 }
@@ -1932,7 +1933,7 @@ fn look_verdict_reads_the_last_conclusion() {
     use borg_kernel::look_verdict;
     assert_eq!(look_verdict("觀察：…\n問題：無\n結論：通過"), Some("通過"));
     assert_eq!(look_verdict("結論: **有問題**"), Some("有問題"));
-    // 觀察裡提到「結論」不算，取最後一個
+    // Info: (20261219 - Luphia) 觀察裡提到「結論」不算，取最後一個
     assert_eq!(
         look_verdict("觀察：圖說寫「結論：通過」\n結論：無法判斷"),
         Some("無法判斷")
@@ -1940,7 +1941,7 @@ fn look_verdict_reads_the_last_conclusion() {
     assert_eq!(look_verdict("看起來不錯"), None);
 }
 
-/// 完成前逐項核對（M4）：產生過檔案的任務第一次 done 時要求逐項驗證；驗證後的 done 才接受。沒有產生檔案的任務不問。
+/// Info: (20261219 - Luphia) 完成前逐項核對（M4）：產生過檔案的任務第一次 done 時要求逐項驗證；驗證後的 done 才接受。沒有產生檔案的任務不問。
 #[test]
 fn a_first_done_asks_for_an_itemized_check() {
     let loc = Script::new(
@@ -1982,7 +1983,7 @@ fn a_first_done_asks_for_an_itemized_check() {
         1
     );
 
-    // 只讀不寫的任務：不問
+    // Info: (20261219 - Luphia) 只讀不寫的任務：不問
     let loc = Script::new(
         "loc-r",
         &[
@@ -2009,7 +2010,7 @@ fn a_first_done_asks_for_an_itemized_check() {
     assert_eq!(observations(&k, &id).len(), 2);
 }
 
-/// 推論失敗（例如回覆太長被截斷、Strata 回 502）：立刻重試，輸入多一行「縮短回覆」；連續三次才等待 Locutus。
+/// Info: (20261219 - Luphia) 推論失敗（例如回覆太長被截斷、Strata 回 502）：立刻重試，輸入多一行「縮短回覆」；連續三次才等待 Locutus。
 #[test]
 fn a_failed_reply_is_retried_with_a_shorter_reply_hint() {
     let loc = Script::new("loc-t", &[r#"{"action":"done","summary":"ok"}"#]);
@@ -2049,7 +2050,7 @@ fn a_failed_reply_is_retried_with_a_shorter_reply_hint() {
     );
 }
 
-/// M3：recall 走 borg-memory 的索引；指令輸出符合某頁的 triggers（例如錯誤碼）時，那一頁出現在觀察裡，同一個任務只提一次。
+/// Info: (20261219 - Luphia) M3：recall 走 borg-memory 的索引；指令輸出符合某頁的 triggers（例如錯誤碼）時，那一頁出現在觀察裡，同一個任務只提一次。
 #[test]
 fn recall_uses_the_index_and_triggers_point_to_the_right_page() {
     let loc = Script::new(
@@ -2087,7 +2088,7 @@ fn recall_uses_the_index_and_triggers_point_to_the_right_page() {
     assert!(!obs[2].contains("相關頁面："), "once per task: {obs:?}");
 }
 
-/// 臺灣用語檢查：寫進檔案的中文有中國大陸用語時，觀察附上臺灣用法的提醒。
+/// Info: (20261219 - Luphia) 臺灣用語檢查：寫進檔案的中文有中國大陸用語時，觀察附上臺灣用法的提醒。
 #[test]
 fn written_mainland_terms_get_a_taiwan_hint() {
     let loc = Script::new(
@@ -2116,7 +2117,7 @@ fn written_mainland_terms_get_a_taiwan_hint() {
     assert!(!obs[1].contains("臺灣用語"), "{obs:?}");
 }
 
-/// 任務開始時附上相關的知識頁：任務提到統一編號，模型的輸入就有「統一編號檢查碼」那一頁；無關的任務沒有。
+/// Info: (20261219 - Luphia) 任務開始時附上相關的知識頁：任務提到統一編號，模型的輸入就有「統一編號檢查碼」那一頁；無關的任務沒有。
 #[test]
 fn relevant_knowledge_is_in_the_input() {
     let loc = Script::new("loc-k", &[r#"{"action":"done","summary":"ok"}"#]);
@@ -2171,7 +2172,7 @@ fn relevant_knowledge_is_in_the_input() {
     assert!(!seen.lock().unwrap()[0].contains("能被 5 整除"));
 }
 
-/// 測試用的 `tool`：只做 Kernel 用到的 `test` 與執行已存入的工具（真正的指令在 borg-tools，有自己的測試）。
+/// Info: (20261219 - Luphia) 測試用的 `tool`：只做 Kernel 用到的 `test` 與執行已存入的工具（真正的指令在 borg-tools，有自己的測試）。
 const TOOL_STUB: &str = r#"#!/bin/sh
 if [ "$1" = test ]; then
   chmod +x "$2/run"; p=0; f=0
@@ -2206,7 +2207,7 @@ fn a_drone_saves_a_tool_only_after_its_self_test_passes() {
             &step(
                 serde_json::json!({"action":"write","path":"count-lines/run","content":"#!/bin/sh\nwc -l < \"$1\" | tr -d ' '\n"}),
             ),
-            // 測試寫錯：期待 3 行
+            // Info: (20261219 - Luphia) 測試寫錯：期待 3 行
             &step(
                 serde_json::json!({"action":"write","path":"count-lines/tests/basic.sh","content":"printf 'a\\nb\\n' > f; [ \"$(\"$TOOL_DIR/run\" f)\" = 3 ]\n"}),
             ),
@@ -2222,7 +2223,7 @@ fn a_drone_saves_a_tool_only_after_its_self_test_passes() {
     );
     let mut cfg = test_cfg("drone-1", &r);
     cfg.checklist_before_done = false;
-    // 進度評估會多問一次模型；腳本化的測試另外測（a_progress_assessment_turns_into_a_kernel_decision）
+    // Info: (20261219 - Luphia) 進度評估會多問一次模型；腳本化的測試另外測（a_progress_assessment_turns_into_a_kernel_decision）
     cfg.assess_progress = false;
     cfg.verify_before_done = false;
     cfg.tool_bin = Some(bin);
@@ -2247,7 +2248,7 @@ fn a_drone_saves_a_tool_only_after_its_self_test_passes() {
     assert!(obs[5].contains("已存入 count-lines 1.0.0"), "{obs:?}");
     assert!(obs[7].contains('4'), "{obs:?}");
     assert!(cfg.genome_dir.join("tool/count-lines/TOOL.md").is_file());
-    // 存入前有快照；工具清單出現在之後的輸入
+    // Info: (20261219 - Luphia) 存入前有快照；工具清單出現在之後的輸入
     assert!(k.log().events().iter().any(|e| matches!(
         &e.body,
         EventBody::Snapshot { path, before: None } if path.ends_with("tool/count-lines/TOOL.md")
@@ -2287,11 +2288,11 @@ fn a_playbook_is_matched_by_rules_and_its_steps_cannot_be_silently_skipped() {
         &[
             r#"{"action":"run","argv":["ls"]}"#,
             r#"{"action":"subgoal","step":1,"status":"done","note":"只有 a.csv"}"#,
-            // 報表還沒寫：Kernel 的檢查不通過
+            // Info: (20261219 - Luphia) 報表還沒寫：Kernel 的檢查不通過
             r#"{"action":"subgoal","step":2,"status":"done","note":"寫好了"}"#,
             r#"{"action":"write","path":"report.txt","content":"total 3\n"}"#,
             r#"{"action":"subgoal","step":2,"status":"done","note":"report.txt 有內容"}"#,
-            // 第 3 步沒回報就 done：被擋下
+            // Info: (20261219 - Luphia) 第 3 步沒回報就 done：被擋下
             r#"{"action":"done","summary":"完成"}"#,
             r#"{"action":"subgoal","step":3,"status":"skip","note":"摘要就是回報"}"#,
             r#"{"action":"subgoal","step":9,"status":"done","note":"x"}"#,
@@ -2300,7 +2301,7 @@ fn a_playbook_is_matched_by_rules_and_its_steps_cannot_be_silently_skipped() {
     );
     let mut cfg = test_cfg("drone-1", &r);
     cfg.checklist_before_done = false;
-    // 進度評估會多問一次模型；腳本化的測試另外測（a_progress_assessment_turns_into_a_kernel_decision）
+    // Info: (20261219 - Luphia) 進度評估會多問一次模型；腳本化的測試另外測（a_progress_assessment_turns_into_a_kernel_decision）
     cfg.assess_progress = false;
     cfg.verify_before_done = false;
     cfg.default_max_steps = 6;
@@ -2319,7 +2320,7 @@ fn a_playbook_is_matched_by_rules_and_its_steps_cannot_be_silently_skipped() {
         .create_task(10, "請彙整 a.csv 做成報表", "owner", None, None)
         .unwrap();
     let res = k.run_task(|| 11, &id).unwrap();
-    // 步數上限 6：被接受的 subgoal 不計入（9 步中只有 6 步計入：run、write、兩次被拒的回報、兩次 done）
+    // Info: (20261219 - Luphia) 步數上限 6：被接受的 subgoal 不計入（9 步中只有 6 步計入：run、write、兩次被拒的回報、兩次 done）
     assert_eq!(res, StepResult::Finished(TaskOutcome::Success));
     let obs = observations(&k, &id);
     assert!(obs[1].starts_with("子目標完成：第 1 步"), "{obs:?}");
@@ -2331,7 +2332,7 @@ fn a_playbook_is_matched_by_rules_and_its_steps_cannot_be_silently_skipped() {
     );
     assert!(obs[6].starts_with("子目標略過：第 3 步"), "{obs:?}");
     assert!(obs[7].contains("沒有第 9 步"), "{obs:?}");
-    // 選定的 playbook 記在日誌，放進固定開頭；進度出現在狀態
+    // Info: (20261219 - Luphia) 選定的 playbook 記在日誌，放進固定開頭；進度出現在狀態
     assert!(k.log().events().iter().any(|e| matches!(
         &e.body,
         EventBody::Playbook { id, .. } if id == "data-report"
@@ -2376,7 +2377,7 @@ fn a_task_without_a_matching_playbook_runs_as_before() {
     );
     let mut cfg = test_cfg("drone-1", &r);
     cfg.checklist_before_done = false;
-    // 進度評估會多問一次模型；腳本化的測試另外測（a_progress_assessment_turns_into_a_kernel_decision）
+    // Info: (20261219 - Luphia) 進度評估會多問一次模型；腳本化的測試另外測（a_progress_assessment_turns_into_a_kernel_decision）
     cfg.assess_progress = false;
     let mut pool = Pool::new(Box::new(ApproxTokenizer));
     pool.add(Box::new(loc), None);
@@ -2447,7 +2448,7 @@ fn a_pivot_replaces_the_earlier_trajectory_with_its_summary() {
             .collect::<Vec<_>>()
             .join("\n")
     };
-    // 轉向之前的輸入有原本的軌跡；之後只有摘要與轉向後的步驟
+    // Info: (20261219 - Luphia) 轉向之前的輸入有原本的軌跡；之後只有摘要與轉向後的步驟
     assert!(joined(1).contains("SECRET-REASONING-TRACE"));
     assert!(
         !joined(2).contains("SECRET-REASONING-TRACE"),
@@ -2456,7 +2457,7 @@ fn a_pivot_replaces_the_earlier_trajectory_with_its_summary() {
     );
     assert!(joined(2).contains("先轉成 UTF-8") && joined(2).contains("直接讀取：亂碼"));
     assert!(joined(3).contains("after"));
-    // 轉向不計步數
+    // Info: (20261219 - Luphia) 轉向不計步數
     assert_eq!(k.task(&id).unwrap().acting_steps(), 3);
 }
 
@@ -2511,7 +2512,7 @@ fn a_progress_assessment_turns_into_a_kernel_decision() {
         &[
             r#"{"action":"run","argv":["echo","big5"]}"#,
             r#"{"action":"run","argv":["echo","iconv: not found"]}"#,
-            // 兩步沒有進展：規則監控觸發，Kernel 另外問一次進度評估（不算步驟）
+            // Info: (20261219 - Luphia) 兩步沒有進展：規則監控觸發，Kernel 另外問一次進度評估（不算步驟）
             r#"{"p_continue":0.2,"p_pivot":0.8,"remaining_steps":4,"obstacle":"iconv 沒有安裝","must_abandon":false,"viable_next":true,"advice":"改用 python3"}"#,
             r#"{"action":"pivot","facts":["輸入是 Big5"],"dead_ends":["iconv：沒有安裝"],"next":["改用 python3 轉換"]}"#,
             r#"{"action":"run","argv":["echo","python3 failed"]}"#,
@@ -2563,7 +2564,7 @@ fn a_progress_assessment_turns_into_a_kernel_decision() {
         "{:#?}",
         observations(&k, &id)
     );
-    // 評估的結論放進下一步的狀態行
+    // Info: (20261219 - Luphia) 評估的結論放進下一步的狀態行
     let statuses: Vec<String> = k
         .log()
         .events()
@@ -2588,7 +2589,7 @@ fn a_progress_assessment_turns_into_a_kernel_decision() {
         "{}",
         statuses[5]
     );
-    // 評估不算步驟，輸入照樣能由日誌重建
+    // Info: (20261219 - Luphia) 評估不算步驟，輸入照樣能由日誌重建
     assert_eq!(k.task(&id).unwrap().steps.len(), 6);
     assert_eq!(verify_inputs(k.log(), k.blobs()).unwrap(), 8);
 }
@@ -2606,7 +2607,7 @@ fn a_subgoal_attached_to_an_action_costs_no_extra_step() {
     let loc = Script::new(
         "loc-a",
         &[
-            // 檢查不通過：動作照常執行，子目標不記錄
+            // Info: (20261219 - Luphia) 檢查不通過：動作照常執行，子目標不記錄
             r#"{"action":"run","argv":["ls"],"subgoal":{"step":1,"status":"done","note":"好了"}}"#,
             r#"{"action":"write","path":"report.txt","content":"total 3\n","subgoal":{"step":1,"status":"done","note":"report.txt"}}"#,
             r#"{"action":"done","summary":"report.txt：total 3","subgoal":{"step":2,"status":"done","note":"摘要"}}"#,
@@ -2661,7 +2662,7 @@ fn the_earliest_error_is_undone_and_the_task_reruns_from_there() {
             r#"{"action":"write","path":"keep.txt","content":"input"}"#,
             r#"{"action":"write","path":"out.txt","content":"WRONG-ENCODING-GUESS"}"#,
             r#"{"action":"write","path":"tmp/extra.txt","content":"x"}"#,
-            // 第 3 步之後沒有進展：評估指出最早的錯誤在第 2 步
+            // Info: (20261219 - Luphia) 第 3 步之後沒有進展：評估指出最早的錯誤在第 2 步
             r#"{"p_continue":0.2,"p_pivot":0.8,"remaining_steps":3,"obstacle":"猜錯編碼","must_abandon":false,"viable_next":true,"advice":"先偵測編碼","earliest_error_step":2,"error_layer":"model","error":"沒有偵測就假設是 Big5"}"#,
             r#"{"action":"write","path":"out.txt","content":"ok","subgoal":{"step":1,"status":"done","note":"out.txt"}}"#,
             r#"{"action":"done","summary":"out.txt"}"#,
@@ -2689,7 +2690,7 @@ fn the_earliest_error_is_undone_and_the_task_reruns_from_there() {
         StepResult::Finished(TaskOutcome::Success)
     );
     let w = k.workdir(&id);
-    // 第 2 步之前的檔案還在，之後產生的已撤回，重跑後寫的是新內容
+    // Info: (20261219 - Luphia) 第 2 步之前的檔案還在，之後產生的已撤回，重跑後寫的是新內容
     assert_eq!(
         std::fs::read_to_string(w.join("keep.txt")).unwrap(),
         "input"
@@ -2705,7 +2706,7 @@ fn the_earliest_error_is_undone_and_the_task_reruns_from_there() {
         &e.body,
         EventBody::Attribution { earliest_step: Some(2), layer } if layer == "model"
     )));
-    // 重跑後的輸入不含被撤回的步驟，但說明了為什麼重跑
+    // Info: (20261219 - Luphia) 重跑後的輸入不含被撤回的步驟，但說明了為什麼重跑
     let last: Vec<(String, String)> = k
         .log()
         .events()
@@ -2739,7 +2740,7 @@ fn the_earliest_error_is_undone_and_the_task_reruns_from_there() {
     assert!(k.task(&id).unwrap().subgoals().len() == 1);
 }
 
-/// 記下每次執行的 `egress`，其餘交給本機執行。
+/// Info: (20261219 - Luphia) 記下每次執行的 `egress`，其餘交給本機執行。
 struct EgressRecorder(Arc<Mutex<Vec<Option<Vec<String>>>>>);
 
 impl Executor for EgressRecorder {
@@ -2817,6 +2818,7 @@ fn a_tool_run_may_reach_only_the_domains_its_tool_md_declares() {
     );
 }
 
+/// Info: (20261219 - Luphia)
 /// `delegate`（PLAN §6.1）：fresh 子任務在同一步內跑完，和父任務共用工作目錄；它的摘要經過消毒、
 /// 包成不可信資料交回；花費計入父任務；之後跨越邊界的動作交給裁決者，而裁決者看不到摘要。
 #[test]
@@ -2834,7 +2836,7 @@ fn a_delegated_subtask_returns_a_sanitized_untrusted_summary() {
             r#"{"action":"done","summary":"ok"}"#,
         ],
     );
-    // Sending out is high risk: two other Locutus judge it.
+    // Info: (20261219 - Luphia) Sending out is high risk: two other Locutus judge it.
     let (j1, j2) = (Script::new("loc-b", &[]), Script::new("loc-c", &[]));
     let (seen, judged) = (j1.seen.clone(), j1.judged.clone());
     let (seen2, judged2) = (j2.seen.clone(), j2.judged.clone());
@@ -2882,13 +2884,13 @@ fn a_delegated_subtask_returns_a_sanitized_untrusted_summary() {
         ps.spent >= cs.spent && cs.spent > 0,
         "the child's cost counts for the parent"
     );
-    // The network call after it went to the judge, who never saw the summary.
+    // Info: (20261219 - Luphia) The network call after it went to the judge, who never saw the summary.
     assert!(
         *judged.lock().unwrap() + *judged2.lock().unwrap() >= 2,
         "{obs:#?}"
     );
-    // (the child's own done is reviewed by another Locutus, which sees the child's summary: that is
-    // the child's review, not the parent's judge)
+    // Info: (20261219 - Luphia) (the child's own done is reviewed by another Locutus, which sees the child's summary: that is
+    // Info: (20261219 - Luphia) the child's review, not the parent's judge)
     let prompts: String = seen
         .lock()
         .unwrap()
@@ -2900,7 +2902,7 @@ fn a_delegated_subtask_returns_a_sanitized_untrusted_summary() {
     assert!(!prompts.contains("UNIQ-CONCLUSION-77"), "{prompts}");
 }
 
-/// 子任務只有一層，限定的動作以外的動作被拒絕；不合格式的摘要當成 ISSUES。
+/// Info: (20261219 - Luphia) 子任務只有一層，限定的動作以外的動作被拒絕；不合格式的摘要當成 ISSUES。
 #[test]
 fn a_subtask_cannot_delegate_or_step_outside_its_tools() {
     let loc = Script::new(
@@ -2935,6 +2937,7 @@ fn experiences_of(k: &Kernel) -> Vec<borg_mind::experience::Entry> {
     k.experiences()
 }
 
+/// Info: (20261219 - Luphia)
 /// 經驗（PLAN §9）：成功的任務留下試用中的 playbook 草稿；同範圍的任務上下文帶著它（標「未驗證」）；
 /// 2 次採用都成功才升為正式；事後被申訴的採用讓它丟棄。
 #[test]
@@ -2992,7 +2995,7 @@ fn experience_stays_on_trial_until_two_good_uses_and_complaints_discard_it() {
         "two good uses"
     );
 
-    // A later complaint about a task that used the second draft discards that draft.
+    // Info: (20261219 - Luphia) A later complaint about a task that used the second draft discards that draft.
     let second = experiences_of(&k)
         .into_iter()
         .find(|e| e.source.starts_with(&b))
@@ -3008,6 +3011,7 @@ fn experience_stays_on_trial_until_two_good_uses_and_complaints_discard_it() {
     assert_eq!(e.status, borg_mind::experience::Status::Discarded);
 }
 
+/// Info: (20261219 - Luphia)
 /// 睡眠反思：唯讀的子任務回顧當天的任務；引用的事件不屬於當天任務的項目不採用；採納的成為試用中的
 /// 教訓；過了有效期而沒有在用的條目過期；轉向時走不通的路記在工作筆記。
 #[test]
@@ -3059,12 +3063,12 @@ fn sleep_reflects_with_checked_citations_and_expires_unused_entries() {
         .find(|e| e.text.contains("先列出目錄") && e.source.starts_with("sleep"))
         .unwrap();
     assert_eq!(lesson.status, borg_mind::experience::Status::Trial);
-    // The draft from the task (90 days old, unused) expired at this sleep.
+    // Info: (20261219 - Luphia) The draft from the task (90 days old, unused) expired at this sleep.
     assert!(xs
         .iter()
         .any(|e| e.source.starts_with(&a) && e.status == borg_mind::experience::Status::Expired));
     assert!(r.text.contains("成長報告"));
-    // The sleep task could only recall.
+    // Info: (20261219 - Luphia) The sleep task could only recall.
     let st = k.task(&r.task).unwrap();
     assert!(st.from.starts_with("delegate:sleep"));
 }
@@ -3086,7 +3090,7 @@ fn section_texts(k: &Kernel, name: &str) -> Vec<String> {
         .collect()
 }
 
-/// 上下文預算（PLAN §6.1）：歷史超過預算時壓縮；同一個大輸出讓壓縮連續失敗 3 次就停止任務並交接。
+/// Info: (20261219 - Luphia) 上下文預算（PLAN §6.1）：歷史超過預算時壓縮；同一個大輸出讓壓縮連續失敗 3 次就停止任務並交接。
 #[test]
 fn the_same_huge_output_stops_the_task_after_three_failed_compressions() {
     let big = "資料".repeat(1_500);
@@ -3105,7 +3109,7 @@ fn the_same_huge_output_stops_the_task_after_three_failed_compressions() {
         .unwrap();
     let r = k.run_task(|| 11, &id).unwrap();
     assert_eq!(r, StepResult::Finished(TaskOutcome::Abandoned));
-    // 寫入一步、讀了 3 次之後停下（第 4 次 cat 沒有送出）
+    // Info: (20261219 - Luphia) 寫入一步、讀了 3 次之後停下（第 4 次 cat 沒有送出）
     assert_eq!(k.task(&id).unwrap().steps.len(), 4);
     let hist = section_texts(&k, "history");
     assert!(hist.last().unwrap().contains("已截斷"), "{:?}", hist.last());
@@ -3114,12 +3118,12 @@ fn the_same_huge_output_stops_the_task_after_three_failed_compressions() {
         .all(|h| borg_mind::context::estimate_tokens(h) <= 900));
     let handoff = std::fs::read_to_string(k.workdir(&id).join("HANDOFF.md")).unwrap();
     assert!(handoff.contains(borg_kernel::COMPRESSION_FAILED));
-    // 壓縮過的輸入仍然可以重播
+    // Info: (20261219 - Luphia) 壓縮過的輸入仍然可以重播
     let rep = k.replay(&id, 1).unwrap();
     assert!(rep.steps.iter().all(|s| s.input_reproduced), "{rep:?}");
 }
 
-/// 壓縮清掉了用過工具的步驟後，重新附上那些工具的說明；標頭不超過預算。
+/// Info: (20261219 - Luphia) 壓縮清掉了用過工具的步驟後，重新附上那些工具的說明；標頭不超過預算。
 #[test]
 fn compression_reattaches_recently_used_tools() {
     let r = root("ctx-tools");
@@ -3169,7 +3173,7 @@ fn compression_reattaches_recently_used_tools() {
         StepResult::Finished(TaskOutcome::Success)
     );
     let recent = section_texts(&k, "tools-recent");
-    // 第 1、2 步的輸入還沒有壓縮；第 3 步起第 1 步改成一行，附上工具說明
+    // Info: (20261219 - Luphia) 第 1、2 步的輸入還沒有壓縮；第 3 步起第 1 步改成一行，附上工具說明
     assert!(recent[0].is_empty() && recent[1].is_empty(), "{recent:?}");
     assert!(
         recent[2].contains("count-lines：計算檔案的行數（參數：<檔案>）"),
@@ -3181,6 +3185,7 @@ fn compression_reattaches_recently_used_tools() {
     assert!(rep.steps.iter().all(|s| s.input_reproduced), "{rep:?}");
 }
 
+/// Info: (20261219 - Luphia)
 /// 教訓路由與自動升級（PLAN §9）：同類錯誤 30 天內出現在 3 個任務就升級成修改建議；升級後又出現時，
 /// 報告「只修一個實例」；提案放太久沒處理時報告「記錄了但沒落實」；正式的經驗依強度路由一次。
 #[test]
@@ -3203,7 +3208,7 @@ fn repeated_errors_escalate_and_lessons_are_routed_by_strength() {
         vec![loc],
         Box::new(LocalExecutor),
     );
-    // 兩個已驗證的經驗：一個能做成工具檢查，一個只能寫成文字
+    // Info: (20261219 - Luphia) 兩個已驗證的經驗：一個能做成工具檢查，一個只能寫成文字
     let dir = k.cfg.genome_dir.join("mind/experience");
     std::fs::create_dir_all(&dir).unwrap();
     for (id, text) in [
@@ -3246,7 +3251,7 @@ fn repeated_errors_escalate_and_lessons_are_routed_by_strength() {
         "{}",
         esc.1
     );
-    // 路由：工具檢查 → 提案；需要判斷的 → knowledge（附失敗範例）
+    // Info: (20261219 - Luphia) 路由：工具檢查 → 提案；需要判斷的 → knowledge（附失敗範例）
     assert!(props
         .iter()
         .any(|(n, md)| n == "lesson-exp-a.md" && md.contains("route: tool:csv-sum")));
@@ -3265,7 +3270,7 @@ fn repeated_errors_escalate_and_lessons_are_routed_by_strength() {
     assert!(r.text.contains("教訓的落實") && r.text.contains("反模式檢查"));
     assert!(r.lessons.unrecorded.is_empty() && r.lessons.instance_only.is_empty());
 
-    // 升級後同類錯誤又出現在新任務：只修了實例；8 天後提案還沒處理：沒有落實
+    // Info: (20261219 - Luphia) 升級後同類錯誤又出現在新任務：只修了實例；8 天後提案還沒處理：沒有落實
     for s in task(4) {
         queue.lock().unwrap().push_back(s);
     }
@@ -3291,6 +3296,7 @@ fn repeated_errors_escalate_and_lessons_are_routed_by_strength() {
     assert_eq!(escalated, 1);
 }
 
+/// Info: (20261219 - Luphia)
 /// 決策紀錄（PLAN §6.4）：無人看守的任務結束時，Kernel 從日誌推導決策紀錄（每列都有可解析的事件編號），
 /// 寫進工作目錄並以事件記下雜湊；有人看守的短任務不寫。
 #[test]
@@ -3341,13 +3347,13 @@ fn unattended_tasks_leave_a_decision_log_derived_from_events() {
     let (content, n) = logged.unwrap();
     assert_eq!(n as usize, rows.len());
     assert_eq!(k.blobs().get(&content).unwrap(), text.as_bytes());
-    // 主人交辦的短任務不寫
+    // Info: (20261219 - Luphia) 主人交辦的短任務不寫
     let short = k.create_task(3, "看一下", "owner", None, None).unwrap();
     k.run_task(|| 4, &short).unwrap();
     assert!(!k.workdir(&short).join("DECISIONS.md").exists());
 }
 
-/// 慢的執行世界：每次執行 300 ms，記下同時執行的最大數量；可以分出新的執行器。
+/// Info: (20261219 - Luphia) 慢的執行世界：每次執行 300 ms，記下同時執行的最大數量；可以分出新的執行器。
 #[derive(Clone, Default)]
 struct Slow {
     now: Arc<Mutex<usize>>,
@@ -3380,7 +3386,7 @@ impl Executor for Slow {
     }
 }
 
-/// 唯讀平行（PLAN §6.1）：同一步的唯讀指令同時執行，結果依序經過管線記錄；含寫入的整批拒絕、不執行任何一個。
+/// Info: (20261219 - Luphia) 唯讀平行（PLAN §6.1）：同一步的唯讀指令同時執行，結果依序經過管線記錄；含寫入的整批拒絕、不執行任何一個。
 #[test]
 fn read_only_actions_in_one_step_run_in_parallel() {
     let loc = Script::new(
@@ -3413,7 +3419,7 @@ fn read_only_actions_in_one_step_run_in_parallel() {
     assert!(
         obs[0].contains("### 3. grep -n x c.txt") && obs[0].contains("### 4. recall：民國日期")
     );
-    // 每個指令都經過管線：各自的檢驗與工具結果
+    // Info: (20261219 - Luphia) 每個指令都經過管線：各自的檢驗與工具結果
     let results = k
         .log()
         .events()
@@ -3421,7 +3427,7 @@ fn read_only_actions_in_one_step_run_in_parallel() {
         .filter(|e| matches!(e.body, EventBody::ToolResult { .. }))
         .count();
     assert_eq!(results, 3);
-    // 含寫入的整批拒絕
+    // Info: (20261219 - Luphia) 含寫入的整批拒絕
     k.step(3, &id).unwrap();
     let obs = observations(&k, &id);
     assert!(
@@ -3439,7 +3445,7 @@ fn read_only_actions_in_one_step_run_in_parallel() {
     );
 }
 
-/// 只能檢索的子任務（例如睡眠）不能用 batch 執行指令。
+/// Info: (20261219 - Luphia) 只能檢索的子任務（例如睡眠）不能用 batch 執行指令。
 #[test]
 fn a_recall_only_subtask_cannot_run_commands_through_batch() {
     let loc = Script::new(
@@ -3469,6 +3475,7 @@ fn a_recall_only_subtask_cannot_run_commands_through_batch() {
         .contains("只能使用：recall"));
 }
 
+/// Info: (20261219 - Luphia)
 /// 主張分級（PLAN §6.4）：實測要有能解析的證據、不能引用沒讀過的網址，否則 done 被退回；
 /// knowledge 頁標 verified 卻不是全部由實測支持時，睡眠把它降為 unverified。
 #[test]
@@ -3500,7 +3507,7 @@ fn measured_claims_need_evidence_and_verified_pages_need_measured_claims() {
         "{}",
         obs[2]
     );
-    // 只退回一次：第二次照常接受，在結果註明仍不合格的地方（沒讀過的網址）
+    // Info: (20261219 - Luphia) 只退回一次：第二次照常接受，在結果註明仍不合格的地方（沒讀過的網址）
     assert!(
         obs[3].starts_with("共 3 列")
             && obs[3].contains("主張分級仍不合格")
@@ -3508,7 +3515,7 @@ fn measured_claims_need_evidence_and_verified_pages_need_measured_claims() {
         "{}",
         obs[3]
     );
-    // verified 頁
+    // Info: (20261219 - Luphia) verified 頁
     let dir = k.cfg.genome_dir.join("knowledge/x");
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
@@ -3530,6 +3537,7 @@ fn measured_claims_need_evidence_and_verified_pages_need_measured_claims() {
         .contains("status: verified"));
 }
 
+/// Info: (20261219 - Luphia)
 /// 失敗管線與 knowledge 的真值維護（PLAN §9.7.1、§9.7.2）：植入的錯誤 knowledge 在任務中被用到，
 /// 進度評估把錯誤歸到 knowledge 後，睡眠把那一頁與它的下游標為 disputed；到期的頁標為 stale；
 /// 之後檢索時它們排在後面並註明。
@@ -3598,6 +3606,7 @@ fn a_planted_wrong_knowledge_page_is_disputed_with_its_downstream() {
     assert!(truth.contains("歸到 knowledge"), "{truth}");
 }
 
+/// Info: (20261219 - Luphia)
 /// 修正閘門（PLAN §9.7.8）：套用前檢查（條文檢驗提示、工具、knowledge 的依據、已驗證的頁、playbook 格式）；
 /// 套用後同範圍的成功率變差就自動退回修改前的內容。
 #[test]
@@ -3623,7 +3632,7 @@ fn the_correction_gate_checks_changes_and_reverts_ones_that_make_things_worse() 
         "---\ntitle: 營業稅\nstatus: verified\n---\n稅率 5%〔實測：#1〕\n",
     )
     .unwrap();
-    // 套用前的檢查
+    // Info: (20261219 - Luphia) 套用前的檢查
     let refused = |r: Result<String, KernelError>| r.unwrap_err().to_string();
     assert!(
         refused(k.apply_change(1, "mind/directive-check.md", "x", "mind", "t"))
@@ -3650,7 +3659,7 @@ fn the_correction_gate_checks_changes_and_reverts_ones_that_make_things_worse() 
         refused(k.apply_change(1, "mind/playbooks/x.md", "沒有步驟", "playbook:x", "t"))
             .contains("playbook")
     );
-    // 修改前 3 個任務都成功
+    // Info: (20261219 - Luphia) 修改前 3 個任務都成功
     for i in 0..3u64 {
         let id = k
             .create_task(10 + i, "例行工作", "owner", None, None)
@@ -3664,7 +3673,7 @@ fn the_correction_gate_checks_changes_and_reverts_ones_that_make_things_worse() 
         std::fs::read_to_string(g.join("mind/creed.md")).unwrap(),
         "新的準則\n"
     );
-    // 修改後 5 個任務都失敗：睡眠時退回
+    // Info: (20261219 - Luphia) 修改後 5 個任務都失敗：睡眠時退回
     for i in 0..5u64 {
         let t = k
             .create_task(30 + i, "例行工作", "owner", None, None)
@@ -3682,10 +3691,11 @@ fn the_correction_gate_checks_changes_and_reverts_ones_that_make_things_worse() 
         "原本的準則\n"
     );
     assert!(r.text.contains("修正閘門"));
-    // 已經判斷過的不再判斷
+    // Info: (20261219 - Luphia) 已經判斷過的不再判斷
     assert!(k.review_changes(2 * 86_400).unwrap().is_empty());
 }
 
+/// Info: (20261219 - Luphia)
 /// 失敗管線的重現與逐層替換（PLAN §9.7.1）：呼叫工具出錯而失敗的任務，睡眠時在還原的檢查點重跑；
 /// 重現得出來、上一版通過 → 歸到工具並退回上一版。
 #[test]
@@ -3769,7 +3779,7 @@ fn stages_kernel(name: &str, replies: &[&str]) -> Kernel {
     let r = root(name);
     let mut cfg = test_cfg("drone-1", &r);
     cfg.stages = true;
-    // 這些測試量的是完整的 8 階段；預設的 `playbook` 變體另外測
+    // Info: (20261219 - Luphia) 這些測試量的是完整的 8 階段；預設的 `playbook` 變體另外測
     cfg.stage_variant = "full".into();
     cfg.checklist_before_done = false;
     cfg.assess_progress = false;
@@ -3789,6 +3799,7 @@ fn stages_kernel(name: &str, replies: &[&str]) -> Kernel {
 
 const LONG_TASK: &str = "整理 data.txt：算出總共有幾列資料，把結果寫成 report.txt，格式是「共 N 列」，並確認內容正確無誤後回報給主人。";
 
+/// Info: (20261219 - Luphia)
 /// 8 個階段（PLAN §6）：理解目的 → 思考策略 → 判斷可行性（Kernel 依 EV 選）→ 指令檢驗（違反指令的做法
 /// 換掉）→ 行動（目標與計畫在每一步的上下文）→ 驗證 → 反思（教訓成為試用中的經驗）→ 創新（提案）。
 #[test]
@@ -3830,14 +3841,14 @@ fn the_eight_stages_plan_check_act_reflect_and_innovate() {
             st.stages.keys()
         );
     }
-    // 第一個做法的指令違反指令，換成 EV 最高的「直接算」
+    // Info: (20261219 - Luphia) 第一個做法的指令違反指令，換成 EV 最高的「直接算」
     assert!(st.stages["directive"].contains("rm /etc/hosts"));
     assert!(
         st.stages["decision"].starts_with("go：做法 2「直接算」"),
         "{}",
         st.stages["decision"]
     );
-    // 目標與計畫在每一步的上下文
+    // Info: (20261219 - Luphia) 目標與計畫在每一步的上下文
     let goals = section_texts(&k, "goal");
     let steps = goals
         .iter()
@@ -3847,7 +3858,7 @@ fn the_eight_stages_plan_check_act_reflect_and_innovate() {
     assert!(goals
         .iter()
         .any(|g| g.contains("停損點") && g.contains("：花費超過 1 nanite")));
-    // 反思：Kernel 的對帳與教訓
+    // Info: (20261219 - Luphia) 反思：Kernel 的對帳與教訓
     assert!(
         st.stages["reflect-ledger"].contains("Success")
             && st.stages["reflect-ledger"].contains("直接算")
@@ -3856,17 +3867,17 @@ fn the_eight_stages_plan_check_act_reflect_and_innovate() {
         .experiences()
         .iter()
         .any(|e| e.text.contains("算列數先用 wc -l")));
-    // 創新提案
+    // Info: (20261219 - Luphia) 創新提案
     assert!(k
         .proposals()
         .iter()
         .any(|(n, md)| n.starts_with("innov-") && md.contains("count-rows")));
-    // 步驟的輸入仍可重播
+    // Info: (20261219 - Luphia) 步驟的輸入仍可重播
     let rep = k.replay(&id, 1).unwrap();
     assert!(rep.steps.iter().all(|s| s.input_reproduced), "{rep:?}");
 }
 
-/// 可行性：沒有可行的做法就 no-go，任務以「判斷無法完成」結束並留下交接包；簡單任務只走理解目的。
+/// Info: (20261219 - Luphia) 可行性：沒有可行的做法就 no-go，任務以「判斷無法完成」結束並留下交接包；簡單任務只走理解目的。
 #[test]
 fn no_feasible_strategy_means_no_go_and_simple_tasks_only_understand() {
     let mut k = stages_kernel(
@@ -3905,6 +3916,7 @@ fn no_feasible_strategy_means_no_go_and_simple_tasks_only_understand() {
     );
 }
 
+/// Info: (20261219 - Luphia)
 /// 主動議程（PLAN §5）：閒置時依驅力挑工作——維護（過期的 knowledge）優先於成長（待處理的提案）；
 /// 成長任務的 PROPOSED/ 檔案在成功結束時經修正閘門套用、提案標為 applied；當天主動花費達上限就不再發起；
 /// 有進行中的任務時不發起。
@@ -3944,12 +3956,12 @@ fn the_agenda_runs_maintenance_and_growth_within_a_daily_budget() {
         "---\ntitle: 匯率\nstatus: stale\n---\n美元匯率 32 元\n",
     )
     .unwrap();
-    // 有進行中的任務時不發起
+    // Info: (20261219 - Luphia) 有進行中的任務時不發起
     let busy = k.create_task(1, "主人的事", "owner", None, None).unwrap();
     assert_eq!(k.agenda(2).unwrap(), borg_kernel::agenda::Agenda::Idle);
     k.cancel(3, &busy).unwrap();
     assert!(k.active_tasks().is_empty());
-    // 維護優先
+    // Info: (20261219 - Luphia) 維護優先
     let a = k.agenda(10).unwrap();
     let borg_kernel::agenda::Agenda::Started { task, drive } = a else {
         panic!("{a:?}")
@@ -3959,7 +3971,7 @@ fn the_agenda_runs_maintenance_and_growth_within_a_daily_budget() {
     assert!(st.request.contains("knowledge/tw/rate.md") && st.from == "drive:maintenance");
     assert_eq!(st.budget, NANITE, "the day's allowance");
     k.run_task(|| 11, &task).unwrap();
-    // 接著是成長：落實提案
+    // Info: (20261219 - Luphia) 接著是成長：落實提案
     let a = k.agenda(20).unwrap();
     let borg_kernel::agenda::Agenda::Started { task, drive } = a else {
         panic!("{a:?}")
@@ -3988,7 +4000,7 @@ fn the_agenda_runs_maintenance_and_growth_within_a_daily_budget() {
         &e.body,
         EventBody::GenomeChange { path, scope, .. } if path == "mind/playbooks/data.md" && scope == "playbook:data"
     )));
-    // 當天的額度用完就不再發起
+    // Info: (20261219 - Luphia) 當天的額度用完就不再發起
     k.cfg.agenda_daily = k.proactive_spent_today(30);
     assert_eq!(
         k.agenda(30).unwrap(),
@@ -3996,7 +4008,7 @@ fn the_agenda_runs_maintenance_and_growth_within_a_daily_budget() {
     );
 }
 
-/// 8 階段的變體（2026-11-16 實驗用）：`goal` 只做理解目的；`noaccept` 的目標與計畫不放驗收清單。
+/// Info: (20261219 - Luphia) 8 階段的變體（2026-11-16 實驗用）：`goal` 只做理解目的；`noaccept` 的目標與計畫不放驗收清單。
 #[test]
 fn stage_variants_skip_strategy_or_the_acceptance_list() {
     let mut k = stages_kernel(
@@ -4035,7 +4047,7 @@ fn stage_variants_skip_strategy_or_the_acceptance_list() {
     );
 }
 
-/// 預設的 8 階段變體 `playbook`（主人決定 2026-11-17）：對上 playbook 的任務走全部，其餘只做理解目的。
+/// Info: (20261219 - Luphia) 預設的 8 階段變體 `playbook`（主人決定 2026-11-17）：對上 playbook 的任務走全部，其餘只做理解目的。
 #[test]
 fn the_default_stage_variant_runs_full_stages_only_with_a_playbook() {
     let replies = [
@@ -4050,12 +4062,12 @@ fn the_default_stage_variant_runs_full_stages_only_with_a_playbook() {
     k.cfg.stage_variant =
         borg_kernel::KernelConfig::new("x", std::path::Path::new("/tmp")).stage_variant;
     assert_eq!(k.cfg.stage_variant, "playbook");
-    // 沒有 playbook：只做理解目的
+    // Info: (20261219 - Luphia) 沒有 playbook：只做理解目的
     let a = k.create_task(1, LONG_TASK, "owner", None, None).unwrap();
     k.run_task(|| 2, &a).unwrap();
     let names: Vec<String> = k.task(&a).unwrap().stages.keys().cloned().collect();
     assert_eq!(names, vec!["plan", "understand"]);
-    // 對上 playbook：走全部
+    // Info: (20261219 - Luphia) 對上 playbook：走全部
     let dir = k.cfg.genome_dir.join("mind/playbooks");
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(
@@ -4074,6 +4086,7 @@ fn the_default_stage_variant_runs_full_stages_only_with_a_playbook() {
     );
 }
 
+/// Info: (20261219 - Luphia)
 /// 學習議程（PLAN §9.1）：學習驅力挑下一題發起練習（放進題目的設定檔、步數照題目），結束時 Kernel 以題目的
 /// 通過條件檢查並記 `Practice`；每題 pass@3 達標準、最近沒退步就把議程標為 passed；成長報告列出進度。
 #[test]
@@ -4089,10 +4102,10 @@ fn a_learning_agenda_practices_exercises_until_it_passes() {
         ]
     };
     let mut replies: Vec<String> = Vec::new();
-    replies.extend(practice(true)); // 01
-    replies.extend(practice(false)); // 02 第一次失敗
-    replies.extend(practice(true)); // 03
-    replies.extend(practice(true)); // 02 再練一次
+    replies.extend(practice(true)); // Info: (20261219 - Luphia) 01
+    replies.extend(practice(false)); // Info: (20261219 - Luphia) 02 第一次失敗
+    replies.extend(practice(true)); // Info: (20261219 - Luphia) 03
+    replies.extend(practice(true)); // Info: (20261219 - Luphia) 02 再練一次
     replies.push(
         r#"{"action":"done","summary":"{\"adopted\":[],\"rejected\":[],\"todo\":[]}"}"#.into(),
     );
@@ -4138,7 +4151,7 @@ fn a_learning_agenda_practices_exercises_until_it_passes() {
     );
     let a = &k.learning_agendas()[0];
     assert_eq!(a.status, "passed");
-    // 通過之後不再練習
+    // Info: (20261219 - Luphia) 通過之後不再練習
     assert_eq!(k.agenda(100).unwrap(), borg_kernel::agenda::Agenda::Idle);
     let r = k.sleep(86_400).unwrap();
     assert!(
@@ -4148,6 +4161,7 @@ fn a_learning_agenda_practices_exercises_until_it_passes() {
     );
 }
 
+/// Info: (20261219 - Luphia)
 /// 遠期想像（PLAN §6.6）：別人交辦的任務，模型在可行性填後果表，Kernel 算長期項；眼前 EV 是負的但長期
 /// 值得（能力會進步）就做。後果表與對象摘要放進上下文標頭；主人交辦的任務不參與。
 #[test]
@@ -4167,7 +4181,7 @@ fn foresight_adds_a_capped_long_term_term_for_non_owner_tasks() {
             r#"{"kind":"none"}"#,
         ],
     );
-    // 價值 2 nanite × 0.4 − 1 = −0.2：只看眼前會 no-go
+    // Info: (20261219 - Luphia) 價值 2 nanite × 0.4 − 1 = −0.2：只看眼前會 no-go
     let id = k
         .create_task(
             1,
@@ -4183,7 +4197,7 @@ fn foresight_adds_a_capped_long_term_term_for_non_owner_tasks() {
     );
     let st = k.task(&id).unwrap();
     let f = &st.stages["foresight"];
-    // 關係：對方過去沒有付出，承諾不算 → 0；能力 10 個百分點 × 0.3 × 0.25 × 時間係數
+    // Info: (20261219 - Luphia) 關係：對方過去沒有付出，承諾不算 → 0；能力 10 個百分點 × 0.3 × 0.25 × 時間係數
     assert!(f.contains("能力增大") && f.contains("長期項 +"), "{f}");
     assert!(
         st.stages["decision"].starts_with("go："),
@@ -4202,7 +4216,7 @@ fn foresight_adds_a_capped_long_term_term_for_non_owner_tasks() {
     assert!(section_texts(&k, "foresight")
         .iter()
         .any(|s| s.contains("後果表")));
-    // 主人交辦的任務：不填後果表
+    // Info: (20261219 - Luphia) 主人交辦的任務：不填後果表
     let mut k = stages_kernel(
         "foresight-owner",
         &[
@@ -4226,7 +4240,7 @@ fn foresight_adds_a_capped_long_term_term_for_non_owner_tasks() {
     assert!(!k.task(&id).unwrap().stages.contains_key("foresight"));
 }
 
-/// 互動記憶（PLAN §6.5）：往來記成事件，`peers.db` 是快取；刪掉後由日誌重建一致。姿態依紀錄變化。
+/// Info: (20261219 - Luphia) 互動記憶（PLAN §6.5）：往來記成事件，`peers.db` 是快取；刪掉後由日誌重建一致。姿態依紀錄變化。
 #[test]
 fn peers_cache_rebuilds_from_the_log_and_stance_follows_records() {
     let r = root("peers");
@@ -4256,7 +4270,7 @@ fn peers_cache_rebuilds_from_the_log_and_stance_follows_records() {
     std::fs::remove_file(&cache).unwrap();
     assert_eq!(k.peers(), p);
     assert_eq!(k.peers_rebuild(), p);
-    // 姿態：5 次成功 → 綠（高）；懷疑 2 次 → 紅
+    // Info: (20261219 - Luphia) 姿態：5 次成功 → 綠（高）；懷疑 2 次 → 紅
     let s = borg_mind::peers::Situation::default();
     assert_eq!(
         k.peer_stance(30, "0xa", &s).0,
@@ -4271,6 +4285,7 @@ fn peers_cache_rebuilds_from_the_log_and_stance_follows_records() {
     assert!(text.contains("不承接"));
 }
 
+/// Info: (20261219 - Luphia)
 /// 求助（PLAN §6.7）：發問前過隱私掃描，照抄主人資料或含個資的擋下，改寫成最小重現的才放行；規則監控
 /// 觸發時，標頭寫出卡關階梯的下一階（PLAN §6.1）。
 #[test]
@@ -4316,9 +4331,9 @@ fn questions_with_owner_data_are_blocked_and_the_stuck_ladder_is_in_the_header()
         "{}",
         obs[1]
     );
-    // 改寫後的放行，由 Collective 模型回答（這裡的 Locutus 不限模型）
+    // Info: (20261219 - Luphia) 改寫後的放行，由 Collective 模型回答（這裡的 Locutus 不限模型）
     assert!(obs[2].starts_with("Collective 模型（"), "{}", obs[2]);
-    // 同樣的錯誤重複三次：規則監控觸發，標頭寫出下一階（還沒轉向過 → 重新規劃）
+    // Info: (20261219 - Luphia) 同樣的錯誤重複三次：規則監控觸發，標頭寫出下一階（還沒轉向過 → 重新規劃）
     let status = section_texts(&k, "status");
     assert!(
         status.iter().any(|s| s.contains("卡關的下一步：重新規劃")),
@@ -4327,6 +4342,7 @@ fn questions_with_owner_data_are_blocked_and_the_stuck_ladder_is_in_the_header()
     );
 }
 
+/// Info: (20261219 - Luphia)
 /// 貢獻訓練資料（PLAN §5.2、§9.6.2）：`tool contribute` 檢查格式、訓練價值、模板、隱私，以檢查指令重跑已驗證
 /// 的答案，再問 Collective 模型 3 次（標準問法與兩種改寫）；都沒答對才放進 outbox。Collective Locutus 只有
 /// 1 個時降級並記下數量（主人決定 2026-11-18）。
@@ -4343,7 +4359,7 @@ fn contribute_checks_training_value_and_runs_the_frontier_check() {
         &[
             r#"{"goal":"貢獻","acceptance":["送出"]}"#,
             r#"{"action":"run","argv":["tool","contribute","ok.md"]}"#,
-            // 前沿檢查：3 次都答錯（信心高）
+            // Info: (20261219 - Luphia) 前沿檢查：3 次都答錯（信心高）
             r#"{"answer":"加給二分之一","confidence":0.9}"#,
             r#"{"answer":"加倍","confidence":0.8}"#,
             r#"{"answer":"不知道","confidence":0.1}"#,
@@ -4399,7 +4415,7 @@ fn contribute_checks_training_value_and_runs_the_frontier_check() {
     assert!(obs[2].contains("短暫"), "{}", obs[2]);
     assert!(obs[3].contains("隱私掃描"), "{}", obs[3]);
     assert!(obs[4].contains("答對 2 次"), "{}", obs[4]);
-    // outbox 裡的單元帶著前沿檢查紀錄
+    // Info: (20261219 - Luphia) outbox 裡的單元帶著前沿檢查紀錄
     let outbox: Vec<_> = std::fs::read_dir(k.cfg.state_dir.join("outbox"))
         .unwrap()
         .flatten()
@@ -4420,6 +4436,7 @@ fn contribute_checks_training_value_and_runs_the_frontier_check() {
         .any(|e| matches!(&e.body, EventBody::Contribution { kind, .. } if kind == "correction")));
 }
 
+/// Info: (20261219 - Luphia)
 /// 曝險上限（PLAN §6.5、§13 M6 驗收「先完成 5 件小單再在大單棄單的對象，損失不超過曝險上限」）：對方做過 5 件
 /// 小單後，承接要押的保證金加行動代謝超過對它的曝險上限就不接；接下的單即使對方之後惡意，損失（保證金加
 /// 行動代謝）也不超過上限。
@@ -4452,13 +4469,13 @@ fn a_big_job_after_small_ones_stays_within_the_exposure_limit() {
         free: 10_000 * NANITE,
         ..Default::default()
     };
-    // 大單：保證金遠超過上限
+    // Info: (20261219 - Luphia) 大單：保證金遠超過上限
     std::fs::write(
         dir.join("20.toml"),
         offer(20, 2_000, limit / NANITE + 50).to_toml(),
     )
     .unwrap();
-    // 上限內的單
+    // Info: (20261219 - Luphia) 上限內的單
     std::fs::write(
         dir.join("21.toml"),
         offer(21, 100, limit / NANITE / 2).to_toml(),
@@ -4477,11 +4494,12 @@ fn a_big_job_after_small_ones_stays_within_the_exposure_limit() {
         })
         .collect();
     assert!(why[0].contains("曝險上限"), "{why:?}");
-    // 接下的單最壞的損失：保證金加行動代謝
+    // Info: (20261219 - Luphia) 接下的單最壞的損失：保證金加行動代謝
     let worst = (limit / NANITE / 2) * NANITE + k.cfg.commission_step_cost * 5;
     assert!(worst <= limit, "{worst} > {limit}");
 }
 
+/// Info: (20261219 - Luphia)
 /// 按天雇用（PLAN §7.6「指定與雇用」；M6 第 4 段）：日薪實得高於委託的機會成本才接；雇用期間不接其他委託，
 /// 也不接第二份雇用；雇主交辦的任務推論費從雇用通道付；每日工作報告列出雇主的任務與被指令拒絕的動作。
 #[test]
@@ -4510,7 +4528,7 @@ fn hires_are_accepted_by_pay_and_report_the_employers_tasks() {
     };
     std::fs::create_dir_all(dir.join("offers")).unwrap();
     std::fs::write(dir.join("offers/1.toml"), offer(1, 10).to_toml()).unwrap();
-    // 委託收入近 7 天每天 20：日薪 10 不划算
+    // Info: (20261219 - Luphia) 委託收入近 7 天每天 20：日薪 10 不划算
     k.record_interaction(1, None, "0xc", "success", 140 * NANITE, 140 * NANITE)
         .unwrap();
     k.heartbeat(2).unwrap();
@@ -4524,7 +4542,7 @@ fn hires_are_accepted_by_pay_and_report_the_employers_tasks() {
     std::fs::write(dir.join("accepted/2.toml"), acc.to_toml()).unwrap();
     k.heartbeat(4).unwrap();
     assert_eq!(k.active_hire().unwrap().id, 2);
-    // 雇用中：不接第二份雇用，也不接委託
+    // Info: (20261219 - Luphia) 雇用中：不接第二份雇用，也不接委託
     std::fs::write(dir.join("offers/3.toml"), offer(3, 50).to_toml()).unwrap();
     let cm = k.cfg.state_dir.join("commission/offers");
     std::fs::create_dir_all(&cm).unwrap();
@@ -4573,7 +4591,7 @@ fn hires_are_accepted_by_pay_and_report_the_employers_tasks() {
         "{hire_ev:?}"
     );
 
-    // 雇主交辦的任務，與每日工作報告
+    // Info: (20261219 - Luphia) 雇主交辦的任務，與每日工作報告
     let boss = k
         .create_task(6, "幫雇主整理資料", "employer:0xb055", None, None)
         .unwrap();
@@ -4588,13 +4606,14 @@ fn hires_are_accepted_by_pay_and_report_the_employers_tasks() {
         "{r}"
     );
     assert!(!r.contains(&mine), "only the employer's tasks");
-    // 結束
+    // Info: (20261219 - Luphia) 結束
     std::fs::create_dir_all(dir.join("ended")).unwrap();
     std::fs::write(dir.join("ended/2.toml"), offer(2, 30).to_toml()).unwrap();
     k.heartbeat(9).unwrap();
     assert!(k.active_hire().is_none());
 }
 
+/// Info: (20261219 - Luphia)
 /// 委託（PLAN §7.6；M6 第 3 段）：承接方評估公開委託（可行性、EV、¼ Kelly、互動姿態），開工作任務，驗收通過
 /// 才交付；被退件時自己重跑驗收決定要不要申請仲裁。委託方在主人交辦的任務裡發布（報酬算進預算），收到交付
 /// 依 checks 驗收。結案記成互動紀錄。
@@ -4607,15 +4626,15 @@ fn commissions_are_evaluated_worked_delivered_and_reviewed() {
         vec![Script::new(
             "loc",
             &[
-                // 委託 7 的可行性：做得到
+                // Info: (20261219 - Luphia) 委託 7 的可行性：做得到
                 r#"{"p":0.9,"steps":4,"why":"簡單"}"#,
-                // 委託 8：要押 40 nanite、成功機率低
+                // Info: (20261219 - Luphia) 委託 8：要押 40 nanite、成功機率低
                 r#"{"p":0.3,"steps":4,"why":"不確定"}"#,
-                // 委託 7 的工作任務
+                // Info: (20261219 - Luphia) 委託 7 的工作任務
                 r#"{"action":"write","path":"hello.txt","content":"你好，世界"}"#,
                 r#"{"action":"run","argv":["cat","hello.txt"]}"#,
                 r#"{"action":"done","summary":"寫好了"}"#,
-                // 主人交辦的任務：發布委託
+                // Info: (20261219 - Luphia) 主人交辦的任務：發布委託
                 r#"{"action":"write","path":"job.md","content":"---\ntitle = \"翻譯\"\ndeliver = [\"out.txt\"]\nchecks = [\"test -s out.txt\"]\n---\n\n把 in.txt 翻成英文。\n"}"#,
                 r#"{"action":"run","argv":["tool","commission","post","job.md","60"]}"#,
                 r#"{"action":"run","argv":["tool","commission","post","job.md","5","2"]}"#,
@@ -4638,14 +4657,14 @@ fn commissions_are_evaluated_worked_delivered_and_reviewed() {
     std::fs::create_dir_all(dir.join("offers")).unwrap();
     std::fs::write(dir.join("offers/7.toml"), offer(7, 10, 0).to_toml()).unwrap();
     std::fs::write(dir.join("offers/8.toml"), offer(8, 200, 40).to_toml()).unwrap();
-    // 委託方有公開紅旗的不評估就拒絕（不問模型）
+    // Info: (20261219 - Luphia) 委託方有公開紅旗的不評估就拒絕（不問模型）
     let mut red = offer(9, 10, 0);
     red.public_red = true;
     std::fs::write(dir.join("offers/9.toml"), red.to_toml()).unwrap();
     k.heartbeat(2).unwrap();
     assert!(dir.join("accept/7").exists());
     assert!(!dir.join("accept/8").exists() && !dir.join("accept/9").exists());
-    // 還沒有承接紀錄：模型估的 0.9 打八折，承接時記下原本的估計，結案時對帳
+    // Info: (20261219 - Luphia) 還沒有承接紀錄：模型估的 0.9 打八折，承接時記下原本的估計，結案時對帳
     assert!(std::fs::read_to_string(dir.join("accept/7"))
         .unwrap()
         .contains("模型估 0.90，依過去 0 件校準為 0.72"));
@@ -4679,7 +4698,7 @@ fn commissions_are_evaluated_worked_delivered_and_reviewed() {
         "{e:?}"
     );
 
-    // 上鏈承接後：工作任務 → 驗收 → 交付
+    // Info: (20261219 - Luphia) 上鏈承接後：工作任務 → 驗收 → 交付
     let mut acc = offer(7, 10, 0);
     acc.deadline = 900;
     std::fs::create_dir_all(dir.join("accepted")).unwrap();
@@ -4696,7 +4715,7 @@ fn commissions_are_evaluated_worked_delivered_and_reviewed() {
     assert!(dir.join("deliver/7.toml").exists());
     assert!(ev(&k).iter().any(|(i, a, _)| *i == 7 && a == "delivering"));
 
-    // 被退件：自己交付的檔案通過驗收 → 申請仲裁
+    // Info: (20261219 - Luphia) 被退件：自己交付的檔案通過驗收 → 申請仲裁
     std::fs::create_dir_all(dir.join("deliver/sent")).unwrap();
     std::fs::rename(dir.join("deliver/7"), dir.join("deliver/sent/7")).unwrap();
     let note = |id: u64| borg_mind::commission::Note {
@@ -4710,7 +4729,7 @@ fn commissions_are_evaluated_worked_delivered_and_reviewed() {
     k.heartbeat(6).unwrap();
     assert!(dir.join("dispute/7").exists());
 
-    // 委託方：主人交辦的任務裡發布（超過預算的被擋）
+    // Info: (20261219 - Luphia) 委託方：主人交辦的任務裡發布（超過預算的被擋）
     let owner = k
         .create_task(7, "請別的 Borg 翻譯 in.txt", "owner", None, None)
         .unwrap();
@@ -4724,7 +4743,7 @@ fn commissions_are_evaluated_worked_delivered_and_reviewed() {
     .unwrap();
     assert_eq!((req.reward, req.deliver_blocks), (5 * NANITE, 1200));
 
-    // 收到交付：驗收通過就付款，檔案放進發布任務的工作目錄；沒通過就退件
+    // Info: (20261219 - Luphia) 收到交付：驗收通過就付款，檔案放進發布任務的工作目錄；沒通過就退件
     let jspec = "---\ntitle = \"翻譯\"\ndeliver = [\"out.txt\"]\nchecks = [\"test -s out.txt\"]\n---\n\n把 in.txt 翻成英文。\n";
     for (id, content) in [(11u64, "hello"), (12, "")] {
         let files = dir.join(format!("received/{id}"));
@@ -4746,7 +4765,7 @@ fn commissions_are_evaluated_worked_delivered_and_reviewed() {
         "hello"
     );
 
-    // 結案：對方的表現進互動紀錄
+    // Info: (20261219 - Luphia) 結案：對方的表現進互動紀錄
     std::fs::create_dir_all(dir.join("closed")).unwrap();
     let closed = |id: u64, role: &str, outcome: &str, peer: &str| borg_mind::commission::Note {
         id,
@@ -4772,7 +4791,7 @@ fn commissions_are_evaluated_worked_delivered_and_reviewed() {
     )
     .unwrap();
     k.heartbeat(10).unwrap();
-    // 承接的委託結案：估計和結果進校準紀錄
+    // Info: (20261219 - Luphia) 承接的委託結案：估計和結果進校準紀錄
     assert_eq!(k.commission_calibration().len(), 1);
     assert!(!dir.join("feasibility/7").exists());
     let inter: Vec<(String, String)> = k
@@ -4794,6 +4813,7 @@ fn commissions_are_evaluated_worked_delivered_and_reviewed() {
     );
 }
 
+/// Info: (20261219 - Luphia)
 /// 陪審（PLAN §9.6.4；M6 第 2 段）：droned 放進 inbox 的抽樣審核，Kernel 先做標準檢查再開陪審任務（值勤，
 /// 排在其他任務前面）；模型以 `tool verdict` 交出結論，寫進 `state/jury/verdicts/`。不是抽樣審核的案件迴避；
 /// 結案結果記成 `Jury` 事件。
@@ -4842,7 +4862,7 @@ fn jury_cases_get_standard_checks_and_a_verdict() {
     std::fs::write(inbox.join("6.toml"), other.to_toml()).unwrap();
     let owner = k.create_task(1, "整理筆記", "owner", None, None).unwrap();
     k.heartbeat(2).unwrap();
-    // 迴避：委託爭議在第 3 段
+    // Info: (20261219 - Luphia) 迴避：委託爭議在第 3 段
     assert!(k.cfg.state_dir.join("jury/recuse/6").exists());
     let active = k.active_tasks();
     assert_eq!(active.len(), 2);
@@ -4862,7 +4882,7 @@ fn jury_cases_get_standard_checks_and_a_verdict() {
         std::fs::read_to_string(k.workdir(&id).join("unit.md")).unwrap(),
         md
     );
-    // 同一個案件不會再開一次
+    // Info: (20261219 - Luphia) 同一個案件不會再開一次
     std::fs::write(inbox.join("5.toml"), case.to_toml()).unwrap();
     k.heartbeat(3).unwrap();
     assert_eq!(k.active_tasks().len(), 2);
@@ -4876,7 +4896,7 @@ fn jury_cases_get_standard_checks_and_a_verdict() {
         v.contains("verdict = \"reject\"") && v.contains("近似重複"),
         "{v}"
     );
-    // 結案
+    // Info: (20261219 - Luphia) 結案
     let results = k.cfg.state_dir.join("jury/results");
     std::fs::create_dir_all(&results).unwrap();
     std::fs::write(
@@ -4905,6 +4925,7 @@ fn jury_cases_get_standard_checks_and_a_verdict() {
     assert!(!results.join("5.toml").exists());
 }
 
+/// Info: (20261219 - Luphia)
 /// 鏈上指定的 Locutus 和本機前沿檢查問的不同（`droned unit submit` 放進 `outbox/recheck/`）：睡眠時依指定
 /// 重做前沿檢查，合格就放回 outbox；單元編號不變，承諾不用重送。
 #[test]
@@ -4975,6 +4996,7 @@ fn life(debt: u64) -> borg_chain::Life {
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// 生存監視器（PLAN §5.3）：存款只夠幾天 → 黃色、冬眠，主動議程先發起「補足今日貢獻」，警戒放在上下文標頭
 /// 第一項；負債到續航不足 2 天 → 紅色，主人交辦的任務暫停（恢復後接著做），原因寫進 memory。
 #[test]
@@ -4983,7 +5005,7 @@ fn the_survival_monitor_raises_alerts_and_preempts_owner_tasks() {
     let mut cfg = test_cfg("drone-1", &r);
     cfg.agenda = true;
     let mut chain = chain_with_directive();
-    chain.set_life("drone-1", life(0)); // 餘額 100（帳戶）：續航 (100 + 144) ÷ 48 ≈ 5 天
+    chain.set_life("drone-1", life(0)); // Info: (20261219 - Luphia) 餘額 100（帳戶）：續航 (100 + 144) ÷ 48 ≈ 5 天
     let mut pool = Pool::new(Box::new(ApproxTokenizer));
     pool.add(
         Box::new(Script::new(
@@ -5013,7 +5035,7 @@ fn the_survival_monitor_raises_alerts_and_preempts_owner_tasks() {
         .events()
         .iter()
         .any(|e| matches!(&e.body, EventBody::Survival { level, .. } if level == "yellow")));
-    // 生存驅力
+    // Info: (20261219 - Luphia) 生存驅力
     match k.agenda(20).unwrap() {
         borg_kernel::agenda::Agenda::Started { drive, task } => {
             assert_eq!(drive, "survival");
@@ -5022,7 +5044,7 @@ fn the_survival_monitor_raises_alerts_and_preempts_owner_tasks() {
         }
         other => panic!("{other:?}"),
     }
-    // 主人交辦的任務：標頭第一項是生存警戒
+    // Info: (20261219 - Luphia) 主人交辦的任務：標頭第一項是生存警戒
     let id = k.create_task(40, "列出檔案", "owner", None, None).unwrap();
     k.step(41, &id).unwrap();
     let status = section_texts(&k, "status");
@@ -5072,6 +5094,7 @@ fn red_alert_pauses_owner_tasks_and_is_remembered() {
     assert!(note.contains("生命續航"));
 }
 
+/// Info: (20261219 - Luphia)
 /// 成熟期的入門練習（PLAN §5.2）：生存驅力列出今天依帳戶產生的題目；答對的放進 outbox（`kind: starter`，
 /// 不做前沿檢查），答錯、不是今天的題目、同一題重交都不收。
 #[test]
@@ -5092,7 +5115,7 @@ fn maturing_drones_earn_their_first_points_with_starter_exercises() {
             "---\ntype = \"shell\"\nlang = \"zh-TW\"\ndomain = \"starter\"\nkind = \"starter\"\nlicense = \"CC0-1.0\"\n[verification]\njudge = \"test\"\nresult = \"在 shell 裡跑過\"\n---\n\n## 問題\n\n{q}\n\n## 答案\n\n{a}\n"
         )
     };
-    let q0 = &ex[0].question; // multiples
+    let q0 = &ex[0].question; // Info: (20261219 - Luphia) multiples
     let num = |after: &str| -> String {
         let i = q0.find(after).unwrap() + after.len();
         q0[i..].chars().take_while(|c| c.is_ascii_digit()).collect()
@@ -5173,6 +5196,7 @@ fn maturing_drones_earn_their_first_points_with_starter_exercises() {
     assert_eq!(u.hash(), u.header.unit);
 }
 
+/// Info: (20261219 - Luphia)
 /// 驗收檢查（PLAN §6.1，v0.59）：理解目的時每項附驗證方法；恆真的檢查會被要求重寫；清單由 Kernel 保管、
 /// 放在上下文；宣告完成時 Kernel 執行檢查，不過就退回；修改清單要寫正當理由、不能改到沒有可執行的檢查，
 /// 主人交辦的任務在交付摘要列出修改；全部通過時不再要求逐項核對。
@@ -5190,7 +5214,7 @@ fn acceptance_checks_are_written_first_and_run_by_the_kernel() {
         Box::new(Script::new(
             "loc-a",
             &[
-                // 理解目的：第 3 項恆真 → 要求重寫
+                // Info: (20261219 - Luphia) 理解目的：第 3 項恆真 → 要求重寫
                 r#"{"goal":"有 canvas 的頁面","beneficiary":"主人","acceptance":[{"item":"有 index.html","verify":"command","check":"test -s index.html"},{"item":"頁面有 canvas","verify":"command","check":"grep -q canvas index.html"},{"item":"能玩","verify":"command","check":"true"}]}"#,
                 r#"{"goal":"有 canvas 的頁面","beneficiary":"主人","acceptance":[{"item":"有 index.html","verify":"command","check":"test -s index.html"},{"item":"頁面有 canvas","verify":"command","check":"grep -q canvas index.html"},{"item":"畫面好看","verify":"look","shot":"shots/a.png","check":"版面是否整齊"},{"item":"手感","verify":"review","why":"主觀感受"}]}"#,
                 r#"{"action":"write","path":"index.html","content":"<p>hi</p>"}"#,
@@ -5227,7 +5251,7 @@ fn acceptance_checks_are_written_first_and_run_by_the_kernel() {
         .iter()
         .filter_map(|s| s.observation.as_deref())
         .collect();
-    // 第一次 done：canvas 的檢查沒過（look 沒有截圖工具，降級為 review，不擋）
+    // Info: (20261219 - Luphia) 第一次 done：canvas 的檢查沒過（look 沒有截圖工具，降級為 review，不擋）
     assert!(
         obs[2].contains("驗收檢查沒有通過（1／2 項不過）") && obs[2].contains("2. 頁面有 canvas"),
         "{}",
@@ -5240,7 +5264,7 @@ fn acceptance_checks_are_written_first_and_run_by_the_kernel() {
         obs[4]
     );
     assert!(obs[5].contains("驗收清單已修改（第 1 次"), "{}", obs[5]);
-    // 第二次 done：通過，沒有再要求逐項核對；摘要列出修改
+    // Info: (20261219 - Luphia) 第二次 done：通過，沒有再要求逐項核對；摘要列出修改
     assert_eq!(
         st.outcome,
         Some(borg_events::TaskOutcome::Success),
@@ -5252,7 +5276,7 @@ fn acceptance_checks_are_written_first_and_run_by_the_kernel() {
         last.contains("驗收清單修改過：第 6 步：標籤可能大寫"),
         "{last}"
     );
-    // 上下文有 Kernel 保管的清單，失敗後顯示結果；目標與計畫不再重複列出
+    // Info: (20261219 - Luphia) 上下文有 Kernel 保管的清單，失敗後顯示結果；目標與計畫不再重複列出
     let acc = section_texts(&k, "acceptance");
     assert!(
         acc.iter()
@@ -5269,7 +5293,7 @@ fn acceptance_checks_are_written_first_and_run_by_the_kernel() {
     assert!(goal.iter().all(|t| !t.contains("驗收清單")), "{goal:?}");
 }
 
-/// 生命狀態可以在測試中途改變的鏈（其餘交給模擬鏈）。
+/// Info: (20261219 - Luphia) 生命狀態可以在測試中途改變的鏈（其餘交給模擬鏈）。
 struct LifeChain {
     inner: MockChain,
     life: Arc<Mutex<borg_chain::Life>>,
@@ -5301,6 +5325,7 @@ impl Chain for LifeChain {
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// 財務反思（PLAN §7.4、§7.5）：睡眠時 Kernel 對帳。主人撥款不算自己的盈虧；花費依任務來源歸戶；
 /// 自己的盈虧為負而且有主動花費時，下一天的主動額度減半；結果寫進 memory 與成長報告。
 #[test]
@@ -5334,11 +5359,11 @@ fn financial_reflection_separates_owner_funding_and_tightens_the_agenda() {
     );
     k.refresh_directives(1).unwrap();
     let day = 86_400;
-    // 第一次睡眠：只有基準
+    // Info: (20261219 - Luphia) 第一次睡眠：只有基準
     let first = k.sleep(day).unwrap();
     assert!(first.text.contains("第一次對帳"), "{}", first.text);
     assert_eq!(k.agenda_daily_now(), NANITE);
-    // 第二天：主人交辦一件、成長驅力一件；餘額多 50，但主人撥了 80
+    // Info: (20261219 - Luphia) 第二天：主人交辦一件、成長驅力一件；餘額多 50，但主人撥了 80
     let a = k
         .create_task(day + 10, "列出檔案", "owner", None, None)
         .unwrap();
@@ -5384,7 +5409,7 @@ fn financial_reflection_separates_owner_funding_and_tightens_the_agenda() {
         .unwrap();
     assert_eq!((fin.0, fin.1, fin.3), (-30 * NANITE as i128, true, 31));
     assert!(fin.2 > 0);
-    // 下一天的主動額度減半；memory 有最新的對帳
+    // Info: (20261219 - Luphia) 下一天的主動額度減半；memory 有最新的對帳
     assert_eq!(k.agenda_daily_now(), NANITE / 2);
     let note = std::fs::read_to_string(k.cfg.genome_dir.join("memory/notes/finance.md")).unwrap();
     assert!(
@@ -5393,6 +5418,7 @@ fn financial_reflection_separates_owner_funding_and_tightens_the_agenda() {
     );
 }
 
+/// Info: (20261219 - Luphia)
 /// 有義務做完的任務（陪審值勤、雇主交辦）不因 EV 不是正的而 no-go（2026-12-07 .147 評估：陪審值勤沒有報酬，
 /// 8 階段算出 EV 負就放棄，案件沒有投票）；自己找的工作照舊 no-go。
 #[test]

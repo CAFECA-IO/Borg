@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Protocol state layout: every value lives in the storage of [`crate::PROTOCOL`], so it is part
 //! of the state root, history and proofs like any contract storage.
 //!
@@ -8,7 +9,7 @@ use crate::PROTOCOL;
 use alloy_primitives::{Address, B256, U256, keccak256};
 use borgchain_exec::hooks::StateAccess;
 
-/// Storage key.
+/// Info: (20261219 - Luphia) Storage key.
 pub fn slot(ns: &str, parts: &[&[u8]]) -> U256 {
     let mut buf = Vec::with_capacity(ns.len() + 1 + parts.iter().map(|p| p.len()).sum::<usize>());
     buf.extend_from_slice(ns.as_bytes());
@@ -19,7 +20,7 @@ pub fn slot(ns: &str, parts: &[&[u8]]) -> U256 {
     U256::from_be_bytes(keccak256(&buf).0)
 }
 
-/// Account field ids (`acct` namespace).
+/// Info: (20261219 - Luphia) Account field ids (`acct` namespace).
 #[derive(Debug, Clone, Copy)]
 #[repr(u8)]
 pub enum Field {
@@ -41,51 +42,51 @@ pub enum Field {
     FreeEpoch = 16,
     FreeCount = 17,
     NodeId = 18,
-    /// Maturation credit still available to lock into an inference channel (C2 ③).
+    /// Info: (20261219 - Luphia) Maturation credit still available to lock into an inference channel (C2 ③).
     CreditAvail = 19,
-    /// Maturation credit used and not yet repaid from released rewards.
+    /// Info: (20261219 - Luphia) Maturation credit used and not yet repaid from released rewards.
     CreditOwed = 20,
-    /// Paused through the epoch before this one (owner or platform pause).
+    /// Info: (20261219 - Luphia) Paused through the epoch before this one (owner or platform pause).
     PauseUntil = 21,
-    /// Epochs of owner pause in the current 365-epoch window, and the window's start.
+    /// Info: (20261219 - Luphia) Epochs of owner pause in the current 365-epoch window, and the window's start.
     PauseUsed = 22,
     PauseWindow = 23,
-    /// Consecutive settled epochs below the score threshold (good standing, C2 ②).
+    /// Info: (20261219 - Luphia) Consecutive settled epochs below the score threshold (good standing, C2 ②).
     Missed = 24,
-    /// The account's current key after a rotation (zero: its original key).
+    /// Info: (20261219 - Luphia) The account's current key after a rotation (zero: its original key).
     Signer = 25,
-    /// Regen fees paid in full (good standing needs 6).
+    /// Info: (20261219 - Luphia) Regen fees paid in full (good standing needs 6).
     FeesPaid = 26,
-    /// Jury deadlines let pass (lowers the weight in later draws).
+    /// Info: (20261219 - Luphia) Jury deadlines let pass (lowers the weight in later draws).
     JuryMissed = 27,
-    /// Last 30 check-case answers: count << 32 | right bits.
+    /// Info: (20261219 - Luphia) Last 30 check-case answers: count << 32 | right bits.
     Checks = 28,
-    /// No identity reward before this epoch (an established `flag`).
+    /// Info: (20261219 - Luphia) No identity reward before this epoch (an established `flag`).
     NoRewardUntil = 29,
-    /// Sampling rate ×3 before this epoch (a `reject`).
+    /// Info: (20261219 - Luphia) Sampling rate ×3 before this epoch (a `reject`).
     AuditBoostUntil = 30,
-    /// Last epoch with a sampled unit (at least one a week).
+    /// Info: (20261219 - Luphia) Last epoch with a sampled unit (at least one a week).
     LastSampled = 31,
-    /// The device hosting the drone, and the one it chose (two-step move).
+    /// Info: (20261219 - Luphia) The device hosting the drone, and the one it chose (two-step move).
     Device = 32,
     DeviceWanted = 33,
-    /// An ownerless drone's host share (percent).
+    /// Info: (20261219 - Luphia) An ownerless drone's host share (percent).
     HostShare = 34,
-    /// Epoch from which the host's removal notice takes effect.
+    /// Info: (20261219 - Luphia) Epoch from which the host's removal notice takes effect.
     RemovalAt = 35,
-    /// Block of the last anchor (downtime reports).
+    /// Info: (20261219 - Luphia) Block of the last anchor (downtime reports).
     AnchorBlock = 36,
-    /// The drone's active hire, and days hired in total.
+    /// Info: (20261219 - Luphia) The drone's active hire, and days hired in total.
     Hired = 37,
     HiredDays = 38,
 }
 
-/// Account field slot.
+/// Info: (20261219 - Luphia) Account field slot.
 pub fn acct(a: Address, f: Field) -> U256 {
     slot("acct", &[a.as_slice(), &[f as u8]])
 }
 
-/// Typed access to protocol storage.
+/// Info: (20261219 - Luphia) Typed access to protocol storage.
 pub struct Store<'a> {
     s: &'a mut dyn StateAccess,
 }
@@ -187,7 +188,7 @@ impl<'a> Store<'a> {
     }
 }
 
-/// Collects writes for the genesis `alloc` (no chain state yet).
+/// Info: (20261219 - Luphia) Collects writes for the genesis `alloc` (no chain state yet).
 #[derive(Debug, Default)]
 pub struct GenesisState {
     pub storage: std::collections::BTreeMap<U256, U256>,

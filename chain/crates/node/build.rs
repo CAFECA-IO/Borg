@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Embeds the source commit in the version (`0.1.0-9ffeafb`, `-dirty` with uncommitted changes),
 //! so that `--version`, the explorer status and `web3_clientVersion` tell which build runs.
 //! Without git (a source tarball) `BORGCHAIN_COMMIT` may be set by hand; otherwise it is `unknown`.
@@ -13,7 +14,7 @@ fn main() {
     println!("cargo:rerun-if-env-changed=BORGCHAIN_COMMIT");
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let dotgit = root.join(".git");
-    // Rebuild when HEAD moves (new commit, checkout) or the index changes (dirty state).
+    // Info: (20261219 - Luphia) Rebuild when HEAD moves (new commit, checkout) or the index changes (dirty state).
     for f in ["HEAD", "index"] {
         println!("cargo:rerun-if-changed={}", dotgit.join(f).display());
     }

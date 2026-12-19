@@ -1,5 +1,5 @@
-# Versions are written out (no workspace inheritance): the chain workspace (`chain/`) uses this
-# crate by path as well.
+# Info: (20261219 - Luphia) Versions are written out (no workspace inheritance): the chain workspace (`chain/`) uses this
+# Info: (20261219 - Luphia) crate by path as well.
 [package]
 name = "borg-keystore"
 version = "0.1.0"

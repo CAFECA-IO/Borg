@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Key storage (PLAN §11.5) through the `borg-chain` binary. Needs a TPM:
 //! `BORG_TPM=unix:<swtpm socket>` (`swtpm socket --tpm2 --server type=unixio,path=S
 //! --flags not-need-init,startup-clear`), otherwise skipped.
@@ -27,14 +28,14 @@ fn keys_are_sealed_keystores_and_plaintext_is_refused_off_dev_chains() {
     let p = d.path();
     assert!(run(p, &["seal-password", "--out", "pw.seal"]).status.success());
 
-    // A new account key is a keystore that opens with the sealed password.
+    // Info: (20261219 - Luphia) A new account key is a keystore that opens with the sealed password.
     let o = run(p, &["--seal", "pw.seal", "account-new", "--out", "acct.json"]);
     assert!(o.status.success(), "{}", text(&o));
     let addr = text(&o).lines().next().unwrap().split_whitespace().nth(1).unwrap().to_owned();
     let o = run(p, &["--seal", "pw.seal", "address", "acct.json"]);
     assert_eq!(text(&o).trim(), addr);
 
-    // The beacon share: no secret in the keystore file.
+    // Info: (20261219 - Luphia) The beacon share: no secret in the keystore file.
     let share = format!("2:0x{}", "ab".repeat(32));
     std::fs::write(p.join("share.txt"), &share).unwrap();
     let o = run(
@@ -54,7 +55,7 @@ fn keys_are_sealed_keystores_and_plaintext_is_refused_off_dev_chains() {
     let ks = std::fs::read_to_string(p.join("share.json")).unwrap();
     assert!(!ks.contains(&"ab".repeat(32)) && ks.contains("\"beaconIndex\": 2"));
 
-    // A production chain id: plaintext BLS keys and keys on the command line are refused.
+    // Info: (20261219 - Luphia) A production chain id: plaintext BLS keys and keys on the command line are refused.
     assert!(
         run(p, &["genesis", "--chain-id", "99", "--validators", "1", "--out", "g.json"])
             .status

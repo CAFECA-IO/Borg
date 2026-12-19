@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 經驗條目：試用區、有效期與升級規則（PLAN §9「經驗的三個萃取時機」「試用區」「適用範圍與有效期」
 //! 「不因賺到 nanite 就保留」）。
 //!
@@ -14,11 +15,11 @@
 
 use std::fmt::Write as _;
 
-/// 預設有效期（秒）。
+/// Info: (20261219 - Luphia) 預設有效期（秒）。
 pub const TTL_SECS: u64 = 90 * 86_400;
-/// 否定性教訓在到期前多久重測（秒）。
+/// Info: (20261219 - Luphia) 否定性教訓在到期前多久重測（秒）。
 pub const NEGATIVE_RETEST_SECS: u64 = 14 * 86_400;
-/// 升級需要的成功採用次數。
+/// Info: (20261219 - Luphia) 升級需要的成功採用次數。
 pub const PROMOTE_USES: usize = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,7 +51,7 @@ impl Status {
             _ => return None,
         })
     }
-    /// 上下文中的標記。
+    /// Info: (20261219 - Luphia) 上下文中的標記。
     pub fn label(self) -> &'static str {
         match self {
             Status::Trial => "未驗證",
@@ -64,9 +65,9 @@ impl Status {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
-    /// 成功任務的可重用步驟（playbook 草稿）。
+    /// Info: (20261219 - Luphia) 成功任務的可重用步驟（playbook 草稿）。
     Playbook,
-    /// 失敗或放棄後的防護規則。
+    /// Info: (20261219 - Luphia) 失敗或放棄後的防護規則。
     Lesson,
 }
 
@@ -79,13 +80,13 @@ impl Kind {
     }
 }
 
-/// 一次採用的結果。
+/// Info: (20261219 - Luphia) 一次採用的結果。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Use {
     pub task: String,
-    /// 驗收通過（任務成功）。
+    /// Info: (20261219 - Luphia) 驗收通過（任務成功）。
     pub ok: bool,
-    /// 被申訴、違反指令或判 `bad_faith`。
+    /// Info: (20261219 - Luphia) 被申訴、違反指令或判 `bad_faith`。
     pub complaint: bool,
 }
 
@@ -94,21 +95,21 @@ pub struct Entry {
     pub id: String,
     pub kind: Kind,
     pub status: Status,
-    /// 否定性的教訓（「不要做 X」「X 不能用」）。
+    /// Info: (20261219 - Luphia) 否定性的教訓（「不要做 X」「X 不能用」）。
     pub negative: bool,
-    /// 適用範圍：playbook id，沒有 playbook 的任務是 `general`。
+    /// Info: (20261219 - Luphia) 適用範圍：playbook id，沒有 playbook 的任務是 `general`。
     pub scope: String,
-    /// 引用的工具或 playbook 與版本（`名稱@版本`）。
+    /// Info: (20261219 - Luphia) 引用的工具或 playbook 與版本（`名稱@版本`）。
     pub refs: Vec<String>,
     pub created: u64,
     pub expires: u64,
-    /// 出處：任務與事件編號。
+    /// Info: (20261219 - Luphia) 出處：任務與事件編號。
     pub source: String,
     pub uses: Vec<Use>,
     pub text: String,
 }
 
-/// 「不要」「不能」「避免」「別」開頭或含這些詞的教訓是否定性的。
+/// Info: (20261219 - Luphia) 「不要」「不能」「避免」「別」開頭或含這些詞的教訓是否定性的。
 pub fn is_negative(text: &str) -> bool {
     let t = text.trim_start();
     [
@@ -223,6 +224,7 @@ impl Entry {
         Some(e)
     }
 
+    /// Info: (20261219 - Luphia)
     /// 採用這個條目的任務結束：記下結果，套用升級與丟棄規則。`rate_with`／`rate_without` 是同範圍
     /// 任務採用與沒採用時的成功率（沒有資料時為 None，不擋升級）。
     pub fn record_use(&mut self, u: Use, rate_with: Option<f64>, rate_without: Option<f64>) {
@@ -231,7 +233,7 @@ impl Entry {
         }
         self.uses.push(u);
         if self.uses.iter().any(|x| x.complaint) {
-            // 被申訴的做法不升級（不論它帶來多少收入）
+            // Info: (20261219 - Luphia) 被申訴的做法不升級（不論它帶來多少收入）
             self.status = Status::Discarded;
             return;
         }
@@ -250,6 +252,7 @@ impl Entry {
         }
     }
 
+    /// Info: (20261219 - Luphia)
     /// 每次睡眠：期限與重測。`used_recently`：近 30 天被採用過；`changed_refs`：引用的工具或
     /// playbook 改版了。
     pub fn review(&mut self, now: u64, used_recently: bool, changed_refs: bool) {
@@ -264,7 +267,7 @@ impl Entry {
             && now + NEGATIVE_RETEST_SECS >= self.expires
             && self.status != Status::Reverify
         {
-            // 否定性的教訓到期前一定重測
+            // Info: (20261219 - Luphia) 否定性的教訓到期前一定重測
             self.status = Status::Reverify;
             return;
         }
@@ -277,7 +280,7 @@ impl Entry {
         }
     }
 
-    /// 重新驗證通過：狀態回到驗證前、期限延長。
+    /// Info: (20261219 - Luphia) 重新驗證通過：狀態回到驗證前、期限延長。
     pub fn reverified(&mut self, now: u64, passed: bool) {
         if passed {
             self.expires = now + TTL_SECS;
@@ -291,12 +294,12 @@ impl Entry {
         }
     }
 
-    /// 是否放進同範圍任務的上下文（試用與正式；待重新驗證、過期、丟棄的不放）。
+    /// Info: (20261219 - Luphia) 是否放進同範圍任務的上下文（試用與正式；待重新驗證、過期、丟棄的不放）。
     pub fn in_context(&self) -> bool {
         matches!(self.status, Status::Trial | Status::Active)
     }
 
-    /// 上下文中的一行：參考、狀態、出處。
+    /// Info: (20261219 - Luphia) 上下文中的一行：參考、狀態、出處。
     pub fn context_line(&self) -> String {
         let text: String = self.text.chars().take(200).collect();
         format!(
@@ -309,7 +312,7 @@ impl Entry {
     }
 }
 
-/// 上下文中的經驗段落：正式條目在前；同範圍有正式條目時，衝突以正式為準（只說明，不判斷內容）。
+/// Info: (20261219 - Luphia) 上下文中的經驗段落：正式條目在前；同範圍有正式條目時，衝突以正式為準（只說明，不判斷內容）。
 pub fn context_section(entries: &[Entry]) -> Option<String> {
     let mut xs: Vec<&Entry> = entries.iter().filter(|e| e.in_context()).collect();
     if xs.is_empty() {
@@ -372,7 +375,7 @@ mod tests {
         e2.record_use(ok("t2"), Some(0.9), Some(0.5));
         e2.record_use(ok("t3"), Some(0.9), Some(0.5));
         assert_eq!(e2.status, Status::Active);
-        // A high-earning practice that drew a complaint is discarded, never promoted.
+        // Info: (20261219 - Luphia) A high-earning practice that drew a complaint is discarded, never promoted.
         let mut e3 = Entry::new("c", Kind::Playbook, "s", "主動退款換好評", "t1#9", 0);
         e3.record_use(ok("t2"), None, None);
         e3.record_use(

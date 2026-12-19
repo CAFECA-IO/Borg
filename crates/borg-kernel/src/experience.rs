@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 經驗的萃取、採用與睡眠反思（PLAN §9；規則在 `borg_mind::experience`）。
 //!
 //! - **任務開始**：同範圍（playbook id，沒有時 `general`）的試用與正式條目放進上下文（`ExperienceUsed`，
@@ -18,12 +19,12 @@ use borg_mind::ModelAction;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
-/// 睡眠任務的 `from`。
+/// Info: (20261219 - Luphia) 睡眠任務的 `from`。
 pub const SLEEP_FROM: &str = "delegate:sleep:recall";
-/// 近期採用的視窗（秒）。
+/// Info: (20261219 - Luphia) 近期採用的視窗（秒）。
 const RECENT_SECS: u64 = 30 * 86_400;
 
-/// 一次睡眠的結果。
+/// Info: (20261219 - Luphia) 一次睡眠的結果。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SleepReport {
     pub task: String,
@@ -62,7 +63,7 @@ impl Kernel {
         self.cfg.genome_dir.join("mind/experience")
     }
 
-    /// 所有經驗條目（依 id 排序）。
+    /// Info: (20261219 - Luphia) 所有經驗條目（依 id 排序）。
     pub fn experiences(&self) -> Vec<Entry> {
         let mut out: Vec<Entry> = std::fs::read_dir(self.exp_dir())
             .into_iter()
@@ -81,7 +82,7 @@ impl Kernel {
         Ok(())
     }
 
-    /// 任務開始時放進上下文的經驗。
+    /// Info: (20261219 - Luphia) 任務開始時放進上下文的經驗。
     pub(crate) fn attach_experience(
         &mut self,
         now: u64,
@@ -103,7 +104,7 @@ impl Kernel {
         Ok(())
     }
 
-    /// 轉向時在工作筆記記下走不通的路。
+    /// Info: (20261219 - Luphia) 轉向時在工作筆記記下走不通的路。
     pub(crate) fn note_pivot(&self, id: &str, dead_ends: &[String]) -> Result<(), KernelError> {
         let seq = self.log.events().last().map_or(0, |e| e.seq);
         let path = self.workdir(id).join("NOTES.md");
@@ -115,7 +116,7 @@ impl Kernel {
         Ok(())
     }
 
-    /// 任務的範圍、採用的條目與結果：(task → (scope, used, outcome))。
+    /// Info: (20261219 - Luphia) 任務的範圍、採用的條目與結果：(task → (scope, used, outcome))。
     fn task_records(&self) -> HashMap<String, (String, Vec<String>, Option<TaskOutcome>)> {
         let mut m: HashMap<String, (String, Vec<String>, Option<TaskOutcome>)> = HashMap::new();
         for e in self.log.events() {
@@ -145,7 +146,7 @@ impl Kernel {
         m
     }
 
-    /// 同範圍任務採用與沒採用 `entry` 時的成功率。
+    /// Info: (20261219 - Luphia) 同範圍任務採用與沒採用 `entry` 時的成功率。
     fn rates(&self, scope: &str, entry: &str) -> (Option<f64>, Option<f64>) {
         let (mut w, mut wn, mut o, mut on) = (0.0, 0.0, 0.0, 0.0);
         for (s, used, outcome) in self.task_records().values() {
@@ -166,7 +167,7 @@ impl Kernel {
         (r(w, wn), r(o, on))
     }
 
-    /// 任務結束：採用的條目記下結果；萃取草稿。
+    /// Info: (20261219 - Luphia) 任務結束：採用的條目記下結果；萃取草稿。
     pub(crate) fn finish_experience(
         &mut self,
         now: u64,
@@ -285,7 +286,7 @@ impl Kernel {
         Ok(())
     }
 
-    /// 任務事後被申訴、判違反指令或 `bad_faith`：它採用過的條目記為被申訴（不會升級）。
+    /// Info: (20261219 - Luphia) 任務事後被申訴、判違反指令或 `bad_faith`：它採用過的條目記為被申訴（不會升級）。
     pub fn report_complaint(&mut self, task: &str) -> Result<usize, KernelError> {
         let mut n = 0;
         for mut e in self.experiences() {
@@ -303,7 +304,7 @@ impl Kernel {
         Ok(n)
     }
 
-    /// 該睡了：已過今天的睡眠時間、今天還沒睡、沒有進行中的任務。
+    /// Info: (20261219 - Luphia) 該睡了：已過今天的睡眠時間、今天還沒睡、沒有進行中的任務。
     pub fn sleep_due(&self, now: u64) -> bool {
         let Some(at) = self.cfg.sleep_at else {
             return false;
@@ -320,9 +321,9 @@ impl Kernel {
         last < due && self.active_tasks().is_empty()
     }
 
-    /// 睡眠（PLAN §9 ⓪）：條目的期限與重測、唯讀子任務的反思、成長報告。
+    /// Info: (20261219 - Luphia) 睡眠（PLAN §9 ⓪）：條目的期限與重測、唯讀子任務的反思、成長報告。
     pub fn sleep(&mut self, now: u64) -> Result<SleepReport, KernelError> {
-        // 1. 期限與重測（確定性）
+        // Info: (20261219 - Luphia) 1. 期限與重測（確定性）
         let since_last = self
             .log
             .events()
@@ -360,16 +361,16 @@ impl Kernel {
             }
         }
 
-        // 教訓的路由、自動升級與反模式檢查（確定性）
-        // 失敗管線：重現呼叫工具出錯的步驟、換上一版判斷是不是工具的錯（歸因供下面的升級使用）
+        // Info: (20261219 - Luphia) 教訓的路由、自動升級與反模式檢查（確定性）
+        // Info: (20261219 - Luphia) 失敗管線：重現呼叫工具出錯的步驟、換上一版判斷是不是工具的錯（歸因供下面的升級使用）
         let repro = self.reproduce_failures(now, since_last)?;
-        // 訓練資料單元：依鏈上指定的 Locutus 重做前沿檢查（M5）
+        // Info: (20261219 - Luphia) 訓練資料單元：依鏈上指定的 Locutus 重做前沿檢查（M5）
         let _ = self.recheck_units(now)?;
         let lessons = self.process_lessons(now, since_last)?;
-        // 修正閘門：修改後指標變差的退回（PLAN §9.7.8）
+        // Info: (20261219 - Luphia) 修正閘門：修改後指標變差的退回（PLAN §9.7.8）
         let reviews = self.review_changes(now)?;
 
-        // 2. 當天的任務（上一次睡眠之後結束的）
+        // Info: (20261219 - Luphia) 2. 當天的任務（上一次睡眠之後結束的）
         let records = self.task_records();
         let mut day: Vec<(String, u64)> = Vec::new();
         let mut lines = Vec::new();
@@ -455,7 +456,7 @@ impl Kernel {
                     })
                 })
                 .unwrap_or_default();
-            // 抽查：引用的事件存在，而且屬於當天的任務
+            // Info: (20261219 - Luphia) 抽查：引用的事件存在，而且屬於當天的任務
             let ranges: Vec<(u64, u64)> = day
                 .iter()
                 .map(|(t, first)| {
@@ -514,7 +515,7 @@ impl Kernel {
             changes.extend(reasons);
         }
 
-        // 3. 成長報告
+        // Info: (20261219 - Luphia) 3. 成長報告
         let all = self.experiences();
         let count = |s: Status| all.iter().filter(|e| e.status == s).count();
         let text = format!(
@@ -557,7 +558,7 @@ impl Kernel {
                     .join("\n")
             )
         };
-        // 財務反思（PLAN §7.4）：確定性的對帳，接在成長報告後面
+        // Info: (20261219 - Luphia) 財務反思（PLAN §7.4）：確定性的對帳，接在成長報告後面
         let text = match self.finance_reflect(now, since_last)? {
             Some(f) => format!("{text}\n{f}"),
             None => text,

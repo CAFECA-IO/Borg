@@ -23,8 +23,8 @@ def check(tid, claim, value, op, threshold, ref):
 def mean(xs):
     return statistics.mean(xs) if xs else 0.0
 
-# ---------------------------------------------------------------- 參數不變式（v0.49）
-# 鏈設計 §5.3 Params 的預設值（只列與模擬或不變式有關的項；倍數寫法與文件一致）
+# Info: (20261219 - Luphia) ---------------------------------------------------------------- 參數不變式（v0.49）
+# Info: (20261219 - Luphia) 鏈設計 §5.3 Params 的預設值（只列與模擬或不變式有關的項；倍數寫法與文件一致）
 PARAMS = {
     'regen.fee': 48, 'regen.death': -144, 'regen.maturation': 14,
     'account.floor_decay': 28,
@@ -33,18 +33,18 @@ PARAMS = {
 PARAMS['account.min_balance'] = PARAMS['regen.maturation'] * PARAMS['regen.fee']
 PARAMS['commission.free_below'] = 1 * PARAMS['regen.fee']
 PARAMS['jury.bond'] = 1 * PARAMS['regen.fee']
-# v0.51：設備的 drone 上限
+# Info: (20261219 - Luphia) v0.51：設備的 drone 上限
 PARAMS['device.drone_cap'] = 5
 PARAMS['device.unlock_days'] = PARAMS['regen.maturation'] + PARAMS['account.floor_decay']
-# v0.50：Locutus 按量計費。基本推論花費是假設值（M0 實測）；reward.think 依它推出
+# Info: (20261219 - Luphia) v0.50：Locutus 按量計費。基本推論花費是假設值（M0 實測）；reward.think 依它推出
 PARAMS['infer.base_cost'] = 0.5 * PARAMS['regen.fee']
-PARAMS['reward.contrib_rate'] = 0.9                       # 校準用的達標率
+PARAMS['reward.contrib_rate'] = 0.9                       # Info: (20261219 - Luphia) 校準用的達標率
 PARAMS['reward.think'] = PARAMS['infer.base_cost'] / PARAMS['reward.contrib_rate']
 PARAMS['reward.per_identity'] = PARAMS['regen.fee'] + PARAMS['reward.think']
 
 def param_tests():
     P = PARAMS
-    # v0.50：成熟期 drone 能帶走的獎勵 = 再生費部分 ＋ 思考津貼扣掉實際的推論花費（付給 Locutus 的款項延到下限歸 0 後才兌付，同一主人的 Locutus 不能收）
+    # Info: (20261219 - Luphia) v0.50：成熟期 drone 能帶走的獎勵 = 再生費部分 ＋ 思考津貼扣掉實際的推論花費（付給 Locutus 的款項延到下限歸 0 後才兌付，同一主人的 Locutus 不能收）
     maturation_reward = P['regen.maturation'] * (P['regen.fee'] + max(0, P['reward.think'] - P['infer.base_cost']))
     decay_fees = P['account.floor_decay'] * P['regen.fee']
     check('P-01', '轉出下限遞減期間的再生費 > 成熟期獎勵（大量登記、領走成熟期獎勵沒有套利空間）', decay_fees / maturation_reward, '>', 1.0, '主 §5.2；鏈 §4.8')
@@ -61,10 +61,10 @@ def param_tests():
     check('P-05', 'v0.51：設備解鎖新名額的觀察期 ≥ 成熟期 ＋ 轉出下限遞減期（第一批 drone 撐過下限前不能擴張）', P['device.unlock_days'] - (P['regen.maturation'] + P['account.floor_decay']), '>=', 0, 'DRONE §3')
     return dict(params=P, mismatched=diff, decay_over_maturation=decay_fees / maturation_reward)
 
-# ---------------------------------------------------------------- 遠期想像
+# Info: (20261219 - Luphia) ---------------------------------------------------------------- 遠期想像
 def foresight_tests(seeds, days):
     fs.PRICE_MODE = 'fixed'
-    fs.DEPOSIT, fs.REP_POW = PARAMS['commission.deposit'], 6          # v0.48：設計的保證金預設 20%；委託方很看紀錄（敏感度 6）
+    fs.DEPOSIT, fs.REP_POW = PARAMS['commission.deposit'], 6          # Info: (20261219 - Luphia) v0.48：設計的保證金預設 20%；委託方很看紀錄（敏感度 6）
     res = {}
     for st in fs.STYLES:
         res[st] = [fs.summarize(fs.run({st: 60}, days, s)[0]) for s in range(seeds)]
@@ -74,33 +74,33 @@ def foresight_tests(seeds, days):
     check('F-01', '長遠風格的存活率不低於短視（耐心 30 天）', surv['長遠'] - surv['短視'], '>=', -0.02, 'FORESIGHT §2；SIM-foresight')
     check('F-02', '長遠風格刻意學習的天數至少是短視的 2 倍（為長期放棄短期）', learn['長遠'] / max(0.1, learn['短視']), '>=', 2.0, '主 §6.6')
     check('F-03', '長遠風格的委託失敗率不高於短視', fail['長遠'] - fail['短視'], '<=', 0.01, '主 §6.6')
-    # 耐心下限的依據：14 天的短視明顯吃虧
+    # Info: (20261219 - Luphia) 耐心下限的依據：14 天的短視明顯吃虧
     saved = dict(fs.STYLES)
     fs.STYLES = {'極短視': (14, 14, 20), '平衡': saved['平衡']}
     s14 = mean([fs.summarize(fs.run({'極短視': 60}, days, s)[0])['存活率'] for s in range(seeds)])
     s60 = mean([fs.summarize(fs.run({'平衡': 60}, days, s)[0])['存活率'] for s in range(seeds)])
     fs.STYLES = saved
     check('F-04', '耐心 14 天的存活率比 60 天低至少 3 個百分點（支持把下限設為 30 天）', s60 - s14, '>=', 0.03, '主 §6.2；SIM-foresight')
-    # 混合群體的演化
+    # Info: (20261219 - Luphia) 混合群體的演化
     shares = []
     for s in range(seeds):
         _, log = fs.run({st: 30 for st in fs.STYLES}, days * 2, s, evolve=True)
         cnt = log[-1][1]; tot = sum(cnt.values()) or 1
         shares.append(cnt.get('短視', 0) / tot)
     check('F-05', f'混合群體運行 {days*2} 天後，短視的比例不高於初始的 1/3', mean(shares), '<=', 0.34, 'SIM-foresight 實驗二')
-    # v0.50：與不收推論費相比，平衡風格的存活率
+    # Info: (20261219 - Luphia) v0.50：與不收推論費相比，平衡風格的存活率
     fs.LOCUTUS = False
     s_nolo = mean([fs.summarize(fs.run({'平衡': 60}, days, s)[0])['存活率'] for s in range(seeds)])
     fs.LOCUTUS = True
     check('L-03', 'v0.50：按量計費後，平衡風格的存活率下降不超過 10 個百分點（推論成本預算之內）', s_nolo - surv['平衡'], '<=', 0.10, 'LOCUTUS §5')
-    # v0.53：前綴快取的餘裕：未快取的成本達預算 2 倍時，套用預設快取假設後仍在 L-03 的門檻內
+    # Info: (20261219 - Luphia) v0.53：前綴快取的餘裕：未快取的成本達預算 2 倍時，套用預設快取假設後仍在 L-03 的門檻內
     m_ = fs.cache_mult()
     saved_j, saved_l = fs.INFER_JOB, fs.LEARN_COST
     fs.INFER_JOB, fs.LEARN_COST = 2 * saved_j * m_, 2 * saved_l * m_
     s_cache = mean([fs.summarize(fs.run({'平衡': 60}, days, s)[0])['存活率'] for s in range(seeds)])
     fs.INFER_JOB, fs.LEARN_COST = saved_j, saved_l
     check('L-04', f'v0.53：未快取的推論成本為預算 2 倍時，套用前綴快取（成本 × {m_:.2f}）後，平衡風格的存活率下降仍不超過 10 個百分點', s_nolo - s_cache, '<=', 0.10, 'LOCUTUS §3、§5')
-    # v0.54：任務中途放棄。30% 的委託在中途發現比預估困難；繼續做的額外花費取 2 倍與 6 倍推論花費兩種情境
+    # Info: (20261219 - Luphia) v0.54：任務中途放棄。30% 的委託在中途發現比預估困難；繼續做的額外花費取 2 倍與 6 倍推論花費兩種情境
     fs.MIDWAY_P = 0.3
     mid = {}
     for em in (2.0, 6.0):
@@ -111,7 +111,7 @@ def foresight_tests(seeds, days):
     fs.MIDWAY_P, fs.EXTRA_MULT, fs.ABANDON = 0.0, 2.0, 'value'
     gap = min(mid[(em, 'value')] - max(mid[(em, 'finish')], mid[(em, 'fixed')]) for em in (2.0, 6.0))
     check('F-07', 'v0.54：依 V(繼續) 中途放棄的存活率，不低於「做到底」與「固定上限一律放棄」中較好者 2 個百分點以上（兩種繼續成本都要成立）', gap, '>=', -0.02, '主 §6.1 任務自檢')
-    # 固定種子價格是否仍接近估計模式（種子價格的校準依據）
+    # Info: (20261219 - Luphia) 固定種子價格是否仍接近估計模式（種子價格的校準依據）
     fs.PRICE_MODE = 'estimate'
     est = {st: mean([fs.summarize(fs.run({st: 60}, days, s)[0])['刻意學習天數'] for s in range(seeds)]) for st in ('短視', '長遠')}
     fs.PRICE_MODE = 'fixed'
@@ -120,7 +120,7 @@ def foresight_tests(seeds, days):
     fs.DEPOSIT, fs.REP_POW = 0.10, 4
     return dict(survival=surv, learn_days=learn, fail_rate=fail, survival_14d=s14, survival_60d=s60, short_share=mean(shares), survival_balanced_no_locutus=s_nolo, survival_balanced_2x_cached=s_cache, midway={f'{k[0]:g}x-{k[1]}': v for k, v in mid.items()}, learn_ratio_fixed=r_fixed, learn_ratio_estimate=r_est)
 
-# ---------------------------------------------------------------- 社群資訊（v0.48）
+# Info: (20261219 - Luphia) ---------------------------------------------------------------- 社群資訊（v0.48）
 def community_tests(seeds, days):
     def runs(regime, attrib):
         return [cs.run(regime, attrib, days, s) for s in range(seeds)]
@@ -147,7 +147,7 @@ def community_tests(seeds, days):
     check('C-03', '失敗管線的誤判不到直覺判斷的一半', out['misattr_pipeline'] / max(1e-9, out['misattr_naive']), '<=', 0.5, '主 §9.7.9')
     acc = m(v48, '揭露案'); acc_h = m(v48, '揭露案（對象誠實）')
     out['v48_cases'] = acc
-    out['v48_false_target'] = acc_h / max(1e-9, acc)            # 參考值：隨惡意者的多寡變動，不當門檻
+    out['v48_false_target'] = acc_h / max(1e-9, acc)            # Info: (20261219 - Luphia) 參考值：隨惡意者的多寡變動，不當門檻
     out['v48_honest_claims'] = acc_h; out['noask_honest_claims'] = m(jury_p, '揭露案（對象誠實）')
     check('C-04', 'v0.48：先問再告讓對誠實 drone 提出的 bad_faith 主張，降到沒有先問時的 50% 以下（同樣用失敗管線）', acc_h / max(1e-9, out['noask_honest_claims']), '<=', 0.50, '主 §9.7.9')
     out['wrongful'] = m(v48, '被冤枉的誠實 drone')
@@ -172,7 +172,7 @@ def community_tests(seeds, days):
     out['jobs_floor'] = m(priv_p, '完成委託'); out['jobs_nofloor'] = m(nofloor, '完成委託')
     out['deaths_floor'] = m(priv_p, '誠實死亡'); out['deaths_nofloor'] = m(nofloor, '誠實死亡')
     check('C-13', 'H1：轉出下限（成熟期後 28 天降為 0）＋小單免保證金，完成的委託不低於沒有下限時的 90%', out['jobs_floor'] / max(1, out['jobs_nofloor']), '>=', 0.90, '主 §5.1；鏈 §4.8')
-    # v0.50：Locutus 按量計費（推論成本預算：委託 2%、刻意學習一天 1/48 期再生費）
+    # Info: (20261219 - Luphia) v0.50：Locutus 按量計費（推論成本預算：委託 2%、刻意學習一天 1/48 期再生費）
     cs.LOCUTUS = False; nolo = runs(cs.V48, '失敗管線'); cs.LOCUTUS = True
     out['deaths_locutus'] = m(v48, '誠實死亡'); out['deaths_nolocutus'] = m(nolo, '誠實死亡')
     out['jobs_locutus'] = m(v48, '完成委託'); out['jobs_nolocutus'] = m(nolo, '完成委託')
@@ -187,7 +187,7 @@ def main():
     ap.add_argument('--quick', action='store_true')
     ap.add_argument('--json')
     a = ap.parse_args()
-    seeds, fdays, cdays = (3, 180, 360) if a.quick else (6, 180, 360)   # 效果需要時間累積，quick 只減少種子、不縮短天數
+    seeds, fdays, cdays = (3, 180, 360) if a.quick else (6, 180, 360)   # Info: (20261219 - Luphia) 效果需要時間累積，quick 只減少種子、不縮短天數
     t0 = time.time()
     detail = {'params': param_tests(), 'foresight': foresight_tests(seeds, fdays), 'community': community_tests(seeds, cdays)}
     dt = time.time() - t0

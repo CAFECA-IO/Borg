@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! `locutusd`：Locutus 節點。
 //!
 //! ```text
@@ -73,7 +74,7 @@ struct Cfg {
     key_file: PathBuf,
     #[serde(default)]
     password_seal: Option<PathBuf>,
-    /// keystore 密碼取自這個環境變數（PLAN §11.5 的例外：沒有 TPM 與終端機的容器、只供應平台的節點）。
+    /// Info: (20261219 - Luphia) keystore 密碼取自這個環境變數（PLAN §11.5 的例外：沒有 TPM 與終端機的容器、只供應平台的節點）。
     #[serde(default)]
     password_env: Option<String>,
     listen: Vec<String>,
@@ -85,7 +86,7 @@ struct Cfg {
     backend_model: String,
     #[serde(default)]
     reasoning_effort: Option<String>,
-    /// 模型能看圖片（登記時宣告；帶圖片的請求只有這種 Locutus 接受）。
+    /// Info: (20261219 - Luphia) 模型能看圖片（登記時宣告；帶圖片的請求只有這種 Locutus 接受）。
     #[serde(default)]
     vision: bool,
     #[serde(default)]
@@ -96,12 +97,12 @@ struct Cfg {
     allow: Vec<String>,
     #[serde(default)]
     meter_file: Option<PathBuf>,
-    /// 收下的付費憑證（JSON）；有 `chain_id` 時，每 `redeem_every_s` 秒兌付各通道最新的一張。
+    /// Info: (20261219 - Luphia) 收下的付費憑證（JSON）；有 `chain_id` 時，每 `redeem_every_s` 秒兌付各通道最新的一張。
     #[serde(default)]
     voucher_file: Option<PathBuf>,
     #[serde(default = "default_redeem_every")]
     redeem_every_s: u64,
-    /// 付費模式先用後付的額度（micro-nanite）。
+    /// Info: (20261219 - Luphia) 付費模式先用後付的額度（micro-nanite）。
     #[serde(default)]
     unpaid_limit: Option<u64>,
     #[serde(default)]
@@ -110,40 +111,40 @@ struct Cfg {
     timeout_s: u64,
     #[serde(default)]
     price: Option<Price>,
-    /// 按需載入：有請求才啟動後端，閒置後停止（釋出顯示記憶體）。
+    /// Info: (20261219 - Luphia) 按需載入：有請求才啟動後端，閒置後停止（釋出顯示記憶體）。
     #[serde(default)]
     on_demand: Option<borg_locutus::ondemand::OnDemandConfig>,
-    /// 平台連線：成為平台模型轉接的供應節點（spec/locutus-platform-link.md）。
+    /// Info: (20261219 - Luphia) 平台連線：成為平台模型轉接的供應節點（spec/locutus-platform-link.md）。
     #[serde(default)]
     platform: Option<PlatformCfg>,
 }
 
 #[derive(Deserialize)]
 struct PlatformCfg {
-    /// 集線器位址，由平台公布，例如 `wss://<平台>/locutus/link`。
+    /// Info: (20261219 - Luphia) 集線器位址，由平台公布，例如 `wss://<平台>/locutus/link`。
     url: String,
-    /// 集線器的名稱（challenge 的 `hub`）；不寫的話是 `url` 的主機名稱。名稱不符時節點不簽 hello。
+    /// Info: (20261219 - Luphia) 集線器的名稱（challenge 的 `hub`）；不寫的話是 `url` 的主機名稱。名稱不符時節點不簽 hello。
     #[serde(default)]
     hub: Option<String>,
-    /// 同時處理幾個請求（後端的並行數；Strata 預設 1）。
+    /// Info: (20261219 - Luphia) 同時處理幾個請求（後端的並行數；Strata 預設 1）。
     #[serde(default = "one")]
     slots: usize,
-    /// 後端支援的格式：`openai`（`chat/completions`）、`anthropic`（`messages`）。
+    /// Info: (20261219 - Luphia) 後端支援的格式：`openai`（`chat/completions`）、`anthropic`（`messages`）。
     #[serde(default = "openai_only")]
     formats: Vec<String>,
-    /// 模型的上下文長度（顯示給平台）。
+    /// Info: (20261219 - Luphia) 模型的上下文長度（顯示給平台）。
     #[serde(default)]
     context: Option<u64>,
-    /// 後端需要的金鑰（Strata `--api-key`）；也可以用環境變數 `LOCUTUS_BACKEND_KEY`。
+    /// Info: (20261219 - Luphia) 後端需要的金鑰（Strata `--api-key`）；也可以用環境變數 `LOCUTUS_BACKEND_KEY`。
     #[serde(default)]
     backend_key: Option<String>,
-    /// 後端就緒才連平台；連線中後端停了就斷線，就緒後再連。
+    /// Info: (20261219 - Luphia) 後端就緒才連平台；連線中後端停了就斷線，就緒後再連。
     #[serde(default)]
     wait_ready: bool,
-    /// 就緒檢查：`GET {backend_url}/models` 成功，且回應包含這段文字（有設定時）。
+    /// Info: (20261219 - Luphia) 就緒檢查：`GET {backend_url}/models` 成功，且回應包含這段文字（有設定時）。
     #[serde(default)]
     ready_match: Option<String>,
-    /// 收到 SIGTERM／SIGINT 後等進行中的請求幾秒（預設 30）。
+    /// Info: (20261219 - Luphia) 收到 SIGTERM／SIGINT 後等進行中的請求幾秒（預設 30）。
     #[serde(default = "default_grace")]
     stop_grace_s: u64,
 }
@@ -152,7 +153,7 @@ fn default_grace() -> u64 {
     30
 }
 
-/// 就緒檢查：`GET {backend_url}/models` 成功，且回應包含 `want`（有的話）。後端要金鑰時帶上 `key`。
+/// Info: (20261219 - Luphia) 就緒檢查：`GET {backend_url}/models` 成功，且回應包含 `want`（有的話）。後端要金鑰時帶上 `key`。
 fn models_probe(
     backend_url: &str,
     want: Option<String>,
@@ -176,7 +177,7 @@ fn models_probe(
     }
 }
 
-/// 等 SIGTERM 或 SIGINT。
+/// Info: (20261219 - Luphia) 等 SIGTERM 或 SIGINT。
 fn wait_for_signal() -> Result<(), String> {
     use tokio::signal::unix::{signal, SignalKind};
     let rt = tokio::runtime::Builder::new_current_thread()
@@ -229,7 +230,7 @@ fn rel(base: &Path, p: &Path) -> PathBuf {
     }
 }
 
-/// keystore 密碼的來源。環境變數只給沒有 `chain_url` 的節點：這把金鑰不持有鏈上的資產，只簽 hello 與收據。
+/// Info: (20261219 - Luphia) keystore 密碼的來源。環境變數只給沒有 `chain_url` 的節點：這把金鑰不持有鏈上的資產，只簽 hello 與收據。
 fn with_password<T>(
     cfg: &Cfg,
     base: &Path,
@@ -251,7 +252,7 @@ fn with_password<T>(
     f(&borg_keystore::Password::from_seal(seal.as_deref()))
 }
 
-/// Plaintext key files: without a chain (development) or on a development chain only.
+/// Info: (20261219 - Luphia) Plaintext key files: without a chain (development) or on a development chain only.
 fn plaintext_ok(cfg: &Cfg) -> Result<bool, String> {
     let Some(url) = &cfg.chain_url else {
         return Ok(true);
@@ -275,13 +276,13 @@ fn key(cfg: &Cfg, base: &Path) -> Result<Key, String> {
     let p = rel(base, &cfg.key_file);
     let text = std::fs::read_to_string(&p)
         .map_err(|e| format!("{}: {e} (run locutusd init)", p.display()))?;
-    // 用環境變數的密碼時一律要 keystore，不接受明文金鑰檔
+    // Info: (20261219 - Luphia) 用環境變數的密碼時一律要 keystore，不接受明文金鑰檔
     let plain =
         cfg.password_env.is_none() && !borg_keystore::is_keystore(&text) && plaintext_ok(cfg)?;
     drop(text);
     let k = with_password(cfg, base, |pw| borg_keystore::load_secret(&p, pw, plain))?;
     if let Some(name) = &cfg.password_env {
-        // 讀完就從自己的環境拿掉，之後啟動的子程序拿不到
+        // Info: (20261219 - Luphia) 讀完就從自己的環境拿掉，之後啟動的子程序拿不到
         std::env::remove_var(name);
         eprintln!(
             "warning: the keystore password comes from the environment; this key is not hardware-protected"
@@ -360,6 +361,7 @@ fn register(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// Info: (20261219 - Luphia)
 /// 似然稽核（LOCUTUS §6）：以自己的後端（同一個登記的模型）計算證據中輸出 token 的名次。
 /// `locutusd audit --config locutus.toml EVIDENCE.json… --accused 0x… [--scorer URL] [--case N]`：印出每份與合併的判定；有 `--case` 時
 /// 以 `attest(case, 1|2)` 投票（不符的檢舉案件，CHAIN.md §4.11）。
@@ -389,13 +391,13 @@ fn audit(args: &[String]) -> Result<(), String> {
             .unwrap_or(au::FRAUD_RATIO_BP),
         None => au::FRAUD_RATIO_BP,
     };
-    // 稽核用的後端：可逐 token 計分的 llama.cpp 伺服器（`--scorer URL`；主人決定 2026-11-19），預設是自己的後端
+    // Info: (20261219 - Luphia) 稽核用的後端：可逐 token 計分的 llama.cpp 伺服器（`--scorer URL`；主人決定 2026-11-19），預設是自己的後端
     let scorer = flag(args, "--scorer").unwrap_or_else(|| cfg.backend_url.clone());
     let mut ranker = LlamaRanker::new(
         scorer.trim_end_matches('/').trim_end_matches("/v1"),
         Duration::from_secs(cfg.timeout_s.max(30)),
     );
-    // 每份證據各自判定，最後合併（同一個 Locutus 的多筆稽核一起算比例）
+    // Info: (20261219 - Luphia) 每份證據各自判定，最後合併（同一個 Locutus 的多筆稽核一起算比例）
     let mut all = Vec::new();
     for f in &files {
         let ev: Evidence =
@@ -456,7 +458,7 @@ fn run(args: &[String]) -> Result<(), String> {
     if let Some(e) = &cfg.reasoning_effort {
         backend = backend.with_reasoning_effort(e.clone());
     }
-    // 後端的金鑰（平台連線與就緒檢查用）：`[platform] backend_key` 或環境變數 `LOCUTUS_BACKEND_KEY`
+    // Info: (20261219 - Luphia) 後端的金鑰（平台連線與就緒檢查用）：`[platform] backend_key` 或環境變數 `LOCUTUS_BACKEND_KEY`
     let backend_key: Option<String> = cfg
         .platform
         .as_ref()
@@ -505,7 +507,7 @@ fn run(args: &[String]) -> Result<(), String> {
         (Some(_), None) => return Err("private_owner needs chain_url to look up owners".into()),
         _ => None,
     };
-    // 付費模式：有鏈就收下憑證並定期兌付（CHAIN.md §4.11；開發鏈的免費模式不會收到憑證）
+    // Info: (20261219 - Luphia) 付費模式：有鏈就收下憑證並定期兌付（CHAIN.md §4.11；開發鏈的免費模式不會收到憑證）
     let redeemer = match &cfg.chain_url {
         Some(url) => {
             Some(RpcChain::connect(url, key_from_hex(&k.to_hex())?).map_err(|e| e.to_string())?)
@@ -533,7 +535,7 @@ fn run(args: &[String]) -> Result<(), String> {
         backend,
         owner_of,
     );
-    // 付費模式：有鏈、價格不是 0 時，送出者要有開啟的推論通道，欠款不能超過額度（私有模式服務主人自己的 drone，不收費）
+    // Info: (20261219 - Luphia) 付費模式：有鏈、價格不是 0 時，送出者要有開啟的推論通道，欠款不能超過額度（私有模式服務主人自己的 drone，不收費）
     let priced = cfg
         .price
         .as_ref()
@@ -582,7 +584,7 @@ fn run(args: &[String]) -> Result<(), String> {
         let srv = server.clone();
         let every = Duration::from_secs(cfg.redeem_every_s.max(60));
         std::thread::spawn(move || {
-            // 已兌付到的累計（通道 → micro-nanite），避免重送同一張
+            // Info: (20261219 - Luphia) 已兌付到的累計（通道 → micro-nanite），避免重送同一張
             let mut done: std::collections::HashMap<u64, u64> = Default::default();
             loop {
                 std::thread::sleep(every);
@@ -609,7 +611,7 @@ fn run(args: &[String]) -> Result<(), String> {
             }
         });
     }
-    // 只供應平台的節點可以不聽任何 libp2p 位址（listen = []）
+    // Info: (20261219 - Luphia) 只供應平台的節點可以不聽任何 libp2p 位址（listen = []）
     let addrs = if listen.is_empty() {
         if cfg.platform.is_none() {
             return Err("nothing to serve: listen is empty and there is no [platform]".into());
@@ -688,7 +690,7 @@ fn run(args: &[String]) -> Result<(), String> {
         ));
         println!("  platform  {} ({} slot(s))", p.url, p.slots.max(1));
     }
-    // 收到 SIGTERM／SIGINT：平台連線收尾（等進行中的請求最多 stop_grace_s 秒），然後結束
+    // Info: (20261219 - Luphia) 收到 SIGTERM／SIGINT：平台連線收尾（等進行中的請求最多 stop_grace_s 秒），然後結束
     wait_for_signal()?;
     eprintln!("locutusd: stopping");
     stop.store(true, std::sync::atomic::Ordering::SeqCst);

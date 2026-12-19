@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Borg event index for the explorer (`docs/spec/explorer-borg.md` §6): the protocol only answers
 //! one item at a time, so lists (drones, owners, channels, events) come from scanning the
 //! protocol's logs in block receipts.
@@ -32,57 +33,57 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock, RwLock};
 use std::time::Duration;
 
-/// Most events kept (oldest dropped first).
+/// Info: (20261219 - Luphia) Most events kept (oldest dropped first).
 pub const MAX_EVENTS: usize = 100_000;
-/// How often the index follows the head.
+/// Info: (20261219 - Luphia) How often the index follows the head.
 const POLL: Duration = Duration::from_secs(3);
-/// Blocks read per step while catching up.
+/// Info: (20261219 - Luphia) Blocks read per step while catching up.
 const STEP: u64 = 500;
-/// Anchors kept per drone for its timeline.
+/// Info: (20261219 - Luphia) Anchors kept per drone for its timeline.
 pub const ANCHORS_KEPT: usize = 30;
-/// Pushes kept per repo.
+/// Info: (20261219 - Luphia) Pushes kept per repo.
 pub const PUSHES_KEPT: usize = 30;
-/// Claimed units kept (oldest dropped first).
+/// Info: (20261219 - Luphia) Claimed units kept (oldest dropped first).
 pub const MAX_UNITS: usize = 200_000;
 
-/// One protocol event.
+/// Info: (20261219 - Luphia) One protocol event.
 #[derive(Clone, Debug, Serialize)]
 pub struct Event {
     pub block: u64,
     pub time: u64,
     pub tx: B256,
-    /// Event name (`Registered`, `ChannelState`, …).
+    /// Info: (20261219 - Luphia) Event name (`Registered`, `ChannelState`, …).
     pub kind: &'static str,
-    /// The account it is about, when it has one (a drone, a Locutus operator, a validator).
+    /// Info: (20261219 - Luphia) The account it is about, when it has one (a drone, a Locutus operator, a validator).
     pub subject: Option<Address>,
-    /// Decoded fields.
+    /// Info: (20261219 - Luphia) Decoded fields.
     pub data: Value,
 }
 
-/// What the index knows of a drone from its events.
+/// Info: (20261219 - Luphia) What the index knows of a drone from its events.
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct Drone {
     pub registered_block: u64,
     pub owner_id: u64,
     pub activated_epoch: Option<u64>,
     pub anchors: u64,
-    /// The last [`ANCHORS_KEPT`] anchors, oldest first.
+    /// Info: (20261219 - Luphia) The last [`ANCHORS_KEPT`] anchors, oldest first.
     pub anchor_log: std::collections::VecDeque<Anchor>,
     pub channels: BTreeSet<u64>,
-    /// Commissions it posted, took or was assigned.
+    /// Info: (20261219 - Luphia) Commissions it posted, took or was assigned.
     pub commissions: BTreeSet<u64>,
-    /// Cases it sat on as a juror, or that an incident of its names.
+    /// Info: (20261219 - Luphia) Cases it sat on as a juror, or that an incident of its names.
     pub cases: BTreeSet<u64>,
-    /// Hires it works under.
+    /// Info: (20261219 - Luphia) Hires it works under.
     pub hires: BTreeSet<u64>,
-    /// Vinculum repos it owns.
+    /// Info: (20261219 - Luphia) Vinculum repos it owns.
     pub repos: BTreeSet<B256>,
-    /// Units it claimed (displaced ones included) and how many of them passed a frontier check.
+    /// Info: (20261219 - Luphia) Units it claimed (displaced ones included) and how many of them passed a frontier check.
     pub units: u64,
     pub frontier_units: u64,
 }
 
-/// A Vinculum repo as the index saw it (`repo()` has the rest).
+/// Info: (20261219 - Luphia) A Vinculum repo as the index saw it (`repo()` has the rest).
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct RepoRefs {
     pub owner: Address,
@@ -90,12 +91,12 @@ pub struct RepoRefs {
     pub private: bool,
     pub created_block: u64,
     pub pushes: u64,
-    /// The last [`PUSHES_KEPT`] pushes, oldest first.
+    /// Info: (20261219 - Luphia) The last [`PUSHES_KEPT`] pushes, oldest first.
     pub push_log: std::collections::VecDeque<Push>,
     pub units: u64,
 }
 
-/// One `RefsUpdated`.
+/// Info: (20261219 - Luphia) One `RefsUpdated`.
 #[derive(Clone, Debug, Serialize)]
 pub struct Push {
     pub block: u64,
@@ -104,6 +105,7 @@ pub struct Push {
     pub commits: u64,
 }
 
+/// Info: (20261219 - Luphia)
 /// A claimed unit (`UnitClaimed`, then `FrontierClaimed` in the same transaction when it went
 /// through a frontier check).
 #[derive(Clone, Debug, Serialize)]
@@ -115,7 +117,7 @@ pub struct Unit {
     pub block: u64,
     pub time: u64,
     pub tx: B256,
-    /// The contributor it displaced (a claim with an earlier promise takes the unit).
+    /// Info: (20261219 - Luphia) The contributor it displaced (a claim with an earlier promise takes the unit).
     pub displaced: Option<Address>,
     pub frontier: Option<FrontierCheck>,
 }
@@ -125,11 +127,11 @@ pub struct FrontierCheck {
     pub template: B256,
     pub record: B256,
     pub asked: u8,
-    /// Wei, decimal.
+    /// Info: (20261219 - Luphia) Wei, decimal.
     pub subsidy: String,
 }
 
-/// One audit anchor of a drone.
+/// Info: (20261219 - Luphia) One audit anchor of a drone.
 #[derive(Clone, Debug, Serialize)]
 pub struct Anchor {
     pub block: u64,
@@ -138,7 +140,7 @@ pub struct Anchor {
     pub events: u64,
 }
 
-/// Parties of a commission (`commissionOf`, refreshed when an event names it).
+/// Info: (20261219 - Luphia) Parties of a commission (`commissionOf`, refreshed when an event names it).
 #[derive(Clone, Copy, Debug, Default, Serialize)]
 pub struct CommissionRefs {
     pub client: Address,
@@ -147,14 +149,14 @@ pub struct CommissionRefs {
     pub posted_block: u64,
 }
 
-/// Employer and drone of a hire.
+/// Info: (20261219 - Luphia) Employer and drone of a hire.
 #[derive(Clone, Copy, Debug, Default, Serialize)]
 pub struct HireRefs {
     pub employer: Address,
     pub drone: Address,
 }
 
-/// A case as opened, with its jurors (replacements applied).
+/// Info: (20261219 - Luphia) A case as opened, with its jurors (replacements applied).
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct CaseRefs {
     pub kind: u8,
@@ -163,16 +165,17 @@ pub struct CaseRefs {
     pub opened_block: u64,
     pub opened_time: u64,
     pub jurors: Vec<Address>,
-    /// (recused, replacement) in order.
+    /// Info: (20261219 - Luphia) (recused, replacement) in order.
     pub replaced: Vec<(Address, Address)>,
 }
 
+/// Info: (20261219 - Luphia)
 /// One published directive version. `text` is `None` when the publishing transaction could not be
 /// read as a direct `publishDirective` call.
 #[derive(Clone, Debug, Serialize)]
 pub struct DirectiveVersion {
     pub kind: u8,
-    /// Zero for the platform directive.
+    /// Info: (20261219 - Luphia) Zero for the platform directive.
     pub drone: Address,
     pub version: u64,
     pub block: u64,
@@ -181,12 +184,12 @@ pub struct DirectiveVersion {
     pub text: Option<String>,
 }
 
-/// Protocol totals at the first block the index saw in an epoch.
+/// Info: (20261219 - Luphia) Protocol totals at the first block the index saw in an epoch.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct EpochSnapshot {
     pub epoch: u64,
     pub block: u64,
-    /// Decimal wei strings (JSON numbers cannot hold them).
+    /// Info: (20261219 - Luphia) Decimal wei strings (JSON numbers cannot hold them).
     pub minted: String,
     pub burned: String,
     pub training: String,
@@ -196,13 +199,13 @@ pub struct EpochSnapshot {
 
 #[derive(Debug, Default)]
 struct State {
-    /// Next block to read.
+    /// Info: (20261219 - Luphia) Next block to read.
     next: u64,
-    /// Hash of block `next - 1`.
+    /// Info: (20261219 - Luphia) Hash of block `next - 1`.
     last_hash: B256,
     drones: BTreeMap<Address, Drone>,
     events: std::collections::VecDeque<Event>,
-    /// Events dropped from the front (so paging stays stable).
+    /// Info: (20261219 - Luphia) Events dropped from the front (so paging stays stable).
     dropped: u64,
     channels: BTreeMap<u64, ChannelRefs>,
     commissions: BTreeMap<u64, CommissionRefs>,
@@ -211,12 +214,12 @@ struct State {
     directives: Vec<DirectiveVersion>,
     repos: BTreeMap<B256, RepoRefs>,
     units: BTreeMap<B256, Unit>,
-    /// Claim order (block, unit); a re-claimed unit appears again, the stale entry is skipped.
+    /// Info: (20261219 - Luphia) Claim order (block, unit); a re-claimed unit appears again, the stale entry is skipped.
     unit_order: std::collections::VecDeque<(u64, B256)>,
     epochs: BTreeMap<u64, EpochSnapshot>,
 }
 
-/// What an event asks the index to look up in state after it is applied.
+/// Info: (20261219 - Luphia) What an event asks the index to look up in state after it is applied.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Refresh {
     Channel(u64),
@@ -224,14 +227,14 @@ enum Refresh {
     Hire(u64),
 }
 
-/// Payer and operator of a channel, filled from `channelOf` when the index first sees it.
+/// Info: (20261219 - Luphia) Payer and operator of a channel, filled from `channelOf` when the index first sees it.
 #[derive(Clone, Copy, Debug, Default, Serialize)]
 pub struct ChannelRefs {
     pub payer: Address,
     pub operator: Address,
 }
 
-/// The index.
+/// Info: (20261219 - Luphia) The index.
 #[derive(Debug)]
 pub struct Index {
     state: RwLock<State>,
@@ -241,17 +244,17 @@ pub struct Index {
 static INDEX: OnceLock<Arc<Index>> = OnceLock::new();
 static DATADIR: OnceLock<PathBuf> = OnceLock::new();
 
-/// Where per-epoch totals are kept (call before the explorer starts).
+/// Info: (20261219 - Luphia) Where per-epoch totals are kept (call before the explorer starts).
 pub fn set_datadir(dir: PathBuf) {
     let _ = DATADIR.set(dir);
 }
 
-/// The running index, if the explorer started it.
+/// Info: (20261219 - Luphia) The running index, if the explorer started it.
 pub fn get() -> Option<Arc<Index>> {
     INDEX.get().cloned()
 }
 
-/// Starts the index (once) and a thread that follows the chain.
+/// Info: (20261219 - Luphia) Starts the index (once) and a thread that follows the chain.
 pub fn start(chain: Arc<Chain>) {
     let idx = INDEX
         .get_or_init(|| {
@@ -297,7 +300,7 @@ impl Index {
         Index { state: RwLock::new(State { next: 1, epochs, ..State::default() }), epochs_file }
     }
 
-    /// Reads up to [`STEP`] new blocks; `Ok(true)` when there may be more.
+    /// Info: (20261219 - Luphia) Reads up to [`STEP`] new blocks; `Ok(true)` when there may be more.
     pub fn step(&self, chain: &Chain) -> Result<bool, String> {
         let r = chain.store().reader().map_err(|e| e.to_string())?;
         let head = r.head().map_err(|e| e.to_string())?.unwrap_or(0);
@@ -305,7 +308,7 @@ impl Index {
             let s = self.state.read().map_err(|e| e.to_string())?;
             (s.next, s.last_hash)
         };
-        // Reorganisation below the indexed head: start over (keep the epoch totals).
+        // Info: (20261219 - Luphia) Reorganisation below the indexed head: start over (keep the epoch totals).
         if next > 1
             && r.header(next - 1).map_err(|e| e.to_string())?.map(|h| h.hash_slow())
                 != Some(last_hash)
@@ -348,7 +351,7 @@ impl Index {
             }
         }
         drop(r);
-        // The totals first, so a reader that sees the new height also sees this epoch's totals.
+        // Info: (20261219 - Luphia) The totals first, so a reader that sees the new height also sees this epoch's totals.
         if end >= head {
             self.snapshot(chain, head)?;
         }
@@ -366,8 +369,8 @@ impl Index {
             s.last_hash = hash;
             todo
         };
-        // Parties are looked up at the head, outside the lock (they only change by later events,
-        // which refresh them again).
+        // Info: (20261219 - Luphia) Parties are looked up at the head, outside the lock (they only change by later events,
+        // Info: (20261219 - Luphia) which refresh them again).
         for r in refresh {
             match r {
                 Refresh::Channel(id) => {
@@ -405,7 +408,7 @@ impl Index {
         Ok(end < head)
     }
 
-    /// Records the protocol totals the first time the index sees an epoch.
+    /// Info: (20261219 - Luphia) Records the protocol totals the first time the index sees an epoch.
     fn snapshot(&self, chain: &Chain, head: u64) -> Result<(), String> {
         let e = call(chain, I::epochCall {})?;
         if self.state.read().map_err(|e| e.to_string())?.epochs.contains_key(&e.current) {
@@ -438,12 +441,12 @@ impl Index {
         Ok(())
     }
 
-    /// Blocks read so far (the next block to read minus one).
+    /// Info: (20261219 - Luphia) Blocks read so far (the next block to read minus one).
     pub fn height(&self) -> u64 {
         self.state.read().map(|s| s.next.saturating_sub(1)).unwrap_or(0)
     }
 
-    /// All drones the index knows, by address.
+    /// Info: (20261219 - Luphia) All drones the index knows, by address.
     pub fn drones(&self) -> Vec<(Address, Drone)> {
         self.state
             .read()
@@ -455,7 +458,7 @@ impl Index {
         self.state.read().ok().and_then(|s| s.drones.get(a).cloned())
     }
 
-    /// Drones whose `Registered` event carried this owner id.
+    /// Info: (20261219 - Luphia) Drones whose `Registered` event carried this owner id.
     pub fn drones_of_owner(&self, owner_id: u64) -> Vec<Address> {
         self.state
             .read()
@@ -476,7 +479,7 @@ impl Index {
         self.state.read().map(|s| s.epochs.values().cloned().collect()).unwrap_or_default()
     }
 
-    /// Commissions, newest first.
+    /// Info: (20261219 - Luphia) Commissions, newest first.
     pub fn commissions(&self) -> Vec<(u64, CommissionRefs)> {
         self.state
             .read()
@@ -484,7 +487,7 @@ impl Index {
             .unwrap_or_default()
     }
 
-    /// Hires, newest first.
+    /// Info: (20261219 - Luphia) Hires, newest first.
     pub fn hires(&self) -> Vec<(u64, HireRefs)> {
         self.state
             .read()
@@ -492,7 +495,7 @@ impl Index {
             .unwrap_or_default()
     }
 
-    /// Cases, newest first.
+    /// Info: (20261219 - Luphia) Cases, newest first.
     pub fn cases(&self) -> Vec<(u64, CaseRefs)> {
         self.state
             .read()
@@ -504,12 +507,12 @@ impl Index {
         self.state.read().ok().and_then(|s| s.cases.get(&id).cloned())
     }
 
-    /// Every directive version seen, oldest first.
+    /// Info: (20261219 - Luphia) Every directive version seen, oldest first.
     pub fn directives(&self) -> Vec<DirectiveVersion> {
         self.state.read().map(|s| s.directives.clone()).unwrap_or_default()
     }
 
-    /// Repos, newest first.
+    /// Info: (20261219 - Luphia) Repos, newest first.
     pub fn repos(&self) -> Vec<(B256, RepoRefs)> {
         let Ok(s) = self.state.read() else { return Vec::new() };
         let mut v: Vec<_> = s.repos.iter().map(|(i, r)| (*i, r.clone())).collect();
@@ -525,7 +528,7 @@ impl Index {
         self.state.read().ok().and_then(|s| s.units.get(id).cloned())
     }
 
-    /// Claimed units, newest first, that pass `keep`; `page` from 0.
+    /// Info: (20261219 - Luphia) Claimed units, newest first, that pass `keep`; `page` from 0.
     pub fn units(
         &self,
         page: usize,
@@ -547,12 +550,12 @@ impl Index {
         )
     }
 
-    /// Every unit kept, in claim order (for statistics).
+    /// Info: (20261219 - Luphia) Every unit kept, in claim order (for statistics).
     pub fn all_units(&self) -> Vec<Unit> {
         self.units(0, usize::MAX, |_| true).0.into_iter().rev().collect()
     }
 
-    /// Counts: commissions, cases, hires seen.
+    /// Info: (20261219 - Luphia) Counts: commissions, cases, hires seen.
     pub fn counts(&self) -> (usize, usize, usize) {
         self.state
             .read()
@@ -560,7 +563,7 @@ impl Index {
             .unwrap_or_default()
     }
 
-    /// Events, newest first, optionally only of some kinds or about one account; `page` from 0.
+    /// Info: (20261219 - Luphia) Events, newest first, optionally only of some kinds or about one account; `page` from 0.
     pub fn events(
         &self,
         kinds: &[&str],
@@ -571,13 +574,14 @@ impl Index {
         self.events_where(kinds, page, per_page, |e| subject.is_none() || e.subject == subject)
     }
 
+    /// Info: (20261219 - Luphia)
     /// Events of some kinds whose `data[key]` is `id` (a commission, case, hire or channel), newest
     /// first.
     pub fn events_of(&self, kinds: &[&str], key: &str, id: u64) -> Vec<Event> {
         self.events_where(kinds, 0, usize::MAX, |e| e.data[key].as_u64() == Some(id)).0
     }
 
-    /// Every event of some kinds that passes `keep`, newest first.
+    /// Info: (20261219 - Luphia) Every event of some kinds that passes `keep`, newest first.
     pub fn events_matching(&self, kinds: &[&str], keep: impl Fn(&Event) -> bool) -> Vec<Event> {
         self.events_where(kinds, 0, usize::MAX, keep).0
     }
@@ -609,6 +613,7 @@ fn w(v: U256) -> Value {
     Value::String(v.to_string())
 }
 
+/// Info: (20261219 - Luphia)
 /// The text of a directive version from the publishing transaction, when it is a direct
 /// `publishDirective` call with the event's kind, drone and version.
 fn directive_text(input: &[u8], d: &I::DirectivePublished) -> Option<String> {
@@ -616,13 +621,13 @@ fn directive_text(input: &[u8], d: &I::DirectivePublished) -> Option<String> {
     (c.kind == d.kind && c.drone == d.drone && c.version == d.version).then_some(c.text)
 }
 
-/// Jurors packed as 20-byte addresses (`CaseOpened.jurors`).
+/// Info: (20261219 - Luphia) Jurors packed as 20-byte addresses (`CaseOpened.jurors`).
 fn jurors(b: &[u8]) -> Vec<Address> {
     b.chunks_exact(20).map(Address::from_slice).collect()
 }
 
 impl State {
-    /// Applies one event; returns what to look up in state afterwards.
+    /// Info: (20261219 - Luphia) Applies one event; returns what to look up in state afterwards.
     fn apply(
         &mut self,
         block: u64,
@@ -715,7 +720,7 @@ impl State {
                     json!({ "caseId": e.caseId, "recused": e.recused.to_string(), "juror": e.juror.to_string() }),
                 )
             }
-            // Votes are not shown before a case closes (owner's decision 2026-12-08): only the outcome.
+            // Info: (20261219 - Luphia) Votes are not shown before a case closes (owner's decision 2026-12-08): only the outcome.
             E::CaseDecided(e) => {
                 ("CaseDecided", None, json!({ "caseId": e.caseId, "outcome": e.outcome }))
             }
@@ -874,10 +879,10 @@ impl State {
                 }
                 return refresh;
             }
-            // Beacon, recovery, key escrow and device events are not shown yet.
+            // Info: (20261219 - Luphia) Beacon, recovery, key escrow and device events are not shown yet.
             _ => return refresh,
         };
-        // Events about a channel, a commission or a hire belong to its payer, client or drone too.
+        // Info: (20261219 - Luphia) Events about a channel, a commission or a hire belong to its payer, client or drone too.
         let id = data["id"].as_u64();
         let subject = subject
             .or_else(|| match kind {
@@ -920,14 +925,14 @@ mod tests {
         }
         let r = ap(&mut s, 4, E::ChannelState(I::ChannelState { id: 5, status: 1 }));
         assert_eq!(r, vec![Refresh::Channel(5)]);
-        // the same channel again is not new
+        // Info: (20261219 - Luphia) the same channel again is not new
         assert!(ap(&mut s, 5, E::ChannelState(I::ChannelState { id: 5, status: 1 })).is_empty());
         let d = &s.drones[&a(1)];
         assert_eq!(
             (d.owner_id, d.activated_epoch, d.anchors, d.anchor_log.len()),
             (7, Some(0), 3, 3)
         );
-        // anchors are kept on the drone, not listed with the events
+        // Info: (20261219 - Luphia) anchors are kept on the drone, not listed with the events
         assert_eq!(s.events.iter().filter(|e| e.kind == "Anchored").count(), 0);
         assert_eq!(s.events.len(), 4);
     }
@@ -954,7 +959,7 @@ mod tests {
         let c = &s.cases[&2];
         assert_eq!(c.jurors, vec![a(1), a(4), a(3)]);
         assert_eq!(c.replaced, vec![(a(2), a(4))]);
-        // the recused juror keeps the case in its history; the replacement gets it
+        // Info: (20261219 - Luphia) the recused juror keeps the case in its history; the replacement gets it
         assert!(s.drones[&a(2)].cases.contains(&2) && s.drones[&a(4)].cases.contains(&2));
     }
 
@@ -978,7 +983,7 @@ mod tests {
             ap(&mut s, 3, E::CommissionState(I::CommissionState { id: 3, status: 2 })),
             vec![Refresh::Commission(3)]
         );
-        // a state change belongs to the client
+        // Info: (20261219 - Luphia) a state change belongs to the client
         assert_eq!(s.events.back().unwrap().subject, Some(a(1)));
         assert_eq!(
             ap(&mut s, 4, E::HireState(I::HireState { id: 1, status: 1 })),
@@ -1037,12 +1042,12 @@ mod tests {
         assert_eq!((r.pushes, r.push_log.len(), r.units), (PUSHES_KEPT as u64 + 2, PUSHES_KEPT, 1));
         assert_eq!(s.units[&u].frontier.as_ref().unwrap().asked, 2);
         assert_eq!((s.drones[&a(1)].units, s.drones[&a(1)].frontier_units), (1, 1));
-        // An earlier promise takes the unit: the old claim is replaced, not listed twice.
+        // Info: (20261219 - Luphia) An earlier promise takes the unit: the old claim is replaced, not listed twice.
         ap(&mut s, 60, claim(a(2)));
         let idx = Index { state: RwLock::new(s), epochs_file: None };
         let (list, total) = idx.units(0, 10, |_| true);
         assert_eq!((total, list[0].contributor, list[0].displaced), (1, a(2), Some(a(1))));
-        // pushes and claims are not in the event list; the repo is
+        // Info: (20261219 - Luphia) pushes and claims are not in the event list; the repo is
         let (evs, _) = idx.events(&[], None, 0, 100);
         assert_eq!(
             evs.iter().map(|e| e.kind).collect::<Vec<_>>(),

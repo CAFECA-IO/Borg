@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Inclusion receipts, the validator side (CHAIN.md §4.5, C1.5).
 //!
 //! Every validator keeps a [`ReceiptBook`]. When a Vinculum submission reaches its pool it signs a
@@ -14,10 +15,10 @@ use borg_protocol::abi::IBorgProtocol as I;
 use borg_protocol::inclusion::{receipt_digest, sign_receipt};
 use std::collections::{BTreeMap, HashMap};
 
-/// Prefix of receipt messages on the gossip topic.
+/// Info: (20261219 - Luphia) Prefix of receipt messages on the gossip topic.
 pub const MAGIC: &[u8; 8] = b"BORGRCPT";
 
-/// A gossiped receipt: `MAGIC ‖ seen (8) ‖ signature (65) ‖ raw transaction`.
+/// Info: (20261219 - Luphia) A gossiped receipt: `MAGIC ‖ seen (8) ‖ signature (65) ‖ raw transaction`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Message {
     pub seen: u64,
@@ -45,14 +46,14 @@ impl Message {
 #[derive(Debug, Default)]
 struct Entry {
     raw: Vec<u8>,
-    /// first block at which this validator held the transaction (None: only heard of it)
+    /// Info: (20261219 - Luphia) first block at which this validator held the transaction (None: only heard of it)
     mine: Option<u64>,
-    /// seen → signer → signature
+    /// Info: (20261219 - Luphia) seen → signer → signature
     sigs: BTreeMap<u64, HashMap<Address, Vec<u8>>>,
     reported: bool,
 }
 
-/// One validator's receipts.
+/// Info: (20261219 - Luphia) One validator's receipts.
 #[derive(Debug)]
 pub struct ReceiptBook {
     key: [u8; 32],
@@ -83,17 +84,17 @@ impl ReceiptBook {
         Ok(Self { key, me, chain_id, window, validators, txs: HashMap::new() })
     }
 
-    /// Most receipts this book holds for one value of S of transaction `h` (tests, metrics).
+    /// Info: (20261219 - Luphia) Most receipts this book holds for one value of S of transaction `h` (tests, metrics).
     pub fn receipts(&self, h: &B256) -> usize {
         self.txs.get(h).map_or(0, |e| e.sigs.values().map(HashMap::len).max().unwrap_or(0))
     }
 
-    /// The window changed (the protocol's `vinculum.inclusion_blocks`).
+    /// Info: (20261219 - Luphia) The window changed (the protocol's `vinculum.inclusion_blocks`).
     pub fn set_window(&mut self, w: u64) {
         self.window = w;
     }
 
-    /// The validator set changed (read from the protocol's `validatorSet`).
+    /// Info: (20261219 - Luphia) The validator set changed (read from the protocol's `validatorSet`).
     pub fn set_validators(&mut self, v: Vec<Address>) {
         self.validators = v;
     }
@@ -109,6 +110,7 @@ impl ReceiptBook {
         Ok(Some(Message { seen, sig, raw: e.raw.clone() }))
     }
 
+    /// Info: (20261219 - Luphia)
     /// A transaction entered this validator's pool while the head was `head`: a receipt to gossip
     /// when it is a Vinculum submission seen for the first time.
     pub fn on_tx(&mut self, raw: &[u8], head: u64) -> Result<Option<Message>, String> {
@@ -125,6 +127,7 @@ impl ReceiptBook {
         self.sign(h, head)
     }
 
+    /// Info: (20261219 - Luphia)
     /// Another validator's receipt: kept when valid; returns this validator's co-signature to
     /// gossip when it held the transaction by then.
     pub fn on_message(&mut self, m: &Message) -> Result<Option<Message>, String> {
@@ -151,6 +154,7 @@ impl ReceiptBook {
         }
     }
 
+    /// Info: (20261219 - Luphia)
     /// After block `head`: `reportOmission` calls for submissions still missing past the window
     /// with receipts from at least a third of the validators. `included` answers whether a
     /// transaction made it into a block. Included or old entries are dropped.

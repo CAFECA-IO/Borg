@@ -1,7 +1,7 @@
-//! ABI bindings for the calls the node makes (and tests use).
+//! Info: (20261219 - Luphia) ABI bindings for the calls the node makes (and tests use).
 
 #![allow(missing_docs)]
-#![allow(clippy::too_many_arguments)] // ICertificates::issue
+#![allow(clippy::too_many_arguments)] // Info: (20261219 - Luphia) ICertificates::issue
 
 use alloy_sol_types::sol;
 
@@ -431,7 +431,7 @@ sol! {
         function compress(bytes pk) external pure returns (bytes);
     }
 
-    /// Evidence certificates (ADR 0016); an ordinary contract, not a system contract.
+    /// Info: (20261219 - Luphia) Evidence certificates (ADR 0016); an ordinary contract, not a system contract.
     interface ICertificates {
         struct Certificate {
             address issuer;

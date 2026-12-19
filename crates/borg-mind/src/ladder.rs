@@ -1,10 +1,11 @@
+//! Info: (20261219 - Luphia)
 //! 卡關階梯（PLAN §6.1）：規則監控觸發時，依序 重新規劃 → 查 knowledge → 搜尋 Vinculum 套件 → 去識別化
 //! 發問 → `ask_remote` → 委託 → 停止任務。
 //!
 //! Kernel 依任務已經做過的動作算出「下一階」放進上下文標頭（不呼叫模型；要不要往下由進度評估的 V 比較
 //! 決定）。這個版本還沒有的階（Hive 搜尋與發問等 Hive，委託在 M6）略過。
 
-/// 一階。
+/// Info: (20261219 - Luphia) 一階。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Rung {
     Replan,
@@ -26,7 +27,7 @@ pub const ALL: [Rung; 7] = [
     Rung::Stop,
 ];
 
-/// 這個版本能用的階。
+/// Info: (20261219 - Luphia) 這個版本能用的階。
 pub const AVAILABLE: [Rung; 4] = [Rung::Replan, Rung::Knowledge, Rung::AskRemote, Rung::Stop];
 
 impl Rung {
@@ -42,7 +43,7 @@ impl Rung {
         }
     }
 
-    /// 動作（JSON 文字）是不是在這一階。
+    /// Info: (20261219 - Luphia) 動作（JSON 文字）是不是在這一階。
     fn tried_by(self, action: &str) -> bool {
         let a = action.replace(' ', "");
         let is = |name: &str| a.contains(&format!("\"action\":\"{name}\""));
@@ -60,7 +61,7 @@ impl Rung {
     }
 }
 
-/// 下一階：能用的階中，還沒試過的第一個（都試過就是停止）。`actions` 是任務做過的動作。
+/// Info: (20261219 - Luphia) 下一階：能用的階中，還沒試過的第一個（都試過就是停止）。`actions` 是任務做過的動作。
 pub fn next_rung(actions: &[&str], available: &[Rung]) -> Rung {
     ALL.iter()
         .copied()
@@ -69,7 +70,7 @@ pub fn next_rung(actions: &[&str], available: &[Rung]) -> Rung {
         .unwrap_or(Rung::Stop)
 }
 
-/// 上下文標頭的一行。
+/// Info: (20261219 - Luphia) 上下文標頭的一行。
 pub fn header(next: Rung) -> String {
     format!("卡關的下一步：{}。", next.advice())
 }
@@ -89,7 +90,7 @@ mod tests {
             r#"{"action":"run","argv":["cat","knowledge/rust/borrow.md"]}"#,
         ];
         assert_eq!(next_rung(&b, &AVAILABLE), Rung::AskRemote);
-        // 沒有 ask_remote 時（例如連不上 Collective）：查過 knowledge 之後就是停止
+        // Info: (20261219 - Luphia) 沒有 ask_remote 時（例如連不上 Collective）：查過 knowledge 之後就是停止
         assert_eq!(
             next_rung(&b, &[Rung::Replan, Rung::Knowledge, Rung::Stop]),
             Rung::Stop

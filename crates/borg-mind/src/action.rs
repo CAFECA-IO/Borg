@@ -1,10 +1,10 @@
-//! 模型的行動格式（PLAN §3.1「行動格式」）。Locutus 以文法約束解碼產生，Kernel 這裡再驗證一次。
+//! Info: (20261219 - Luphia) 模型的行動格式（PLAN §3.1「行動格式」）。Locutus 以文法約束解碼產生，Kernel 這裡再驗證一次。
 
 use serde::{Deserialize, Serialize};
 
-/// 自由文字欄位的上限（字元），超過就拒絕，避免模型一步塞進大量內容。
+/// Info: (20261219 - Luphia) 自由文字欄位的上限（字元），超過就拒絕，避免模型一步塞進大量內容。
 pub const MAX_TEXT: usize = 8_000;
-/// `write` 內容的上限（位元組）。
+/// Info: (20261219 - Luphia) `write` 內容的上限（位元組）。
 pub const MAX_WRITE: usize = 1_000_000;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -13,7 +13,7 @@ pub enum ModelAction {
     Think {
         text: String,
     },
-    /// 預設是 argv；需要 shell 語法時才給 `shell`（由 Kernel 以語法樹解析出每個實際執行的指令）。
+    /// Info: (20261219 - Luphia) 預設是 argv；需要 shell 語法時才給 `shell`（由 Kernel 以語法樹解析出每個實際執行的指令）。
     Run {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         argv: Vec<String>,
@@ -31,7 +31,7 @@ pub enum ModelAction {
     Recall {
         query: String,
     },
-    /// 這一步改用 Collective 模型。
+    /// Info: (20261219 - Luphia) 這一步改用 Collective 模型。
     AskRemote {
         question: String,
     },
@@ -42,38 +42,39 @@ pub enum ModelAction {
         max_steps: u32,
         budget: u64,
     },
-    /// 回報 playbook 的一個步驟（子目標）完成或略過（PLAN §6.3）。不計入步數。
+    /// Info: (20261219 - Luphia) 回報 playbook 的一個步驟（子目標）完成或略過（PLAN §6.3）。不計入步數。
     Subgoal {
         step: u32,
         status: SubgoalStatus,
         note: String,
     },
-    /// 轉向（PLAN §6.1）：把目前的軌跡壓縮成摘要，之後的上下文只放摘要，不放先前的推理。不計入步數。
+    /// Info: (20261219 - Luphia) 轉向（PLAN §6.1）：把目前的軌跡壓縮成摘要，之後的上下文只放摘要，不放先前的推理。不計入步數。
     Pivot {
-        /// 已確認的事實。
+        /// Info: (20261219 - Luphia) 已確認的事實。
         facts: Vec<String>,
-        /// 走不通的路與原因（「方法：原因」）。
+        /// Info: (20261219 - Luphia) 走不通的路與原因（「方法：原因」）。
         dead_ends: Vec<String>,
-        /// 還沒試過、接下來要試的方向。
+        /// Info: (20261219 - Luphia) 還沒試過、接下來要試的方向。
         next: Vec<String>,
     },
-    /// 判斷無法完成（PLAN §6.1「必須放棄」）：Kernel 以這些內容加上日誌產生交接包。
+    /// Info: (20261219 - Luphia) 判斷無法完成（PLAN §6.1「必須放棄」）：Kernel 以這些內容加上日誌產生交接包。
     Abandon {
-        /// 成立的放棄條件與理由。
+        /// Info: (20261219 - Luphia) 成立的放棄條件與理由。
         reason: String,
-        /// 試過的方法與失敗原因（「方法：原因」）。
+        /// Info: (20261219 - Luphia) 試過的方法與失敗原因（「方法：原因」）。
         tried: Vec<String>,
-        /// 建議接手者的下一步。
+        /// Info: (20261219 - Luphia) 建議接手者的下一步。
         next: Vec<String>,
     },
     Done {
         summary: String,
     },
-    /// 修改 Kernel 保管的驗收清單（PLAN §6.1「驗收檢查」）：整份新清單與正當理由。
+    /// Info: (20261219 - Luphia) 修改 Kernel 保管的驗收清單（PLAN §6.1「驗收檢查」）：整份新清單與正當理由。
     ReviseAcceptance {
         acceptance: Vec<crate::acceptance::Item>,
         reason: String,
     },
+    /// Info: (20261219 - Luphia)
     /// 同一步的多個唯讀動作（PLAN §6.1「平行執行」）：`commands` 是唯讀的 shell 指令（由 Kernel 以規則引擎
     /// 確認是工作目錄內的讀取、不需要裁決），同時執行；`recalls` 是檢索。合計最多 [`MAX_BATCH`] 個。
     Batch {
@@ -84,14 +85,14 @@ pub enum ModelAction {
     },
 }
 
-/// `batch` 一次最多幾個動作。
+/// Info: (20261219 - Luphia) `batch` 一次最多幾個動作。
 pub const MAX_BATCH: usize = 6;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SubgoalStatus {
     Done,
-    /// 不需要這一步；`note` 寫理由（略過也要記錄，PLAN §6.3）。
+    /// Info: (20261219 - Luphia) 不需要這一步；`note` 寫理由（略過也要記錄，PLAN §6.3）。
     Skip,
 }
 
@@ -117,6 +118,7 @@ pub enum ActionError {
     AcceptanceSize,
 }
 
+/// Info: (20261219 - Luphia)
 /// 去掉包住整個回覆的 Markdown 程式碼框（```json … ```）：有些模型（例如經 Ollama 的 Gemma 4）
 /// 在思考之後不受文法約束，仍會加上程式碼框。只處理整段包住的情況，內容本身不改。
 fn strip_code_fence(s: &str) -> &str {
@@ -127,13 +129,14 @@ fn strip_code_fence(s: &str) -> &str {
     let Some(body) = rest.strip_suffix("```") else {
         return t;
     };
-    // 第一行是語言標記（json）或空的
+    // Info: (20261219 - Luphia) 第一行是語言標記（json）或空的
     match body.split_once('\n') {
         Some((lang, inner)) if !lang.trim_start().starts_with('{') => inner.trim(),
         _ => body.trim(),
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// 附在任何動作上的子目標回報：`"subgoal":{"step":2,"status":"done","note":"…"}`（PLAN §6.3）。
 /// 完成一步時不必另外送一次 `subgoal` 動作，省一次推論（主人決定，2026-11-07）。
 pub fn attached_subgoal(json: &str) -> Option<(u32, SubgoalStatus, String)> {
@@ -364,12 +367,12 @@ mod tests {
     }
 }
 
-/// 行動格式的 JSON Schema，交給 Locutus 做文法約束解碼（PLAN §3.1）。
+/// Info: (20261219 - Luphia) 行動格式的 JSON Schema，交給 Locutus 做文法約束解碼（PLAN §3.1）。
 pub fn action_schema() -> serde_json::Value {
     use serde_json::json;
-    // 長度上限不放進 schema：llama.cpp 把 `maxLength` 展開成同樣次數的重複規則，上限一大
-    // （8,000、1,000,000）文法就無法建立（Ollama：「failed to parse grammar」，HTTP 400）。
-    // 上限由 `ModelAction::parse` 檢查（MAX_TEXT、MAX_WRITE）。
+    // Info: (20261219 - Luphia) 長度上限不放進 schema：llama.cpp 把 `maxLength` 展開成同樣次數的重複規則，上限一大
+    // Info: (20261219 - Luphia) （8,000、1,000,000）文法就無法建立（Ollama：「failed to parse grammar」，HTTP 400）。
+    // Info: (20261219 - Luphia) 上限由 `ModelAction::parse` 檢查（MAX_TEXT、MAX_WRITE）。
     let s = |_max: usize| json!({"type": "string", "minLength": 1});
     let variant = |name: &str, props: serde_json::Value, required: &[&str]| {
         let mut p = props.as_object().cloned().unwrap_or_default();
@@ -441,7 +444,7 @@ pub fn action_schema() -> serde_json::Value {
 mod schema_tests {
     use super::*;
 
-    /// llama.cpp 的文法轉換無法處理大的 `maxLength`：schema 不能帶長度上限。
+    /// Info: (20261219 - Luphia) llama.cpp 的文法轉換無法處理大的 `maxLength`：schema 不能帶長度上限。
     #[test]
     fn code_fenced_replies_are_accepted() {
         let done = ModelAction::Done {

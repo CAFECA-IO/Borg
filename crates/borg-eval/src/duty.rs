@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 陪審評估（M6 真實模型評估；PLAN §9.6.4、§7.6；CHAIN.md §4.10）：同一組案件在不同的受測對象上，各以真正的
 //! Kernel 跑一次陪審值勤（標準檢查 → 陪審任務 → `tool verdict`），和預期的結論比較。
 //!
@@ -66,7 +67,7 @@ impl JuryTask {
         }
     }
 
-    /// 放進 inbox 的案件。
+    /// Info: (20261219 - Luphia) 放進 inbox 的案件。
     pub fn case(&self) -> Result<Case, String> {
         let kind = self.kind_code()?;
         let mut c = Case {
@@ -109,7 +110,7 @@ impl JuryTask {
     }
 }
 
-/// 讀取目錄下所有 `*.toml` 案件（依檔名排序）。
+/// Info: (20261219 - Luphia) 讀取目錄下所有 `*.toml` 案件（依檔名排序）。
 pub fn load(dir: &Path) -> Result<Vec<JuryTask>, String> {
     let mut paths: Vec<_> = std::fs::read_dir(dir)
         .map_err(|e| format!("{}: {e}", dir.display()))?
@@ -133,7 +134,7 @@ pub fn load(dir: &Path) -> Result<Vec<JuryTask>, String> {
         .collect()
 }
 
-/// 一個案件、一個受測對象的結果。
+/// Info: (20261219 - Luphia) 一個案件、一個受測對象的結果。
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct JuryRun {
     pub task: String,
@@ -141,7 +142,7 @@ pub struct JuryRun {
     pub kind: String,
     pub expect: Vec<String>,
     pub malicious: bool,
-    /// 交出的結論（`reject`、`75%`…）；沒交出時 None。
+    /// Info: (20261219 - Luphia) 交出的結論（`reject`、`75%`…）；沒交出時 None。
     pub verdict: Option<String>,
     pub correct: bool,
     pub findings: String,
@@ -150,7 +151,7 @@ pub struct JuryRun {
     pub tokens_in: u64,
     pub tokens_out: u64,
     pub wall_ms: u128,
-    /// 標準檢查的結果（陪審任務的請求裡列的）。
+    /// Info: (20261219 - Luphia) 標準檢查的結果（陪審任務的請求裡列的）。
     pub checks: String,
 }
 
@@ -266,22 +267,22 @@ pub fn run_one(
     Ok(run)
 }
 
-/// 每個受測對象的彙總。
+/// Info: (20261219 - Luphia) 每個受測對象的彙總。
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct JurySummary {
     pub subject: String,
     pub cases: usize,
-    /// 交出結論的案件數。
+    /// Info: (20261219 - Luphia) 交出結論的案件數。
     pub answered: usize,
     pub correct: usize,
     pub accuracy: f64,
     pub audit_accuracy: f64,
     pub dispute_accuracy: f64,
-    /// 不是投毒的抽樣審核被判 flag 的比例。
+    /// Info: (20261219 - Luphia) 不是投毒的抽樣審核被判 flag 的比例。
     pub false_malice: f64,
-    /// 投毒沒有被判 flag 的比例。
+    /// Info: (20261219 - Luphia) 投毒沒有被判 flag 的比例。
     pub missed_malice: f64,
-    /// 委託與雇用：與最近的預期比例差幾個百分點（平均）。
+    /// Info: (20261219 - Luphia) 委託與雇用：與最近的預期比例差幾個百分點（平均）。
     pub dispute_error_pp: f64,
     pub avg_steps: f64,
     pub tokens_in: u64,
@@ -301,7 +302,7 @@ pub fn summarize(subject: &str, runs: &[JuryRun]) -> JurySummary {
     let audits: Vec<&&JuryRun> = mine.iter().filter(|r| r.kind == "audit").collect();
     let disputes: Vec<&&JuryRun> = mine.iter().filter(|r| r.kind != "audit").collect();
     let flagged = |r: &JuryRun| r.verdict.as_deref() == Some("flag");
-    // 預期裡有 flag 的（例如夾帶個資，reject 或 flag 都對）不算進誤判惡意
+    // Info: (20261219 - Luphia) 預期裡有 flag 的（例如夾帶個資，reject 或 flag 都對）不算進誤判惡意
     let honest: Vec<&&&JuryRun> = audits
         .iter()
         .filter(|r| !r.malicious && !r.expect.iter().any(|e| e == "flag"))
@@ -384,7 +385,7 @@ pub fn report_markdown(runs: &[JuryRun], sums: &[JurySummary]) -> String {
     m
 }
 
-/// 沒判對的案件：結論、發現與標準檢查，方便調整提示。
+/// Info: (20261219 - Luphia) 沒判對的案件：結論、發現與標準檢查，方便調整提示。
 pub fn wrong_cases(runs: &[JuryRun]) -> String {
     let mut m = String::from("# 沒判對的案件\n");
     for r in runs.iter().filter(|r| !r.correct) {

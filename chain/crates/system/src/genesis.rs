@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Genesis state: the user `alloc`, the Osaka protocol predeploys, and the BorgChain system
 //! contracts deployed at fixed addresses (ADR 0006 §7, ADR 0008: immutable, no governance).
 //!
@@ -25,10 +26,10 @@ use std::{
     sync::{Mutex, OnceLock},
 };
 
-/// Why the genesis state could not be built.
+/// Info: (20261219 - Luphia) Why the genesis state could not be built.
 #[derive(Debug, thiserror::Error)]
 pub enum GenesisBuildError {
-    /// A constructor or initialisation call failed.
+    /// Info: (20261219 - Luphia) A constructor or initialisation call failed.
     #[error("genesis call to {0} failed: {1}")]
     Call(Address, String),
 }
@@ -59,7 +60,7 @@ impl Builder {
         }
     }
 
-    /// Runs `initcode ‖ args` at `addr` and installs the returned runtime code there.
+    /// Info: (20261219 - Luphia) Runs `initcode ‖ args` at `addr` and installs the returned runtime code there.
     fn deploy(
         &mut self,
         addr: Address,
@@ -115,7 +116,7 @@ impl Builder {
                 && code.is_empty()
                 && storage.is_empty()
             {
-                continue; // e.g. the system address touched by calls
+                continue; // Info: (20261219 - Luphia) e.g. the system address touched by calls
             }
             out.insert(
                 addr,
@@ -151,8 +152,8 @@ fn build(g: &Genesis) -> Result<BTreeMap<Address, GenesisAccount>, GenesisBuildE
     b.deploy(STAKING, &artifacts::staking_manager().bytecode, &[])?;
     b.deploy(CONSENSUS, &artifacts::consensus_registry().bytecode, &[])?;
     b.deploy(REWARDS, &artifacts::reward_distributor().bytecode, &[])?;
-    // ADR 0014; the public testnet started with HistoryRegistry and gets SwarmStorage at its
-    // `swarm` fork.
+    // Info: (20261219 - Luphia) ADR 0014; the public testnet started with HistoryRegistry and gets SwarmStorage at its
+    // Info: (20261219 - Luphia) `swarm` fork.
     if borgchain_primitives::forks::active(g.config.chain_id, borgchain_primitives::forks::SWARM, 0)
     {
         b.deploy(SWARM, &artifacts::swarm_storage().bytecode, &[])?;
@@ -161,15 +162,15 @@ fn build(g: &Genesis) -> Result<BTreeMap<Address, GenesisAccount>, GenesisBuildE
             Bytes::from_static(borgchain_primitives::forks::TESTNET_GENESIS_HISTORY_REGISTRY);
         b.deploy(SWARM, &init, &[])?;
     }
-    // ADR 0011. The public testnet keeps the version its genesis was built with; it gets the
-    // current one at its `tee` fork.
+    // Info: (20261219 - Luphia) ADR 0011. The public testnet keeps the version its genesis was built with; it gets the
+    // Info: (20261219 - Luphia) current one at its `tee` fork.
     if g.config.chain_id == borgchain_primitives::forks::TESTNET_CHAIN_ID {
         let init = Bytes::from_static(borgchain_primitives::forks::TESTNET_GENESIS_COMPUTE_MARKET);
         b.deploy(COMPUTE, &init, &[])?;
     } else {
         b.deploy(COMPUTE, &artifacts::compute_market().bytecode, &[])?;
     }
-    // ADR 0011 §7 and ADR 0013; the public testnet gets them at its `tee` fork.
+    // Info: (20261219 - Luphia) ADR 0011 §7 and ADR 0013; the public testnet gets them at its `tee` fork.
     if borgchain_primitives::forks::active(g.config.chain_id, borgchain_primitives::forks::TEE, 0) {
         b.deploy(MODELS, &artifacts::model_registry().bytecode, &[])?;
         b.deploy(IMAGES, &artifacts::image_registry().bytecode, &[])?;
@@ -182,8 +183,8 @@ fn build(g: &Genesis) -> Result<BTreeMap<Address, GenesisAccount>, GenesisBuildE
         }
     }
 
-    // Dev chains: validators staked at genesis and their committee for epoch 0 (one seat each);
-    // PoS from block 1. Their stake is part of the genesis supply.
+    // Info: (20261219 - Luphia) Dev chains: validators staked at genesis and their committee for epoch 0 (one seat each);
+    // Info: (20261219 - Luphia) PoS from block 1. Their stake is part of the genesis supply.
     if !g.dev_validators.is_empty() {
         let mut ids = Vec::new();
         let mut staked = U256::ZERO;
@@ -224,7 +225,7 @@ fn cache() -> &'static Mutex<HashMap<B256, BTreeMap<Address, GenesisAccount>>> {
     C.get_or_init(Default::default)
 }
 
-/// The complete genesis state (cached per genesis file).
+/// Info: (20261219 - Luphia) The complete genesis state (cached per genesis file).
 pub fn genesis_alloc(g: &Genesis) -> Result<BTreeMap<Address, GenesisAccount>, GenesisBuildError> {
     let key = keccak256(serde_json::to_vec(g).expect("genesis serializes"));
     if let Some(a) = cache().lock().expect("genesis cache").get(&key) {
@@ -235,17 +236,17 @@ pub fn genesis_alloc(g: &Genesis) -> Result<BTreeMap<Address, GenesisAccount>, G
     Ok(alloc)
 }
 
-/// Genesis state root.
+/// Info: (20261219 - Luphia) Genesis state root.
 pub fn genesis_state_root(g: &Genesis) -> Result<B256, GenesisBuildError> {
     Ok(state_root_unhashed(genesis_alloc(g)?.iter().map(|(a, acc)| (*a, acc.trie_account()))))
 }
 
-/// The genesis header.
+/// Info: (20261219 - Luphia) The genesis header.
 pub fn genesis_header(g: &Genesis) -> Result<Header, GenesisBuildError> {
     Ok(g.header_with_state_root(genesis_state_root(g)?))
 }
 
-/// The genesis block hash.
+/// Info: (20261219 - Luphia) The genesis block hash.
 pub fn genesis_hash(g: &Genesis) -> Result<B256, GenesisBuildError> {
     Ok(genesis_header(g)?.hash_slow())
 }

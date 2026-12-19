@@ -21,15 +21,15 @@ interface ITeeCollateral {
         returns (uint8, uint64);
 }
 
-/// @title Intel TDX quote verification (ADR 0013 §6.1): DCAP quote v4 with an ECDSA-256 (P-256)
+/// @title Info: (20261219 - Luphia) Intel TDX quote verification (ADR 0013 §6.1): DCAP quote v4 with an ECDSA-256 (P-256)
 /// attestation key, checked against the collateral in `TeeCollateral`.
-/// @notice Steps: the TD report is signed by the attestation key; the quoting enclave's report
+/// @notice Info: (20261219 - Luphia) Steps: the TD report is signed by the attestation key; the quoting enclave's report
 /// binds that key and is signed by the platform's PCK key; the PCK certificate is issued by a
 /// known Intel CA (under the root) and not revoked; the platform's TCB level and the quoting
 /// enclave are looked up in Intel's signed collateral, which must not be older than its own
 /// `nextUpdate` plus a grace period. Debug TDs are refused.
 contract TdxVerifier {
-    /// How long collateral past its `nextUpdate` is still accepted.
+    /// Info: (20261219 - Luphia) How long collateral past its `nextUpdate` is still accepted.
     uint256 public constant COLLATERAL_GRACE = 14 days;
 
     uint256 internal constant HEADER = 48;
@@ -37,24 +37,24 @@ contract TdxVerifier {
     uint256 internal constant QE_REPORT = 384;
 
     struct Result {
-        uint8 tcbStatus; // TeeCollateral status (1 = UpToDate …)
+        uint8 tcbStatus; // Info: (20261219 - Luphia) TeeCollateral status (1 = UpToDate …)
         uint8 qeStatus;
-        bytes32 machineId; // keccak256(PPID)
+        bytes32 machineId; // Info: (20261219 - Luphia) keccak256(PPID)
         bytes6 fmspc;
         bytes16 teeTcbSvn;
         bytes mrSeam;
         bytes8 tdAttributes;
         bytes8 xfam;
-        bytes mrTd; // 48 bytes
+        bytes mrTd; // Info: (20261219 - Luphia) 48 bytes
         bytes rtmr0;
         bytes rtmr1;
         bytes rtmr2;
         bytes rtmr3;
-        bytes reportData; // 64 bytes
+        bytes reportData; // Info: (20261219 - Luphia) 64 bytes
         uint8[16] compSvn;
         uint16 pcesvn;
         bytes32 pckSerial;
-        bytes32 pckIssuer; // keccak256 of the PCK certificate's issuer Name
+        bytes32 pckIssuer; // Info: (20261219 - Luphia) keccak256 of the PCK certificate's issuer Name
         bytes mrSignerSeam;
         bytes8 seamAttributes;
     }
@@ -64,6 +64,7 @@ contract TdxVerifier {
     error Revoked();
     error DebugTd();
 
+    /// Info: (20261219 - Luphia)
     /// Verifies `quote` and returns what it attests. Reverts when any check fails; a platform
     /// whose TCB is not up to date still verifies (the status is returned for the caller to
     /// judge), an unknown TCB level does not.
@@ -74,7 +75,7 @@ contract TdxVerifier {
         if (Bytes.le(q, 2, 2) != 2) revert BadQuote("attestation key type");
         if (Bytes.le(q, 4, 4) != 0x81) revert BadQuote("not a TD quote");
 
-        // TD report body.
+        // Info: (20261219 - Luphia) TD report body.
         uint256 b = HEADER;
         r.teeTcbSvn = bytes16(Bytes.word(q, b));
         r.mrSeam = Bytes.slice(q, b + 16, 48);
@@ -90,7 +91,7 @@ contract TdxVerifier {
         r.reportData = Bytes.slice(q, b + 520, 64);
         if (uint8(r.tdAttributes[0]) & 1 != 0) revert DebugTd();
 
-        // Signature data: signature over header + body, attestation key, certification data.
+        // Info: (20261219 - Luphia) Signature data: signature over header + body, attestation key, certification data.
         uint256 s = HEADER + BODY;
         uint256 sigLen = Bytes.le(q, s, 4);
         s += 4;
@@ -102,12 +103,12 @@ contract TdxVerifier {
         }
         uint256 c = s + 128;
         if (Bytes.le(q, c, 2) != 6) revert BadQuote("certification data type");
-        c += 6; // type and size
+        c += 6; // Info: (20261219 - Luphia) type and size
         uint256 qeReport = c;
         bytes memory qeSig = Bytes.slice(q, c + QE_REPORT, 64);
         uint256 authLen = Bytes.le(q, c + QE_REPORT + 64, 2);
         uint256 auth = c + QE_REPORT + 66;
-        // The QE report binds the attestation key: report data = sha256(key ‖ auth data) ‖ 0^32.
+        // Info: (20261219 - Luphia) The QE report binds the attestation key: report data = sha256(key ‖ auth data) ‖ 0^32.
         bytes32 bind = sha256(abi.encodePacked(akX, akY, Bytes.slice(q, auth, authLen)));
         if (Bytes.word(q, qeReport + 320) != bind || !Bytes.isZero(q, qeReport + 352, 32)) {
             revert BadQuote("QE report data");
@@ -118,7 +119,7 @@ contract TdxVerifier {
         bytes[] memory chain = Pem.certs(Bytes.slice(q, cert + 6, chainLen));
         if (chain.length == 0) revert BadQuote("PCK chain");
 
-        // PCK certificate: issued by a known Intel CA, valid, not revoked; signs the QE report.
+        // Info: (20261219 - Luphia) PCK certificate: issued by a known Intel CA, valid, not revoked; signs the QE report.
         X509.Cert memory pck = X509.parse(chain[0]);
         ITeeCollateral col = ITeeCollateral(Sys.COLLATERAL);
         {
@@ -141,7 +142,7 @@ contract TdxVerifier {
         r.pckSerial = pck.serial;
         r.pckIssuer = pck.issuer;
 
-        // Collateral.
+        // Info: (20261219 - Luphia) Collateral.
         uint64 next;
         (r.tcbStatus, next) = col.tdxStatus(ext.fmspc, ext.compSvn, ext.pcesvn, r.teeTcbSvn, r.mrSignerSeam, r.seamAttributes);
         if (r.tcbStatus == 0) revert BadQuote("TCB level unknown");
@@ -157,7 +158,7 @@ contract TdxVerifier {
         if (block.timestamp > next + COLLATERAL_GRACE) revert StaleCollateral();
     }
 
-    /// keccak256 of the measurements an image registers for TDX: MRTD ‖ RTMR0 ‖ RTMR1 ‖ RTMR2.
+    /// Info: (20261219 - Luphia) keccak256 of the measurements an image registers for TDX: MRTD ‖ RTMR0 ‖ RTMR1 ‖ RTMR2.
     function measurementOf(Result memory r) public pure returns (bytes32) {
         return keccak256(abi.encodePacked(r.mrTd, r.rtmr0, r.rtmr1, r.rtmr2));
     }

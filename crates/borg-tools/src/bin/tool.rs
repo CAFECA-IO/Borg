@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! `tool`：drone 的工具指令（PLAN §4.1）。基因組位置來自 `BORG_GENOME`（droned 與 Kernel 會設定）。
 //!
 //! ```text
@@ -21,9 +22,9 @@ fn main() -> ExitCode {
         .map(PathBuf::from)
         .unwrap_or_else(|_| PathBuf::from("."));
     let t = Tools::new(&genome);
-    // 在 Kernel 底下，基因組的 tool/ 由 Kernel 代為寫入：save／rollback 必須是單獨的一個指令，Kernel 才認得出來。
-    // contribute、verdict、commission 只由 Kernel 處理（沒有獨立的實作）：跑到這裡就是被串在其他指令裡了
-    // （2026-12-07 .147 陪審評估：模型以 `… && tool verdict v.md` 送出，收到「no tool verdict」後以為沒有這個指令而放棄）
+    // Info: (20261219 - Luphia) 在 Kernel 底下，基因組的 tool/ 由 Kernel 代為寫入：save／rollback 必須是單獨的一個指令，Kernel 才認得出來。
+    // Info: (20261219 - Luphia) contribute、verdict、commission 只由 Kernel 處理（沒有獨立的實作）：跑到這裡就是被串在其他指令裡了
+    // Info: (20261219 - Luphia) （2026-12-07 .147 陪審評估：模型以 `… && tool verdict v.md` 送出，收到「no tool verdict」後以為沒有這個指令而放棄）
     let kernel_only = matches!(
         args.first().map(String::as_str),
         Some("contribute" | "verdict" | "commission")

@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 主張分級（PLAN §6.4）：交付、回報與 knowledge 頁裡的主張標為**實測**、**推論**或**猜測**。
 //!
 //! - 標記寫在主張後面：`〔實測：#123〕`、`〔實測：out/report.csv:12〕`、`〔實測：commit 3f2a9c1〕`、
@@ -9,7 +10,7 @@
 //!   （[`only_measured`]）。
 //! - 解析與檢查是純函式；證據能不能解析由呼叫者提供的 `resolve` 判斷。
 
-/// 主張的等級。
+/// Info: (20261219 - Luphia) 主張的等級。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Grade {
     Measured,
@@ -27,24 +28,24 @@ impl Grade {
     }
 }
 
-/// 證據指標。
+/// Info: (20261219 - Luphia) 證據指標。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Evidence {
-    /// `#N`：事件編號，或這個任務的第 N 步（模型常以步驟編號引用）。
+    /// Info: (20261219 - Luphia) `#N`：事件編號，或這個任務的第 N 步（模型常以步驟編號引用）。
     Event(u64),
-    /// 「第 N 步」「step N」。
+    /// Info: (20261219 - Luphia) 「第 N 步」「step N」。
     Step(u32),
     FileLine(String, u32),
     Commit(String),
-    /// 看不懂的指標（原文）。
+    /// Info: (20261219 - Luphia) 看不懂的指標（原文）。
     Unknown(String),
 }
 
-/// 一個主張。
+/// Info: (20261219 - Luphia) 一個主張。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Claim {
     pub grade: Grade,
-    /// 標記前面的文字（同一行、上一個標記之後）。
+    /// Info: (20261219 - Luphia) 標記前面的文字（同一行、上一個標記之後）。
     pub text: String,
     pub evidence: Vec<Evidence>,
 }
@@ -63,6 +64,7 @@ fn digits_at(cs: &[char], mut i: usize) -> Option<(u64, usize)> {
         .map(|n| (n, i))
 }
 
+/// Info: (20261219 - Luphia)
 /// 一段證據文字裡的指標：`#N`、「第 N 步」、`step N`、`檔案:行`（或 `檔案:起-迄`，取迄）、`commit <hex>`。
 /// 模型常把指標寫在說明文字裡（「第 3 步 tar 建立成功」），所以在整段裡找；找不到就是 `Unknown`。
 fn parse_evidence(s: &str) -> Vec<Evidence> {
@@ -77,7 +79,7 @@ fn parse_evidence(s: &str) -> Vec<Evidence> {
                 i = j;
                 continue;
             }
-            // 「#第3步」
+            // Info: (20261219 - Luphia) 「#第3步」
         }
         if cs[i] == '第' {
             if let Some((n, j)) = digits_at(&cs, i + 1) {
@@ -131,7 +133,7 @@ fn parse_evidence(s: &str) -> Vec<Evidence> {
     out
 }
 
-/// 解析文字裡的主張標記。
+/// Info: (20261219 - Luphia) 解析文字裡的主張標記。
 pub fn parse(text: &str) -> Vec<Claim> {
     let mut out = Vec::new();
     for line in text.lines() {
@@ -183,7 +185,7 @@ pub fn parse(text: &str) -> Vec<Claim> {
     out
 }
 
-/// 不合格的實測主張：沒有證據，或有證據解析不到。回傳給模型看的說明。
+/// Info: (20261219 - Luphia) 不合格的實測主張：沒有證據，或有證據解析不到。回傳給模型看的說明。
 pub fn invalid(claims: &[Claim], resolve: impl Fn(&Evidence) -> bool) -> Vec<String> {
     claims
         .iter()
@@ -210,7 +212,7 @@ pub fn invalid(claims: &[Claim], resolve: impl Fn(&Evidence) -> bool) -> Vec<Str
         .collect()
 }
 
-/// 文字裡的網址（http、https）。
+/// Info: (20261219 - Luphia) 文字裡的網址（http、https）。
 pub fn urls(text: &str) -> Vec<String> {
     let mut v: Vec<String> = Vec::new();
     for (i, _) in text.match_indices("http") {
@@ -229,7 +231,7 @@ pub fn urls(text: &str) -> Vec<String> {
     v
 }
 
-/// 引用了、但這個任務沒有讀過的網址（`seen` 是任務的動作與結果）。
+/// Info: (20261219 - Luphia) 引用了、但這個任務沒有讀過的網址（`seen` 是任務的動作與結果）。
 pub fn unread_urls(text: &str, seen: &[&str]) -> Vec<String> {
     urls(text)
         .into_iter()
@@ -240,7 +242,7 @@ pub fn unread_urls(text: &str, seen: &[&str]) -> Vec<String> {
         .collect()
 }
 
-/// knowledge 頁可以標 `verified`：至少一個主張、全部是實測且都有證據。
+/// Info: (20261219 - Luphia) knowledge 頁可以標 `verified`：至少一個主張、全部是實測且都有證據。
 pub fn verified_ok(body: &str) -> bool {
     let c = parse(body);
     !c.is_empty()
@@ -248,7 +250,7 @@ pub fn verified_ok(body: &str) -> bool {
             .all(|c| c.grade == Grade::Measured && !c.evidence.is_empty())
 }
 
-/// 訓練資料單元只收實測的主張。
+/// Info: (20261219 - Luphia) 訓練資料單元只收實測的主張。
 pub fn only_measured(claims: &[Claim]) -> Vec<&Claim> {
     claims
         .iter()
@@ -278,7 +280,7 @@ mod tests {
         assert_eq!(c[1].grade, Grade::Inferred);
         assert_eq!(c[2].grade, Grade::Guess);
         assert_eq!(c[3].evidence, vec![Evidence::Commit("3f2a9c1d".into())]);
-        // 模型常見的寫法：步驟編號、行號範圍、寫在說明裡的指標
+        // Info: (20261219 - Luphia) 模型常見的寫法：步驟編號、行號範圍、寫在說明裡的指標
         let c = parse("A〔實測：第 3 步 tar 建立成功；#第7步、errors.csv:2-4〕 B〔實測：#4 #7〕");
         assert_eq!(
             c[0].evidence,
@@ -293,7 +295,7 @@ mod tests {
             &parse("C〔實測：驗證程式執行結果〕")[0].evidence[0],
             Evidence::Unknown(_)
         ));
-        // 其他方括號不是主張
+        // Info: (20261219 - Luphia) 其他方括號不是主張
         assert!(parse("見 [README] 與 [1]").is_empty());
     }
 

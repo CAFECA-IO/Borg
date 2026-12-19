@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Test harness shared by the chain acceptance tests: a single-node development chain with the
 //! Borg protocol, driven through its Ethereum JSON-RPC like a wallet or the body.
 #![allow(dead_code)]
@@ -97,7 +98,7 @@ impl Net {
         }
     }
 
-    /// Produces one block with `producer` as its fee recipient.
+    /// Info: (20261219 - Luphia) Produces one block with `producer` as its fee recipient.
     pub fn block_by(&self, producer: Address) {
         let b = borgchain::devnet::produce(&self.chain, &self.pool, producer).unwrap();
         for (h, why, _) in &b.rejected {
@@ -109,6 +110,7 @@ impl Net {
         self.chain.head().unwrap().number
     }
 
+    /// Info: (20261219 - Luphia)
     /// Produces blocks until the given epoch has started and the epochs before it are settled
     /// (settlement runs `settle.delay` blocks into the next epoch; not while it is halted).
     pub fn until_epoch(&self, e: u64) {
@@ -122,7 +124,7 @@ impl Net {
         }
     }
 
-    /// Produces blocks until the given epoch has started (settlement may still be due).
+    /// Info: (20261219 - Luphia) Produces blocks until the given epoch has started (settlement may still be due).
     pub fn until_epoch_started(&self, e: u64) {
         while self.epoch() < e {
             self.block();
@@ -155,7 +157,7 @@ impl Net {
         self.sign_for(k, k.address(), to, value, data, free)
     }
 
-    /// Signs with `k` for `account` (its nonce): a rotated key acting for its account.
+    /// Info: (20261219 - Luphia) Signs with `k` for `account` (its nonce): a rotated key acting for its account.
     pub fn sign_for(
         &self,
         k: &PrivateKeySigner,
@@ -180,7 +182,7 @@ impl Net {
         t.into_signed(sig).into()
     }
 
-    /// `eth_sendRawTransaction`, as a wallet does.
+    /// Info: (20261219 - Luphia) `eth_sendRawTransaction`, as a wallet does.
     pub fn send(
         &self,
         k: &PrivateKeySigner,
@@ -194,7 +196,7 @@ impl Net {
         Ok(h.as_str().unwrap().parse().unwrap())
     }
 
-    /// Sends, mines one block and returns the receipt status.
+    /// Info: (20261219 - Luphia) Sends, mines one block and returns the receipt status.
     pub fn exec(
         &self,
         k: &PrivateKeySigner,
@@ -230,7 +232,7 @@ impl Net {
         C::abi_decode_returns(&bytes).unwrap()
     }
 
-    /// `eth_call` to a contract.
+    /// Info: (20261219 - Luphia) `eth_call` to a contract.
     #[allow(dead_code)]
     pub fn call_on<C: SolCall>(&self, to: Address, c: C) -> C::Return {
         let out = self
@@ -291,7 +293,7 @@ pub fn platform() -> PrivateKeySigner {
 }
 
 pub fn human() -> PrivateKeySigner {
-    // Hardhat account #2, funded by the template genesis.
+    // Info: (20261219 - Luphia) Hardhat account #2, funded by the template genesis.
     "5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a".parse().unwrap()
 }
 

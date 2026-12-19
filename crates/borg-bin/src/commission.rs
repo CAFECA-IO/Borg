@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! droned 的委託同步（PLAN §7.6；CHAIN.md §4.1；M6 第 3 段）：鏈、Vinculum 與 Kernel 之間的交接。判斷在 Kernel
 //! （`borg-kernel::commission`），這裡只搬運與上鏈。每次同步（`droned run` 每 `chain.commission_poll_s` 秒，
 //! 或 `droned commission`）：
@@ -31,25 +32,25 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-/// 承接方公開陪審金鑰的倉庫。
+/// Info: (20261219 - Luphia) 承接方公開陪審金鑰的倉庫。
 pub const COMMISSION_REPO: &str = "commissions";
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct Watch {
-    /// `client` 或 `provider`。
+    /// Info: (20261219 - Luphia) `client` 或 `provider`。
     role: String,
-    /// 委託方發布它的任務。
+    /// Info: (20261219 - Luphia) 委託方發布它的任務。
     #[serde(default)]
     task: String,
-    /// 上一次看到的狀態與承接方。
+    /// Info: (20261219 - Luphia) 上一次看到的狀態與承接方。
     #[serde(default)]
     status: u8,
     #[serde(default)]
     provider: String,
-    /// 已交給 Kernel 的：`received`（委託方）、`rejected`（承接方）。
+    /// Info: (20261219 - Luphia) 已交給 Kernel 的：`received`（委託方）、`rejected`（承接方）。
     #[serde(default)]
     noted: Vec<String>,
-    /// 已經把金鑰封給的陪審。
+    /// Info: (20261219 - Luphia) 已經把金鑰封給的陪審。
     #[serde(default)]
     jurors: Vec<String>,
 }
@@ -97,7 +98,7 @@ fn move_to(path: &Path, sub: &str) -> Result<(), String> {
     std::fs::rename(path, d.join(path.file_name().unwrap_or_default())).map_err(|e| e.to_string())
 }
 
-/// 目錄裡以委託編號命名的項目（`ext`：副檔名，空字串是沒有副檔名的檔案）。
+/// Info: (20261219 - Luphia) 目錄裡以委託編號命名的項目（`ext`：副檔名，空字串是沒有副檔名的檔案）。
 fn numbered(d: &Path, ext: &str) -> Vec<(u64, PathBuf)> {
     let mut v: Vec<(u64, PathBuf)> = std::fs::read_dir(d)
         .into_iter()
@@ -154,7 +155,7 @@ fn files_of(d: &Path) -> Result<Vec<(String, Vec<u8>)>, String> {
     Ok(out)
 }
 
-/// 一次同步；回傳做了什麼（給 log）。
+/// Info: (20261219 - Luphia) 一次同步；回傳做了什麼（給 log）。
 pub fn sync(root: &Path, chain_url: &str, key_hex: &str) -> Result<Vec<String>, String> {
     let s = |e: borg_chain::ChainError| e.to_string();
     let sk = key_from_hex(key_hex)?;
@@ -166,7 +167,7 @@ pub fn sync(root: &Path, chain_url: &str, key_hex: &str) -> Result<Vec<String>, 
     let mut st = load(root);
     let mut log = Vec::new();
 
-    // 1. 節點 id
+    // Info: (20261219 - Luphia) 1. 節點 id
     let pk = borg_vinculum::escrow::public_key(&sk);
     if !st.node_id_set {
         if chain.node_id_of(&me).map_err(s)? != pk {
@@ -177,7 +178,7 @@ pub fn sync(root: &Path, chain_url: &str, key_hex: &str) -> Result<Vec<String>, 
         save(root, &st)?;
     }
 
-    // 2. 發布
+    // Info: (20261219 - Luphia) 2. 發布
     for (_, p) in toml_files(&d.join("post")) {
         let req = PostRequest::parse(&std::fs::read_to_string(&p).map_err(|e| e.to_string())?)?;
         let spec = vin.put(&[req.spec.clone().into_bytes()])?[0];
@@ -224,7 +225,7 @@ pub fn sync(root: &Path, chain_url: &str, key_hex: &str) -> Result<Vec<String>, 
         }
     }
 
-    // 3. 發現
+    // Info: (20261219 - Luphia) 3. 發現
     let head = chain.height();
     let found = chain.commissions_posted(st.from_block, None).map_err(s)?;
     for (id, _) in found {
@@ -250,7 +251,7 @@ pub fn sync(root: &Path, chain_url: &str, key_hex: &str) -> Result<Vec<String>, 
     st.from_block = head.saturating_sub(1).max(st.from_block);
     save(root, &st)?;
 
-    // 4. 承接、拒絕指定
+    // Info: (20261219 - Luphia) 4. 承接、拒絕指定
     for (id, p) in numbered(&d.join("accept"), "") {
         let res = chain.accept_commission(id);
         let c = chain.commission_of(id).map_err(s)?;
@@ -287,7 +288,7 @@ pub fn sync(root: &Path, chain_url: &str, key_hex: &str) -> Result<Vec<String>, 
         move_to(&p, "sent")?;
     }
 
-    // 5. 交付
+    // Info: (20261219 - Luphia) 5. 交付
     for (id, p) in toml_files(&d.join("deliver")) {
         let files_dir = d.join("deliver").join(id.to_string());
         let r = (|| -> Result<(), String> {
@@ -315,7 +316,7 @@ pub fn sync(root: &Path, chain_url: &str, key_hex: &str) -> Result<Vec<String>, 
         }
     }
 
-    // 6–7. 驗收、退件、仲裁
+    // Info: (20261219 - Luphia) 6–7. 驗收、退件、仲裁
     for (file, what) in [
         ("approve", "approve"),
         ("reject", "reject"),
@@ -335,7 +336,7 @@ pub fn sync(root: &Path, chain_url: &str, key_hex: &str) -> Result<Vec<String>, 
         }
     }
 
-    // 8–9. 觀察中的委託
+    // Info: (20261219 - Luphia) 8–9. 觀察中的委託
     let ids: Vec<u64> = st.watch.keys().copied().collect();
     for id in ids {
         let Some(c) = chain.commission_of(id).map_err(s)? else {
@@ -373,7 +374,7 @@ pub fn sync(root: &Path, chain_url: &str, key_hex: &str) -> Result<Vec<String>, 
             }
             CM_CANCELLED => done = Some(closed("cancelled", String::new())),
             CM_OPEN if w.status == CM_ASSIGNED => {
-                // 逾期沒交付，委託重新開放
+                // Info: (20261219 - Luphia) 逾期沒交付，委託重新開放
                 done = Some(closed("reopened", w.provider.clone()));
             }
             _ => {}
@@ -386,7 +387,7 @@ pub fn sync(root: &Path, chain_url: &str, key_hex: &str) -> Result<Vec<String>, 
                 write(&d.join(format!("closed/{id}.toml")), &n.to_toml())?;
             }
             if n.outcome == "reopened" {
-                // 委託方繼續等下一位承接者
+                // Info: (20261219 - Luphia) 委託方繼續等下一位承接者
                 w.status = CM_OPEN;
                 w.provider.clear();
                 w.noted.clear();
@@ -400,7 +401,7 @@ pub fn sync(root: &Path, chain_url: &str, key_hex: &str) -> Result<Vec<String>, 
             continue;
         }
         w.status = c.status;
-        // 委託方收貨
+        // Info: (20261219 - Luphia) 委託方收貨
         if client && c.status == CM_DELIVERED && !w.noted.iter().any(|x| x == "received") {
             match receive(root, &vin, &c, &me_hex, &sk) {
                 Ok(names) => {
@@ -422,7 +423,7 @@ pub fn sync(root: &Path, chain_url: &str, key_hex: &str) -> Result<Vec<String>, 
                 Err(e) => log.push(format!("receive {id}: {e}")),
             }
         }
-        // 承接方被退件
+        // Info: (20261219 - Luphia) 承接方被退件
         if !client && c.status == CM_REJECTED && !w.noted.iter().any(|x| x == "rejected") {
             let spec = String::from_utf8(vin.get_one(&c.spec)?).unwrap_or_default();
             write(
@@ -437,7 +438,7 @@ pub fn sync(root: &Path, chain_url: &str, key_hex: &str) -> Result<Vec<String>, 
             )?;
             w.noted.push("rejected".into());
         }
-        // 仲裁中：把金鑰封給抽中的陪審
+        // Info: (20261219 - Luphia) 仲裁中：把金鑰封給抽中的陪審
         if !client && c.status == CM_DISPUTED && c.case_id != 0 {
             match share_with_jurors(
                 root,
@@ -453,7 +454,7 @@ pub fn sync(root: &Path, chain_url: &str, key_hex: &str) -> Result<Vec<String>, 
                 Err(e) => log.push(format!("jurors of {id}: {e}")),
             }
         }
-        // 期限
+        // Info: (20261219 - Luphia) 期限
         let advance = match (client, c.status) {
             (false, CM_DELIVERED) | (true, CM_ASSIGNED) | (true, CM_REJECTED) => {
                 chain.advance_commission(id, c.status).unwrap_or(false)
@@ -488,7 +489,7 @@ fn toml_files(d: &Path) -> Vec<(u64, PathBuf)> {
     v
 }
 
-/// 給 Kernel 的公開委託。
+/// Info: (20261219 - Luphia) 給 Kernel 的公開委託。
 fn offer_of(
     chain: &RpcChain,
     vin: &Vinculum,
@@ -525,7 +526,7 @@ fn offer_of(
     })
 }
 
-/// 委託方解密交付到 `received/<編號>/`。
+/// Info: (20261219 - Luphia) 委託方解密交付到 `received/<編號>/`。
 fn receive(
     root: &Path,
     vin: &Vinculum,
@@ -547,7 +548,7 @@ fn receive(
     Ok(names)
 }
 
-/// 把交付的金鑰封給每一層抽中的陪審，公開在 `commissions` 倉庫；回傳新加入的陪審數。
+/// Info: (20261219 - Luphia) 把交付的金鑰封給每一層抽中的陪審，公開在 `commissions` 倉庫；回傳新加入的陪審數。
 fn share_with_jurors(
     root: &Path,
     chain_url: &str,
@@ -570,7 +571,7 @@ fn share_with_jurors(
             break;
         };
         jurors.extend(info.jurors.iter().map(addr));
-        // 上訴的下一層
+        // Info: (20261219 - Luphia) 上訴的下一層
         let next = chain
             .view(eth::call("caseOf(uint64)", &[eth::Abi::uint(c as u128)]))
             .ok()

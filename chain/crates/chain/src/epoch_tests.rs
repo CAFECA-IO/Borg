@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Epochs on a single-producer chain (no consensus): committees, rewards and the supply invariant
 //! (ADR 0006 §2, §8), on a dev chain with genesis validators (PoS from block 1).
 
@@ -63,7 +64,7 @@ fn register_tx(s: &PrivateKeySigner, nonce: u64, key: u32) -> TxEnvelope {
     call_tx(s, nonce, STAKING, nanite(100), data)
 }
 
-/// A certificate for `parent` in which every member of its epoch's committee voted.
+/// Info: (20261219 - Luphia) A certificate for `parent` in which every member of its epoch's committee voted.
 pub(crate) fn cert_for(chain: &Chain, parent: &Header) -> Vec<u8> {
     if parent.number == 0 {
         return Vec::new();
@@ -81,7 +82,7 @@ pub(crate) fn cert_for(chain: &Chain, parent: &Header) -> Vec<u8> {
         signers: bitmap::encode(&signers, n),
         sig: Some(Default::default()),
     };
-    // The first block of an epoch carries an epoch proof instead (its votes count the same).
+    // Info: (20261219 - Luphia) The first block of an epoch carries an epoch proof instead (its votes count the same).
     let cert = if chain.rules().is_epoch_start(parent.number + 1) {
         Cert::Epoch(CommitProof {
             qc: qc.clone(),
@@ -141,7 +142,7 @@ fn epochs_rotate_committees_and_pay_rewards() {
     let dir = tempfile::tempdir().unwrap();
     let chain = Chain::open(dir.path(), &g).unwrap();
     let s = signer();
-    // Every address that can hold nanite in this test.
+    // Info: (20261219 - Luphia) Every address that can hold nanite in this test.
     let mut tracked: Vec<Address> = g.alloc.keys().copied().collect();
     tracked.extend([STAKING, REWARDS, CONSENSUS, Address::repeat_byte(0xbe)]);
     tracked.extend(g.dev_validators.iter().map(|v| v.fee_recipient));
@@ -150,7 +151,7 @@ fn epochs_rotate_committees_and_pay_rewards() {
         let total: U256 = tracked.iter().map(|a| balance(chain, *a)).sum();
         let supply = view(chain, REWARDS, IRewardDistributor::supplyCall {});
         let dead = view(chain, STAKING, IStakingManager::deadStakeCall {});
-        // The head's own burned base fee leaves the supply in the next block's system call.
+        // Info: (20261219 - Luphia) The head's own burned base fee leaves the supply in the next block's system call.
         let head = chain.head().unwrap();
         let pending_burn =
             U256::from(head.base_fee_per_gas.unwrap_or(0)) * U256::from(head.gas_used);
@@ -158,13 +159,13 @@ fn epochs_rotate_committees_and_pay_rewards() {
     };
     invariant(&chain);
 
-    // Epoch 0 (blocks 1-4): ten validators register in block 1.
+    // Info: (20261219 - Luphia) Epoch 0 (blocks 1-4): ten validators register in block 1.
     let txs: Vec<_> = (0..10).map(|i| register_tx(&s, i, 20 + i as u32)).collect();
     produce(&chain, txs);
     invariant(&chain);
     assert_eq!(view(&chain, STAKING, IStakingManager::countCall {}), 17);
-    // Block 1 started epoch 0 and drew committee 1 from the genesis validators (the new ones
-    // registered after the system calls).
+    // Info: (20261219 - Luphia) Block 1 started epoch 0 and drew committee 1 from the genesis validators (the new ones
+    // Info: (20261219 - Luphia) registered after the system calls).
     let c1 = view(&chain, CONSENSUS, IConsensusRegistry::committeeCall { epoch: 1 });
     assert!(c1.ids.iter().all(|id| (1..=7).contains(id)), "{:?}", c1.ids);
     assert_eq!(c1.weights.iter().map(|w| *w as u32).sum::<u32>(), 8);
@@ -173,8 +174,8 @@ fn epochs_rotate_committees_and_pay_rewards() {
         invariant(&chain);
     }
 
-    // Block 5 starts epoch 1: epoch 0's committee (one seat per genesis validator) is paid, and
-    // committee 2 is drawn by stake from all 17 validators.
+    // Info: (20261219 - Luphia) Block 5 starts epoch 1: epoch 0's committee (one seat per genesis validator) is paid, and
+    // Info: (20261219 - Luphia) committee 2 is drawn by stake from all 17 validators.
     let supply_before = view(&chain, REWARDS, IRewardDistributor::supplyCall {});
     produce(&chain, vec![]);
     invariant(&chain);
@@ -186,20 +187,20 @@ fn epochs_rotate_committees_and_pay_rewards() {
     let emission =
         borgchain_primitives::params::consensus_reward(0) * U256::from(chain.rules().epoch_slots);
     let paid = view(&chain, REWARDS, IRewardDistributor::supplyCall {}) - supply_before;
-    // Blocks 2-5 certify heights 1-4: every member voted in all four; votes are counted per
-    // block, so the whole emission is paid.
+    // Info: (20261219 - Luphia) Blocks 2-5 certify heights 1-4: every member voted in all four; votes are counted per
+    // Info: (20261219 - Luphia) block, so the whole emission is paid.
     assert!(paid > emission - U256::from(100) && paid <= emission, "paid {paid} of {emission}");
     let r = view(&chain, REWARDS, IRewardDistributor::rewardsCall { id: 1 });
     assert!(r > emission / U256::from(8), "claimable, one seventh of the emission: {r}");
 
-    // Blocks 6-9: epoch 1's committee is settled at block 9.
+    // Info: (20261219 - Luphia) Blocks 6-9: epoch 1's committee is settled at block 9.
     for _ in 6..=9 {
         produce(&chain, vec![]);
         invariant(&chain);
     }
     let r1 = view(&chain, REWARDS, IRewardDistributor::rewardsCall { id: 1 });
     assert!(r1 > U256::ZERO);
-    // Claim sends it to the fee recipient.
+    // Info: (20261219 - Luphia) Claim sends it to the fee recipient.
     let fr = g.dev_validators[0].fee_recipient;
     let before = balance(&chain, fr);
     produce(
@@ -215,7 +216,7 @@ fn epochs_rotate_committees_and_pay_rewards() {
     invariant(&chain);
     assert_eq!(balance(&chain, fr) - before, r1);
 
-    // Epoch 2 (blocks 9-12) runs with the sampled committee; block 13 pays its members by seats.
+    // Info: (20261219 - Luphia) Epoch 2 (blocks 9-12) runs with the sampled committee; block 13 pays its members by seats.
     for _ in 11..=12 {
         produce(&chain, vec![]);
         invariant(&chain);
@@ -240,13 +241,13 @@ fn epochs_rotate_committees_and_pay_rewards() {
     for (i, r) in rewards.iter().enumerate() {
         assert!(*r > U256::ZERO, "member {} got nothing", c2.ids[i]);
     }
-    // proportional to seats (all voted equally often)
+    // Info: (20261219 - Luphia) proportional to seats (all voted equally often)
     let (a, b) = (0, c2.ids.len() - 1);
     let lhs = rewards[a] * U256::from(c2.weights[b]);
     let rhs = rewards[b] * U256::from(c2.weights[a]);
     let diff = if lhs > rhs { lhs - rhs } else { rhs - lhs };
     assert!(diff <= U256::from(16), "rewards not proportional to seats");
-    // non-members got nothing for epoch 2
+    // Info: (20261219 - Luphia) non-members got nothing for epoch 2
     for id in order.iter().copied().filter(|id| !c2.ids.contains(id)) {
         assert_eq!(delta(id), U256::ZERO, "validator {id}");
     }
@@ -260,7 +261,7 @@ fn under_pos_the_head_is_final() {
     for _ in 0..3 {
         produce(&chain, vec![]);
     }
-    // No phase B checkpoint is ever recorded under PoS; /health used to report it (testnet: 6000).
+    // Info: (20261219 - Luphia) No phase B checkpoint is ever recorded under PoS; /health used to report it (testnet: 6000).
     assert_eq!(chain.finalized().unwrap(), None);
     assert_eq!(chain.final_height().unwrap(), 3);
 }

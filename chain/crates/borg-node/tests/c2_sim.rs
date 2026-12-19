@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Chain C2 acceptance as whole-economy runs on a development chain (CHAIN.md §6):
 //!
 //! 1. 100 identities for 14+ days: drones that make the threshold every day break even from a
@@ -17,9 +18,9 @@ use borg_protocol::vinculum::{REPO_CODE, commitment, pack_refs, repo_id};
 mod common;
 use common::*;
 
-/// Sends every call, then mines until the pool is empty.
+/// Info: (20261219 - Luphia) Sends every call, then mines until the pool is empty.
 fn batch(n: &Net, calls: &[(&PrivateKeySigner, Vec<u8>, bool)]) {
-    // The pool takes at most 16 pending transactions per sender.
+    // Info: (20261219 - Luphia) The pool takes at most 16 pending transactions per sender.
     let mut pending: std::collections::HashMap<Address, usize> = Default::default();
     for (k, data, free) in calls {
         let c = pending.entry(k.address()).or_default();
@@ -84,7 +85,7 @@ fn setup_drones(n: &Net, count: usize) -> Vec<PrivateKeySigner> {
     ds
 }
 
-/// Each `(drone, k)` claims `k` new units this epoch (3 blocks for everyone). Returns the units.
+/// Info: (20261219 - Luphia) Each `(drone, k)` claims `k` new units this epoch (3 blocks for everyone). Returns the units.
 fn contribute_all(n: &Net, who: &[(&PrivateKeySigner, usize)]) -> Vec<(Address, B256)> {
     let tag = n.head();
     let units: Vec<Vec<B256>> = who
@@ -132,6 +133,7 @@ fn contribute_all(n: &Net, who: &[(&PrivateKeySigner, usize)]) -> Vec<(Address, 
     out
 }
 
+/// Info: (20261219 - Luphia)
 /// 100 identities over 16 epochs with the default 14-epoch maturation (hold shortened to 2):
 /// 60 make 3 points every day, 30 make 2 on even days, 10 never contribute.
 #[test]
@@ -157,15 +159,15 @@ fn a_hundred_identities_for_fourteen_days() {
         contribute_all(&n, &who);
         let minted_before = n.call(I::poolsCall {}).minted;
         n.until_epoch(e + 1);
-        // Steady drones never owe, from a zero balance.
+        // Info: (20261219 - Luphia) Steady drones never owe, from a zero balance.
         for d in steady {
             assert_eq!(acct(&n, d.address()).debt, U256::ZERO, "epoch {e}");
         }
-        // Lazy drones: no reward for the 2-point days.
+        // Info: (20261219 - Luphia) Lazy drones: no reward for the 2-point days.
         let held = n.call(I::heldOfCall { account: lazy[0].address(), epoch: e }).amount;
         assert_eq!(held.is_zero(), e % 2 == 0, "epoch {e}");
-        // Issuance: what was minted this settlement is the released rewards plus 20% of their
-        // regen part (no validators on this chain: 18% to training, 2% to subsidy).
+        // Info: (20261219 - Luphia) Issuance: what was minted this settlement is the released rewards plus 20% of their
+        // Info: (20261219 - Luphia) regen part (no validators on this chain: 18% to training, 2% to subsidy).
         let minted = n.call(I::poolsCall {}).minted - minted_before;
         let releases = if e >= act + 2 { 60 + if (e - 2) % 2 == 0 { 0 } else { 30 } } else { 0 };
         let rel = U256::from(releases as u64);
@@ -176,15 +178,15 @@ fn a_hundred_identities_for_fourteen_days() {
         );
         released_regen += fee * rel;
     }
-    // Fees start after the 14-epoch maturation: a steady drone kept exactly what it earned.
+    // Info: (20261219 - Luphia) Fees start after the 14-epoch maturation: a steady drone kept exactly what it earned.
     let a = steady[0].address();
-    let earned_days = 18 - 2; // released after the hold
+    let earned_days = 18 - 2; // Info: (20261219 - Luphia) released after the hold
     let paid_days = 18 - 14;
     let expect = (fee + think) * U256::from(earned_days) - fee * U256::from(paid_days);
     assert_eq!(n.balance(a), expect);
-    // Idle drones: maturation, then debt; they lose good standing (never had it) and owe.
+    // Info: (20261219 - Luphia) Idle drones: maturation, then debt; they lose good standing (never had it) and owe.
     assert!(acct(&n, idle[0].address()).debt > U256::ZERO);
-    // Three misses in a row cost good standing; a lazy drone never misses 3 in a row.
+    // Info: (20261219 - Luphia) Three misses in a row cost good standing; a lazy drone never misses 3 in a row.
     assert_eq!(n.call(I::pauseOfCall { drone: idle[0].address() }).missed, 18);
     assert!(n.call(I::pauseOfCall { drone: lazy[0].address() }).missed <= 1);
     let p = n.call(I::poolsCall {});
@@ -192,6 +194,7 @@ fn a_hundred_identities_for_fourteen_days() {
     assert_eq!(p.subsidy, released_regen * U256::from(2) / U256::from(100));
 }
 
+/// Info: (20261219 - Luphia)
 /// 30 honest drones and 5 that submit junk; once the honest ones are in good standing the jury
 /// rejects every junk sample. Within 30 epochs every junk identity is dead or has no reward
 /// coming, and every honest one is alive.
@@ -224,7 +227,7 @@ fn junk_contributors_are_voided_or_starve_within_thirty_days() {
     );
     let ds = setup_drones(&n, 35);
     let (honest, junk) = (&ds[..30], &ds[30..]);
-    // Honest drones start with some nanite for bonds and gas; junk ones with nothing.
+    // Info: (20261219 - Luphia) Honest drones start with some nanite for bonds and gas; junk ones with nothing.
     let fund: Vec<_> = honest.iter().collect();
     for d in &fund {
         n.exec(&platform(), d.address(), nanite(200), vec![], false).unwrap();
@@ -250,7 +253,7 @@ fn junk_contributors_are_voided_or_starve_within_thirty_days() {
             unit_owner.insert(u, a);
         }
         n.until_epoch(e + 1);
-        // The jury: every open audit, honest jurors judge the unit's author.
+        // Info: (20261219 - Luphia) The jury: every open audit, honest jurors judge the unit's author.
         let mut votes = Vec::new();
         let mut opened = Vec::new();
         while n.call(I::caseOfCall { caseId: next_case }).level != 0 {

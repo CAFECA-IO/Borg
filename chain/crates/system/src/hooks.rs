@@ -1,4 +1,4 @@
-//! Pre-block system calls (ADR 0006 §8), run after EIP-4788 / EIP-2935 and before transactions.
+//! Info: (20261219 - Luphia) Pre-block system calls (ADR 0006 §8), run after EIP-4788 / EIP-2935 and before transactions.
 
 use crate::{abi::*, addresses::*, committee::Committee};
 use alloy_consensus::Header;
@@ -11,33 +11,33 @@ use borgchain_primitives::params::{
 };
 use revm::DatabaseRef;
 
-/// Epoch and phase rules for the hooks.
+/// Info: (20261219 - Luphia) Epoch and phase rules for the hooks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EpochRules {
-    /// Blocks per epoch.
+    /// Info: (20261219 - Luphia) Blocks per epoch.
     pub epoch_slots: u64,
-    /// Committee seats.
+    /// Info: (20261219 - Luphia) Committee seats.
     pub committee_size: u32,
-    /// Stake-finality threshold: minimum number of stakers.
+    /// Info: (20261219 - Luphia) Stake-finality threshold: minimum number of stakers.
     pub checkpoint_min_stakers: u64,
-    /// Stake-finality threshold: minimum total stake, in wei.
+    /// Info: (20261219 - Luphia) Stake-finality threshold: minimum total stake, in wei.
     pub checkpoint_min_stake: U256,
-    /// Blocks that must bury a mined block before it is proposed as a checkpoint.
+    /// Info: (20261219 - Luphia) Blocks that must bury a mined block before it is proposed as a checkpoint.
     pub checkpoint_depth: u64,
-    /// Epochs of history every validator keeps; older ones are sharded and audited.
+    /// Info: (20261219 - Luphia) Epochs of history every validator keeps; older ones are sharded and audited.
     pub history_recent_epochs: u64,
-    /// PoS threshold: minimum number of stakers.
+    /// Info: (20261219 - Luphia) PoS threshold: minimum number of stakers.
     pub pos_min_stakers: u64,
-    /// PoS threshold: minimum total stake, in wei.
+    /// Info: (20261219 - Luphia) PoS threshold: minimum total stake, in wei.
     pub pos_min_stake: U256,
-    /// Consecutive epochs the thresholds must hold; minimum stake age for the first committee.
+    /// Info: (20261219 - Luphia) Consecutive epochs the thresholds must hold; minimum stake age for the first committee.
     pub pos_streak: u64,
-    /// Genesis timestamp: emission eras count chain time from it (ADR 0012).
+    /// Info: (20261219 - Luphia) Genesis timestamp: emission eras count chain time from it (ADR 0012).
     pub genesis_timestamp: u64,
 }
 
 impl EpochRules {
-    /// Rules of a chain configuration (dev chains may lower the PoS thresholds).
+    /// Info: (20261219 - Luphia) Rules of a chain configuration (dev chains may lower the PoS thresholds).
     pub fn from_config(
         c: &borgchain_primitives::genesis::ChainConfig,
         genesis_timestamp: u64,
@@ -58,48 +58,49 @@ impl EpochRules {
         }
     }
 
-    /// Epoch of block `height` (genesis and heights 1..=L are epoch 0).
+    /// Info: (20261219 - Luphia) Epoch of block `height` (genesis and heights 1..=L are epoch 0).
     pub fn epoch_of(&self, height: u64) -> u64 {
         if height == 0 { 0 } else { (height - 1) / self.epoch_slots }
     }
 
-    /// Whether `height` is the first block of its epoch.
+    /// Info: (20261219 - Luphia) Whether `height` is the first block of its epoch.
     pub fn is_epoch_start(&self, height: u64) -> bool {
         height >= 1 && (height - 1).is_multiple_of(self.epoch_slots)
     }
 
-    /// Last block of epoch `epoch`.
+    /// Info: (20261219 - Luphia) Last block of epoch `epoch`.
     pub fn epoch_end(&self, epoch: u64) -> u64 {
         (epoch + 1) * self.epoch_slots
     }
 }
 
-/// Consensus phase recorded in `ConsensusRegistry` (ADR 0007).
+/// Info: (20261219 - Luphia) Consensus phase recorded in `ConsensusRegistry` (ADR 0007).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Phase {
-    /// First epoch whose committee finalizes mined blocks (phase B), once scheduled.
+    /// Info: (20261219 - Luphia) First epoch whose committee finalizes mined blocks (phase B), once scheduled.
     pub checkpoint_epoch: Option<u64>,
-    /// First PoS epoch, once scheduled.
+    /// Info: (20261219 - Luphia) First PoS epoch, once scheduled.
     pub pos_epoch: Option<u64>,
-    /// Consecutive epochs the stake-finality thresholds have held.
+    /// Info: (20261219 - Luphia) Consecutive epochs the stake-finality thresholds have held.
     pub checkpoint_streak: u64,
-    /// Consecutive epochs the PoS thresholds have held.
+    /// Info: (20261219 - Luphia) Consecutive epochs the PoS thresholds have held.
     pub streak: u64,
 }
 
 impl Phase {
-    /// Whether mined block `height` belongs to an epoch whose committee finalizes checkpoints.
+    /// Info: (20261219 - Luphia) Whether mined block `height` belongs to an epoch whose committee finalizes checkpoints.
     pub fn is_checkpointing(&self, rules: &EpochRules, height: u64) -> bool {
         self.checkpoint_epoch.is_some_and(|e| rules.epoch_of(height) >= e)
             && !self.is_pos(rules, height)
     }
 
-    /// Whether epoch `epoch` is a phase-B epoch (committee finalizes mined blocks).
+    /// Info: (20261219 - Luphia) Whether epoch `epoch` is a phase-B epoch (committee finalizes mined blocks).
     pub fn is_checkpoint_epoch(&self, epoch: u64) -> bool {
         self.checkpoint_epoch.is_some_and(|e| epoch >= e)
             && self.pos_epoch.is_none_or(|p| epoch < p)
     }
 
+    /// Info: (20261219 - Luphia)
     /// Whether the first PoS epoch's anchor (the terminal block) was finalized by phase B, so the
     /// first PoS block carries its proof rather than nothing.
     pub fn terminal_is_checkpointed(&self) -> bool {
@@ -109,12 +110,12 @@ impl Phase {
         }
     }
 
-    /// Whether block `height` is produced by the PoS committee (otherwise it is mined).
+    /// Info: (20261219 - Luphia) Whether block `height` is produced by the PoS committee (otherwise it is mined).
     pub fn is_pos(&self, rules: &EpochRules, height: u64) -> bool {
         self.pos_epoch.is_some_and(|e| rules.epoch_of(height) >= e)
     }
 
-    /// The last mined block (the PoS anchor), once PoS is scheduled after a mining phase.
+    /// Info: (20261219 - Luphia) The last mined block (the PoS anchor), once PoS is scheduled after a mining phase.
     pub fn terminal_height(&self, rules: &EpochRules) -> Option<u64> {
         match self.pos_epoch {
             Some(0) | None => None,
@@ -123,14 +124,14 @@ impl Phase {
     }
 }
 
-/// The votes certified by a block's certificate.
+/// Info: (20261219 - Luphia) The votes certified by a block's certificate.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct CertVotes {
-    /// Epoch whose committee signed.
+    /// Info: (20261219 - Luphia) Epoch whose committee signed.
     pub epoch: u64,
-    /// Round of the certificate (each round's votes are counted once).
+    /// Info: (20261219 - Luphia) Round of the certificate (each round's votes are counted once).
     pub round: u64,
-    /// Signer bitmap over that committee's members.
+    /// Info: (20261219 - Luphia) Signer bitmap over that committee's members.
     pub bitmap: Vec<u8>,
 }
 
@@ -158,42 +159,42 @@ where
     C::abi_decode_returns(&out).map_err(|e| BlockError::Evm(format!("decode {to}: {e}")))
 }
 
-/// A storage audit decided by a panel certificate the chain verified.
+/// Info: (20261219 - Luphia) A storage audit decided by a panel certificate the chain verified.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AuditResult {
-    /// Epoch of the task.
+    /// Info: (20261219 - Luphia) Epoch of the task.
     pub epoch: u64,
-    /// Task index.
+    /// Info: (20261219 - Luphia) Task index.
     pub task: u16,
-    /// Whether the provider served the data.
+    /// Info: (20261219 - Luphia) Whether the provider served the data.
     pub passed: bool,
 }
 
-/// History data the node computes for a block's system calls (ADR 0009).
+/// Info: (20261219 - Luphia) History data the node computes for a block's system calls (ADR 0009).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct HistoryInputs {
-    /// First block of an epoch: the previous epoch's index CID (binary).
+    /// Info: (20261219 - Luphia) First block of an epoch: the previous epoch's index CID (binary).
     pub epoch_index: Option<Vec<u8>>,
-    /// Verified audit certificates carried by the block.
+    /// Info: (20261219 - Luphia) Verified audit certificates carried by the block.
     pub audits: Vec<AuditResult>,
-    /// Verified compute verdicts carried by the block (ADR 0011): (job id, provider at fault).
+    /// Info: (20261219 - Luphia) Verified compute verdicts carried by the block (ADR 0011): (job id, provider at fault).
     pub verdicts: Vec<(u64, bool)>,
-    /// Verified TEE attestation results (ADR 0013): (request id, accepted, machine ID).
+    /// Info: (20261219 - Luphia) Verified TEE attestation results (ADR 0013): (request id, accepted, machine ID).
     pub attestations: Vec<(u64, bool, B256)>,
 }
 
-/// How the block being executed is produced (for rewards).
+/// Info: (20261219 - Luphia) How the block being executed is produced (for rewards).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Producer {
-    /// Mined, phase A: the miner gets the whole block reward.
+    /// Info: (20261219 - Luphia) Mined, phase A: the miner gets the whole block reward.
     Miner,
-    /// Mined, phase B: the miner gets 60%; the committee earns the rest by participation.
+    /// Info: (20261219 - Luphia) Mined, phase B: the miner gets 60%; the committee earns the rest by participation.
     MinerWithCheckpoints,
-    /// PoS committee.
+    /// Info: (20261219 - Luphia) PoS committee.
     Committee,
 }
 
-/// Runs the BorgChain pre-block system calls for the block being built on `parent`.
+/// Info: (20261219 - Luphia) Runs the BorgChain pre-block system calls for the block being built on `parent`.
 pub fn pre_block<D: DatabaseRef>(
     exec: &mut BlockExecutor<D>,
     rules: &EpochRules,
@@ -206,12 +207,12 @@ where
     D::Error: std::error::Error + Send + Sync + 'static,
 {
     let number = exec.params().input.number;
-    // 1. Burn accounting, block reward, participation.
+    // Info: (20261219 - Luphia) 1. Burn accounting, block reward, participation.
     let burned = U256::from(parent.base_fee_per_gas.unwrap_or(0)) * U256::from(parent.gas_used);
     let mut minted = U256::ZERO;
-    // ADR 0012: each block issues a consensus reward (31, 15, 7, 3, then 1 nanite, halving every 4
-    // years of chain time) and a 1 nanite storage reward. Miners get the consensus reward at once
-    // (60% of it in phase B); committees and storage are settled per epoch.
+    // Info: (20261219 - Luphia) ADR 0012: each block issues a consensus reward (31, 15, 7, 3, then 1 nanite, halving every 4
+    // Info: (20261219 - Luphia) years of chain time) and a 1 nanite storage reward. Miners get the consensus reward at once
+    // Info: (20261219 - Luphia) (60% of it in phase B); committees and storage are settled per epoch.
     let era = emission_era(rules.genesis_timestamp, exec.params().input.timestamp);
     if producer != Producer::Committee {
         minted = consensus_reward(era);
@@ -246,12 +247,12 @@ where
     }
     let epoch = rules.epoch_of(number);
 
-    // 2. Rewards for the previous epoch's committee: none in phase A, the voters' 40% in phase B
-    // (miners were paid per block), the whole consensus share under PoS.
+    // Info: (20261219 - Luphia) 2. Rewards for the previous epoch's committee: none in phase A, the voters' 40% in phase B
+    // Info: (20261219 - Luphia) (miners were paid per block), the whole consensus share under PoS.
     let before = crate::queries::phase_in(exec)?;
     if epoch >= 1 {
-        // The previous epoch's blocks, at the reward of its last block (the parent): an epoch
-        // straddling a halving is paid at the new rate, which a day's rounding never matters for.
+        // Info: (20261219 - Luphia) The previous epoch's blocks, at the reward of its last block (the parent): an epoch
+        // Info: (20261219 - Luphia) straddling a halving is paid at the new rate, which a day's rounding never matters for.
         let blocks = U256::from(rules.epoch_slots);
         let parent_era = emission_era(rules.genesis_timestamp, parent.timestamp);
         let mut emission = consensus_reward(parent_era) * blocks;
@@ -268,8 +269,8 @@ where
         if paid != payout {
             return Err(BlockError::Evm(format!("settle paid {paid}, preview said {payout}")));
         }
-        // Storage reward: 1 nanite per block of the previous epoch, in equal parts per audit pass
-        // (ADR 0009, 0012); nothing is issued when no audit passed.
+        // Info: (20261219 - Luphia) Storage reward: 1 nanite per block of the previous epoch, in equal parts per audit pass
+        // Info: (20261219 - Luphia) (ADR 0009, 0012); nothing is issued when no audit passed.
         let storage = storage_reward() * blocks;
         let payout = view(
             exec,
@@ -287,7 +288,7 @@ where
         if paid != payout {
             return Err(BlockError::Evm(format!("storage paid {paid}, preview said {payout}")));
         }
-        // The previous epoch's index: the node built it from the envelopes of that epoch.
+        // Info: (20261219 - Luphia) The previous epoch's index: the node built it from the envelopes of that epoch.
         let cid = history
             .epoch_index
             .clone()
@@ -299,7 +300,7 @@ where
         )?;
     }
 
-    // 3. Phase: count the epochs the thresholds have held (T1: checkpoints, T2: PoS).
+    // Info: (20261219 - Luphia) 3. Phase: count the epochs the thresholds have held (T1: checkpoints, T2: PoS).
     let stats = view(exec, STAKING, IStakingManager::stakerStatsCall {})?;
     let t1 = stats.stakers >= U256::from(rules.checkpoint_min_stakers)
         && stats.total >= rules.checkpoint_min_stake;
@@ -316,18 +317,18 @@ where
         },
     )?;
 
-    // Committee of the next epoch, from the first checkpoint epoch on. The first committee of
-    // each phase (B and C) is drawn only from stake at least `pos_streak` epochs old (ADR 0007
-    // §5), so nobody can buy a seat right before a phase starts.
-    // 4. Storage audits of this epoch, once a committee exists to form the panel.
+    // Info: (20261219 - Luphia) Committee of the next epoch, from the first checkpoint epoch on. The first committee of
+    // Info: (20261219 - Luphia) each phase (B and C) is drawn only from stake at least `pos_streak` epochs old (ADR 0007
+    // Info: (20261219 - Luphia) §5), so nobody can buy a seat right before a phase starts.
+    // Info: (20261219 - Luphia) 4. Storage audits of this epoch, once a committee exists to form the panel.
     if phase.cpScheduled && epoch >= phase.firstCheckpointEpoch {
         begin_audits(exec, rules, parent, epoch)?;
     }
     record_audits(exec, history)?;
-    // Compute disputes (ADR 0011) waiting for a panel.
+    // Info: (20261219 - Luphia) Compute disputes (ADR 0011) waiting for a panel.
     assign_disputes(exec, parent, epoch)?;
 
-    // 5. Committee of the next epoch.
+    // Info: (20261219 - Luphia) 5. Committee of the next epoch.
     let next = epoch + 1;
     if !phase.cpScheduled || next < phase.firstCheckpointEpoch {
         return Ok(());
@@ -340,7 +341,7 @@ where
         committee = sample(exec, rules, parent, next, 0)?;
     }
     if committee.is_empty() {
-        // Nobody eligible (everyone exited or was slashed): keep the current committee.
+        // Info: (20261219 - Luphia) Nobody eligible (everyone exited or was slashed): keep the current committee.
         let c = view(exec, CONSENSUS, IConsensusRegistry::committeeCall { epoch })?;
         committee = Committee::from_parts(c.ids, c.weights, &c.seats);
     }
@@ -357,6 +358,7 @@ where
     Ok(())
 }
 
+/// Info: (20261219 - Luphia)
 /// Draws the audit panel (from the epoch's committee) and tasks: old epochs (their assignees, a
 /// block each) and, once SwarmStorage is in force, deals (a copy and a block each).
 fn begin_audits<D: DatabaseRef>(
@@ -421,6 +423,7 @@ where
     Ok(())
 }
 
+/// Info: (20261219 - Luphia)
 /// Deal audit tasks (ADR 0014): [`DEAL_AUDIT_TASKS`] draws, each a random deal still running, one
 /// of its copies past its first epoch, and one of its blocks (up to 4 attempts per task).
 #[allow(clippy::type_complexity)]
@@ -466,6 +469,7 @@ where
     Ok((providers, deal_ids, indexes_))
 }
 
+/// Info: (20261219 - Luphia)
 /// Assigns waiting compute disputes to a verifier panel: drawn from the epoch's committee, or in
 /// the mining phase (no committee) from all stakers. Without either, disputes wait (and settle for
 /// the provider after `VERDICT_TIMEOUT`).
@@ -487,13 +491,14 @@ where
     if pool.is_empty() {
         return Ok(());
     }
-    // Independent of the audit panel drawn from the same seed.
+    // Info: (20261219 - Luphia) Independent of the audit panel drawn from the same seed.
     let seed = alloy_primitives::keccak256([seed(parent).as_slice(), b"compute/disputes"].concat());
     let members = crate::history::draw_panel(&seed, epoch, &pool);
     sys(exec, COMPUTE, IComputeMarket::assignDisputesCall { epoch, members })?;
     Ok(())
 }
 
+/// Info: (20261219 - Luphia)
 /// Assigns waiting TEE attestation requests (ADR 0013 §6.4) to the epoch's verifier panel,
 /// drawn like the dispute panel (from the committee, or all stakers while mining) by the first
 /// block of the epoch that has a request; later requests of the epoch go to the same panel.
@@ -579,6 +584,7 @@ where
     Ok(Committee::sample(seed(parent), epoch, &ids, &stakes, rules.committee_size))
 }
 
+/// Info: (20261219 - Luphia)
 /// Committee lottery seed for the epoch after next: the RANDAO mix of the last block of the
 /// previous epoch.
 fn seed(parent: &Header) -> B256 {

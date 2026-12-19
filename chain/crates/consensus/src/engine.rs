@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! The consensus state machine: two-chain HotStuff with Jolteon's voting and timeout rules.
 //!
 //! Pure logic, no I/O: inputs are messages, validation results and timer expiries; outputs are
@@ -29,27 +30,27 @@ use crate::types::*;
 use alloy_primitives::B256;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-/// Engine configuration (one epoch).
+/// Info: (20261219 - Luphia) Engine configuration (one epoch).
 #[derive(Debug, Clone)]
 pub struct Config {
-    /// Chain id (in every signed message).
+    /// Info: (20261219 - Luphia) Chain id (in every signed message).
     pub chain_id: u64,
-    /// Epoch.
+    /// Info: (20261219 - Luphia) Epoch.
     pub epoch: u64,
-    /// This epoch's committee.
+    /// Info: (20261219 - Luphia) This epoch's committee.
     pub validators: ValidatorSet,
-    /// Committee indices this node signs for (empty for an observer).
+    /// Info: (20261219 - Luphia) Committee indices this node signs for (empty for an observer).
     pub me: Vec<ValidatorIndex>,
-    /// Block the epoch starts from (genesis, or the previous epoch's last block).
+    /// Info: (20261219 - Luphia) Block the epoch starts from (genesis, or the previous epoch's last block).
     pub anchor: BlockInfo,
-    /// Height of the epoch's last real block.
+    /// Info: (20261219 - Luphia) Height of the epoch's last real block.
     pub end_height: u64,
-    /// Base round timeout in milliseconds (doubles on consecutive timeouts, up to 8x).
+    /// Info: (20261219 - Luphia) Base round timeout in milliseconds (doubles on consecutive timeouts, up to 8x).
     pub base_timeout_ms: u64,
 }
 
 impl Config {
-    /// Single-epoch configuration starting at genesis (tests and the simulator).
+    /// Info: (20261219 - Luphia) Single-epoch configuration starting at genesis (tests and the simulator).
     pub fn genesis(
         chain_id: u64,
         validators: ValidatorSet,
@@ -69,21 +70,23 @@ impl Config {
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// State a validator persists so a restart can neither vote twice in a round nor forget what it
 /// locked on.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(bound = "")]
 pub struct Persisted<S: Scheme> {
-    /// Epoch this state belongs to.
+    /// Info: (20261219 - Luphia) Epoch this state belongs to.
     pub epoch: u64,
-    /// Last final block.
+    /// Info: (20261219 - Luphia) Last final block.
     pub committed: BlockInfo,
-    /// Its certificate (genesis certificate at genesis).
+    /// Info: (20261219 - Luphia) Its certificate (genesis certificate at genesis).
     pub committed_qc: Qc<S>,
-    /// Highest certificate known.
+    /// Info: (20261219 - Luphia) Highest certificate known.
     pub high_qc: Qc<S>,
-    /// Highest round voted or timed out in.
+    /// Info: (20261219 - Luphia) Highest round voted or timed out in.
     pub last_voted: Round,
+    /// Info: (20261219 - Luphia)
     /// Blocks above `committed` this engine knows (proposed or fetched). Their rounds are not in
     /// mined headers (phase B checkpoints), so without them a restarted node could not walk from a
     /// new certificate back to `committed` and would never commit again.
@@ -91,50 +94,54 @@ pub struct Persisted<S: Scheme> {
     pub blocks: Vec<BlockInfo>,
 }
 
-/// What the node must do.
+/// Info: (20261219 - Luphia) What the node must do.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action<S: Scheme> {
-    /// Send to every validator.
+    /// Info: (20261219 - Luphia) Send to every validator.
     Broadcast(Message<S>),
-    /// Send to one validator.
+    /// Info: (20261219 - Luphia) Send to one validator.
     SendTo(ValidatorIndex, Message<S>),
+    /// Info: (20261219 - Luphia)
     /// Check the proposal's block (fetch all data, execute, verify the header), then call
     /// [`Engine::on_validated`].
     Validate(Proposal<S>),
-    /// This node leads `round`: build a block on `parent` and call [`Engine::on_proposed`].
+    /// Info: (20261219 - Luphia) This node leads `round`: build a block on `parent` and call [`Engine::on_proposed`].
     Propose {
-        /// Round.
+        /// Info: (20261219 - Luphia) Round.
         round: Round,
-        /// Certificate of the parent block.
+        /// Info: (20261219 - Luphia) Certificate of the parent block.
         qc: Qc<S>,
-        /// Timeout certificate for `round - 1`, if any.
+        /// Info: (20261219 - Luphia) Timeout certificate for `round - 1`, if any.
         tc: Option<Tc<S>>,
     },
+    /// Info: (20261219 - Luphia)
     /// These real blocks are final, oldest first. `proof` proves the newest (its `child_header`
     /// is left empty for the node to fill in when the child is a real block).
     Commit {
-        /// Newly final blocks, oldest first.
+        /// Info: (20261219 - Luphia) Newly final blocks, oldest first.
         blocks: Vec<BlockInfo>,
-        /// Finality proof of the last one.
+        /// Info: (20261219 - Luphia) Finality proof of the last one.
         proof: CommitProof<S>,
     },
+    /// Info: (20261219 - Luphia)
     /// A certified block's ancestor is unknown locally (e.g. an equivocating leader sent us a
     /// different proposal). Fetch the block (content-addressed, so any peer can serve it) and
     /// call [`Engine::on_block`].
     FetchBlock(B256),
+    /// Info: (20261219 - Luphia)
     /// The epoch's last real block is final (it was the last block of the preceding `Commit`).
     /// The engine has stopped; start the next epoch from it. `proof` is its finality proof.
     EpochEnd {
-        /// The epoch's last block.
+        /// Info: (20261219 - Luphia) The epoch's last block.
         block: BlockInfo,
-        /// Proof that it is final.
+        /// Info: (20261219 - Luphia) Proof that it is final.
         proof: CommitProof<S>,
     },
-    /// Call [`Engine::on_timeout`] with `round` after `after_ms`.
+    /// Info: (20261219 - Luphia) Call [`Engine::on_timeout`] with `round` after `after_ms`.
     ScheduleTimeout {
-        /// Round.
+        /// Info: (20261219 - Luphia) Round.
         round: Round,
-        /// Delay.
+        /// Info: (20261219 - Luphia) Delay.
         after_ms: u64,
     },
 }
@@ -142,9 +149,9 @@ pub enum Action<S: Scheme> {
 #[derive(Debug)]
 struct VoteSet<S: Scheme> {
     height: u64,
-    /// Votes whose signature was checked.
+    /// Info: (20261219 - Luphia) Votes whose signature was checked.
     sigs: BTreeMap<ValidatorIndex, S::Sig>,
-    /// Votes not checked yet: checked together as one aggregate once they complete a quorum.
+    /// Info: (20261219 - Luphia) Votes not checked yet: checked together as one aggregate once they complete a quorum.
     pending: BTreeMap<ValidatorIndex, S::Sig>,
     done: bool,
 }
@@ -156,7 +163,7 @@ struct TimeoutSet<S: Scheme> {
     done: bool,
 }
 
-/// The consensus engine.
+/// Info: (20261219 - Luphia) The consensus engine.
 #[derive(Debug)]
 pub struct Engine<S: Scheme> {
     cfg: Config,
@@ -164,29 +171,29 @@ pub struct Engine<S: Scheme> {
     round: Round,
     last_voted: Round,
     high_qc: Qc<S>,
-    /// TC that moved us into the current round.
+    /// Info: (20261219 - Luphia) TC that moved us into the current round.
     entry_tc: Option<Tc<S>>,
-    /// Well-formed proposed blocks above the committed height, by hash (the block tree).
+    /// Info: (20261219 - Luphia) Well-formed proposed blocks above the committed height, by hash (the block tree).
     blocks: HashMap<B256, BlockInfo>,
-    /// QCs seen, by certified block.
+    /// Info: (20261219 - Luphia) QCs seen, by certified block.
     qcs: HashMap<B256, Qc<S>>,
     committed: BlockInfo,
     votes: BTreeMap<(Round, B256), VoteSet<S>>,
     timeouts: BTreeMap<Round, TimeoutSet<S>>,
-    /// Proposals waiting for the node's validation, by block hash.
+    /// Info: (20261219 - Luphia) Proposals waiting for the node's validation, by block hash.
     pending: HashMap<B256, Proposal<S>>,
     timed_out: HashSet<Round>,
     proposed: HashSet<Round>,
     consecutive_timeouts: u32,
-    /// Latest QC whose commit is blocked on a missing ancestor.
+    /// Info: (20261219 - Luphia) Latest QC whose commit is blocked on a missing ancestor.
     blocked_commit: Option<Qc<S>>,
     requested: HashSet<B256>,
-    /// The epoch is over (its last block is final): no more signing.
+    /// Info: (20261219 - Luphia) The epoch is over (its last block is final): no more signing.
     finished: bool,
 }
 
 impl<S: Scheme> Engine<S> {
-    /// Creates an engine at the start of its epoch.
+    /// Info: (20261219 - Luphia) Creates an engine at the start of its epoch.
     pub fn new(cfg: Config, scheme: S) -> Self {
         let anchor = cfg.anchor.clone();
         let gqc = Qc::anchor(cfg.epoch, anchor.hash, anchor.height);
@@ -216,11 +223,11 @@ impl<S: Scheme> Engine<S> {
         }
     }
 
-    /// Restores an engine from persisted state; call [`Engine::start`] next.
+    /// Info: (20261219 - Luphia) Restores an engine from persisted state; call [`Engine::start`] next.
     pub fn resume(cfg: Config, scheme: S, p: Persisted<S>) -> Self {
         let mut e = Self::new(cfg, scheme);
         if p.epoch != e.cfg.epoch {
-            return e; // state of an older epoch: rounds restart, nothing to carry over
+            return e; // Info: (20261219 - Luphia) state of an older epoch: rounds restart, nothing to carry over
         }
         if p.committed.height > e.cfg.anchor.height {
             e.blocks.clear();
@@ -241,6 +248,7 @@ impl<S: Scheme> Engine<S> {
         e
     }
 
+    /// Info: (20261219 - Luphia)
     /// A fresh engine for `cfg` that never votes or times out in a round up to `last_voted`.
     /// Used when the first PoS epoch's anchor (the last mined block) changes before any block
     /// was certified: nothing certified is dropped, and no signature can conflict with one sent
@@ -252,7 +260,7 @@ impl<S: Scheme> Engine<S> {
         e
     }
 
-    /// State to persist (write it before sending any vote or timeout this engine produced).
+    /// Info: (20261219 - Luphia) State to persist (write it before sending any vote or timeout this engine produced).
     pub fn persisted(&self) -> Persisted<S> {
         Persisted {
             epoch: self.cfg.epoch,
@@ -277,42 +285,42 @@ impl<S: Scheme> Engine<S> {
         }
     }
 
-    /// Round in which `block` was certified, if this engine holds its certificate.
+    /// Info: (20261219 - Luphia) Round in which `block` was certified, if this engine holds its certificate.
     pub fn certified_round(&self, block: &B256) -> Option<Round> {
         self.qcs.get(block).map(|q| q.round)
     }
 
-    /// Current round.
+    /// Info: (20261219 - Luphia) Current round.
     pub fn round(&self) -> Round {
         self.round
     }
 
-    /// Last final block.
+    /// Info: (20261219 - Luphia) Last final block.
     pub fn committed(&self) -> &BlockInfo {
         &self.committed
     }
 
-    /// Highest QC known.
+    /// Info: (20261219 - Luphia) Highest QC known.
     pub fn high_qc(&self) -> &Qc<S> {
         &self.high_qc
     }
 
-    /// A block in this node's block tree.
+    /// Info: (20261219 - Luphia) A block in this node's block tree.
     pub fn known_block(&self, hash: &B256) -> Option<BlockInfo> {
         self.blocks.get(hash).cloned()
     }
 
-    /// Validator set.
+    /// Info: (20261219 - Luphia) Validator set.
     pub fn validators(&self) -> &ValidatorSet {
         &self.cfg.validators
     }
 
-    /// Whether the epoch is over.
+    /// Info: (20261219 - Luphia) Whether the epoch is over.
     pub fn finished(&self) -> bool {
         self.finished
     }
 
-    /// Engine configuration.
+    /// Info: (20261219 - Luphia) Engine configuration.
     pub fn config(&self) -> &Config {
         &self.cfg
     }
@@ -329,7 +337,7 @@ impl<S: Scheme> Engine<S> {
         self.cfg.me.contains(&v)
     }
 
-    /// Whether a block at `height` must be a nil block.
+    /// Info: (20261219 - Luphia) Whether a block at `height` must be a nil block.
     fn is_nil_height(&self, height: u64) -> bool {
         height > self.cfg.end_height
     }
@@ -338,12 +346,12 @@ impl<S: Scheme> Engine<S> {
         self.cfg.base_timeout_ms << self.consecutive_timeouts.min(3)
     }
 
-    /// Length of the current round's timer (the base timeout, doubled per consecutive timeout).
+    /// Info: (20261219 - Luphia) Length of the current round's timer (the base timeout, doubled per consecutive timeout).
     pub fn round_timeout_ms(&self) -> u64 {
         self.timeout_ms()
     }
 
-    /// Starts the engine: enters round 1.
+    /// Info: (20261219 - Luphia) Starts the engine: enters round 1.
     pub fn start(&mut self) -> Vec<Action<S>> {
         let mut out = Vec::new();
         let next = self.round + 1;
@@ -357,7 +365,7 @@ impl<S: Scheme> Engine<S> {
         }
         self.round = round;
         self.entry_tc = tc;
-        // Outstanding block fetches may have been lost (e.g. while offline): allow retries.
+        // Info: (20261219 - Luphia) Outstanding block fetches may have been lost (e.g. while offline): allow retries.
         self.requested.clear();
         if let Some(qc) = self.blocked_commit.clone() {
             self.try_commit(&qc, out);
@@ -398,7 +406,7 @@ impl<S: Scheme> Engine<S> {
         self.qcs.retain(|k, _| blocks.contains_key(k));
     }
 
-    /// Records a QC: may raise the high QC, commit, and advance the round.
+    /// Info: (20261219 - Luphia) Records a QC: may raise the high QC, commit, and advance the round.
     fn process_qc(&mut self, qc: &Qc<S>, out: &mut Vec<Action<S>>) {
         self.qcs.entry(qc.block).or_insert_with(|| qc.clone());
         if qc.round > self.high_qc.round {
@@ -411,7 +419,7 @@ impl<S: Scheme> Engine<S> {
         }
     }
 
-    /// Two-chain commit: `qc` certifies B; if B's parent P was certified in B.round - 1, P is final.
+    /// Info: (20261219 - Luphia) Two-chain commit: `qc` certifies B; if B's parent P was certified in B.round - 1, P is final.
     fn try_commit(&mut self, qc: &Qc<S>, out: &mut Vec<Action<S>>) {
         if self.finished {
             return;
@@ -430,7 +438,7 @@ impl<S: Scheme> Engine<S> {
             return;
         }
         let Some(pqc) = self.qcs.get(&p.hash).cloned() else { return };
-        // Collect P and its ancestors down to the last committed block.
+        // Info: (20261219 - Luphia) Collect P and its ancestors down to the last committed block.
         let mut chain = vec![p.clone()];
         let mut cur = p.clone();
         while cur.parent != self.committed.hash {
@@ -439,7 +447,7 @@ impl<S: Scheme> Engine<S> {
                     cur = parent.clone();
                     chain.push(cur.clone());
                 }
-                Some(_) => return, // fork below the committed block: impossible with f < n/3
+                Some(_) => return, // Info: (20261219 - Luphia) fork below the committed block: impossible with f < n/3
                 None => {
                     let missing = cur.parent;
                     self.block_on(qc, missing, out);
@@ -452,7 +460,7 @@ impl<S: Scheme> Engine<S> {
         if self.blocked_commit.as_ref().is_some_and(|q| q.round <= qc.round) {
             self.blocked_commit = None;
         }
-        // Nil blocks never reach the ledger; the proof covers the last real block.
+        // Info: (20261219 - Luphia) Nil blocks never reach the ledger; the proof covers the last real block.
         let end = self.cfg.end_height;
         let real: Vec<BlockInfo> = chain.into_iter().filter(|x| x.height <= end).collect();
         let proof = self.proof_for(&p, &b, pqc, qc.clone());
@@ -468,11 +476,11 @@ impl<S: Scheme> Engine<S> {
         }
     }
 
-    /// Finality proof for the newest real block at or below P, given QC(P) and QC(B).
+    /// Info: (20261219 - Luphia) Finality proof for the newest real block at or below P, given QC(P) and QC(B).
     fn proof_for(&self, p: &BlockInfo, b: &BlockInfo, pqc: Qc<S>, bqc: Qc<S>) -> CommitProof<S> {
         let end = self.cfg.end_height;
         if b.height <= end {
-            // Both real: the node attaches B's header.
+            // Info: (20261219 - Luphia) Both real: the node attaches B's header.
             return CommitProof {
                 qc: pqc,
                 child_qc: bqc,
@@ -482,7 +490,7 @@ impl<S: Scheme> Engine<S> {
                 committed_height: p.height,
             };
         }
-        // B is nil; walk back from B to the last real block collecting nil rounds.
+        // Info: (20261219 - Luphia) B is nil; walk back from B to the last real block collecting nil rounds.
         let mut rounds = vec![b.round];
         let mut cur = p.clone();
         while cur.height > end {
@@ -509,7 +517,7 @@ impl<S: Scheme> Engine<S> {
         }
     }
 
-    /// A block fetched after [`Action::FetchBlock`] (the node verified it against its hash).
+    /// Info: (20261219 - Luphia) A block fetched after [`Action::FetchBlock`] (the node verified it against its hash).
     pub fn on_block(&mut self, block: BlockInfo) -> Vec<Action<S>> {
         let mut out = Vec::new();
         self.requested.remove(&block.hash);
@@ -529,7 +537,7 @@ impl<S: Scheme> Engine<S> {
         }
     }
 
-    /// Handles a message from the network (signatures are verified here).
+    /// Info: (20261219 - Luphia) Handles a message from the network (signatures are verified here).
     pub fn on_message(&mut self, msg: Message<S>) -> Vec<Action<S>> {
         let mut out = Vec::new();
         if msg.epoch() != self.cfg.epoch || self.finished {
@@ -589,12 +597,12 @@ impl<S: Scheme> Engine<S> {
         {
             return;
         }
-        // Remember the block's place in the tree even if we never validate or vote for it:
-        // commits walk parent links through every certified block.
+        // Info: (20261219 - Luphia) Remember the block's place in the tree even if we never validate or vote for it:
+        // Info: (20261219 - Luphia) commits walk parent links through every certified block.
         if !self.blocks.contains_key(&b.hash) && b.height > self.committed.height {
             self.blocks.insert(b.hash, b.clone());
         }
-        // Certificates are useful even if we do not vote.
+        // Info: (20261219 - Luphia) Certificates are useful even if we do not vote.
         self.process_qc(&p.qc.clone(), out);
         if let Some(tc) = &p.tc {
             self.process_tc(&tc.clone(), out);
@@ -614,7 +622,7 @@ impl<S: Scheme> Engine<S> {
         }
         self.pending.insert(b.hash, p.clone());
         if nil {
-            // Nothing to fetch or execute: the hash says it all.
+            // Info: (20261219 - Luphia) Nothing to fetch or execute: the hash says it all.
             let hash = b.hash;
             out.extend(self.on_validated(hash, true));
         } else {
@@ -633,7 +641,7 @@ impl<S: Scheme> Engine<S> {
         }
     }
 
-    /// Result of the node's check of a proposed block.
+    /// Info: (20261219 - Luphia) Result of the node's check of a proposed block.
     pub fn on_validated(&mut self, block: B256, valid: bool) -> Vec<Action<S>> {
         let mut out = Vec::new();
         let Some(p) = self.pending.remove(&block) else { return out };
@@ -641,7 +649,7 @@ impl<S: Scheme> Engine<S> {
             return out;
         }
         let r = p.block.round;
-        // Conditions may have changed while validating (timeout, newer round).
+        // Info: (20261219 - Luphia) Conditions may have changed while validating (timeout, newer round).
         if r != self.round || r <= self.last_voted || !self.safe_to_vote(&p) || self.finished {
             return out;
         }
@@ -669,7 +677,7 @@ impl<S: Scheme> Engine<S> {
         out
     }
 
-    /// The node built the block this node was asked to propose.
+    /// Info: (20261219 - Luphia) The node built the block this node was asked to propose.
     pub fn on_proposed(
         &mut self,
         block: BlockInfo,
@@ -688,7 +696,7 @@ impl<S: Scheme> Engine<S> {
         );
         let p = Proposal { epoch: self.cfg.epoch, block, qc, tc, proposer: me, payload, sig };
         out.push(Action::Broadcast(Message::Proposal(p.clone())));
-        // Our own block needs no validation: we just built and executed it.
+        // Info: (20261219 - Luphia) Our own block needs no validation: we just built and executed it.
         self.on_proposal(p.clone(), &mut out);
         if let Some(pos) = out
             .iter()
@@ -700,6 +708,7 @@ impl<S: Scheme> Engine<S> {
         out
     }
 
+    /// Info: (20261219 - Luphia)
     /// A vote for a block this node leads the next round after. Signatures are checked lazily:
     /// once the votes collected (checked or not) reach a quorum, they are aggregated and the
     /// aggregate is verified once (one pairing check instead of one per vote). If that fails, the
@@ -725,8 +734,8 @@ impl<S: Scheme> Engine<S> {
         }
         match set.pending.get(&v.signer) {
             Some(s) if *s == v.sig => return,
-            // Two different signatures for one signer: at most one is genuine; check both now so
-            // a forged vote that arrived first cannot shut out the real one.
+            // Info: (20261219 - Luphia) Two different signatures for one signer: at most one is genuine; check both now so
+            // Info: (20261219 - Luphia) a forged vote that arrived first cannot shut out the real one.
             Some(_) => {
                 let old = set.pending.remove(&v.signer).expect("present");
                 for sig in [old, v.sig] {
@@ -753,7 +762,7 @@ impl<S: Scheme> Engine<S> {
             .aggregate(&sigs)
             .filter(|a| set.pending.is_empty() || self.scheme.verify_aggregate(&signers, &msg, a));
         if agg.is_none() {
-            // Some vote is invalid: find it.
+            // Info: (20261219 - Luphia) Some vote is invalid: find it.
             let pending = std::mem::take(&mut set.pending);
             for (i, sig) in pending {
                 if self.scheme.verify(i, &msg, &sig) {
@@ -780,7 +789,7 @@ impl<S: Scheme> Engine<S> {
         self.process_qc(&qc, out);
     }
 
-    /// The round timer fired.
+    /// Info: (20261219 - Luphia) The round timer fired.
     pub fn on_timeout(&mut self, round: Round) -> Vec<Action<S>> {
         let mut out = Vec::new();
         if round != self.round || self.finished {
@@ -794,7 +803,7 @@ impl<S: Scheme> Engine<S> {
         let round = self.round;
         self.last_voted = self.last_voted.max(round);
         self.consecutive_timeouts = self.consecutive_timeouts.saturating_add(1);
-        // Re-arm: if no TC forms, the timeout is re-broadcast.
+        // Info: (20261219 - Luphia) Re-arm: if no TC forms, the timeout is re-broadcast.
         out.push(Action::ScheduleTimeout { round, after_ms: self.timeout_ms() });
         if self.cfg.me.is_empty() {
             return;
@@ -813,7 +822,7 @@ impl<S: Scheme> Engine<S> {
             out.push(Action::Broadcast(Message::Timeout(t.clone())));
             self.on_timeout_msg(t, out);
             if self.round != round {
-                break; // our own timeouts completed a TC
+                break; // Info: (20261219 - Luphia) our own timeouts completed a TC
             }
         }
     }
@@ -867,11 +876,12 @@ impl<S: Scheme> Engine<S> {
             && t.round == self.round
             && !self.timed_out.contains(&t.round)
         {
-            // Some honest validator gave up on this round: join so a TC can form.
+            // Info: (20261219 - Luphia) Some honest validator gave up on this round: join so a TC can form.
             self.local_timeout(out);
         }
     }
 
+    /// Info: (20261219 - Luphia)
     /// The node imported final blocks through another path (e.g. syncing from IPFS after being
     /// offline). Moves the committed pointer forward and adopts the certificate.
     pub fn on_external_commit(&mut self, block: BlockInfo, qc: Qc<S>) -> Vec<Action<S>> {

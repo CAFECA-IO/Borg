@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Encrypted key files.
 //!
 //! - Validator BLS keys: EIP-2335 keystores (scrypt, AES-128-CTR, SHA-256 checksum), the format
@@ -16,11 +17,12 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use unicode_normalization::UnicodeNormalization;
 
-/// scrypt cost used for new files (log2 n, r, p).
+/// Info: (20261219 - Luphia) scrypt cost used for new files (log2 n, r, p).
 const SCRYPT: (u8, u32, u32) = (18, 8, 1);
 
 type Aes128Ctr = ctr::Ctr128BE<aes::Aes128>;
 
+/// Info: (20261219 - Luphia)
 /// Reads the password for `what` (e.g. "validator key v1.json"); `confirm` asks twice on a
 /// terminal (for new files).
 pub fn password(what: &str, confirm: bool) -> Result<String> {
@@ -50,6 +52,7 @@ pub fn password(what: &str, confirm: bool) -> Result<String> {
 
 static PRESET: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
+/// Info: (20261219 - Luphia)
 /// Sets the password every keystore of this process opens with, ahead of the variables and the
 /// prompt (Borg: unsealed from the machine's TPM, so it never sits in a file or the environment).
 pub fn set_password(p: String) {
@@ -58,6 +61,7 @@ pub fn set_password(p: String) {
 
 static LAST: parking_lot::Mutex<Option<String>> = parking_lot::Mutex::new(None);
 
+/// Info: (20261219 - Luphia)
 /// Opens an encrypted file with `open`, reusing the password that opened the previous one (a
 /// validator with several keys under one password is asked once).
 pub fn unlock<T>(what: &str, open: impl Fn(&str) -> Result<T>) -> Result<T> {
@@ -72,7 +76,7 @@ pub fn unlock<T>(what: &str, open: impl Fn(&str) -> Result<T>) -> Result<T> {
     Ok(v)
 }
 
-/// Whether a key file's JSON is encrypted (EIP-2335 or v3).
+/// Info: (20261219 - Luphia) Whether a key file's JSON is encrypted (EIP-2335 or v3).
 pub fn is_encrypted(v: &Value) -> bool {
     v.get("crypto").or_else(|| v.get("Crypto")).is_some()
 }
@@ -112,7 +116,7 @@ fn aes_ctr(key: &[u8], iv: &[u8], data: &mut [u8]) -> Result<()> {
     Ok(())
 }
 
-/// EIP-2335 password processing: NFKD, then drop C0, C1 and Delete control codes.
+/// Info: (20261219 - Luphia) EIP-2335 password processing: NFKD, then drop C0, C1 and Delete control codes.
 fn eip2335_password(p: &str) -> Vec<u8> {
     p.nfkd()
         .filter(|c| !matches!(*c as u32, 0x00..=0x1f | 0x7f..=0x9f))
@@ -120,7 +124,7 @@ fn eip2335_password(p: &str) -> Vec<u8> {
         .into_bytes()
 }
 
-// ---------- EIP-2335 (validator keys) ----------
+// Info: (20261219 - Luphia) ---------- EIP-2335 (validator keys) ----------
 
 #[derive(Debug, Serialize, Deserialize)]
 struct Module {
@@ -137,13 +141,13 @@ struct Eip2335Crypto {
     cipher: Module,
 }
 
-/// An EIP-2335 keystore.
+/// Info: (20261219 - Luphia) An EIP-2335 keystore.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Eip2335 {
     crypto: Eip2335Crypto,
     #[serde(default)]
     description: String,
-    /// Public key, hex without 0x.
+    /// Info: (20261219 - Luphia) Public key, hex without 0x.
     pub pubkey: String,
     #[serde(default)]
     path: String,
@@ -151,7 +155,7 @@ pub struct Eip2335 {
     version: u32,
 }
 
-/// Encrypts a 32-byte secret into an EIP-2335 keystore for `pubkey`.
+/// Info: (20261219 - Luphia) Encrypts a 32-byte secret into an EIP-2335 keystore for `pubkey`.
 pub fn eip2335_encrypt(secret: &[u8], pubkey: &[u8], password: &str) -> Result<Eip2335> {
     let (log_n, r, p) = SCRYPT;
     eip2335_encrypt_with(secret, pubkey, password, random(), random(), log_n, r, p)
@@ -206,7 +210,7 @@ fn param_hex(p: &Value, k: &str) -> Result<Vec<u8>> {
     Ok(hex::decode(p.get(k).and_then(Value::as_str).with_context(|| format!("missing {k}"))?)?)
 }
 
-/// Decrypts an EIP-2335 keystore (scrypt or PBKDF2-SHA256).
+/// Info: (20261219 - Luphia) Decrypts an EIP-2335 keystore (scrypt or PBKDF2-SHA256).
 pub fn eip2335_decrypt(ks: &Eip2335, password: &str) -> Result<Vec<u8>> {
     ensure!(ks.version == 4, "unsupported keystore version {}", ks.version);
     let c = &ks.crypto;
@@ -242,9 +246,9 @@ pub fn eip2335_decrypt(ks: &Eip2335, password: &str) -> Result<Vec<u8>> {
     Ok(ct)
 }
 
-// ---------- Web3 Secret Storage v3 (account keys) ----------
+// Info: (20261219 - Luphia) ---------- Web3 Secret Storage v3 (account keys) ----------
 
-/// Encrypts a 32-byte account key into a v3 keystore for `address`.
+/// Info: (20261219 - Luphia) Encrypts a 32-byte account key into a v3 keystore for `address`.
 pub fn v3_encrypt(secret: &[u8], address: &[u8], password: &str) -> Result<Value> {
     let (log_n, r, p) = SCRYPT;
     let (salt, iv): ([u8; 32], [u8; 16]) = (random(), random());
@@ -267,7 +271,7 @@ pub fn v3_encrypt(secret: &[u8], address: &[u8], password: &str) -> Result<Value
     }))
 }
 
-/// Decrypts a v3 keystore (scrypt or PBKDF2-SHA256) to the 32-byte key.
+/// Info: (20261219 - Luphia) Decrypts a v3 keystore (scrypt or PBKDF2-SHA256) to the 32-byte key.
 pub fn v3_decrypt(v: &Value, password: &str) -> Result<Vec<u8>> {
     ensure!(v.get("version").and_then(Value::as_u64) == Some(3), "unsupported keystore version");
     let c = v.get("crypto").or_else(|| v.get("Crypto")).context("missing crypto")?;
@@ -317,7 +321,7 @@ pub fn v3_decrypt(v: &Value, password: &str) -> Result<Vec<u8>> {
 mod tests {
     use super::*;
 
-    /// The scrypt test vector from EIP-2335.
+    /// Info: (20261219 - Luphia) The scrypt test vector from EIP-2335.
     #[test]
     fn eip2335_test_vector() {
         let ks: Eip2335 = serde_json::from_value(json!({
@@ -342,7 +346,7 @@ mod tests {
             "000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f"
         );
         assert!(eip2335_decrypt(&ks, "testpassword").is_err(), "the key emoji is part of it");
-        // Encrypting with the vector's salt and IV reproduces it.
+        // Info: (20261219 - Luphia) Encrypting with the vector's salt and IV reproduces it.
         let again = eip2335_encrypt_with(
             &hex::decode("000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f")
                 .unwrap(),
@@ -362,6 +366,7 @@ mod tests {
         assert_eq!(again.crypto.checksum.message, ks.crypto.checksum.message);
     }
 
+    /// Info: (20261219 - Luphia)
     /// A v3 keystore written by eth-account (Python), the library MetaMask-compatible tools use.
     /// (The Web3 Secret Storage definition's own vector uses r = 1 with n = 2^18, which the
     /// scrypt crate rejects as outside RFC 7914; geth and MetaMask write r = 8.)

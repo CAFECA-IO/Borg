@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! `/borg/locutus/1` 的訊息與簽章（LOCUTUS §3）。
 //!
 //! - **請求**：模型、快取標記之前的段落（`prefix`）與之後的段落（`rest`）、`max_tokens`、文法（行動格式的
@@ -19,17 +20,18 @@ pub struct LocutusRequest {
     pub prefix: Vec<Section>,
     pub rest: Vec<Section>,
     pub max_tokens: u32,
-    /// 行動格式的 JSON Schema（文字）；Locutus 必須以它約束解碼。
+    /// Info: (20261219 - Luphia) 行動格式的 JSON Schema（文字）；Locutus 必須以它約束解碼。
     #[serde(default)]
     pub schema: Option<String>,
-    /// 冪等鍵（hex）：24 小時內重送同一個鍵，回傳第一次的回覆與簽章。
+    /// Info: (20261219 - Luphia) 冪等鍵（hex）：24 小時內重送同一個鍵，回傳第一次的回覆與簽章。
     pub idem_key: String,
-    /// 圖片（`look`）；包含在請求雜湊裡，所以回覆的簽章也涵蓋它們。
+    /// Info: (20261219 - Luphia) 圖片（`look`）；包含在請求雜湊裡，所以回覆的簽章也涵蓋它們。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub images: Vec<borg_llm::Image>,
-    /// 付費通道上一次推論的累計憑證（付款人簽章）；先服務、下一個請求附上帳（CHAIN.md §4.11）。
+    /// Info: (20261219 - Luphia) 付費通道上一次推論的累計憑證（付款人簽章）；先服務、下一個請求附上帳（CHAIN.md §4.11）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voucher: Option<borg_llm::Voucher>,
+    /// Info: (20261219 - Luphia)
     /// 要求回覆附上推理內容（Kernel 依它重算輸出 token 並付費）。舊版 drone 不送這個欄位，
     /// Locutus 就不附，回覆的簽章與舊版相同。
     #[serde(default, skip_serializing_if = "is_false")]
@@ -72,7 +74,7 @@ impl LocutusRequest {
         })
     }
 
-    /// 請求雜湊：JSON 的 keccak256（欄位順序固定）。
+    /// Info: (20261219 - Luphia) 請求雜湊：JSON 的 keccak256（欄位順序固定）。
     pub fn hash(&self) -> [u8; 32] {
         Keccak256::digest(serde_json::to_vec(self).expect("serializable")).into()
     }
@@ -82,16 +84,16 @@ impl LocutusRequest {
 pub struct LocutusReply {
     pub text: String,
     pub usage: Usage,
-    /// 實際執行的模型的 sha256（登記的版本）。
+    /// Info: (20261219 - Luphia) 實際執行的模型的 sha256（登記的版本）。
     pub model_sha256: String,
-    /// 請求雜湊（hex）。
+    /// Info: (20261219 - Luphia) 請求雜湊（hex）。
     pub request_hash: String,
     pub idem_key: String,
-    /// Locutus 帳戶的地址。
+    /// Info: (20261219 - Luphia) Locutus 帳戶的地址。
     pub locutus: String,
-    /// 對 [`LocutusReply::digest`] 的 secp256k1 簽章（r ‖ s ‖ v，hex）。
+    /// Info: (20261219 - Luphia) 對 [`LocutusReply::digest`] 的 secp256k1 簽章（r ‖ s ‖ v，hex）。
     pub signature: String,
-    /// 推理內容（請求要求時才附）；不是空的時候也在簽章裡。
+    /// Info: (20261219 - Luphia) 推理內容（請求要求時才附）；不是空的時候也在簽章裡。
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub reasoning: String,
 }
@@ -99,7 +101,7 @@ pub struct LocutusReply {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum WireResponse {
     Ok(LocutusReply),
-    /// 拒絕服務（私有模式、模型不符、後端錯誤…）。
+    /// Info: (20261219 - Luphia) 拒絕服務（私有模式、模型不符、後端錯誤…）。
     Refused(String),
 }
 
@@ -119,7 +121,7 @@ fn keccak(b: &[u8]) -> [u8; 32] {
     Keccak256::digest(b).into()
 }
 
-/// 從摘要與 r‖s‖v 簽章（v = 27/28 或 0/1）還原簽署者地址。
+/// Info: (20261219 - Luphia) 從摘要與 r‖s‖v 簽章（v = 27/28 或 0/1）還原簽署者地址。
 pub fn recover_digest(digest: &[u8; 32], sig: &[u8]) -> Option<String> {
     if sig.len() != 65 {
         return None;
@@ -137,6 +139,7 @@ pub fn address_of(vk: &VerifyingKey) -> String {
     format!("0x{}", hex::encode(&keccak(&p.as_bytes()[1..])[12..]))
 }
 
+/// Info: (20261219 - Luphia)
 /// EIP-191（`personal_sign`）的訊息摘要：keccak256("\x19Ethereum Signed Message:\n" ‖ 長度 ‖ 訊息)。
 /// 平台（viem `verifyMessage`）以同樣的方式驗證平台連線的 hello 與收據（spec/locutus-platform-link.md）。
 pub fn personal_digest(msg: &str) -> [u8; 32] {
@@ -145,7 +148,7 @@ pub fn personal_digest(msg: &str) -> [u8; 32] {
     keccak(&b)
 }
 
-/// 以節點金鑰對 `msg` 做 EIP-191 簽章：`0x` ‖ r ‖ s ‖ v（v 為 27 或 28，與以太坊錢包相同）。
+/// Info: (20261219 - Luphia) 以節點金鑰對 `msg` 做 EIP-191 簽章：`0x` ‖ r ‖ s ‖ v（v 為 27 或 28，與以太坊錢包相同）。
 pub fn personal_sign(key: &SigningKey, msg: &str) -> String {
     let (sig, rec) = key
         .sign_prehash_recoverable(&personal_digest(msg))
@@ -155,7 +158,7 @@ pub fn personal_sign(key: &SigningKey, msg: &str) -> String {
     format!("0x{}", hex::encode(out))
 }
 
-/// [`personal_sign`] 簽章者的地址（小寫）。
+/// Info: (20261219 - Luphia) [`personal_sign`] 簽章者的地址（小寫）。
 pub fn personal_recover(msg: &str, sig: &str) -> Result<String, ReplyError> {
     let b = hex::decode(sig.trim_start_matches("0x"))
         .map_err(|e| ReplyError::Malformed(e.to_string()))?;
@@ -171,7 +174,7 @@ pub fn personal_recover(msg: &str, sig: &str) -> Result<String, ReplyError> {
 }
 
 impl LocutusReply {
-    /// 簽署的摘要：網域字串、請求雜湊、輸出雜湊、三個 token 數、模型雜湊、冪等鍵。
+    /// Info: (20261219 - Luphia) 簽署的摘要：網域字串、請求雜湊、輸出雜湊、三個 token 數、模型雜湊、冪等鍵。
     pub fn digest(&self) -> [u8; 32] {
         let mut b = Vec::with_capacity(200);
         b.extend_from_slice(b"borg-locutus-reply/1");
@@ -183,7 +186,7 @@ impl LocutusReply {
         b.extend(keccak(self.model_sha256.as_bytes()));
         b.extend_from_slice(self.idem_key.as_bytes());
         b.extend_from_slice(self.locutus.to_ascii_lowercase().as_bytes());
-        // 沒有推理內容時與舊版相同（舊版 drone 仍能驗證）
+        // Info: (20261219 - Luphia) 沒有推理內容時與舊版相同（舊版 drone 仍能驗證）
         if !self.reasoning.is_empty() {
             b.extend(keccak(self.reasoning.as_bytes()));
         }
@@ -200,7 +203,7 @@ impl LocutusReply {
         self.signature = hex::encode(out);
     }
 
-    /// 簽署者的地址。
+    /// Info: (20261219 - Luphia) 簽署者的地址。
     pub fn signer(&self) -> Result<String, ReplyError> {
         let b = hex::decode(&self.signature).map_err(|e| ReplyError::Malformed(e.to_string()))?;
         if b.len() != 65 {
@@ -215,7 +218,7 @@ impl LocutusReply {
         Ok(address_of(&vk))
     }
 
-    /// drone 端的檢查：簽署者是登記的營運者、回覆對應這個請求、模型雜湊相符（有登記時）。
+    /// Info: (20261219 - Luphia) drone 端的檢查：簽署者是登記的營運者、回覆對應這個請求、模型雜湊相符（有登記時）。
     pub fn verify(
         &self,
         req: &LocutusRequest,
@@ -283,7 +286,7 @@ mod tests {
         };
         rep.sign(&key);
         assert_eq!(rep.verify(&r, &op, Some("ABC")), Ok(()));
-        // 換掉輸出、改 token 數：簽章不再對應登記的營運者
+        // Info: (20261219 - Luphia) 換掉輸出、改 token 數：簽章不再對應登記的營運者
         let mut t = rep.clone();
         t.text.push(' ');
         assert!(matches!(
@@ -296,11 +299,11 @@ mod tests {
             t.verify(&r, &op, None),
             Err(ReplyError::WrongSigner { .. })
         ));
-        // 另一個請求的回覆
+        // Info: (20261219 - Luphia) 另一個請求的回覆
         let mut other = req();
         other.rest[0].text = "rm -rf /".into();
         assert_eq!(rep.verify(&other, &op, None), Err(ReplyError::WrongRequest));
-        // 冒充：別的金鑰簽的
+        // Info: (20261219 - Luphia) 冒充：別的金鑰簽的
         let imp = SigningKey::from_slice(&[4u8; 32]).unwrap();
         let mut fake = rep.clone();
         fake.sign(&imp);
@@ -308,7 +311,7 @@ mod tests {
             fake.verify(&r, &op, None),
             Err(ReplyError::WrongSigner { .. })
         ));
-        // 模型不符
+        // Info: (20261219 - Luphia) 模型不符
         assert!(matches!(
             rep.verify(&r, &op, Some("def")),
             Err(ReplyError::WrongModel { .. })
@@ -335,7 +338,7 @@ mod tests {
     fn requests_round_trip_to_llm_requests() {
         let r = req();
         let l = r.to_llm().unwrap();
-        // drone 送出的請求一律要求附上推理內容（計費用）
+        // Info: (20261219 - Luphia) drone 送出的請求一律要求附上推理內容（計費用）
         let back = LocutusRequest::from_llm(&l);
         assert!(back.reasoning);
         assert_eq!(
@@ -345,7 +348,7 @@ mod tests {
             },
             r
         );
-        // 私有段落不能放進快取前綴
+        // Info: (20261219 - Luphia) 私有段落不能放進快取前綴
         let mut bad = req();
         bad.prefix[0].private = true;
         assert!(bad.to_llm().is_err());
@@ -355,7 +358,7 @@ mod tests {
     fn reasoning_is_signed_only_when_present_and_requested() {
         let key = SigningKey::from_slice(&[3u8; 32]).unwrap();
         let op = address_of(key.verifying_key());
-        // 舊版 drone 的請求不帶 reasoning 欄位：序列化與雜湊和以前一樣
+        // Info: (20261219 - Luphia) 舊版 drone 的請求不帶 reasoning 欄位：序列化與雜湊和以前一樣
         let old = req();
         assert!(!String::from_utf8(serde_json::to_vec(&old).unwrap())
             .unwrap()
@@ -379,7 +382,7 @@ mod tests {
         assert_ne!(rep.digest(), plain.digest());
         rep.sign(&key);
         assert_eq!(rep.verify(&r, &op, None), Ok(()));
-        // 竄改推理內容：簽章不再對應
+        // Info: (20261219 - Luphia) 竄改推理內容：簽章不再對應
         let mut t = rep.clone();
         t.reasoning.push('!');
         assert!(matches!(

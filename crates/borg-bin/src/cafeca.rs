@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Talking with the owner through CAFECA (CAFECA `docs/borg-drone-inbox.md`; Borg decision
 //! `docs/decisions/2026-12-10-cafeca-inbox.md`).
 //!
@@ -21,14 +22,14 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-/// Domain string of CAFECA's drone requests.
+/// Info: (20261219 - Luphia) Domain string of CAFECA's drone requests.
 pub const DOMAIN: &str = "cafeca-drone-v1";
-/// Longest reply CAFECA takes (characters).
+/// Info: (20261219 - Luphia) Longest reply CAFECA takes (characters).
 pub const MAX_REPLY: usize = 4000;
-/// Long-poll wait (seconds; CAFECA's limit).
+/// Info: (20261219 - Luphia) Long-poll wait (seconds; CAFECA's limit).
 pub const WAIT_S: u64 = 25;
 
-/// Errors CAFECA answers with (`docs/borg-drone-inbox.md`).
+/// Info: (20261219 - Luphia) Errors CAFECA answers with (`docs/borg-drone-inbox.md`).
 pub const ERR_NOT_MEMBER: i64 = -32002;
 pub const ERR_QUOTA: i64 = -32005;
 
@@ -40,7 +41,7 @@ pub enum CafecaError {
     Transport(String),
 }
 
-/// One message from the owner.
+/// Info: (20261219 - Luphia) One message from the owner.
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 pub struct Message {
     pub id: String,
@@ -50,7 +51,7 @@ pub struct Message {
     pub at: Value,
 }
 
-/// The signed client.
+/// Info: (20261219 - Luphia) The signed client.
 pub struct Client {
     url: String,
     key: Key,
@@ -102,7 +103,7 @@ impl Client {
         Ok(v["result"].clone())
     }
 
-    /// Messages after `since`; waits up to `wait` seconds for one.
+    /// Info: (20261219 - Luphia) Messages after `since`; waits up to `wait` seconds for one.
     pub fn inbox(&self, since: u64, wait: u64) -> Result<(Vec<Message>, u64), CafecaError> {
         let r = self.call(
             "cafeca_inbox",
@@ -140,23 +141,23 @@ fn clip(s: &str, n: usize) -> String {
     out
 }
 
-/// An owner message being worked on.
+/// Info: (20261219 - Luphia) An owner message being worked on.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Open {
     pub message: String,
     pub task: String,
 }
 
-/// What survives a restart.
+/// Info: (20261219 - Luphia) What survives a restart.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct State {
-    /// `next` of the last inbox call.
+    /// Info: (20261219 - Luphia) `next` of the last inbox call.
     pub next: u64,
-    /// Messages whose task has not ended (oldest first).
+    /// Info: (20261219 - Luphia) Messages whose task has not ended (oldest first).
     pub open: Vec<Open>,
-    /// The last survival level seen (an alert goes out when it turns red).
+    /// Info: (20261219 - Luphia) The last survival level seen (an alert goes out when it turns red).
     pub level: String,
-    /// Events read up to here.
+    /// Info: (20261219 - Luphia) Events read up to here.
     pub events_seq: u64,
 }
 
@@ -179,11 +180,11 @@ impl State {
     }
 }
 
-/// What the kernel offers this loop (a trait, so tests run without a model).
+/// Info: (20261219 - Luphia) What the kernel offers this loop (a trait, so tests run without a model).
 pub trait Owner {
     fn create(&self, request: &str) -> Result<String, String>;
     fn steer(&self, task: &str, text: &str) -> Result<(), String>;
-    /// `Some(reply text)` once the task has ended.
+    /// Info: (20261219 - Luphia) `Some(reply text)` once the task has ended.
     fn ended(&self, task: &str) -> Option<String>;
 }
 
@@ -207,6 +208,7 @@ impl Owner for Handle {
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// The text sent back when a task ends: the `done` summary when there is one, otherwise the
 /// outcome and the last observation.
 pub fn reply_text(
@@ -246,11 +248,12 @@ pub fn reply_text(
     }
 }
 
-/// Takes the messages after a cursor: `(messages, next)`.
+/// Info: (20261219 - Luphia) Takes the messages after a cursor: `(messages, next)`.
 pub type InboxFn<'a> = dyn FnMut(u64) -> Result<(Vec<Message>, u64), CafecaError> + 'a;
-/// Sends a reply: `(text, alert, reply_to)`.
+/// Info: (20261219 - Luphia) Sends a reply: `(text, alert, reply_to)`.
 pub type ReplyFn<'a> = dyn FnMut(&str, bool, Option<&str>) -> Result<(), CafecaError> + 'a;
 
+/// Info: (20261219 - Luphia)
 /// One round: take new messages (each a task, or a steer of the open one), report ended tasks,
 /// send a red survival alert once. Returns lines for the log.
 pub fn step(
@@ -261,7 +264,7 @@ pub fn step(
     survival: Option<&str>,
 ) -> Result<Vec<String>, CafecaError> {
     let mut log = Vec::new();
-    // Ended tasks first: the owner hears back before the next message is taken.
+    // Info: (20261219 - Luphia) Ended tasks first: the owner hears back before the next message is taken.
     let mut still = Vec::new();
     for o in std::mem::take(&mut st.open) {
         match owner.ended(&o.task) {
@@ -283,7 +286,7 @@ pub fn step(
             let text = "生存紅色警戒：生命續航不足或斷線過久，一般任務已暫停。請撥款或檢查連線（瀏覽器的 drone 頁有續航與撥款建議）。";
             match reply(text, true, None) {
                 Ok(()) => log.push("survival alert sent".into()),
-                // over CAFECA's alert quota: keep quiet, try again on the next change
+                // Info: (20261219 - Luphia) over CAFECA's alert quota: keep quiet, try again on the next change
                 Err(CafecaError::Rpc {
                     code: ERR_QUOTA, ..
                 }) => log.push("survival alert over quota".into()),
@@ -306,7 +309,7 @@ pub fn step(
         match running {
             Some(o) if owner.steer(&o.task, &m.text).is_ok() => {
                 log.push(format!("message {} steers task {}", m.id, o.task));
-                // the reply for the task answers the latest message
+                // Info: (20261219 - Luphia) the reply for the task answers the latest message
                 if let Some(last) = st.open.last_mut() {
                     last.message = m.id.clone();
                 }
@@ -331,7 +334,7 @@ pub fn step(
     Ok(log)
 }
 
-/// The survival level last written to the event log (`survival` events), reading from `since`.
+/// Info: (20261219 - Luphia) The survival level last written to the event log (`survival` events), reading from `since`.
 pub fn survival_level(events: &Path, since: &mut u64) -> Option<String> {
     let evs = read_events(events, *since, &["survival".to_owned()], None, 10_000);
     let last = evs.last()?;
@@ -341,7 +344,7 @@ pub fn survival_level(events: &Path, since: &mut u64) -> Option<String> {
         .and_then(|v| v["level"].as_str().map(str::to_owned))
 }
 
-/// The loop droned runs (a thread) when `[cafeca] url` is set.
+/// Info: (20261219 - Luphia) The loop droned runs (a thread) when `[cafeca] url` is set.
 pub fn run(url: String, key: Key, handle: std::sync::Arc<Handle>, state: PathBuf, events: PathBuf) {
     let client = Client::new(&url, key);
     let mut st = State::load(&state);
@@ -364,7 +367,7 @@ pub fn run(url: String, key: Key, handle: std::sync::Arc<Handle>, state: PathBuf
                     eprintln!("droned: cafeca: {l}");
                 }
                 backoff = 5;
-                // the long poll paces the loop; while tasks run, look again soon
+                // Info: (20261219 - Luphia) the long poll paces the loop; while tasks run, look again soon
                 if !st.open.is_empty() {
                     std::thread::sleep(Duration::from_secs(2));
                 }
@@ -391,7 +394,7 @@ mod tests {
     use std::cell::RefCell;
     use std::collections::HashMap;
 
-    /// Test vectors from CAFECA's `droneMessage` (app/src/server/borg/drone-auth.ts).
+    /// Info: (20261219 - Luphia) Test vectors from CAFECA's `droneMessage` (app/src/server/borg/drone-auth.ts).
     #[test]
     fn the_signed_message_matches_cafeca() {
         let m = borg_rpc::auth::message_in(
@@ -459,7 +462,7 @@ mod tests {
                 .push((t.into(), a, to.map(str::to_owned)));
             Ok(())
         };
-        // first message: a task
+        // Info: (20261219 - Luphia) first message: a task
         let mut inbox = |_| Ok((vec![msg("m1", 1, "整理報表")], 1));
         step(&mut st, &f, &mut inbox, &mut reply, Some("green")).unwrap();
         assert_eq!(
@@ -469,7 +472,7 @@ mod tests {
                 task: "t1".into()
             }]
         );
-        // a second message while it runs: steers it; the reply will answer the latest message
+        // Info: (20261219 - Luphia) a second message while it runs: steers it; the reply will answer the latest message
         let mut inbox = |since| {
             assert_eq!(since, 1);
             Ok((vec![msg("m1", 1, "dup"), msg("m2", 2, "改成週報")], 2))
@@ -484,7 +487,7 @@ mod tests {
             1,
             "the repeated message is not taken again"
         );
-        // the task ends: the owner hears back, then a new message is a new task
+        // Info: (20261219 - Luphia) the task ends: the owner hears back, then a new message is a new task
         f.done
             .borrow_mut()
             .insert("t1".into(), "週報在 work/report.md".into());
@@ -505,7 +508,7 @@ mod tests {
         );
         assert_eq!(st.next, 3);
         drop(r);
-        // still red: no second alert
+        // Info: (20261219 - Luphia) still red: no second alert
         let mut inbox = |_| Ok((vec![], 3));
         step(&mut st, &f, &mut inbox, &mut reply, Some("red")).unwrap();
         assert_eq!(replies.borrow().iter().filter(|x| x.1).count(), 1);

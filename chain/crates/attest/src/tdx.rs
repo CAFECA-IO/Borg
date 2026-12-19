@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Intel TDX quotes (DCAP v4, ECDSA-256 attestation key): layout and verification, the same
 //! steps as `TdxVerifier` on chain.
 
@@ -8,16 +9,16 @@ use crate::{
 };
 use alloy_primitives::{B256, keccak256};
 
-/// Header length.
+/// Info: (20261219 - Luphia) Header length.
 pub const HEADER: usize = 48;
-/// TD report body length.
+/// Info: (20261219 - Luphia) TD report body length.
 pub const BODY: usize = 584;
-/// SGX report (QE report) length.
+/// Info: (20261219 - Luphia) SGX report (QE report) length.
 pub const QE_REPORT: usize = 384;
-/// Collateral older than its `nextUpdate` by more than this is refused.
+/// Info: (20261219 - Luphia) Collateral older than its `nextUpdate` by more than this is refused.
 pub const COLLATERAL_GRACE: u64 = 14 * 86_400;
 
-/// A TD report body (TDX 1.x).
+/// Info: (20261219 - Luphia) A TD report body (TDX 1.x).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TdReport {
     #[allow(missing_docs)]
@@ -40,9 +41,9 @@ pub struct TdReport {
     pub mr_owner: [u8; 48],
     #[allow(missing_docs)]
     pub mr_owner_config: [u8; 48],
-    /// RTMR0–3.
+    /// Info: (20261219 - Luphia) RTMR0–3.
     pub rtmr: [[u8; 48]; 4],
-    /// REPORT_DATA: the binding (32 bytes) ‖ the agent package hash (32 bytes).
+    /// Info: (20261219 - Luphia) REPORT_DATA: the binding (32 bytes) ‖ the agent package hash (32 bytes).
     pub report_data: [u8; 64],
 }
 
@@ -70,7 +71,7 @@ fn arr<const N: usize>(d: &[u8], p: usize) -> [u8; N] {
 }
 
 impl TdReport {
-    /// Parses the 584-byte body.
+    /// Info: (20261219 - Luphia) Parses the 584-byte body.
     pub fn parse(b: &[u8]) -> Result<Self, Error> {
         if b.len() < BODY {
             return Err(Error::Quote("short TD report"));
@@ -91,7 +92,7 @@ impl TdReport {
         })
     }
 
-    /// The 584-byte encoding.
+    /// Info: (20261219 - Luphia) The 584-byte encoding.
     pub fn encode(&self) -> Vec<u8> {
         let mut b = Vec::with_capacity(BODY);
         b.extend_from_slice(&self.tee_tcb_svn);
@@ -111,12 +112,12 @@ impl TdReport {
         b
     }
 
-    /// The measurement images register for TDX: keccak256(MRTD ‖ RTMR0 ‖ RTMR1 ‖ RTMR2).
+    /// Info: (20261219 - Luphia) The measurement images register for TDX: keccak256(MRTD ‖ RTMR0 ‖ RTMR1 ‖ RTMR2).
     pub fn measurement(&self) -> B256 {
         keccak256(Self::measurement_bytes(&self.mr_td, &self.rtmr[..3]))
     }
 
-    /// The raw bytes hashed by [`measurement`](Self::measurement) (what `ImageRegistry` takes).
+    /// Info: (20261219 - Luphia) The raw bytes hashed by [`measurement`](Self::measurement) (what `ImageRegistry` takes).
     pub fn measurement_bytes(mr_td: &[u8; 48], rtmr: &[[u8; 48]]) -> Vec<u8> {
         let mut m = mr_td.to_vec();
         for r in rtmr {
@@ -125,28 +126,28 @@ impl TdReport {
         m
     }
 
-    /// Whether the TD runs in debug mode (its memory is readable by the host).
+    /// Info: (20261219 - Luphia) Whether the TD runs in debug mode (its memory is readable by the host).
     pub fn debug(&self) -> bool {
         self.td_attributes[0] & 1 != 0
     }
 }
 
-/// A verified quote.
+/// Info: (20261219 - Luphia) A verified quote.
 #[derive(Debug, Clone)]
 pub struct Verified {
-    /// TCB status of the platform (see [`status`]).
+    /// Info: (20261219 - Luphia) TCB status of the platform (see [`status`]).
     pub tcb_status: u8,
-    /// Status of the quoting enclave.
+    /// Info: (20261219 - Luphia) Status of the quoting enclave.
     pub qe_status: u8,
-    /// keccak256(PPID): the machine ID.
+    /// Info: (20261219 - Luphia) keccak256(PPID): the machine ID.
     pub machine_id: B256,
-    /// The PCK certificate's SGX extension.
+    /// Info: (20261219 - Luphia) The PCK certificate's SGX extension.
     pub pck: PckExtension,
-    /// PCK certificate serial and issuer hash (for revocation checks).
+    /// Info: (20261219 - Luphia) PCK certificate serial and issuer hash (for revocation checks).
     pub pck_serial: B256,
     #[allow(missing_docs)]
     pub pck_issuer: B256,
-    /// The TD report.
+    /// Info: (20261219 - Luphia) The TD report.
     pub report: TdReport,
 }
 
@@ -155,7 +156,7 @@ fn le(d: &[u8], p: usize, n: usize) -> Result<usize, Error> {
     Ok(b.iter().rev().fold(0usize, |a, &x| a << 8 | x as usize))
 }
 
-/// Verifies `quote` against `col` at time `now` (Unix seconds).
+/// Info: (20261219 - Luphia) Verifies `quote` against `col` at time `now` (Unix seconds).
 pub fn verify(quote: &[u8], col: &Collateral, now: u64) -> Result<Verified, Error> {
     let q = quote;
     if q.len() < HEADER + BODY + 4 + 128 + 6 {
@@ -260,7 +261,7 @@ pub fn verify(quote: &[u8], col: &Collateral, now: u64) -> Result<Verified, Erro
     })
 }
 
-/// Fields of a QE (SGX) report the verifier reads.
+/// Info: (20261219 - Luphia) Fields of a QE (SGX) report the verifier reads.
 #[derive(Debug, Clone)]
 pub struct QeReport {
     #[allow(missing_docs)]
@@ -297,7 +298,7 @@ impl Default for QeReport {
 }
 
 impl QeReport {
-    /// The 384-byte encoding.
+    /// Info: (20261219 - Luphia) The 384-byte encoding.
     pub fn encode(&self) -> Vec<u8> {
         let mut b = vec![0u8; QE_REPORT];
         b[0..16].copy_from_slice(&self.cpusvn);

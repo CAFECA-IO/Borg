@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Runs on a testnet host as root (deploy.sh uploads it with the binary and genesis to
-# /tmp/borgchain-deploy). Idempotent: keys are created once and never overwritten.
+# Info: (20261219 - Luphia) Runs on a testnet host as root (deploy.sh uploads it with the binary and genesis to
+# Info: (20261219 - Luphia) /tmp/borgchain-deploy). Idempotent: keys are created once and never overwritten.
 #
-#   install.sh <mining-threads> <validator-keys> <public-rpc 0|1> <randomx-fast 0|1>
+# Info: (20261219 - Luphia)   install.sh <mining-threads> <validator-keys> <public-rpc 0|1> <randomx-fast 0|1>
 set -euo pipefail
 THREADS=${1:-1}
 KEYS=${2:-2}
@@ -19,7 +19,7 @@ install -m 755 "$SRC/borgchain" "$BIN.new" && mv -f "$BIN.new" "$BIN"
 install -m 644 "$SRC/testnet.json" /opt/borgchain/testnet.json
 install -m 644 "$SRC/borgchain.service" /etc/systemd/system/borgchain.service
 
-# Keys stay on this host: an account (mining rewards, stake owner), validator keys, node identity.
+# Info: (20261219 - Luphia) Keys stay on this host: an account (mining rewards, stake owner), validator keys, node identity.
 [ -f /etc/borgchain/wallet.json ] || "$BIN" wallet new --plain --out /etc/borgchain/wallet.json >/dev/null
 for i in $(seq 1 "$KEYS"); do
   [ -f "/etc/borgchain/keys/v$i.json" ] || "$BIN" keys new --plain --out "/etc/borgchain/keys/v$i.json" >/dev/null
@@ -42,7 +42,7 @@ fi
 echo "BORGCHAIN_ARGS=\"$ARGS\"" > /etc/borgchain/borgchain.env
 chown borgchain:borgchain /etc/borgchain/borgchain.env
 
-# Open the P2P port if a firewall is active.
+# Info: (20261219 - Luphia) Open the P2P port if a firewall is active.
 if command -v ufw >/dev/null && ufw status | grep -q active; then
   ufw allow 8017 >/dev/null; ufw allow 8080/tcp >/dev/null
   [ "$PUBLIC_RPC" = 1 ] && ufw allow 8545/tcp >/dev/null

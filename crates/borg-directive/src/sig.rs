@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 指令的簽章（PLAN §10.5）：`secp256k1-eip712`。
 //!
 //! - **簽署的內容**：指令全文中 `[signature]` 那一行之前的文字（`[signature]` 必須是最後一段），
@@ -17,13 +18,14 @@ use sha3::{Digest, Keccak256};
 
 pub const ALG: &str = "secp256k1-eip712";
 
-/// 編譯進 Kernel 的平台根地址。開發鏈使用 Hardhat #0（`dev::PLATFORM_KEY`）；主網前換成離線保存的根金鑰。
+/// Info: (20261219 - Luphia) 編譯進 Kernel 的平台根地址。開發鏈使用 Hardhat #0（`dev::PLATFORM_KEY`）；主網前換成離線保存的根金鑰。
 pub const PLATFORM_ROOT: &str = "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266";
 
-/// Borg 測試網（.146／.147／.149，`docs/TESTNET.md`）的鏈 id 與平台根地址（.147 的 `keys/platform.json`）。
+/// Info: (20261219 - Luphia) Borg 測試網（.146／.147／.149，`docs/TESTNET.md`）的鏈 id 與平台根地址（.147 的 `keys/platform.json`）。
 pub const TESTNET_CHAIN_ID: u64 = 28222;
 pub const TESTNET_PLATFORM_ROOT: &str = "0x333ac7c4cf17f67ad6fd1be6f8cacc15f9abc62b";
 
+/// Info: (20261219 - Luphia)
 /// 鏈 id 對應的平台根地址：編譯進 Kernel，不從設定檔讀取（PLAN §10.5）。不認得的鏈用開發鏈的根地址
 /// （主網的根地址在主網創世時加入）。
 pub fn platform_root(chain_id: u64) -> &'static str {
@@ -33,7 +35,7 @@ pub fn platform_root(chain_id: u64) -> &'static str {
     }
 }
 
-/// 開發鏈的鏈 id（`CHAIN-C0.md`）。
+/// Info: (20261219 - Luphia) 開發鏈的鏈 id（`CHAIN-C0.md`）。
 pub const DEV_CHAIN_ID: u64 = 28221;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -56,11 +58,11 @@ pub enum SigError {
     NotLast,
 }
 
-/// 驗證通過的簽署者。
+/// Info: (20261219 - Luphia) 驗證通過的簽署者。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Signer {
     pub address: String,
-    /// 由輪替金鑰簽署時的序號；根金鑰直接簽署時為 0。
+    /// Info: (20261219 - Luphia) 由輪替金鑰簽署時的序號；根金鑰直接簽署時為 0。
     pub serial: u32,
 }
 
@@ -115,7 +117,7 @@ fn typed(chain_id: u64, struct_hash: [u8; 32]) -> [u8; 32] {
     keccak(&b)
 }
 
-/// 指令的 EIP-712 摘要。
+/// Info: (20261219 - Luphia) 指令的 EIP-712 摘要。
 pub fn directive_digest(
     chain_id: u64,
     kind: Issuer,
@@ -137,7 +139,7 @@ pub fn directive_digest(
     typed(chain_id, keccak(&b))
 }
 
-/// 輪替證書的 EIP-712 摘要。
+/// Info: (20261219 - Luphia) 輪替證書的 EIP-712 摘要。
 pub fn rotation_digest(chain_id: u64, key: &[u8; 20], serial: u32) -> [u8; 32] {
     let mut b = Vec::with_capacity(96);
     b.extend(keccak(b"KeyRotation(address key,uint32 serial)"));
@@ -162,7 +164,7 @@ fn recover(d: &[u8; 32], sig_hex: &str) -> Result<[u8; 20], SigError> {
         return Err(SigError::Malformed("signature must be 65 bytes".into()));
     }
     let sig = EcdsaSig::from_slice(&b[..64]).map_err(|e| SigError::Malformed(e.to_string()))?;
-    // 接受 27/28 形式的 v
+    // Info: (20261219 - Luphia) 接受 27/28 形式的 v
     let v = if b[64] >= 27 { b[64] - 27 } else { b[64] };
     let rec = RecoveryId::from_byte(v).ok_or(SigError::Malformed("bad recovery id".into()))?;
     let vk = VerifyingKey::recover_from_prehash(d, &sig, rec)
@@ -170,7 +172,7 @@ fn recover(d: &[u8; 32], sig_hex: &str) -> Result<[u8; 20], SigError> {
     Ok(address_of(&vk))
 }
 
-/// 簽署的內容：`[signature]` 那一行之前的全文。沒有簽章段時回傳整份全文與 false。
+/// Info: (20261219 - Luphia) 簽署的內容：`[signature]` 那一行之前的全文。沒有簽章段時回傳整份全文與 false。
 pub fn signed_body(text: &str) -> Result<(&str, bool), SigError> {
     let mut offset = 0;
     let mut found = None;
@@ -208,7 +210,7 @@ fn signature(d: &Directive) -> Result<&crate::Signature, SigError> {
     Ok(s)
 }
 
-/// 驗證平台指令。`min_serial` 是已接受過的最大輪替序號。
+/// Info: (20261219 - Luphia) 驗證平台指令。`min_serial` 是已接受過的最大輪替序號。
 pub fn verify_platform(
     text: &str,
     d: &Directive,
@@ -234,7 +236,7 @@ pub fn verify_platform(
             serial: 0,
         });
     }
-    // 輪替金鑰：證書要由根金鑰簽發，且序號不能倒退
+    // Info: (20261219 - Luphia) 輪替金鑰：證書要由根金鑰簽發，且序號不能倒退
     let (Some(cert), Some(serial)) = (s.cert.as_deref(), s.serial) else {
         return Err(SigError::WrongSigner {
             got: addr_hex(&got),
@@ -258,7 +260,7 @@ pub fn verify_platform(
     })
 }
 
-/// 驗證主人指令：簽署者必須是帳戶登錄上這個 drone 目前的主人。
+/// Info: (20261219 - Luphia) 驗證主人指令：簽署者必須是帳戶登錄上這個 drone 目前的主人。
 pub fn verify_owner(
     text: &str,
     d: &Directive,
@@ -296,6 +298,7 @@ pub fn verify_owner(
     })
 }
 
+/// Info: (20261219 - Luphia)
 /// 簽署一份指令：在全文後面加上 `[signature]` 段（原文不能已有簽章段）。
 /// `drone` 對平台指令為 None。`rotation` 是（根金鑰簽發的證書, 序號），以輪替金鑰簽署時提供。
 pub fn sign(
@@ -311,7 +314,7 @@ pub fn sign(
     if signed {
         return Err(SigError::Malformed("already signed".into()));
     }
-    // 簽署的內容 = 原文（補上結尾換行）加一個空行，也就是 `signed_body` 會切出的部分
+    // Info: (20261219 - Luphia) 簽署的內容 = 原文（補上結尾換行）加一個空行，也就是 `signed_body` 會切出的部分
     let mut body = text.to_owned();
     if !body.ends_with('\n') {
         body.push('\n');
@@ -333,7 +336,7 @@ pub fn sign(
     Ok(out)
 }
 
-/// 根金鑰為輪替金鑰簽發證書。
+/// Info: (20261219 - Luphia) 根金鑰為輪替金鑰簽發證書。
 pub fn certify_rotation(
     root: &SigningKey,
     key: &str,
@@ -356,15 +359,15 @@ pub fn key_address(k: &SigningKey) -> String {
     addr_hex(&address_of(k.verifying_key()))
 }
 
-/// 開發鏈用的金鑰（公開的 Hardhat 測試金鑰，**只能用於開發鏈與測試**）。
+/// Info: (20261219 - Luphia) 開發鏈用的金鑰（公開的 Hardhat 測試金鑰，**只能用於開發鏈與測試**）。
 pub mod dev {
     use super::*;
 
-    /// Hardhat #0：開發鏈的平台金鑰，對應 [`PLATFORM_ROOT`]。
+    /// Info: (20261219 - Luphia) Hardhat #0：開發鏈的平台金鑰，對應 [`PLATFORM_ROOT`]。
     pub const PLATFORM_KEY: &str =
         "ac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
 
-    /// 以開發用的平台金鑰簽署平台指令。
+    /// Info: (20261219 - Luphia) 以開發用的平台金鑰簽署平台指令。
     pub fn sign_platform(text: &str, version: u32) -> String {
         let k = key_from_hex(PLATFORM_KEY).expect("dev key");
         sign(
@@ -411,13 +414,13 @@ mod tests {
     fn tampering_replay_and_wrong_keys_are_rejected() {
         let t = dev::sign_platform(BODY, 3);
         let d = parse(&t);
-        // 改一個字（例如把 forbid 改成 allow）
+        // Info: (20261219 - Luphia) 改一個字（例如把 forbid 改成 allow）
         let bad = t.replace("\"forbid\"", "\"allow\"");
         assert!(matches!(
             verify_platform(&bad, &parse(&bad), 3, DEV_CHAIN_ID, PLATFORM_ROOT, 0),
             Err(SigError::WrongSigner { .. })
         ));
-        // 登記成別的版本（重放舊全文）
+        // Info: (20261219 - Luphia) 登記成別的版本（重放舊全文）
         assert_eq!(
             verify_platform(&t, &d, 4, DEV_CHAIN_ID, PLATFORM_ROOT, 0),
             Err(SigError::VersionMismatch {
@@ -425,21 +428,21 @@ mod tests {
                 registry: 4
             })
         );
-        // 別條鏈
+        // Info: (20261219 - Luphia) 別條鏈
         assert!(verify_platform(&t, &d, 3, 1, PLATFORM_ROOT, 0).is_err());
-        // 沒有簽章
+        // Info: (20261219 - Luphia) 沒有簽章
         assert_eq!(
             verify_platform(BODY, &parse(BODY), 3, DEV_CHAIN_ID, PLATFORM_ROOT, 0),
             Err(SigError::Unsigned)
         );
-        // 其他金鑰簽的
+        // Info: (20261219 - Luphia) 其他金鑰簽的
         let other = SigningKey::from_slice(&[7u8; 32]).unwrap();
         let t2 = sign(BODY, Issuer::Platform, None, 3, DEV_CHAIN_ID, &other, None).unwrap();
         assert!(matches!(
             verify_platform(&t2, &parse(&t2), 3, DEV_CHAIN_ID, PLATFORM_ROOT, 0),
             Err(SigError::WrongSigner { .. })
         ));
-        // 簽章段之後又加了條文
+        // Info: (20261219 - Luphia) 簽章段之後又加了條文
         let tail = format!("{t}\n[[article]]\nid = \"X\"\n");
         assert!(signed_body(&tail).is_err());
     }
@@ -479,12 +482,12 @@ mod tests {
                 .serial,
             2
         );
-        // 換成 k2 之後，k1 不再被接受
+        // Info: (20261219 - Luphia) 換成 k2 之後，k1 不再被接受
         assert_eq!(
             verify_platform(&t1, &parse(&t1), 3, DEV_CHAIN_ID, PLATFORM_ROOT, 2),
             Err(SigError::StaleRotation { serial: 1, min: 2 })
         );
-        // 自己簽的證書不算
+        // Info: (20261219 - Luphia) 自己簽的證書不算
         let fake = certify_rotation(&k1, &key_address(&k1), 9, DEV_CHAIN_ID).unwrap();
         let t3 = sign(
             BODY,
@@ -519,10 +522,10 @@ mod tests {
         .unwrap();
         let d = parse(&t);
         assert!(verify_owner(&t, &d, 1, DEV_CHAIN_ID, drone, &key_address(&owner)).is_ok());
-        // 改派後的新主人不是簽署者
+        // Info: (20261219 - Luphia) 改派後的新主人不是簽署者
         let new_owner = key_address(&SigningKey::from_slice(&[6u8; 32]).unwrap());
         assert!(verify_owner(&t, &d, 1, DEV_CHAIN_ID, drone, &new_owner).is_err());
-        // 搬到別的 drone
+        // Info: (20261219 - Luphia) 搬到別的 drone
         let other = "0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc";
         assert!(verify_owner(&t, &d, 1, DEV_CHAIN_ID, other, &key_address(&owner)).is_err());
     }

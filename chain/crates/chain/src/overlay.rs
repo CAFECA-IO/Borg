@@ -1,11 +1,11 @@
-//! State of not-yet-final blocks layered over the committed store.
+//! Info: (20261219 - Luphia) State of not-yet-final blocks layered over the committed store.
 
 use alloy_primitives::{Address, B256, U256};
 use borgchain_store::{RO, StateView, StoreError};
 use revm::{DatabaseRef, bytecode::Bytecode, database::states::StateChangeset, state::AccountInfo};
 use std::collections::{HashMap, HashSet};
 
-/// Changes of pending blocks, applied oldest first, on top of the committed state.
+/// Info: (20261219 - Luphia) Changes of pending blocks, applied oldest first, on top of the committed state.
 #[derive(Debug, Default, Clone)]
 pub struct Changes {
     accounts: HashMap<Address, Option<AccountInfo>>,
@@ -16,7 +16,7 @@ pub struct Changes {
 }
 
 impl Changes {
-    /// Adds one block's changes (and its hash, for BLOCKHASH).
+    /// Info: (20261219 - Luphia) Adds one block's changes (and its hash, for BLOCKHASH).
     pub fn push(&mut self, number: u64, hash: B256, cs: &StateChangeset) {
         for (h, code) in &cs.contracts {
             self.codes.insert(*h, code.clone());
@@ -47,12 +47,12 @@ impl Changes {
     }
 }
 
-/// revm database: pending changes over a committed-state view.
+/// Info: (20261219 - Luphia) revm database: pending changes over a committed-state view.
 #[derive(Debug)]
 pub struct Overlay<'a, 'b, 'e> {
-    /// Committed state.
+    /// Info: (20261219 - Luphia) Committed state.
     pub base: &'a StateView<'b, 'e, RO>,
-    /// Pending changes.
+    /// Info: (20261219 - Luphia) Pending changes.
     pub changes: &'a Changes,
 }
 

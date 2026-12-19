@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Panel votes and certificates. Storage audits (ADR 0009): the epoch's audit panel (16 committee
 //! members) fetches each task's data from its provider and signs the outcome. Compute verdicts
 //! (ADR 0011): the verifier panel a dispute was assigned to signs whether the provider was at
@@ -8,7 +9,7 @@ use crate::bitmap;
 use borgchain_primitives::bls::{self, BlsPublicKey, BlsSecretKey, BlsSignature};
 use serde::{Deserialize, Serialize};
 
-/// The message an auditor signs.
+/// Info: (20261219 - Luphia) The message an auditor signs.
 pub fn audit_msg(chain_id: u64, epoch: u64, task: u16, passed: bool) -> Vec<u8> {
     [
         b"borgchain/audit/v1".as_slice(),
@@ -20,23 +21,23 @@ pub fn audit_msg(chain_id: u64, epoch: u64, task: u16, passed: bool) -> Vec<u8> 
     .concat()
 }
 
-/// One auditor's vote (gossiped).
+/// Info: (20261219 - Luphia) One auditor's vote (gossiped).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AuditVote {
-    /// Epoch of the task.
+    /// Info: (20261219 - Luphia) Epoch of the task.
     pub epoch: u64,
-    /// Task index.
+    /// Info: (20261219 - Luphia) Task index.
     pub task: u16,
-    /// Outcome.
+    /// Info: (20261219 - Luphia) Outcome.
     pub passed: bool,
-    /// Index of the auditor in the epoch's panel.
+    /// Info: (20261219 - Luphia) Index of the auditor in the epoch's panel.
     pub member: u16,
-    /// Signature over [`audit_msg`].
+    /// Info: (20261219 - Luphia) Signature over [`audit_msg`].
     pub sig: BlsSignature,
 }
 
 impl AuditVote {
-    /// Signs a vote.
+    /// Info: (20261219 - Luphia) Signs a vote.
     pub fn sign(
         key: &BlsSecretKey,
         chain_id: u64,
@@ -54,17 +55,17 @@ impl AuditVote {
         }
     }
 
-    /// dag-cbor.
+    /// Info: (20261219 - Luphia) dag-cbor.
     pub fn encode(&self) -> Vec<u8> {
         serde_ipld_dagcbor::to_vec(self).expect("vote encodes")
     }
 
-    /// From dag-cbor.
+    /// Info: (20261219 - Luphia) From dag-cbor.
     pub fn decode(b: &[u8]) -> Option<Self> {
         serde_ipld_dagcbor::from_slice(b).ok()
     }
 
-    /// Whether the signature is `panel[member]`'s.
+    /// Info: (20261219 - Luphia) Whether the signature is `panel[member]`'s.
     pub fn verify(&self, chain_id: u64, panel: &[BlsPublicKey]) -> bool {
         panel.get(self.member as usize).is_some_and(|pk| {
             bls::verify(pk, &audit_msg(chain_id, self.epoch, self.task, self.passed), &self.sig)
@@ -72,24 +73,24 @@ impl AuditVote {
     }
 }
 
-/// A panel certificate: more than 2/3 of the panel signed the same outcome.
+/// Info: (20261219 - Luphia) A panel certificate: more than 2/3 of the panel signed the same outcome.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AuditCert {
-    /// Epoch of the task.
+    /// Info: (20261219 - Luphia) Epoch of the task.
     pub epoch: u64,
-    /// Task index.
+    /// Info: (20261219 - Luphia) Task index.
     pub task: u16,
-    /// Outcome.
+    /// Info: (20261219 - Luphia) Outcome.
     pub passed: bool,
-    /// Signers, as a bitmap over the panel.
+    /// Info: (20261219 - Luphia) Signers, as a bitmap over the panel.
     #[serde(with = "serde_bytes")]
     pub signers: Vec<u8>,
-    /// Aggregate signature.
+    /// Info: (20261219 - Luphia) Aggregate signature.
     pub sig: BlsSignature,
 }
 
 impl AuditCert {
-    /// Aggregates `votes` (same epoch, task and outcome; distinct members) for a panel of `n`.
+    /// Info: (20261219 - Luphia) Aggregates `votes` (same epoch, task and outcome; distinct members) for a panel of `n`.
     pub fn aggregate(votes: &[AuditVote], n: usize) -> Option<Self> {
         let first = votes.first()?;
         if votes
@@ -114,17 +115,17 @@ impl AuditCert {
         })
     }
 
-    /// dag-cbor.
+    /// Info: (20261219 - Luphia) dag-cbor.
     pub fn encode(&self) -> Vec<u8> {
         serde_ipld_dagcbor::to_vec(self).expect("certificate encodes")
     }
 
-    /// From dag-cbor.
+    /// Info: (20261219 - Luphia) From dag-cbor.
     pub fn decode(b: &[u8]) -> Option<Self> {
         serde_ipld_dagcbor::from_slice(b).ok()
     }
 
-    /// Whether more than 2/3 of `panel` signed this outcome.
+    /// Info: (20261219 - Luphia) Whether more than 2/3 of `panel` signed this outcome.
     pub fn verify(&self, chain_id: u64, panel: &[BlsPublicKey]) -> bool {
         let signers = bitmap::decode(&self.signers);
         if signers.len() * 3 <= panel.len() * 2
@@ -141,7 +142,7 @@ impl AuditCert {
     }
 }
 
-/// The message a verifier signs for a compute dispute.
+/// Info: (20261219 - Luphia) The message a verifier signs for a compute dispute.
 pub fn verdict_msg(chain_id: u64, epoch: u64, job: u64, at_fault: bool) -> Vec<u8> {
     [
         b"borgchain/verdict/v1".as_slice(),
@@ -153,23 +154,23 @@ pub fn verdict_msg(chain_id: u64, epoch: u64, job: u64, at_fault: bool) -> Vec<u
     .concat()
 }
 
-/// One verifier's vote on a compute dispute (gossiped).
+/// Info: (20261219 - Luphia) One verifier's vote on a compute dispute (gossiped).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VerdictVote {
-    /// Epoch whose verifier panel decides the dispute.
+    /// Info: (20261219 - Luphia) Epoch whose verifier panel decides the dispute.
     pub epoch: u64,
-    /// Disputed job id.
+    /// Info: (20261219 - Luphia) Disputed job id.
     pub job: u64,
-    /// Whether the provider was at fault.
+    /// Info: (20261219 - Luphia) Whether the provider was at fault.
     pub fault: bool,
-    /// Index of the verifier in the epoch's panel.
+    /// Info: (20261219 - Luphia) Index of the verifier in the epoch's panel.
     pub member: u16,
-    /// Signature over [`verdict_msg`].
+    /// Info: (20261219 - Luphia) Signature over [`verdict_msg`].
     pub sig: BlsSignature,
 }
 
 impl VerdictVote {
-    /// Signs a vote.
+    /// Info: (20261219 - Luphia) Signs a vote.
     pub fn sign(
         key: &BlsSecretKey,
         chain_id: u64,
@@ -181,17 +182,17 @@ impl VerdictVote {
         Self { epoch, job, fault, member, sig: key.sign(&verdict_msg(chain_id, epoch, job, fault)) }
     }
 
-    /// dag-cbor.
+    /// Info: (20261219 - Luphia) dag-cbor.
     pub fn encode(&self) -> Vec<u8> {
         serde_ipld_dagcbor::to_vec(self).expect("vote encodes")
     }
 
-    /// From dag-cbor.
+    /// Info: (20261219 - Luphia) From dag-cbor.
     pub fn decode(b: &[u8]) -> Option<Self> {
         serde_ipld_dagcbor::from_slice(b).ok()
     }
 
-    /// Whether the signature is `panel[member]`'s.
+    /// Info: (20261219 - Luphia) Whether the signature is `panel[member]`'s.
     pub fn verify(&self, chain_id: u64, panel: &[BlsPublicKey]) -> bool {
         panel.get(self.member as usize).is_some_and(|pk| {
             bls::verify(pk, &verdict_msg(chain_id, self.epoch, self.job, self.fault), &self.sig)
@@ -199,25 +200,26 @@ impl VerdictVote {
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// A verifier-panel certificate on a compute dispute. Encoded with a `job` field (an
 /// [`AuditCert`] has `task`), so the two never decode as each other.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VerdictCert {
-    /// Epoch whose panel decided.
+    /// Info: (20261219 - Luphia) Epoch whose panel decided.
     pub epoch: u64,
-    /// Disputed job id.
+    /// Info: (20261219 - Luphia) Disputed job id.
     pub job: u64,
-    /// Whether the provider was at fault.
+    /// Info: (20261219 - Luphia) Whether the provider was at fault.
     pub fault: bool,
-    /// Signers, as a bitmap over the panel.
+    /// Info: (20261219 - Luphia) Signers, as a bitmap over the panel.
     #[serde(with = "serde_bytes")]
     pub signers: Vec<u8>,
-    /// Aggregate signature.
+    /// Info: (20261219 - Luphia) Aggregate signature.
     pub sig: BlsSignature,
 }
 
 impl VerdictCert {
-    /// Aggregates `votes` (same epoch, job and verdict; distinct members) for a panel of `n`.
+    /// Info: (20261219 - Luphia) Aggregates `votes` (same epoch, job and verdict; distinct members) for a panel of `n`.
     pub fn aggregate(votes: &[VerdictVote], n: usize) -> Option<Self> {
         let first = votes.first()?;
         if votes
@@ -242,17 +244,17 @@ impl VerdictCert {
         })
     }
 
-    /// dag-cbor.
+    /// Info: (20261219 - Luphia) dag-cbor.
     pub fn encode(&self) -> Vec<u8> {
         serde_ipld_dagcbor::to_vec(self).expect("certificate encodes")
     }
 
-    /// From dag-cbor.
+    /// Info: (20261219 - Luphia) From dag-cbor.
     pub fn decode(b: &[u8]) -> Option<Self> {
         serde_ipld_dagcbor::from_slice(b).ok()
     }
 
-    /// Whether more than 2/3 of `panel` signed this verdict.
+    /// Info: (20261219 - Luphia) Whether more than 2/3 of `panel` signed this verdict.
     pub fn verify(&self, chain_id: u64, panel: &[BlsPublicKey]) -> bool {
         let signers = bitmap::decode(&self.signers);
         if signers.len() * 3 <= panel.len() * 2
@@ -269,6 +271,7 @@ impl VerdictCert {
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// The message a verifier signs for a TEE attestation request (ADR 0013 §6.4): whether the
 /// evidence is genuine and matches, and the machine ID it names (zero when refused).
 pub fn attest_msg(
@@ -289,21 +292,21 @@ pub fn attest_msg(
     .concat()
 }
 
-/// One verifier's vote on an attestation request (gossiped).
+/// Info: (20261219 - Luphia) One verifier's vote on an attestation request (gossiped).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AttestVote {
-    /// Epoch whose verifier panel decides.
+    /// Info: (20261219 - Luphia) Epoch whose verifier panel decides.
     pub epoch: u64,
-    /// `EnclaveLease` request id.
+    /// Info: (20261219 - Luphia) `EnclaveLease` request id.
     pub request: u64,
-    /// Whether the evidence was accepted.
+    /// Info: (20261219 - Luphia) Whether the evidence was accepted.
     pub ok: bool,
-    /// The machine ID (keccak256 of the EK public key); zero when refused.
+    /// Info: (20261219 - Luphia) The machine ID (keccak256 of the EK public key); zero when refused.
     #[serde(with = "serde_bytes")]
     pub machine: Vec<u8>,
-    /// Index of the verifier in the epoch's panel.
+    /// Info: (20261219 - Luphia) Index of the verifier in the epoch's panel.
     pub member: u16,
-    /// Signature over [`attest_msg`].
+    /// Info: (20261219 - Luphia) Signature over [`attest_msg`].
     pub sig: BlsSignature,
 }
 
@@ -312,7 +315,7 @@ fn machine32(m: &[u8]) -> Option<[u8; 32]> {
 }
 
 impl AttestVote {
-    /// Signs a vote.
+    /// Info: (20261219 - Luphia) Signs a vote.
     pub fn sign(
         key: &BlsSecretKey,
         chain_id: u64,
@@ -332,17 +335,17 @@ impl AttestVote {
         }
     }
 
-    /// dag-cbor.
+    /// Info: (20261219 - Luphia) dag-cbor.
     pub fn encode(&self) -> Vec<u8> {
         serde_ipld_dagcbor::to_vec(self).expect("vote encodes")
     }
 
-    /// From dag-cbor.
+    /// Info: (20261219 - Luphia) From dag-cbor.
     pub fn decode(b: &[u8]) -> Option<Self> {
         serde_ipld_dagcbor::from_slice(b).ok()
     }
 
-    /// Whether the signature is `panel[member]`'s.
+    /// Info: (20261219 - Luphia) Whether the signature is `panel[member]`'s.
     pub fn verify(&self, chain_id: u64, panel: &[BlsPublicKey]) -> bool {
         let Some(m) = machine32(&self.machine) else { return false };
         panel.get(self.member as usize).is_some_and(|pk| {
@@ -351,28 +354,29 @@ impl AttestVote {
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// A verifier-panel certificate on an attestation request. Its `request` field keeps it from
 /// decoding as an [`AuditCert`] or a [`VerdictCert`] (and the reverse).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AttestCert {
-    /// Epoch whose panel decided.
+    /// Info: (20261219 - Luphia) Epoch whose panel decided.
     pub epoch: u64,
-    /// `EnclaveLease` request id.
+    /// Info: (20261219 - Luphia) `EnclaveLease` request id.
     pub request: u64,
-    /// Whether the evidence was accepted.
+    /// Info: (20261219 - Luphia) Whether the evidence was accepted.
     pub ok: bool,
-    /// The machine ID; zero when refused.
+    /// Info: (20261219 - Luphia) The machine ID; zero when refused.
     #[serde(with = "serde_bytes")]
     pub machine: Vec<u8>,
-    /// Signers, as a bitmap over the panel.
+    /// Info: (20261219 - Luphia) Signers, as a bitmap over the panel.
     #[serde(with = "serde_bytes")]
     pub signers: Vec<u8>,
-    /// Aggregate signature.
+    /// Info: (20261219 - Luphia) Aggregate signature.
     pub sig: BlsSignature,
 }
 
 impl AttestCert {
-    /// Aggregates `votes` (same epoch, request, result; distinct members) for a panel of `n`.
+    /// Info: (20261219 - Luphia) Aggregates `votes` (same epoch, request, result; distinct members) for a panel of `n`.
     pub fn aggregate(votes: &[AttestVote], n: usize) -> Option<Self> {
         let first = votes.first()?;
         if votes.iter().any(|v| {
@@ -400,22 +404,22 @@ impl AttestCert {
         })
     }
 
-    /// dag-cbor.
+    /// Info: (20261219 - Luphia) dag-cbor.
     pub fn encode(&self) -> Vec<u8> {
         serde_ipld_dagcbor::to_vec(self).expect("certificate encodes")
     }
 
-    /// From dag-cbor.
+    /// Info: (20261219 - Luphia) From dag-cbor.
     pub fn decode(b: &[u8]) -> Option<Self> {
         serde_ipld_dagcbor::from_slice(b).ok()
     }
 
-    /// The machine ID.
+    /// Info: (20261219 - Luphia) The machine ID.
     pub fn machine_id(&self) -> [u8; 32] {
         machine32(&self.machine).unwrap_or_default()
     }
 
-    /// Whether more than 2/3 of `panel` signed this result.
+    /// Info: (20261219 - Luphia) Whether more than 2/3 of `panel` signed this result.
     pub fn verify(&self, chain_id: u64, panel: &[BlsPublicKey]) -> bool {
         let Some(m) = machine32(&self.machine) else { return false };
         let signers = bitmap::decode(&self.signers);
@@ -473,8 +477,8 @@ mod tests {
         let mut other = cert.clone();
         other.fault = false;
         assert!(!other.verify(7, &panel));
-        // Same signers and numbers as an audit: the domains differ, and the encodings never
-        // decode as each other.
+        // Info: (20261219 - Luphia) Same signers and numbers as an audit: the domains differ, and the encodings never
+        // Info: (20261219 - Luphia) decode as each other.
         let audit: Vec<AuditVote> =
             (0..3u16).map(|m| AuditVote::sign(&keys[m as usize], 7, 5, 42, true, m)).collect();
         let a = AuditCert::aggregate(&audit, 4).unwrap();

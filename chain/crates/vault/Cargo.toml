@@ -29,7 +29,7 @@ serde-wasm-bindgen = { version = "0.6", optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 getrandom = { version = "0.3", features = ["wasm_js"] }
-# reed-solomon-erasure (via ahash) still uses getrandom 0.2
+# Info: (20261219 - Luphia) reed-solomon-erasure (via ahash) still uses getrandom 0.2
 getrandom02 = { package = "getrandom", version = "0.2", features = ["js"] }
-# reed-solomon-erasure (via parking_lot) uses `instant`, which needs this to run in a browser
+# Info: (20261219 - Luphia) reed-solomon-erasure (via parking_lot) uses `instant`, which needs this to run in a browser
 instant = { version = "0.1", features = ["wasm-bindgen"] }

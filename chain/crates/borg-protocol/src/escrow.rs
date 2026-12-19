@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Genome key escrow (CHAIN.md §4.5, C1.5): a drone's genome encryption key is split 2-of-3
 //! (Shamir) among the platform and two holders drawn with the beacon; each share is encrypted to
 //! its holder. Recovery: the drone's controller asks (`requestRecovery`, naming a key to receive
@@ -13,20 +14,21 @@ use crate::{G_WRITE, KIND_DRONE, beacon, epoch, log, platform, vinculum};
 use alloy_primitives::{Address, B256, keccak256};
 use alloy_sol_types::SolCall;
 
-/// Largest encrypted share.
+/// Info: (20261219 - Luphia) Largest encrypted share.
 const MAX_SHARE: usize = 256;
 
 fn keys(st: &mut Store<'_>) -> Result<Vec<Vec<u8>>, String> {
     Ok(st.get_bytes(slot("esc.keys", &[]))?.chunks(33).map(|c| c.to_vec()).collect())
 }
 
-/// Address of a compressed secp256k1 key.
+/// Info: (20261219 - Luphia) Address of a compressed secp256k1 key.
 pub fn key_address(k: &[u8]) -> Result<Address, String> {
     let vk = k256::ecdsa::VerifyingKey::from_sec1_bytes(k).map_err(|_| "invalid public key")?;
     let p = vk.to_encoded_point(false);
     Ok(Address::from_slice(&keccak256(&p.as_bytes()[1..])[12..]))
 }
 
+/// Info: (20261219 - Luphia)
 /// The three holders of `repo`'s escrow drawn with the beacon of `e`: the platform's key, then two
 /// distinct validator keys.
 pub fn holders(st: &mut Store<'_>, repo: B256, e: u64) -> Result<Vec<Vec<u8>>, String> {

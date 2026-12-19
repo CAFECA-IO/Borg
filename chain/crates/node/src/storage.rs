@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Storage duties of a node (ADR 0009, 0014): state snapshots and their announcements, checkpoint
 //! sync (start from a snapshot instead of genesis), pruning with history shards, SwarmStorage
 //! deals (hosting a user's blocks, keeping the deals assigned to this node) and storage audits.
@@ -40,33 +41,35 @@ const TAG_VERIFIER_KEY: u8 = 5;
 const TAG_DISPUTE_SHARE: u8 = 6;
 const TAG_ATTEST: u8 = 7;
 
-/// How often a node announces its validators' verifier encryption keys.
+/// Info: (20261219 - Luphia) How often a node announces its validators' verifier encryption keys.
 pub const VERIFIER_KEY_EVERY: Duration = Duration::from_secs(60);
 
+/// Info: (20261219 - Luphia)
 /// A validator's X25519 encryption key for dispute files (ADR 0011), signed with its BLS key.
 /// Requesters encrypt the disputed job's files for the panel members' keys.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VerifierKey {
-    /// Validator id.
+    /// Info: (20261219 - Luphia) Validator id.
     pub id: u32,
-    /// X25519 public key.
+    /// Info: (20261219 - Luphia) X25519 public key.
     #[serde(with = "serde_bytes")]
     pub key: Vec<u8>,
-    /// BLS signature over [`verifier_key_msg`].
+    /// Info: (20261219 - Luphia) BLS signature over [`verifier_key_msg`].
     pub sig: borgchain_primitives::bls::BlsSignature,
+    /// Info: (20261219 - Luphia)
     /// Sender's clock (unix ms), unsigned: makes each re-announcement a new gossip message
     /// (gossipsub drops repeats of a recent message), as in [`SnapshotAnnounce`].
     #[serde(default)]
     pub at: u64,
 }
 
-/// The message a validator signs to publish its verifier key.
+/// Info: (20261219 - Luphia) The message a validator signs to publish its verifier key.
 pub fn verifier_key_msg(chain_id: u64, id: u32, key: &[u8]) -> Vec<u8> {
     [b"borgchain/verifier-key/v1".as_slice(), &chain_id.to_be_bytes(), &id.to_be_bytes(), key]
         .concat()
 }
 
-/// The verifier encryption key pair of a validator (derived from its BLS secret key).
+/// Info: (20261219 - Luphia) The verifier encryption key pair of a validator (derived from its BLS secret key).
 pub fn verifier_vault_key(
     bls: &BlsSecretKey,
 ) -> (borgchain_vault::SecretKey, borgchain_vault::PublicKey) {
@@ -74,28 +77,29 @@ pub fn verifier_vault_key(
     borgchain_vault::SecretKey::derive(ikm.as_slice())
 }
 
+/// Info: (20261219 - Luphia)
 /// The disputed job's files re-encrypted for the verifier panel (borgchain-vault envelopes that add
 /// the panel members as recipients), signed by the job's requester.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DisputeShare {
-    /// Job id.
+    /// Info: (20261219 - Luphia) Job id.
     pub job: u64,
-    /// Input envelope CID.
+    /// Info: (20261219 - Luphia) Input envelope CID.
     #[serde(with = "serde_bytes")]
     pub input: Vec<u8>,
-    /// Output envelope CID.
+    /// Info: (20261219 - Luphia) Output envelope CID.
     #[serde(with = "serde_bytes")]
     pub output: Vec<u8>,
-    /// Reason envelope CID.
+    /// Info: (20261219 - Luphia) Reason envelope CID.
     #[serde(with = "serde_bytes")]
     pub reason: Vec<u8>,
-    /// The requester's secp256k1 signature (65 bytes) over [`DisputeShare::digest`].
+    /// Info: (20261219 - Luphia) The requester's secp256k1 signature (65 bytes) over [`DisputeShare::digest`].
     #[serde(with = "serde_bytes")]
     pub sig: Vec<u8>,
 }
 
 impl DisputeShare {
-    /// The hash the requester signs.
+    /// Info: (20261219 - Luphia) The hash the requester signs.
     pub fn digest(chain_id: u64, job: u64, input: &[u8], output: &[u8], reason: &[u8]) -> B256 {
         keccak256(
             [
@@ -110,7 +114,7 @@ impl DisputeShare {
         )
     }
 
-    /// The signer's address, if the signature is valid.
+    /// Info: (20261219 - Luphia) The signer's address, if the signature is valid.
     pub fn signer(&self, chain_id: u64) -> Option<alloy_primitives::Address> {
         let sig = alloy_primitives::Signature::from_raw(&self.sig).ok()?;
         let d = Self::digest(chain_id, self.job, &self.input, &self.output, &self.reason);
@@ -118,62 +122,64 @@ impl DisputeShare {
     }
 }
 
-/// How often a node announces the deal data it can serve.
+/// Info: (20261219 - Luphia) How often a node announces the deal data it can serve.
 pub const DEAL_ANNOUNCE_EVERY: Duration = Duration::from_secs(20);
-/// How long a node keeps announcing blocks it hosts for a user (until providers took them).
+/// Info: (20261219 - Luphia) How long a node keeps announcing blocks it hosts for a user (until providers took them).
 pub const HOSTED_FOR: Duration = Duration::from_secs(3 * 86_400);
 
-/// How often a node re-announces its latest final snapshot.
+/// Info: (20261219 - Luphia) How often a node re-announces its latest final snapshot.
 pub const ANNOUNCE_EVERY: Duration = Duration::from_secs(5);
 
-/// A node has a snapshot of block `number` (`hash`) with root `root`.
+/// Info: (20261219 - Luphia) A node has a snapshot of block `number` (`hash`) with root `root`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SnapshotAnnounce {
-    /// Block number.
+    /// Info: (20261219 - Luphia) Block number.
     pub number: u64,
-    /// Block hash.
+    /// Info: (20261219 - Luphia) Block hash.
     #[serde(with = "serde_bytes")]
     pub hash: Vec<u8>,
-    /// Snapshot root.
+    /// Info: (20261219 - Luphia) Snapshot root.
     pub root: Cid,
+    /// Info: (20261219 - Luphia)
     /// Sender's clock (unix ms) when announcing: makes each re-announcement a new gossip message
     /// (gossipsub drops repeats of a recent message), so nodes that join later still hear it.
     pub at: u64,
 }
 
+/// Info: (20261219 - Luphia)
 /// A node serves the blocks of deal index `root` (ADR 0014): providers that must fetch a deal
 /// dial one of `addrs` (which end in `/p2p/<peer id>`). A hint only: blocks are verified by CID.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DealAnnounce {
-    /// Deal index root.
+    /// Info: (20261219 - Luphia) Deal index root.
     pub root: Cid,
-    /// Sender's listen addresses.
+    /// Info: (20261219 - Luphia) Sender's listen addresses.
     pub addrs: Vec<String>,
-    /// Sender's clock (unix ms), as in [`SnapshotAnnounce`].
+    /// Info: (20261219 - Luphia) Sender's clock (unix ms), as in [`SnapshotAnnounce`].
     pub at: u64,
 }
 
-/// A storage-topic message.
+/// Info: (20261219 - Luphia) A storage-topic message.
 #[derive(Debug, Clone)]
 pub enum StorageMsg {
-    /// Snapshot announcement.
+    /// Info: (20261219 - Luphia) Snapshot announcement.
     Snapshot(SnapshotAnnounce),
-    /// Audit vote.
+    /// Info: (20261219 - Luphia) Audit vote.
     Audit(AuditVote),
-    /// Deal data announcement.
+    /// Info: (20261219 - Luphia) Deal data announcement.
     Deal(DealAnnounce),
-    /// Compute-dispute verdict vote (ADR 0011).
+    /// Info: (20261219 - Luphia) Compute-dispute verdict vote (ADR 0011).
     Verdict(VerdictVote),
-    /// A validator's verifier encryption key.
+    /// Info: (20261219 - Luphia) A validator's verifier encryption key.
     VerifierKey(VerifierKey),
-    /// Dispute files re-encrypted for the panel.
+    /// Info: (20261219 - Luphia) Dispute files re-encrypted for the panel.
     DisputeShare(DisputeShare),
-    /// TEE attestation vote (ADR 0013).
+    /// Info: (20261219 - Luphia) TEE attestation vote (ADR 0013).
     Attest(AttestVote),
 }
 
 impl StorageMsg {
-    /// Encodes for the gossip topic.
+    /// Info: (20261219 - Luphia) Encodes for the gossip topic.
     pub fn encode(&self) -> Vec<u8> {
         match self {
             StorageMsg::Snapshot(a) => {
@@ -214,7 +220,7 @@ impl StorageMsg {
         }
     }
 
-    /// Decodes a gossip message.
+    /// Info: (20261219 - Luphia) Decodes a gossip message.
     pub fn decode(b: &[u8]) -> Option<Self> {
         let (tag, rest) = b.split_first()?;
         match *tag {
@@ -234,6 +240,7 @@ impl StorageMsg {
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// Splits the network events: storage messages go to the second receiver, everything else to
 /// the first (for the validator or follower loop).
 pub fn split(
@@ -258,70 +265,77 @@ pub fn split(
     (rx, srx)
 }
 
-/// What the storage service does.
+/// Info: (20261219 - Luphia) What the storage service does.
 #[derive(Debug, Clone)]
 pub struct StorageConfig {
-    /// Take and announce a snapshot at every epoch end.
+    /// Info: (20261219 - Luphia) Take and announce a snapshot at every epoch end.
     pub snapshots: bool,
+    /// Info: (20261219 - Luphia)
     /// Prune block bodies older than the recent window, except epochs assigned to this node's
     /// validators (which it fetches if missing). Off: archive node.
     pub prune: bool,
-    /// Validator keys (audit panel duty, shard assignments).
+    /// Info: (20261219 - Luphia) Validator keys (audit panel duty, shard assignments).
     pub keys: Vec<BlsSecretKey>,
-    /// How long an auditor waits for a provider's block.
+    /// Info: (20261219 - Luphia) How long an auditor waits for a provider's block.
     pub audit_timeout: Duration,
+    /// Info: (20261219 - Luphia)
     /// Accounts whose storage-provider ids (without stake, ADR 0012) this node serves: it keeps
     /// the epochs assigned to them instead of pruning them.
     pub storage_accounts: Vec<alloy_primitives::Address>,
-    /// File listing the deal roots this node hosts for its user (kept across restarts).
+    /// Info: (20261219 - Luphia) File listing the deal roots this node hosts for its user (kept across restarts).
     pub hosted_file: Option<std::path::PathBuf>,
+    /// Info: (20261219 - Luphia)
     /// How this node's validators judge the compute disputes their verifier panel is given
     /// (ADR 0011). `None`: they do not vote (a dispute without a verdict settles for the provider
     /// after 7 days).
     pub verifier: Option<Arc<dyn Judge>>,
+    /// Info: (20261219 - Luphia)
     /// TPM vendor roots this node's validators trust when their panel appraises T2 machines
     /// (ADR 0013). Empty: they abstain.
     pub tpm_roots: Vec<Vec<u8>>,
 }
 
-/// A disputed compute job, as a verifier sees it.
+/// Info: (20261219 - Luphia) A disputed compute job, as a verifier sees it.
 #[derive(Debug, Clone)]
 pub struct DisputedJob {
-    /// Job id.
+    /// Info: (20261219 - Luphia) Job id.
     pub id: u64,
-    /// Epoch whose panel decides.
+    /// Info: (20261219 - Luphia) Epoch whose panel decides.
     pub epoch: u64,
-    /// Requester.
+    /// Info: (20261219 - Luphia) Requester.
     pub requester: alloy_primitives::Address,
-    /// Provider.
+    /// Info: (20261219 - Luphia) Provider.
     pub provider: alloy_primitives::Address,
-    /// Model id.
+    /// Info: (20261219 - Luphia) Model id.
     pub model: u64,
-    /// Input: borgchain-vault envelope CID bytes.
+    /// Info: (20261219 - Luphia) Input: borgchain-vault envelope CID bytes.
     pub input: Vec<u8>,
-    /// Output: borgchain-vault envelope CID bytes.
+    /// Info: (20261219 - Luphia) Output: borgchain-vault envelope CID bytes.
     pub output: Vec<u8>,
-    /// Requester's statement: borgchain-vault envelope CID bytes.
+    /// Info: (20261219 - Luphia) Requester's statement: borgchain-vault envelope CID bytes.
     pub reason: Vec<u8>,
-    /// Token counts the provider claimed.
+    /// Info: (20261219 - Luphia) Token counts the provider claimed.
     pub tokens_in: u64,
-    /// Output tokens the provider claimed.
+    /// Info: (20261219 - Luphia) Output tokens the provider claimed.
     pub tokens_out: u64,
+    /// Info: (20261219 - Luphia)
     /// Whether `input`, `output` and `reason` are the requester's re-encryptions for the panel
     /// (a [`DisputeShare`]); otherwise they are the original envelopes.
     pub shared: bool,
-    /// The verifier encryption secret key of one of this node's seats on the panel.
+    /// Info: (20261219 - Luphia) The verifier encryption secret key of one of this node's seats on the panel.
     pub verifier_key: [u8; 32],
 }
 
+/// Info: (20261219 - Luphia)
 /// Decides a compute dispute: `Some(true)` when the provider is at fault, `Some(false)` when it
 /// is not, `None` to abstain (e.g. the data cannot be read yet). Called on a blocking thread;
 /// may take long (re-running a model).
 pub trait Judge: Send + Sync + std::fmt::Debug + 'static {
-    /// Judges `job`.
+    /// Info: (20261219 - Luphia) Judges `job`.
     fn judge(&self, job: &DisputedJob) -> Option<bool>;
 }
 
+/// Info: (20261219 - Luphia)
 /// A [`Judge`] that runs an external command line (`--verifier-cmd`, run by `sh -c`): the job is
 /// passed in environment variables (`BORGCHAIN_JOB_ID`, `BORGCHAIN_EPOCH`, `BORGCHAIN_REQUESTER`,
 /// `BORGCHAIN_PROVIDER`, `BORGCHAIN_MODEL`, `BORGCHAIN_INPUT`, `BORGCHAIN_OUTPUT`, `BORGCHAIN_REASON` as CID strings,
@@ -331,9 +345,9 @@ pub trait Judge: Send + Sync + std::fmt::Debug + 'static {
 /// line decides: `fault`, `ok`, anything else abstains. `borgchain judge` is such a program.
 #[derive(Debug)]
 pub struct CommandJudge {
-    /// Command line.
+    /// Info: (20261219 - Luphia) Command line.
     pub cmd: String,
-    /// This node's JSON-RPC URL.
+    /// Info: (20261219 - Luphia) This node's JSON-RPC URL.
     pub rpc: String,
 }
 
@@ -398,66 +412,67 @@ impl Default for StorageConfig {
 
 #[derive(Default)]
 struct State {
-    /// Snapshot announcements seen (newest last).
+    /// Info: (20261219 - Luphia) Snapshot announcements seen (newest last).
     seen: Vec<(PeerId, SnapshotAnnounce)>,
-    /// Audit votes by (epoch, task, verdict) and panel position.
+    /// Info: (20261219 - Luphia) Audit votes by (epoch, task, verdict) and panel position.
     votes: HashMap<(u64, u16, bool), BTreeMap<u16, AuditVote>>,
-    /// Tasks certified here.
+    /// Info: (20261219 - Luphia) Tasks certified here.
     certified: HashSet<(u64, u16)>,
-    /// (epoch, task, member) this node has voted on.
+    /// Info: (20261219 - Luphia) (epoch, task, member) this node has voted on.
     audited: HashSet<(u64, u16, u16)>,
-    /// Epochs pruned since start.
+    /// Info: (20261219 - Luphia) Epochs pruned since start.
     pruned: HashSet<u64>,
-    /// Panel keys by epoch.
+    /// Info: (20261219 - Luphia) Panel keys by epoch.
     panels: HashMap<u64, Vec<BlsPublicKey>>,
-    /// Deal roots hosted for this node's user, with the time they were hosted (unix s).
+    /// Info: (20261219 - Luphia) Deal roots hosted for this node's user, with the time they were hosted (unix s).
     hosted: BTreeMap<Cid, u64>,
-    /// Announced sources of deal data: root -> (peer, addresses).
+    /// Info: (20261219 - Luphia) Announced sources of deal data: root -> (peer, addresses).
     sources: HashMap<Cid, (PeerId, Vec<Multiaddr>)>,
-    /// Deals this node keeps completely: id -> root.
+    /// Info: (20261219 - Luphia) Deals this node keeps completely: id -> root.
     kept: HashMap<u64, Cid>,
-    /// When deal data was last announced.
+    /// Info: (20261219 - Luphia) When deal data was last announced.
     deal_announced: Option<Instant>,
-    /// Verdict votes by (epoch, job, fault) and panel position.
+    /// Info: (20261219 - Luphia) Verdict votes by (epoch, job, fault) and panel position.
     verdict_votes: HashMap<(u64, u64, bool), BTreeMap<u16, VerdictVote>>,
-    /// Jobs whose verdict was certified here.
+    /// Info: (20261219 - Luphia) Jobs whose verdict was certified here.
     verdict_certified: HashSet<u64>,
-    /// (job, member) this node has voted on.
+    /// Info: (20261219 - Luphia) (job, member) this node has voted on.
     judged: HashSet<(u64, u16)>,
+    /// Info: (20261219 - Luphia)
     /// When a job was last judged without a decision (retried after a minute, or at once when
     /// its files are shared).
     abstained: HashMap<u64, Instant>,
-    /// Verifier panel keys by epoch.
+    /// Info: (20261219 - Luphia) Verifier panel keys by epoch.
     verdict_panels: HashMap<u64, Vec<BlsPublicKey>>,
-    /// Jobs below this id are settled or refunded (no need to scan them again).
+    /// Info: (20261219 - Luphia) Jobs below this id are settled or refunded (no need to scan them again).
     job_cursor: u64,
-    /// Verifier encryption keys of validators, as announced (checked against their BLS keys).
+    /// Info: (20261219 - Luphia) Verifier encryption keys of validators, as announced (checked against their BLS keys).
     verifier_keys: HashMap<u32, [u8; 32]>,
-    /// Dispute files shared with the panel, by job.
+    /// Info: (20261219 - Luphia) Dispute files shared with the panel, by job.
     shares: HashMap<u64, DisputeShare>,
-    /// When this node last announced its verifier keys.
+    /// Info: (20261219 - Luphia) When this node last announced its verifier keys.
     keys_announced: Option<Instant>,
-    /// Attestation votes by (epoch, request, ok, machine) and panel position.
+    /// Info: (20261219 - Luphia) Attestation votes by (epoch, request, ok, machine) and panel position.
     attest_votes: HashMap<(u64, u64, bool, B256), BTreeMap<u16, AttestVote>>,
-    /// Requests certified here.
+    /// Info: (20261219 - Luphia) Requests certified here.
     attest_certified: HashSet<u64>,
-    /// (request, member) this node has voted on.
+    /// Info: (20261219 - Luphia) (request, member) this node has voted on.
     attested: HashSet<(u64, u16)>,
-    /// When a request was last left undecided (retried after a minute).
+    /// Info: (20261219 - Luphia) When a request was last left undecided (retried after a minute).
     attest_abstained: HashMap<u64, Instant>,
-    /// Attestation panel keys by epoch.
+    /// Info: (20261219 - Luphia) Attestation panel keys by epoch.
     attest_panels: HashMap<u64, Vec<BlsPublicKey>>,
-    /// Requests below this id are decided.
+    /// Info: (20261219 - Luphia) Requests below this id are decided.
     request_cursor: u64,
 }
 
-/// The storage service.
+/// Info: (20261219 - Luphia) The storage service.
 pub struct Storage {
     chain: Arc<Chain>,
     net: NetHandle,
     cfg: StorageConfig,
     state: Mutex<State>,
-    /// Background jobs running: snapshot, audit, prune, deals, verdicts, attestations.
+    /// Info: (20261219 - Luphia) Background jobs running: snapshot, audit, prune, deals, verdicts, attestations.
     busy: [AtomicBool; 6],
 }
 
@@ -484,7 +499,7 @@ fn view<C: alloy_sol_types::SolCall>(
 }
 
 impl Storage {
-    /// Creates the service.
+    /// Info: (20261219 - Luphia) Creates the service.
     pub fn new(chain: Arc<Chain>, net: NetHandle, cfg: StorageConfig) -> Arc<Self> {
         let mut state = State::default();
         if let Some(f) = &cfg.hosted_file
@@ -502,6 +517,7 @@ impl Storage {
         Arc::new(Self { chain, net, cfg, state: Mutex::new(state), busy: Default::default() })
     }
 
+    /// Info: (20261219 - Luphia)
     /// Stores a user's blocks (each checked against its CID) and announces deal index `root` to
     /// storage providers for [`HOSTED_FOR`], so they can fetch the deal (ADR 0014).
     pub fn host(&self, root: Cid, blocks: &[(Cid, Vec<u8>)]) -> Result<()> {
@@ -528,6 +544,7 @@ impl Storage {
         Ok(())
     }
 
+    /// Info: (20261219 - Luphia)
     /// Reads blocks locally, fetching the missing ones from the network: first from the announced
     /// source of `root` (dialed if needed) and the providers of deal `deal`.
     pub async fn fetch(
@@ -558,12 +575,12 @@ impl Storage {
         get_or_fetch(&self.chain, &self.net, cids, &peers).await
     }
 
-    /// Snapshot announcements seen so far (newest last).
+    /// Info: (20261219 - Luphia) Snapshot announcements seen so far (newest last).
     pub fn seen_snapshots(&self) -> Vec<(PeerId, SnapshotAnnounce)> {
         self.state.lock().seen.clone()
     }
 
-    /// Runs until the message stream ends.
+    /// Info: (20261219 - Luphia) Runs until the message stream ends.
     pub async fn run(self: Arc<Self>, mut rx: mpsc::Receiver<(PeerId, Vec<u8>)>) {
         let mut tick = tokio::time::interval(Duration::from_millis(250));
         let mut last_announce = Instant::now() - ANNOUNCE_EVERY;
@@ -632,7 +649,7 @@ impl Storage {
         }
     }
 
-    /// Runs job `job` in the background unless it is still running.
+    /// Info: (20261219 - Luphia) Runs job `job` in the background unless it is still running.
     fn spawn_guarded<F, Fut>(self: &Arc<Self>, job: usize, f: F)
     where
         F: FnOnce(Arc<Self>) -> Fut,
@@ -649,7 +666,7 @@ impl Storage {
         });
     }
 
-    /// Publishes every kept snapshot whose block is final.
+    /// Info: (20261219 - Luphia) Publishes every kept snapshot whose block is final.
     async fn announce(&self) {
         let Ok(list) = self.chain.snapshots() else { return };
         for (number, root) in list.into_iter().rev() {
@@ -743,6 +760,7 @@ impl Storage {
         Ok(keys)
     }
 
+    /// Info: (20261219 - Luphia)
     /// Checks a vote, counts it, and queues the certificate once more than 2/3 of the panel
     /// agree.
     fn add_vote(&self, vote: AuditVote) -> Result<()> {
@@ -779,6 +797,7 @@ impl Storage {
         Ok(())
     }
 
+    /// Info: (20261219 - Luphia)
     /// Provider ids this node serves: its validator keys' ids (mapped to the key index) and the
     /// active storage-provider ids of `storage_accounts` (mapped to `usize::MAX`: no key, they
     /// never sit on a panel).
@@ -804,6 +823,7 @@ impl Storage {
         Ok(out)
     }
 
+    /// Info: (20261219 - Luphia)
     /// Serves the panel duty for the current epoch: probe every pending task's provider once and
     /// vote.
     async fn audit_round(&self) -> Result<()> {
@@ -813,7 +833,7 @@ impl Storage {
         if a.panel.is_empty() {
             return Ok(());
         }
-        // Before SwarmStorage (testnet `swarm` fork) every task is a history task.
+        // Info: (20261219 - Luphia) Before SwarmStorage (testnet `swarm` fork) every task is a history task.
         let kinds =
             view(&self.chain, SWARM, ISwarmStorage::taskKindsCall { epoch }).unwrap_or_default();
         let mine = self.my_ids()?;
@@ -862,6 +882,7 @@ impl Storage {
         Ok(())
     }
 
+    /// Info: (20261219 - Luphia)
     /// Whether `provider` serves data of block `height`: the first body chunk (or the envelope
     /// of an empty block), asked from its registered peer only.
     async fn check_provider(&self, provider: u32, height: u64, mine: &HashMap<u32, usize>) -> bool {
@@ -889,7 +910,7 @@ impl Storage {
         self.net.probe(target, peer, self.cfg.audit_timeout).await.is_ok()
     }
 
-    /// Keys of the compute verifier panel of `epoch` (ComputeMarket), cached.
+    /// Info: (20261219 - Luphia) Keys of the compute verifier panel of `epoch` (ComputeMarket), cached.
     fn verdict_panel_keys(&self, epoch: u64) -> Result<Vec<BlsPublicKey>> {
         if let Some(k) = self.state.lock().verdict_panels.get(&epoch) {
             return Ok(k.clone());
@@ -910,7 +931,7 @@ impl Storage {
         Ok(keys)
     }
 
-    /// Checks an announced verifier key against the validator's BLS key and keeps it.
+    /// Info: (20261219 - Luphia) Checks an announced verifier key against the validator's BLS key and keeps it.
     fn add_verifier_key(&self, k: &VerifierKey) -> Result<()> {
         let key: [u8; 32] = k.key.as_slice().try_into().context("key length")?;
         if self.state.lock().verifier_keys.get(&k.id) == Some(&key) {
@@ -928,7 +949,7 @@ impl Storage {
         Ok(())
     }
 
-    /// Announces this node's validators' verifier keys (every [`VERIFIER_KEY_EVERY`]).
+    /// Info: (20261219 - Luphia) Announces this node's validators' verifier keys (every [`VERIFIER_KEY_EVERY`]).
     async fn announce_verifier_keys(&self) {
         {
             let mut st = self.state.lock();
@@ -956,7 +977,7 @@ impl Storage {
         }
     }
 
-    /// Verifier keys known for `ids` (hex), in order.
+    /// Info: (20261219 - Luphia) Verifier keys known for `ids` (hex), in order.
     pub fn verifier_keys(&self, ids: &[u32]) -> Vec<Option<String>> {
         let st = self.state.lock();
         ids.iter()
@@ -964,7 +985,7 @@ impl Storage {
             .collect()
     }
 
-    /// Checks a dispute share (signed by the job's requester, job still disputed) and keeps it.
+    /// Info: (20261219 - Luphia) Checks a dispute share (signed by the job's requester, job still disputed) and keeps it.
     fn add_share(&self, d: DisputeShare) -> Result<bool> {
         let chain_id = self.chain.config().chain_id;
         if self.state.lock().shares.get(&d.job) == Some(&d) {
@@ -981,13 +1002,13 @@ impl Storage {
         if st.shares.len() >= 4096 {
             st.shares.clear();
         }
-        // The files are readable now: judge again without waiting.
+        // Info: (20261219 - Luphia) The files are readable now: judge again without waiting.
         st.abstained.remove(&d.job);
         st.shares.insert(d.job, d);
         Ok(true)
     }
 
-    /// Accepts a dispute share from this node's user and gossips it to the panel.
+    /// Info: (20261219 - Luphia) Accepts a dispute share from this node's user and gossips it to the panel.
     pub async fn share_dispute(&self, d: DisputeShare) -> Result<()> {
         self.add_share(d.clone())?;
         self.state.lock().abstained.remove(&d.job);
@@ -995,6 +1016,7 @@ impl Storage {
         Ok(())
     }
 
+    /// Info: (20261219 - Luphia)
     /// Checks a verdict vote, counts it, and queues the certificate once more than 2/3 of the
     /// panel agree.
     fn add_verdict_vote(&self, vote: VerdictVote) -> Result<()> {
@@ -1027,6 +1049,7 @@ impl Storage {
         Ok(())
     }
 
+    /// Info: (20261219 - Luphia)
     /// Verifier duty (ADR 0011): for every disputed job assigned to a panel this node's
     /// validators sit on, judge it once and vote for each of their seats.
     async fn verdict_round(&self) -> Result<()> {
@@ -1039,7 +1062,7 @@ impl Storage {
         let mut advancing = true;
         for id in start..count {
             let j = view(&self.chain, COMPUTE, IComputeMarket::jobCall { id: U256::from(id) })?;
-            // Settled (5) or refunded (6): final.
+            // Info: (20261219 - Luphia) Settled (5) or refunded (6): final.
             if advancing && (j.state == 5 || j.state == 6) {
                 cursor = id + 1;
                 continue;
@@ -1116,7 +1139,7 @@ impl Storage {
         Ok(())
     }
 
-    /// Keys of the attestation panel of `epoch` (EnclaveLease), cached.
+    /// Info: (20261219 - Luphia) Keys of the attestation panel of `epoch` (EnclaveLease), cached.
     fn attest_panel_keys(&self, epoch: u64) -> Result<Vec<BlsPublicKey>> {
         if let Some(k) = self.state.lock().attest_panels.get(&epoch) {
             return Ok(k.clone());
@@ -1137,6 +1160,7 @@ impl Storage {
         Ok(keys)
     }
 
+    /// Info: (20261219 - Luphia)
     /// Checks an attestation vote, counts it, and queues the certificate once more than 2/3 of
     /// the panel agree.
     fn add_attest_vote(&self, vote: AttestVote) -> Result<()> {
@@ -1171,6 +1195,7 @@ impl Storage {
         Ok(())
     }
 
+    /// Info: (20261219 - Luphia)
     /// Verifier duty (ADR 0013 §6.4): for every attestation request assigned to a panel this
     /// node's validators sit on, appraise the machine's evidence once and vote for each seat.
     async fn attest_round(&self) -> Result<()> {
@@ -1250,6 +1275,7 @@ impl Storage {
         Ok(())
     }
 
+    /// Info: (20261219 - Luphia)
     /// Whether `provider` serves block `index` of deal `id`: the deal index (root and group) is
     /// fetched from the provider first, then from anyone; the block itself only from the
     /// provider's registered peer. A position past the index's end is the owner's fault: pass.
@@ -1279,8 +1305,8 @@ impl Storage {
         }
         .await;
         let leaf = match leaf {
-            None => return false, // index missing or malformed: the provider keeps it too
-            Some(None) => return true, // past the end of the index
+            None => return false, // Info: (20261219 - Luphia) index missing or malformed: the provider keeps it too
+            Some(None) => return true, // Info: (20261219 - Luphia) past the end of the index
             Some(Some(c)) => c,
         };
         if local {
@@ -1296,12 +1322,13 @@ impl Storage {
         self.net.probe(leaf, peer, self.cfg.audit_timeout).await.is_ok()
     }
 
+    /// Info: (20261219 - Luphia)
     /// Deals (ADR 0014): announces the deal data this node can serve (hosted for its user, or
     /// kept for a deal with a copy still in its first epoch), and fetches the deals assigned to
     /// its provider ids.
     async fn deal_round(&self) -> Result<()> {
         let Ok(count) = view(&self.chain, SWARM, ISwarmStorage::dealCountCall {}) else {
-            return Ok(()); // before SwarmStorage
+            return Ok(()); // Info: (20261219 - Luphia) before SwarmStorage
         };
         let epoch = self.chain.rules().epoch_of(self.chain.head()?.number + 1);
         self.announce_deals(epoch).await;
@@ -1340,6 +1367,7 @@ impl Storage {
         Ok(())
     }
 
+    /// Info: (20261219 - Luphia)
     /// Peers to fetch deal `id` from: the announced source of its root (dialed), then the other
     /// providers holding it.
     async fn deal_peers(&self, id: u64, root: Option<Cid>) -> Result<Vec<PeerId>> {
@@ -1377,6 +1405,7 @@ impl Storage {
         Ok(peers)
     }
 
+    /// Info: (20261219 - Luphia)
     /// Makes sure every block of a deal (index and listed blocks) is in the local blockstore;
     /// returns the number of listed blocks.
     async fn ensure_deal(&self, root: Cid, peers: &[PeerId]) -> Result<u64> {
@@ -1415,7 +1444,7 @@ impl Storage {
         };
         let mut roots = roots;
         for (id, root) in kept {
-            // Only while a copy is new (in its first epoch) and may still need the data.
+            // Info: (20261219 - Luphia) Only while a copy is new (in its first epoch) and may still need the data.
             if let Ok(s) =
                 view(&self.chain, SWARM, ISwarmStorage::dealSlotsCall { id: U256::from(id) })
                 && (0..s.providers.len()).any(|k| s.open[k] && s.since[k] + 1 >= epoch)
@@ -1436,6 +1465,7 @@ impl Storage {
         }
     }
 
+    /// Info: (20261219 - Luphia)
     /// Prunes epochs older than the recent window that no local validator keeps, and completes
     /// the ones they keep.
     async fn prune_round(&self) -> Result<()> {
@@ -1472,6 +1502,7 @@ impl Storage {
         Ok(())
     }
 
+    /// Info: (20261219 - Luphia)
     /// Makes sure every block of an epoch's history is in the local blockstore, fetching what is
     /// missing from peers.
     async fn ensure_epoch(&self, index: Cid) -> Result<()> {
@@ -1495,18 +1526,18 @@ impl Storage {
         Ok(())
     }
 
-    /// Reads blocks locally, fetching (and storing) the missing ones.
+    /// Info: (20261219 - Luphia) Reads blocks locally, fetching (and storing) the missing ones.
     async fn get_or_fetch(&self, cids: &[Cid]) -> Result<HashMap<Cid, Vec<u8>>> {
         get_or_fetch(&self.chain, &self.net, cids, &[]).await
     }
 }
 
-/// JSON-RPC block hosting (`--rpc-storage`) backed by the storage service.
+/// Info: (20261219 - Luphia) JSON-RPC block hosting (`--rpc-storage`) backed by the storage service.
 #[derive(Debug)]
 pub struct RpcHost {
-    /// Storage service.
+    /// Info: (20261219 - Luphia) Storage service.
     pub storage: Arc<Storage>,
-    /// Runtime for the network fetches (RPC handlers run on blocking threads).
+    /// Info: (20261219 - Luphia) Runtime for the network fetches (RPC handlers run on blocking threads).
     pub rt: tokio::runtime::Handle,
 }
 
@@ -1568,6 +1599,7 @@ fn unix_secs() -> u64 {
         .unwrap_or(0)
 }
 
+/// Info: (20261219 - Luphia)
 /// Reads blocks from the local blockstore, fetching the missing ones from `peers` (then any
 /// connected peer) in batches and storing them.
 pub async fn get_or_fetch(
@@ -1617,6 +1649,7 @@ pub async fn get_or_fetch(
     Ok(out)
 }
 
+/// Info: (20261219 - Luphia)
 /// Starts a fresh node from the snapshot of trusted block `number` (`hash`): the snapshot root
 /// is `root` if given, else taken from the first matching announcement on `storage`. Fetches the
 /// state, the block and its recent ancestors over Bitswap, rebuilds and checks the state, and
@@ -1665,7 +1698,7 @@ pub async fn checkpoint_sync(
     let mut block_parts = vec![env.header];
     block_parts.extend(env.chunks.iter().copied());
     get_or_fetch(chain, net, &block_parts, &peers).await?;
-    // Ancestors back to the backfill limit (and the envelope just below it).
+    // Info: (20261219 - Luphia) Ancestors back to the backfill limit (and the envelope just below it).
     let lower = chain.backfill_from(number);
     let mut parent = env.parent;
     while let Some(p) = parent {
@@ -1686,7 +1719,7 @@ pub async fn checkpoint_sync(
     Ok(header)
 }
 
-/// Parses `--checkpoint <number>:<hash>`.
+/// Info: (20261219 - Luphia) Parses `--checkpoint <number>:<hash>`.
 pub fn parse_checkpoint(s: &str) -> Result<(u64, B256)> {
     let (n, h) = s.split_once(':').context("expected <number>:<hash>")?;
     Ok((n.parse()?, h.parse()?))

@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Mined blocks: sealing, difficulty, rewards, fork choice, bounded reorganisations and the
 //! switch to PoS (ADR 0007).
 
@@ -18,6 +19,7 @@ use std::sync::atomic::AtomicBool;
 
 const L: u64 = 4;
 
+/// Info: (20261219 - Luphia)
 /// Dev PoW chain: keccak seal, easy difficulty, 4-block epochs, PoS after 2 epochs with 2
 /// stakers holding 128 nanite.
 fn genesis() -> Genesis {
@@ -28,7 +30,7 @@ fn genesis() -> Genesis {
     g.config.pow.half_life_seconds = 120;
     g.config.epoch_slots = L;
     g.config.committee_size = 4;
-    // T1 = T2: phase B never runs here (phase B has its own tests).
+    // Info: (20261219 - Luphia) T1 = T2: phase B never runs here (phase B has its own tests).
     g.config.checkpoint_min_stakers = Some(2);
     g.config.checkpoint_min_stake_nanite = Some(128);
     g.config.pos_min_stakers = Some(2);
@@ -84,7 +86,7 @@ fn register_tx_with(nonce: u64, key: u32, stake: U256) -> TxEnvelope {
     call_tx(nonce, STAKING, stake, data)
 }
 
-/// Mines the next block on `chain`'s head, `spacing` seconds after it.
+/// Info: (20261219 - Luphia) Mines the next block on `chain`'s head, `spacing` seconds after it.
 fn mine(
     chain: &Chain,
     txs: Vec<TxEnvelope>,
@@ -146,7 +148,7 @@ fn mined_blocks_pay_the_miner_and_follow_asert() {
     assert_eq!(reward, nanite(31), "32 nanite per block, 1 of it for storage (ADR 0012)");
     assert_eq!(balance(&chain, miner), reward);
     assert_eq!(view(&chain, REWARDS, IRewardDistributor::supplyCall {}), supply0 + reward);
-    // Fast blocks raise the difficulty, slow ones lower it.
+    // Info: (20261219 - Luphia) Fast blocks raise the difficulty, slow ones lower it.
     let (h2, _) = mine(&chain, vec![], miner, 12);
     assert_eq!(h2.difficulty, U256::from(64), "block 2 also uses the initial difficulty");
     let (h3, _) = mine(&chain, vec![], miner, 2);
@@ -162,7 +164,7 @@ fn mined_blocks_pay_the_miner_and_follow_asert() {
         [h1, h2, h3, h4, h5.clone(), h6, h7.clone()].iter().map(|h| h.difficulty).sum::<U256>()
     );
 
-    // A follower verifies each seal and replays the blocks.
+    // Info: (20261219 - Luphia) A follower verifies each seal and replays the blocks.
     for n in 1..=7 {
         let h = chain.store().reader().unwrap().header(n).unwrap().unwrap();
         assert_eq!(
@@ -173,7 +175,7 @@ fn mined_blocks_pay_the_miner_and_follow_asert() {
     assert_eq!(follower.head().unwrap(), h7);
     assert_eq!(follower.import_mined(&h7, vec![], None).unwrap(), MinedOutcome::Known);
 
-    // Bad seal, wrong difficulty, PoS-style block: all rejected before execution.
+    // Info: (20261219 - Luphia) Bad seal, wrong difficulty, PoS-style block: all rejected before execution.
     let (_d3, other) = open(&g);
     let h1 = chain.store().reader().unwrap().header(1).unwrap().unwrap();
     let mut bad = h1.clone();
@@ -194,12 +196,12 @@ fn heavier_branch_wins_and_state_is_rewound() {
     let (_da, a) = open(&g);
     let (_db, b) = open(&g);
     let (miner_a, miner_b) = (Address::repeat_byte(0xaa), Address::repeat_byte(0xbb));
-    // Common prefix: blocks 1-2 on both.
+    // Info: (20261219 - Luphia) Common prefix: blocks 1-2 on both.
     for _ in 0..2 {
         let (h, _) = mine(&a, vec![], miner_a, 12);
         b.import_mined(&h, vec![], None).unwrap();
     }
-    // A mines 2 blocks with a transfer; B mines 3 (more work) without it.
+    // Info: (20261219 - Luphia) A mines 2 blocks with a transfer; B mines 3 (more work) without it.
     let transfer = call_tx(0, Address::repeat_byte(0xcc), nanite(5), vec![]);
     mine(&a, vec![transfer.clone()], miner_a, 12);
     mine(&a, vec![], miner_a, 12);
@@ -210,11 +212,11 @@ fn heavier_branch_wins_and_state_is_rewound() {
         b_blocks.push(h);
     }
     let td_a = a.head_total_difficulty().unwrap();
-    // Feed B's branch to A: the first two stay on the side, the third tips the balance.
+    // Info: (20261219 - Luphia) Feed B's branch to A: the first two stay on the side, the third tips the balance.
     assert_eq!(a.import_mined(&b_blocks[0], vec![], None).unwrap(), MinedOutcome::Side);
     let a_tip = a.head().unwrap().hash_slow();
     let second = a.import_mined(&b_blocks[1], vec![], None).unwrap();
-    // Equal work: the lower hash wins (the same choice on every node).
+    // Info: (20261219 - Luphia) Equal work: the lower hash wins (the same choice on every node).
     if b_blocks[1].hash_slow() < a_tip {
         assert_eq!(second, MinedOutcome::Reorged { depth: 2 });
         assert_eq!(a.import_mined(&b_blocks[2], vec![], None).unwrap(), MinedOutcome::Extended);
@@ -227,14 +229,14 @@ fn heavier_branch_wins_and_state_is_rewound() {
     }
     assert_eq!(a.head().unwrap(), b_blocks[2].clone());
     assert!(a.head_total_difficulty().unwrap() > td_a);
-    // The transfer is undone; miner A kept only the common-prefix rewards.
+    // Info: (20261219 - Luphia) The transfer is undone; miner A kept only the common-prefix rewards.
     assert_eq!(balance(&a, Address::repeat_byte(0xcc)), U256::ZERO);
     assert_eq!(balance(&a, miner_b), balance(&b, miner_b));
     let r = a.store().reader().unwrap();
     assert_eq!(r.header(5).unwrap().unwrap(), b_blocks[2]);
     assert_eq!(borgchain_store::full_state_root(&r).unwrap(), b_blocks[2].state_root);
     drop(r);
-    // The old branch can come back if it grows heavier.
+    // Info: (20261219 - Luphia) The old branch can come back if it grows heavier.
     let (h, o) = mine(&b, vec![], miner_b, 12);
     assert_eq!(o, MinedOutcome::Extended);
     assert_eq!(a.import_mined(&h, vec![], None).unwrap(), MinedOutcome::Extended);
@@ -245,7 +247,7 @@ fn reorganisations_deeper_than_128_blocks_are_refused() {
     let g = genesis();
     let (_da, a) = open(&g);
     let (_db, b) = open(&g);
-    // Past the first epochs nobody stakes, so the chain stays mined.
+    // Info: (20261219 - Luphia) Past the first epochs nobody stakes, so the chain stays mined.
     for _ in 0..130 {
         mine(&a, vec![], Address::repeat_byte(0xaa), 12);
     }
@@ -277,12 +279,12 @@ fn stake_thresholds_switch_the_chain_to_pos() {
         blocks.push(h);
         let _ = chain;
     };
-    // Block 1 (epoch 0): two validators with 100 nanite each (thresholds: 2 stakers, 128 nanite).
+    // Info: (20261219 - Luphia) Block 1 (epoch 0): two validators with 100 nanite each (thresholds: 2 stakers, 128 nanite).
     let (h, _) = mine(&chain, vec![register_tx(0, 20), register_tx(1, 21)], miner, 12);
     push(&chain, h);
     assert_eq!(view(&chain, STAKING, IStakingManager::countCall {}), 2);
-    // Epoch starts at blocks 5 and 9 see the thresholds met; the second one completes the
-    // 2-epoch streak and schedules PoS for epoch 2 + 2 = 4 (blocks 17..).
+    // Info: (20261219 - Luphia) Epoch starts at blocks 5 and 9 see the thresholds met; the second one completes the
+    // Info: (20261219 - Luphia) 2-epoch streak and schedules PoS for epoch 2 + 2 = 4 (blocks 17..).
     while chain.head().unwrap().number < 9 {
         let (h, _) = mine(&chain, vec![], miner, 12);
         push(&chain, h);
@@ -290,15 +292,15 @@ fn stake_thresholds_switch_the_chain_to_pos() {
     let phase = chain.phase().unwrap();
     assert_eq!(phase.pos_epoch, Some(4));
     assert_eq!(phase.terminal_height(chain.rules()), Some(16));
-    // A whale stakes 50x more right before the first committee is drawn (block 11, epoch 2)...
+    // Info: (20261219 - Luphia) A whale stakes 50x more right before the first committee is drawn (block 11, epoch 2)...
     while chain.head().unwrap().number < 10 {
         let (h, _) = mine(&chain, vec![], miner, 12);
         push(&chain, h);
     }
     let (h, _) = mine(&chain, vec![register_tx_with(2, 22, nanite(5_000))], miner, 12);
     push(&chain, h);
-    // ...but the committee of epoch 4, drawn at block 13 (start of epoch 3), only counts stake at
-    // least 2 epochs old: the whale gets no seat.
+    // Info: (20261219 - Luphia) ...but the committee of epoch 4, drawn at block 13 (start of epoch 3), only counts stake at
+    // Info: (20261219 - Luphia) least 2 epochs old: the whale gets no seat.
     while chain.head().unwrap().number < 16 {
         let (h, _) = mine(&chain, vec![], miner, 12);
         push(&chain, h);
@@ -308,13 +310,13 @@ fn stake_thresholds_switch_the_chain_to_pos() {
     assert!(c.ids.iter().all(|id| [1, 2].contains(id)), "{:?}", c.ids);
     assert!(view(&chain, CONSENSUS, IConsensusRegistry::committeeCall { epoch: 3 }).ids.is_empty());
 
-    // Block 17 must come from the PoS committee: mining it fails...
+    // Info: (20261219 - Luphia) Block 17 must come from the PoS committee: mining it fails...
     let head = chain.head().unwrap();
     assert!(matches!(
         chain.build_template(vec![], head.timestamp + 12, miner, Bytes::new(), vec![]),
         Err(ChainError::InvalidBlock(_))
     ));
-    // ...a PoS block is accepted (certificates are the node's business)...
+    // Info: (20261219 - Luphia) ...a PoS block is accepted (certificates are the node's business)...
     let pos = chain
         .build_on(
             &head.hash_slow(),
@@ -327,11 +329,11 @@ fn stake_thresholds_switch_the_chain_to_pos() {
         .unwrap();
     assert!(pos.header.difficulty.is_zero());
     chain.commit_pending(&pos.hash).unwrap();
-    // Later committees count all stake: the whale now holds most seats.
+    // Info: (20261219 - Luphia) Later committees count all stake: the whale now holds most seats.
     let c5 = view(&chain, CONSENSUS, IConsensusRegistry::committeeCall { epoch: 5 });
     let whale = c5.ids.iter().position(|id| *id == 3).map(|i| c5.weights[i]).unwrap_or(0);
     assert!(whale >= 3, "whale seats in epoch 5: {whale} of 4");
-    // ...and a mined block at that height is invalid everywhere.
+    // Info: (20261219 - Luphia) ...and a mined block at that height is invalid everywhere.
     for (n, h) in blocks.iter().enumerate() {
         follower.import_mined(h, body(&chain, n as u64 + 1), None).unwrap();
     }
@@ -342,7 +344,7 @@ fn stake_thresholds_switch_the_chain_to_pos() {
         Err(ChainError::InvalidBlock(_))
     ));
     follower.import_block(&pos.header, vec![]).unwrap();
-    // No mined reorganisation can undo a PoS block.
+    // Info: (20261219 - Luphia) No mined reorganisation can undo a PoS block.
     assert!(matches!(
         follower.import_mined(&forged, vec![], None),
         Err(ChainError::InvalidBlock(_))
@@ -367,7 +369,7 @@ fn gas_limit_moves_by_less_than_1_1024() {
     }
     assert_eq!(g, 45_000_000);
 
-    // Blocks carry the producer's vote.
+    // Info: (20261219 - Luphia) Blocks carry the producer's vote.
     let gs = genesis();
     let (_d, chain) = open(&gs);
     let (_f, follower) = open(&gs);
@@ -381,7 +383,7 @@ fn gas_limit_moves_by_less_than_1_1024() {
     assert!(matches!(other.import_mined(&greedy, vec![], None), Err(ChainError::InvalidBlock(_))));
 }
 
-/// Phase B genesis: T1 = 2 stakers / 128 nanite, T2 = 3 stakers / 192 nanite (pow-dev defaults).
+/// Info: (20261219 - Luphia) Phase B genesis: T1 = 2 stakers / 128 nanite, T2 = 3 stakers / 192 nanite (pow-dev defaults).
 fn genesis_b() -> Genesis {
     let mut g = genesis();
     g.config.pos_min_stakers = Some(3);
@@ -390,6 +392,7 @@ fn genesis_b() -> Genesis {
     g
 }
 
+/// Info: (20261219 - Luphia)
 /// A QC by every member of `epoch`'s committee over `block` (validator ids 1, 2 hold dev keys
 /// 20, 21).
 fn checkpoint_qc(chain: &Chain, epoch: u64, round: u64, block: &Header) -> Vec<u8> {
@@ -412,7 +415,7 @@ fn checkpoint_qc(chain: &Chain, epoch: u64, round: u64, block: &Header) -> Vec<u
     borgchain_consensus::encode_cert(&Cert::Qc(qc))
 }
 
-/// Mines on the head with a certificate in the envelope.
+/// Info: (20261219 - Luphia) Mines on the head with a certificate in the envelope.
 fn mine_with_cert(chain: &Chain, cert: Vec<u8>, miner: Address) -> Result<(Header, MinedOutcome)> {
     let head = chain.head().unwrap();
     let t = chain.build_template(vec![], head.timestamp + 12, miner, Bytes::new(), cert)?;
@@ -444,12 +447,12 @@ fn phase_b_splits_rewards_and_pays_checkpoint_voters() {
     while chain.head().unwrap().number < 12 {
         mine(&chain, vec![], miner, 12);
     }
-    // T1 held at blocks 5 and 9: phase B from epoch 4 (blocks 17..); T2 (3 stakers) never.
+    // Info: (20261219 - Luphia) T1 held at blocks 5 and 9: phase B from epoch 4 (blocks 17..); T2 (3 stakers) never.
     let phase = chain.phase().unwrap();
     assert_eq!(phase.checkpoint_epoch, Some(4));
     assert_eq!(phase.pos_epoch, None);
-    mine(&chain, vec![], miner, 12); // block 13 draws the epoch-4 committee
-    // A certificate in a phase-A block (14, epoch 3) is invalid, even a well-signed one.
+    mine(&chain, vec![], miner, 12); // Info: (20261219 - Luphia) block 13 draws the epoch-4 committee
+    // Info: (20261219 - Luphia) A certificate in a phase-A block (14, epoch 3) is invalid, even a well-signed one.
     let h13 = chain.head().unwrap();
     assert!(matches!(
         mine_with_cert(&chain, checkpoint_qc(&chain, 4, 1, &h13), miner),
@@ -461,29 +464,29 @@ fn phase_b_splits_rewards_and_pays_checkpoint_voters() {
     let c4 = view(&chain, CONSENSUS, IConsensusRegistry::committeeCall { epoch: 4 });
     assert_eq!(c4.weights.iter().map(|w| *w as u32).sum::<u32>(), 4);
 
-    // Epoch 4: the miner gets 60% of the block reward.
+    // Info: (20261219 - Luphia) Epoch 4: the miner gets 60% of the block reward.
     let before = balance(&chain, miner);
     let (h17, _) = mine(&chain, vec![], miner, 12);
     let full = consensus_reward(0);
     assert_eq!(balance(&chain, miner) - before, full * U256::from(6) / U256::from(10));
 
-    // Blocks carrying checkpoint QCs of epoch 4 record the votes, once per round.
+    // Info: (20261219 - Luphia) Blocks carrying checkpoint QCs of epoch 4 record the votes, once per round.
     let qc1 = checkpoint_qc(&chain, 4, 1, &h17);
     mine_with_cert(&chain, qc1.clone(), miner).unwrap();
-    mine_with_cert(&chain, qc1, miner).unwrap(); // same round again: not counted twice
+    mine_with_cert(&chain, qc1, miner).unwrap(); // Info: (20261219 - Luphia) same round again: not counted twice
     let h19 = chain.head().unwrap();
     mine_with_cert(&chain, checkpoint_qc(&chain, 4, 2, &h19), miner).unwrap();
     assert_eq!(
         view(&chain, REWARDS, IRewardDistributor::votesOfCall { epoch: 4, index: U256::ZERO }),
         U256::from(2)
     );
-    // A forged QC (wrong epoch's committee keys) is invalid.
+    // Info: (20261219 - Luphia) A forged QC (wrong epoch's committee keys) is invalid.
     let mut forged = checkpoint_qc(&chain, 4, 3, &h19);
     let last = forged.len() - 3;
     forged[last] ^= 1;
     assert!(mine_with_cert(&chain, forged, miner).is_err());
 
-    // Block 25 settles epoch 4: the voters share 40% of the epoch's consensus emission.
+    // Info: (20261219 - Luphia) Block 25 settles epoch 4: the voters share 40% of the epoch's consensus emission.
     while chain.head().unwrap().number < 24 {
         mine(&chain, vec![], miner, 12);
     }
@@ -497,7 +500,7 @@ fn phase_b_splits_rewards_and_pays_checkpoint_voters() {
     let diff = if paid > expected { paid - expected } else { expected - paid };
     assert!(diff < expected / U256::from(1_000), "paid {paid}, expected about {expected}");
 
-    // A follower replays everything, certificates included.
+    // Info: (20261219 - Luphia) A follower replays everything, certificates included.
     for n in 1..=chain.head().unwrap().number {
         let r = chain.store().reader().unwrap();
         let h = r.header(n).unwrap().unwrap();
@@ -519,7 +522,7 @@ fn finalized_checkpoints_stop_reorganisations() {
         let (h, _) = mine(&a, vec![], Address::repeat_byte(0xaa), 12);
         b.import_mined(&h, vec![], None).unwrap();
     }
-    // A mines 3 more; B mines a heavier branch of 5 from block 3.
+    // Info: (20261219 - Luphia) A mines 3 more; B mines a heavier branch of 5 from block 3.
     for _ in 0..3 {
         mine(&a, vec![], Address::repeat_byte(0xaa), 12);
     }
@@ -527,7 +530,7 @@ fn finalized_checkpoints_stop_reorganisations() {
     for _ in 0..5 {
         branch.push(mine(&b, vec![], Address::repeat_byte(0xbb), 10).0);
     }
-    // Block 5 of A's chain is finalized: B's branch forks at 3, below it: refused.
+    // Info: (20261219 - Luphia) Block 5 of A's chain is finalized: B's branch forks at 3, below it: refused.
     let a5 = a.store().reader().unwrap().header(5).unwrap().unwrap();
     assert_eq!(a.final_height().unwrap(), 0, "mined blocks are not final by stake");
     assert!(a.finalize(&a5.hash_slow(), 5).unwrap());
@@ -537,8 +540,8 @@ fn finalized_checkpoints_stop_reorganisations() {
     assert_eq!(a.head().unwrap().number, 6);
     assert!(!a.finalize(&a5.hash_slow(), 5).unwrap(), "already final");
 
-    // The other way round: B learns that A's block 4 is final. Even though B's own branch has
-    // more work, B switches to A's chain (stake finality overrides work).
+    // Info: (20261219 - Luphia) The other way round: B learns that A's block 4 is final. Even though B's own branch has
+    // Info: (20261219 - Luphia) more work, B switches to A's chain (stake finality overrides work).
     let (_dc, c) = open(&g);
     for n in 1..=3 {
         let h = b.store().reader().unwrap().header(n).unwrap().unwrap();
@@ -548,7 +551,7 @@ fn finalized_checkpoints_stop_reorganisations() {
         c.import_mined(h, vec![], None).unwrap();
     }
     let a4 = a.store().reader().unwrap().header(4).unwrap().unwrap();
-    c.import_mined(&a4, vec![], None).unwrap(); // side block
+    c.import_mined(&a4, vec![], None).unwrap(); // Info: (20261219 - Luphia) side block
     assert_eq!(c.head().unwrap().number, 8);
     assert!(c.finalize(&a4.hash_slow(), 4).unwrap());
     assert_eq!(c.head().unwrap(), a4);
@@ -557,7 +560,7 @@ fn finalized_checkpoints_stop_reorganisations() {
 
 #[test]
 fn one_rich_staker_cannot_start_a_committee() {
-    // T1 needs 2 stakers: a single one with 50x the stake never gets a committee to capture.
+    // Info: (20261219 - Luphia) T1 needs 2 stakers: a single one with 50x the stake never gets a committee to capture.
     let g = genesis_b();
     let (_d, chain) = open(&g);
     let miner = Address::repeat_byte(0x33);
@@ -574,6 +577,6 @@ fn one_rich_staker_cannot_start_a_committee() {
             view(&chain, CONSENSUS, IConsensusRegistry::committeeCall { epoch: e }).ids.is_empty()
         );
     }
-    // The miner kept the whole block reward (phase A).
+    // Info: (20261219 - Luphia) The miner kept the whole block reward (phase A).
     assert!(balance(&chain, miner) > U256::ZERO);
 }

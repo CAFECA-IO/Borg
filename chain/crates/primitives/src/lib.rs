@@ -1,4 +1,4 @@
-//! BorgChain core types, protocol parameters and genesis format.
+//! Info: (20261219 - Luphia) BorgChain core types, protocol parameters and genesis format.
 
 pub mod bls;
 pub mod forks;

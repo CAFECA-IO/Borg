@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Runs on 211.22.118.148. From block START (default 3300) gathers this host's nanite in the n1
-# wallet (211.22.118.149 sends its nanite there too, fund-host2.sh), waits until it covers the
-# missing PoS stake (100,000 nanite in total; 20,800 already staked), then stakes the 8 local
-# validator keys evenly from the n1 wallet and publishes each validator's history peer.
-# Survives a reboot through a crontab entry (`@reboot sleep 60; …/stake-t2.sh >> …/stake-t2.log`);
-# a marker file stops it once the stakes are in.
+# Info: (20261219 - Luphia) Runs on 211.22.118.148. From block START (default 3300) gathers this host's nanite in the n1
+# Info: (20261219 - Luphia) wallet (211.22.118.149 sends its nanite there too, fund-host2.sh), waits until it covers the
+# Info: (20261219 - Luphia) missing PoS stake (100,000 nanite in total; 20,800 already staked), then stakes the 8 local
+# Info: (20261219 - Luphia) validator keys evenly from the n1 wallet and publishes each validator's history peer.
+# Info: (20261219 - Luphia) Survives a reboot through a crontab entry (`@reboot sleep 60; …/stake-t2.sh >> …/stake-t2.log`);
+# Info: (20261219 - Luphia) a marker file stops it once the stakes are in.
 set -u
 DONE=$HOME/borgchain/stake-t2.done
 [ -f "$DONE" ] && { echo "already done"; exit 0; }

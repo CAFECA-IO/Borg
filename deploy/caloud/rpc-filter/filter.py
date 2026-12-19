@@ -1,10 +1,10 @@
-# 公開網址前面的過濾（2026-12-07）。節點有幾個不需認證就能把資料塊存進節點的入口（RPC 的
-# borgchain_hostBlocks、瀏覽器的 POST /api/compute/host），任何人都能塞滿磁碟。
-# - MODE=rpc（borg-rpc.caloud.tw）：JSON-RPC 方法白名單，只放行讀取與送出已簽交易的方法。
-# - MODE=explorer（borg-explorer.caloud.tw）：只轉送 GET，擋下所有 POST。
-# - MODE=route（2026-12-08，主人的任務入口）：`/<名稱>` 轉給 ROUTES 裡那隻 drone 的 HTTP 入口
-#   （ROUTES="a=http://cafeca-a:8570,b=…"）。drone 自己檢查主人簽章，這裡只分流、限制大小。
-# 只用 Python 標準庫；UPSTREAM 是節點的 RPC（http://node:8555）或瀏覽器（http://node:8556）。
+# Info: (20261219 - Luphia) 公開網址前面的過濾（2026-12-07）。節點有幾個不需認證就能把資料塊存進節點的入口（RPC 的
+# Info: (20261219 - Luphia) borgchain_hostBlocks、瀏覽器的 POST /api/compute/host），任何人都能塞滿磁碟。
+# Info: (20261219 - Luphia) - MODE=rpc（borg-rpc.caloud.tw）：JSON-RPC 方法白名單，只放行讀取與送出已簽交易的方法。
+# Info: (20261219 - Luphia) - MODE=explorer（borg-explorer.caloud.tw）：只轉送 GET，擋下所有 POST。
+# Info: (20261219 - Luphia) - MODE=route（2026-12-08，主人的任務入口）：`/<名稱>` 轉給 ROUTES 裡那隻 drone 的 HTTP 入口
+# Info: (20261219 - Luphia)   （ROUTES="a=http://cafeca-a:8570,b=…"）。drone 自己檢查主人簽章，這裡只分流、限制大小。
+# Info: (20261219 - Luphia) 只用 Python 標準庫；UPSTREAM 是節點的 RPC（http://node:8555）或瀏覽器（http://node:8556）。
 import json, os, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 

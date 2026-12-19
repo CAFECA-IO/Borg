@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Key rotation and social recovery (CHAIN.md §4.3; C2 part ①): a drone changes its key but
 //! keeps its address, so its identity, nanite, Hive account and work record stay.
 //!
@@ -16,10 +17,10 @@ use crate::{G_PER_WORD, G_WRITE, KIND_DRONE, STATUS_DEAD, controller, log, param
 use alloy_primitives::{Address, U256};
 use alloy_sol_types::SolCall;
 
-/// Number of guardians and approvals a recovery needs.
+/// Info: (20261219 - Luphia) Number of guardians and approvals a recovery needs.
 pub const GUARDIANS: usize = 5;
 pub const RECOVERY_APPROVALS: u32 = 3;
-/// Longest regen pause while a recovery is pending (epochs).
+/// Info: (20261219 - Luphia) Longest regen pause while a recovery is pending (epochs).
 const RECOVERY_PAUSE: u64 = 7;
 
 fn key_of(k: Address) -> U256 {
@@ -38,7 +39,7 @@ fn approvals(a: Address, new_key: Address) -> U256 {
     slot("key.appr", &[a.as_slice(), new_key.as_slice()])
 }
 
-/// The account a transaction signed by `signer` acts for.
+/// Info: (20261219 - Luphia) The account a transaction signed by `signer` acts for.
 pub fn resolve_sender(st: &mut Store<'_>, signer: Address) -> Result<Address, String> {
     let a = st.get_addr(key_of(signer))?;
     if !a.is_zero() && st.get_addr(crate::store::acct(a, Field::Signer))? == signer {
@@ -47,7 +48,7 @@ pub fn resolve_sender(st: &mut Store<'_>, signer: Address) -> Result<Address, St
     Ok(signer)
 }
 
-/// Rejects a transaction signed by an account's own original key after a rotation.
+/// Info: (20261219 - Luphia) Rejects a transaction signed by an account's own original key after a rotation.
 pub fn check_signer(st: &mut Store<'_>, sender: Address, signer: Address) -> Result<(), String> {
     if signer == sender && !st.get_addr(crate::store::acct(sender, Field::Signer))?.is_zero() {
         return Err("this account's key was rotated: sign with its current key".into());
@@ -92,7 +93,7 @@ fn clear_recovery(st: &mut Store<'_>, a: Address) -> Result<(), String> {
     if pending.is_zero() {
         return Ok(());
     }
-    // End the regen pause this recovery started (if nothing extended it since).
+    // Info: (20261219 - Luphia) End the regen pause this recovery started (if nothing extended it since).
     let until = st.get_u64(rec(a, b"pause"))?;
     if until != 0 && st.acct_u64(a, Field::PauseUntil)? == until {
         let e = crate::epoch(st)?;
@@ -115,8 +116,8 @@ fn drone_alive(st: &mut Store<'_>, a: Address) -> Result<(), String> {
 
 pub fn view(st: &mut Store<'_>, call: &Call) -> Result<Option<Vec<u8>>, String> {
     Ok(Some(match call {
-        // The account's node id: for drones the compressed secp256k1 public key of the current
-        // signer, which is also the libp2p identity and the key commissions encrypt to (v0.44).
+        // Info: (20261219 - Luphia) The account's node id: for drones the compressed secp256k1 public key of the current
+        // Info: (20261219 - Luphia) signer, which is also the libp2p identity and the key commissions encrypt to (v0.44).
         Call::nodeIdOf(c) => I::nodeIdOfCall::abi_encode_returns(
             &st.get_bytes(crate::store::acct(c.account, Field::NodeId))?.into(),
         ),

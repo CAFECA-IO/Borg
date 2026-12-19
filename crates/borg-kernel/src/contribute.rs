@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 前沿檢查、`ask_remote` 與 `tool contribute`（PLAN §5.2、§9.6.2；`docs/decisions/2026-11-18-m5-scope.md`）。
 //!
 //! - **Collective 模型**：`KernelConfig::collective_model`（空字串時不看模型）；服務它的公開 Locutus 才是
@@ -21,9 +22,9 @@ use borg_mind::unit::{self as um, Attempt, Unit};
 use borg_types::{sha256, Action, ActionClass};
 use std::path::Path;
 
-/// 前沿檢查最多問幾個 Collective Locutus。
+/// Info: (20261219 - Luphia) 前沿檢查最多問幾個 Collective Locutus。
 pub const FRONTIER_LOCUTUS: usize = 2;
-/// 可以接受的授權（允許訓練與再散布）。
+/// Info: (20261219 - Luphia) 可以接受的授權（允許訓練與再散布）。
 const LICENSES: [&str; 8] = [
     "CC0-1.0",
     "CC-BY-4.0",
@@ -36,14 +37,14 @@ const LICENSES: [&str; 8] = [
 ];
 
 impl Kernel {
-    /// 服務 Collective 模型的 Locutus，依 `seed` 排序（前沿檢查的指定順序）。
+    /// Info: (20261219 - Luphia) 服務 Collective 模型的 Locutus，依 `seed` 排序（前沿檢查的指定順序）。
     pub fn collective_locutus(&self, seed: &str) -> Vec<String> {
         let mut v = self.pool.serving(&self.cfg.collective_model);
         v.sort_by_key(|id| sha256(format!("{seed}\u{0}{id}").as_bytes()).to_hex());
         v
     }
 
-    /// 問一個模型一次並記錄（`on`：指定的 Locutus；None 時以裁決的方式另找一個、排除 `exclude`）。
+    /// Info: (20261219 - Luphia) 問一個模型一次並記錄（`on`：指定的 Locutus；None 時以裁決的方式另找一個、排除 `exclude`）。
     pub(crate) fn ask_model(
         &mut self,
         now: u64,
@@ -111,7 +112,7 @@ impl Kernel {
         Ok(Some((c.text, c.locutus)))
     }
 
-    /// 判定一個回答：檢查指令優先，否則審查模型。回傳 (判定, 理由)。
+    /// Info: (20261219 - Luphia) 判定一個回答：檢查指令優先，否則審查模型。回傳 (判定, 理由)。
     fn grade(
         &mut self,
         now: u64,
@@ -136,7 +137,7 @@ impl Kernel {
         Ok(graded.unwrap_or_else(|| ("ungraded".into(), "沒有可以比對的審查模型".into())))
     }
 
-    /// 在 `dir` 寫入回答、執行單元的檢查指令（`{answer_file}` 換成 `answer.txt`）。
+    /// Info: (20261219 - Luphia) 在 `dir` 寫入回答、執行單元的檢查指令（`{answer_file}` 換成 `answer.txt`）。
     pub(crate) fn run_unit_check(
         &mut self,
         now: u64,
@@ -150,7 +151,7 @@ impl Kernel {
         std::fs::write(dir.join("answer.txt"), answer)?;
         let cmd = check.replace("{answer_file}", "answer.txt");
         let genome = self.cfg.genome_dir.clone();
-        // 行動管線依（標籤, 步驟, 指令）去重：每個回答用自己的標籤，才不會拿到上一次的結果
+        // Info: (20261219 - Luphia) 行動管線依（標籤, 步驟, 指令）去重：每個回答用自己的標籤，才不會拿到上一次的結果
         let label = format!(
             "{label}.check-{}",
             &sha256(answer.as_bytes()).to_hex()[..12]
@@ -160,6 +161,7 @@ impl Kernel {
         r
     }
 
+    /// Info: (20261219 - Luphia)
     /// 前沿檢查：(每次詢問的紀錄, 實際問到的 Locutus 數)。
     ///
     /// `designated`：鏈上信標指定的營運者地址（`frontierLocutus`）；None 時在本機依單元雜湊挑選。
@@ -223,7 +225,7 @@ impl Kernel {
         Ok((out, asked))
     }
 
-    /// `ask_remote`：問 Collective 模型（發問前的隱私掃描在呼叫端）。
+    /// Info: (20261219 - Luphia) `ask_remote`：問 Collective 模型（發問前的隱私掃描在呼叫端）。
     pub(crate) fn ask_collective(
         &mut self,
         now: u64,
@@ -245,7 +247,7 @@ impl Kernel {
         Ok(None)
     }
 
-    /// `tool contribute <檔案>`：檢查貢獻條件、做前沿檢查，合格就放進 outbox。回傳給模型的說明。
+    /// Info: (20261219 - Luphia) `tool contribute <檔案>`：檢查貢獻條件、做前沿檢查，合格就放進 outbox。回傳給模型的說明。
     pub(crate) fn contribute(
         &mut self,
         now: u64,
@@ -294,7 +296,7 @@ impl Kernel {
         if u.check.is_none() && h.sources.is_empty() {
             return Ok(Err("沒有檢查指令的單元要附來源（sources）".into()));
         }
-        // 訓練價值
+        // Info: (20261219 - Luphia) 訓練價值
         let disputed = h.sources.iter().any(|s| {
             s.starts_with("knowledge/")
                 && std::fs::read_to_string(self.cfg.genome_dir.join(s))
@@ -307,7 +309,7 @@ impl Kernel {
                 ex.iter().map(|e| e.label()).collect::<Vec<_>>().join("、")
             )));
         }
-        // 模板：本機同一天同一個模板只收 1 個（鏈上的限量另計）
+        // Info: (20261219 - Luphia) 模板：本機同一天同一個模板只收 1 個（鏈上的限量另計）
         let template = um::template_key(&u.question);
         let day = now - now % 86_400;
         let used = self.log.events().iter().any(|e| {
@@ -319,7 +321,7 @@ impl Kernel {
                 "今天已經提交過同一個題型模板的單元（每個身份每天 1 個）".into(),
             ));
         }
-        // 隱私掃描
+        // Info: (20261219 - Luphia) 隱私掃描
         let text = format!(
             "{}\n{}\n{}",
             u.question,
@@ -333,7 +335,7 @@ impl Kernel {
                 borg_mind::privacy::explain(&found)
             )));
         }
-        // 指令：data.contribute。這裡只看禁止的條文；真正公開提交（兩段式提交）時照常經行動管線與裁決
+        // Info: (20261219 - Luphia) 指令：data.contribute。這裡只看禁止的條文；真正公開提交（兩段式提交）時照常經行動管線與裁決
         let action = Action::new(ActionClass::PublicCommit, "data.contribute")
             .with_attr("type", &u.header.ty)
             .with_attr("domain", &u.header.domain)
@@ -345,7 +347,7 @@ impl Kernel {
                 return Ok(Err(format!("指令禁止這個貢獻（條文 {rule}）")));
             }
         }
-        // 重跑驗證：以檢查指令驗證已驗證的答案（確定性）
+        // Info: (20261219 - Luphia) 重跑驗證：以檢查指令驗證已驗證的答案（確定性）
         let label = format!("{id}.frontier");
         let dir = self.cfg.state_dir.join("frontier").join("verify");
         if let Some(c) = u.check.clone() {
@@ -353,7 +355,7 @@ impl Kernel {
                 return Ok(Err("檢查指令沒有通過已驗證的答案；先修正答案或檢查".into()));
             }
         }
-        // 前沿檢查（花費記下來，送出時申報補助）
+        // Info: (20261219 - Luphia) 前沿檢查（花費記下來，送出時申報補助）
         let from = self.log.len();
         let (attempts, asked) = self.frontier_check(now, &label, &u, None)?;
         let cost: u64 = self.log.events()[from..]
@@ -377,7 +379,7 @@ impl Kernel {
             )));
         };
         if kind == um::CORRECTION && u.header.errata.trim().is_empty() {
-            // 糾錯附錯誤登錄簿條目（PLAN §9.7.3）：Collective 模型答錯的紀錄
+            // Info: (20261219 - Luphia) 糾錯附錯誤登錄簿條目（PLAN §9.7.3）：Collective 模型答錯的紀錄
             let rel = format!("knowledge/model-errata/collective-{template}.md");
             let wrong: Vec<String> = attempts
                 .iter()
@@ -436,7 +438,7 @@ impl Kernel {
         )))
     }
 
-    /// 入門練習的「天」：有鏈上生命狀態時用期數（開發鏈加速時一期短於一天），否則用 UTC 日。
+    /// Info: (20261219 - Luphia) 入門練習的「天」：有鏈上生命狀態時用期數（開發鏈加速時一期短於一天），否則用 UTC 日。
     pub(crate) fn starter_day(&self, now: u64) -> u64 {
         self.last_life
             .as_ref()
@@ -444,6 +446,7 @@ impl Kernel {
             .unwrap_or(now / 86_400)
     }
 
+    /// Info: (20261219 - Luphia)
     /// 成熟期的入門練習（`kind: starter`）：只在成熟期內；題目必須是今天依帳戶產生的那幾題，檢查指令用產生
     /// 的那一個（不採信單元裡寫的）；答案通過檢查就放進 outbox，不做前沿檢查（PLAN §5.2）。
     fn contribute_starter(
@@ -531,6 +534,7 @@ impl Kernel {
         )))
     }
 
+    /// Info: (20261219 - Luphia)
     /// 依鏈上指定重做前沿檢查（`outbox/recheck/`，`droned unit submit` 放進來的）：合格就更新前沿檢查紀錄並
     /// 放回 outbox（單元編號不變，承諾不用重送）；不再合格的移到 `outbox/rejected/`。回傳處理的數量。
     pub fn recheck_units(&mut self, now: u64) -> Result<usize, KernelError> {
@@ -566,7 +570,7 @@ impl Kernel {
             let from = self.log.len();
             let (attempts, asked) = self.frontier_check(now, &label, &u, Some(&designated))?;
             if (asked as usize) < designated.len() {
-                // 有指定的 Locutus 不在 Pool 裡或連不上：下次再試
+                // Info: (20261219 - Luphia) 有指定的 Locutus 不在 Pool 裡或連不上：下次再試
                 continue;
             }
             let cost: u64 = self.log.events()[from..]

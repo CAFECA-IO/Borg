@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 內嵌 llama.cpp 的離線後備模型與 embedding（LOCUTUS §8、PLAN §1）。需要 `offline-llama` feature。
 //!
 //! - [`LlamaLocutus`]：載入 GGUF，以模型內建的 chat template 組提示，溫度 0（greedy），
@@ -19,7 +20,7 @@ use std::path::Path;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-/// 行動格式的 GBNF（對應 `borg_mind::action_schema`）：第一個鍵一定是 `action`，欄位依動作而定。
+/// Info: (20261219 - Luphia) 行動格式的 GBNF（對應 `borg_mind::action_schema`）：第一個鍵一定是 `action`，欄位依動作而定。
 pub const ACTION_GBNF: &str = r#"
 root      ::= "{" ws "\"action\"" ws ":" ws body ws "}"
 body      ::= think | run | write | look | recall | askremote | delegate | subgoal | pivot | abandon | done | batch
@@ -56,6 +57,7 @@ fn backend() -> Result<&'static LlamaBackend, String> {
     .map_err(Clone::clone)
 }
 
+/// Info: (20261219 - Luphia)
 /// 模型參數。`gpu_layers` 為 `Some(0)` 時只用 CPU；`None` 時看環境變數 `BORG_LLAMA_GPU_LAYERS`，
 /// 都沒有就用 llama.cpp 的預設（有 GPU 時全部放到 GPU，例如 macOS 的 Metal）。
 fn model_params(gpu_layers: Option<u32>) -> LlamaModelParams {
@@ -76,7 +78,7 @@ fn threads() -> i32 {
         .unwrap_or(4)
 }
 
-/// 載入與生成的量測（基準測試與 `borg_status` 用）。
+/// Info: (20261219 - Luphia) 載入與生成的量測（基準測試與 `borg_status` 用）。
 #[derive(Clone, Debug, Default)]
 pub struct GenStats {
     pub load_ms: u64,
@@ -104,12 +106,12 @@ pub struct LlamaLocutus {
 }
 
 impl LlamaLocutus {
-    /// 載入 GGUF。`n_ctx` 是上下文長度（token）。
+    /// Info: (20261219 - Luphia) 載入 GGUF。`n_ctx` 是上下文長度（token）。
     pub fn load(id: impl Into<String>, path: &Path, n_ctx: u32) -> Result<LlamaLocutus, String> {
         Self::load_with(id, path, n_ctx, None)
     }
 
-    /// 同 [`LlamaLocutus::load`]；`gpu_layers = Some(0)` 只用 CPU。
+    /// Info: (20261219 - Luphia) 同 [`LlamaLocutus::load`]；`gpu_layers = Some(0)` 只用 CPU。
     pub fn load_with(
         id: impl Into<String>,
         path: &Path,
@@ -142,7 +144,7 @@ impl LlamaLocutus {
         chat().unwrap_or_else(|| format!("{system}\n\n{user}\n\n"))
     }
 
-    /// 生成；`grammar` 為真時以行動格式的文法約束。
+    /// Info: (20261219 - Luphia) 生成；`grammar` 為真時以行動格式的文法約束。
     pub fn generate(
         &mut self,
         system: &str,
@@ -196,7 +198,7 @@ impl LlamaLocutus {
             if start.elapsed() > timeout {
                 return Err("offline model timed out".into());
             }
-            // sample() 內部已經 accept 這個 token（文法狀態隨之前進），不能再 accept 一次
+            // Info: (20261219 - Luphia) sample() 內部已經 accept 這個 token（文法狀態隨之前進），不能再 accept 一次
             let tok: LlamaToken = sampler.sample(&ctx, batch.n_tokens() - 1);
             if vocab.is_eog(tok) {
                 break;
@@ -247,7 +249,7 @@ impl Locutus for LlamaLocutus {
     fn complete(&mut self, req: &LlmRequest, timeout: Duration) -> Result<LlmReply, LocutusError> {
         let system = join(req.prompt.prefix());
         let user = join(req.prompt.rest());
-        // 離線模型比較慢：至少給它 120 秒
+        // Info: (20261219 - Luphia) 離線模型比較慢：至少給它 120 秒
         let text = self
             .generate(
                 &system,
@@ -269,7 +271,7 @@ impl Locutus for LlamaLocutus {
     }
 }
 
-/// embedding 模型。
+/// Info: (20261219 - Luphia) embedding 模型。
 pub struct LlamaEmbedder {
     model: LlamaModel,
     pub dim: usize,
@@ -283,7 +285,7 @@ impl LlamaEmbedder {
         Ok(LlamaEmbedder { model, dim })
     }
 
-    /// 每段文字一個 L2 正規化的向量。
+    /// Info: (20261219 - Luphia) 每段文字一個 L2 正規化的向量。
     pub fn embed(&self, texts: &[&str]) -> Result<Vec<Vec<f32>>, String> {
         let params = LlamaContextParams::default()
             .with_n_ctx(NonZeroU32::new(512))
@@ -335,7 +337,7 @@ mod tests {
         }
     }
 
-    /// `BORG_TEST_GGUF=… cargo test -p borg-llm --features offline-llama -- --ignored`
+    /// Info: (20261219 - Luphia) `BORG_TEST_GGUF=… cargo test -p borg-llm --features offline-llama -- --ignored`
     #[test]
     #[ignore]
     fn offline_model_produces_valid_actions() {

@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! `DeviceRegistry` and hosts of ownerless drones (CHAIN.md §4.12; C2 part ③).
 //!
 //! - A device registers itself with its manager's owner credential (its own key, kind device).
@@ -18,7 +19,7 @@ use crate::{G_WRITE, KIND_DRONE, STATUS_ACTIVE, log, param_u64};
 use alloy_primitives::{Address, U256};
 use alloy_sol_types::SolCall;
 
-/// Account kind of a device key.
+/// Info: (20261219 - Luphia) Account kind of a device key.
 pub const KIND_DEVICE: u8 = 3;
 const HOST_SHARE_DEFAULT: u64 = 10;
 const HOST_SHARE_MAX: u64 = 20;
@@ -31,7 +32,7 @@ fn di(d: Address, i: u64) -> U256 {
     slot("dev.list", &[d.as_slice(), &i.to_be_bytes()])
 }
 
-/// Drones on `d` (hosted there now).
+/// Info: (20261219 - Luphia) Drones on `d` (hosted there now).
 fn drones(st: &mut Store<'_>, d: Address) -> Result<Vec<Address>, String> {
     let n = st.get_u64(dk(d, "n"))?;
     let mut out = Vec::new();
@@ -52,7 +53,7 @@ fn active_on(st: &mut Store<'_>, d: Address) -> Result<u64, String> {
     Ok(n)
 }
 
-/// Checked at `activate()`: room on the drone's device.
+/// Info: (20261219 - Luphia) Checked at `activate()`: room on the drone's device.
 pub(crate) fn check_activate(st: &mut Store<'_>, drone: Address) -> Result<(), String> {
     let d = st.get_addr(crate::store::acct(drone, Field::Device))?;
     if !d.is_zero() && active_on(st, d)? >= st.get_u64(dk(d, "cap"))? {
@@ -61,7 +62,7 @@ pub(crate) fn check_activate(st: &mut Store<'_>, drone: Address) -> Result<(), S
     Ok(())
 }
 
-/// An established `flag` or `bad_faith` resets the cap of the drone's device.
+/// Info: (20261219 - Luphia) An established `flag` or `bad_faith` resets the cap of the drone's device.
 pub(crate) fn on_incident(st: &mut Store<'_>, drone: Address) -> Result<(), String> {
     let d = st.get_addr(crate::store::acct(drone, Field::Device))?;
     if d.is_zero() {
@@ -73,7 +74,7 @@ pub(crate) fn on_incident(st: &mut Store<'_>, drone: Address) -> Result<(), Stri
     st.set_u64(dk(d, "lastUnlock"), e)
 }
 
-/// The host of an ownerless drone (its device's owner) and its share in percent.
+/// Info: (20261219 - Luphia) The host of an ownerless drone (its device's owner) and its share in percent.
 pub(crate) fn host_of(
     st: &mut Store<'_>,
     drone: Address,
@@ -91,6 +92,7 @@ pub(crate) fn host_of(
     Ok(Some((host, st.acct_u64(drone, Field::HostShare)?)))
 }
 
+/// Info: (20261219 - Luphia)
 /// Pays earned nanite held by the protocol to `drone`: 2% (at least 0.1 nanite) burnt, then the
 /// host's share for an ownerless drone. Returns the fee.
 pub(crate) fn pay_earned(st: &mut Store<'_>, drone: Address, amount: U256) -> Result<U256, String> {
@@ -241,7 +243,7 @@ pub fn write(
             }
             let d = st.get_addr(crate::store::acct(a, Field::Device))?;
             st.set_u64(dk(d, "noUnlock"), e + 90)?;
-            st.set_acct_u64(a, Field::AnchorBlock, now)?; // one report per silent day
+            st.set_acct_u64(a, Field::AnchorBlock, now)?; // Info: (20261219 - Luphia) one report per silent day
             log(st, &I::DowntimeRecorded { device: d, drone: a });
             G_WRITE * 3
         }
@@ -281,7 +283,7 @@ pub fn write(
     }))
 }
 
-/// Default parameters (CHAIN.md §5.3).
+/// Info: (20261219 - Luphia) Default parameters (CHAIN.md §5.3).
 pub(crate) fn default_param(st: &mut Store<'_>, name: &str) -> Result<Option<U256>, String> {
     Ok(Some(match name {
         "device.drone_cap" => U256::from(5),
@@ -290,7 +292,7 @@ pub(crate) fn default_param(st: &mut Store<'_>, name: &str) -> Result<Option<U25
         }
         "device.drone_max" => U256::from(20),
         "host.notice" => U256::from(7),
-        // a day of 6-second slots
+        // Info: (20261219 - Luphia) a day of 6-second slots
         "device.downtime_blocks" => U256::from(14_400),
         _ => return Ok(None),
     }))

@@ -1,4 +1,4 @@
-//! `droned` 的設定、目錄配置與 `droned init`（開發環境）。
+//! Info: (20261219 - Luphia) `droned` 的設定、目錄配置與 `droned init`（開發環境）。
 
 pub mod aihub;
 pub mod cafeca;
@@ -17,7 +17,7 @@ use borg_types::{sha256, NANITE};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-/// 開發用的模擬鏈上，平台的地址。
+/// Info: (20261219 - Luphia) 開發用的模擬鏈上，平台的地址。
 pub const DEV_PLATFORM: &str = "platform";
 
 fn d_model() -> String {
@@ -32,23 +32,23 @@ fn d_steps() -> u32 {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ChainConfig {
-    /// `mock`：模擬鏈（測試用）；`devnet`：BorgChain節點（`borg-chain devnet`，C1 起）。
+    /// Info: (20261219 - Luphia) `mock`：模擬鏈（測試用）；`devnet`：BorgChain節點（`borg-chain devnet`，C1 起）。
     pub mode: String,
     pub path: PathBuf,
     pub platform: String,
-    /// `devnet` 的 JSON-RPC 位址。
+    /// Info: (20261219 - Luphia) `devnet` 的 JSON-RPC 位址。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
-    /// 開發鏈的 Locutus 免費模式下，自動加入 `LocutusRegistry` 登記的 Locutus。
+    /// Info: (20261219 - Luphia) 開發鏈的 Locutus 免費模式下，自動加入 `LocutusRegistry` 登記的 Locutus。
     #[serde(default = "d_true")]
     pub discover_locutus: bool,
-    /// 付費模式（`locutus.free` 為 0）下，對每個 Locutus 開的推論通道押金（micro-nanite；預設 1 nanite）。
+    /// Info: (20261219 - Luphia) 付費模式（`locutus.free` 為 0）下，對每個 Locutus 開的推論通道押金（micro-nanite；預設 1 nanite）。
     #[serde(default = "d_channel_deposit")]
     pub channel_deposit: u64,
-    /// 陪審值勤的同步間隔（秒；PLAN §9.6.4）：找出自己被抽中的案件、送出迴避與 attest、推進結案。0 不做。
+    /// Info: (20261219 - Luphia) 陪審值勤的同步間隔（秒；PLAN §9.6.4）：找出自己被抽中的案件、送出迴避與 attest、推進結案。0 不做。
     #[serde(default = "d_jury_poll")]
     pub jury_poll_s: u64,
-    /// 委託市場的同步間隔（秒；PLAN §7.6）：發現委託、承接、交付、驗收、仲裁與期限。0 不做。
+    /// Info: (20261219 - Luphia) 委託市場的同步間隔（秒；PLAN §7.6）：發現委託、承接、交付、驗收、仲裁與期限。0 不做。
     #[serde(default = "d_jury_poll")]
     pub commission_poll_s: u64,
 }
@@ -69,7 +69,7 @@ fn d_true() -> bool {
 pub struct RolesConfig {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub platform: Vec<String>,
-    /// 沒寫時以鏈上帳戶登錄的主人為準。
+    /// Info: (20261219 - Luphia) 沒寫時以鏈上帳戶登錄的主人為準。
     #[serde(default)]
     pub owner: Option<String>,
     #[serde(default)]
@@ -79,65 +79,67 @@ pub struct RolesConfig {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct LocutusConfig {
     pub id: String,
-    /// `public`、`private` 或 `offline`。
+    /// Info: (20261219 - Luphia) `public`、`private` 或 `offline`。
     pub kind: String,
-    /// OpenAI 相容端點，例如 `http://127.0.0.1:8080/v1`（`gguf` 有值時不用）。
+    /// Info: (20261219 - Luphia) OpenAI 相容端點，例如 `http://127.0.0.1:8080/v1`（`gguf` 有值時不用）。
     #[serde(default)]
     pub url: String,
     #[serde(default)]
     pub model: String,
-    /// `kind = "offline"` 時可改用內嵌的 llama.cpp 直接載入 GGUF（需以 `--features offline-llama` 建置）。
+    /// Info: (20261219 - Luphia) `kind = "offline"` 時可改用內嵌的 llama.cpp 直接載入 GGUF（需以 `--features offline-llama` 建置）。
     #[serde(default)]
     pub gguf: Option<PathBuf>,
-    /// 內嵌模型的上下文長度（預設 4096）。
+    /// Info: (20261219 - Luphia) 內嵌模型的上下文長度（預設 4096）。
     #[serde(default)]
     pub n_ctx: Option<u32>,
-    /// 內嵌模型放到 GPU 的層數；0 表示只用 CPU。沒寫時用 llama.cpp 的預設（有 GPU 就全放）。
+    /// Info: (20261219 - Luphia) 內嵌模型放到 GPU 的層數；0 表示只用 CPU。沒寫時用 llama.cpp 的預設（有 GPU 就全放）。
     #[serde(default)]
     pub gpu_layers: Option<u32>,
     #[serde(default)]
     pub api_key_env: Option<String>,
-    /// 送給端點的 `reasoning_effort`；Ollama 的思考模型（例如 Gemma 4）設 `"none"` 關閉思考。
+    /// Info: (20261219 - Luphia) 送給端點的 `reasoning_effort`；Ollama 的思考模型（例如 Gemma 4）設 `"none"` 關閉思考。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reasoning_effort: Option<String>,
-    /// 模型能看圖片（`look` 只送這種 Locutus）。
+    /// Info: (20261219 - Luphia) 模型能看圖片（`look` 只送這種 Locutus）。
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub vision: bool,
+    /// Info: (20261219 - Luphia)
     /// libp2p 端點（`url` 是 `/ip4/…/p2p/…`，L1）時：鏈上登記的營運者地址，回覆必須由它簽署；前沿檢查也以它
     /// 對照信標指定的 Locutus。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub operator: Option<String>,
-    /// 只當裁決者（另一個 Locutus），不產生行動。
+    /// Info: (20261219 - Luphia) 只當裁決者（另一個 Locutus），不產生行動。
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub judge_only: bool,
+    /// Info: (20261219 - Luphia)
     /// `"aihub"`：這個端點是 AIHub，API 金鑰由 droned 以 drone 的帳戶金鑰自助開通、保存在
     /// `state/aihub.key`（`docs/spec/aihub.md`）。不和 `api_key_env` 一起用。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provision: Option<String>,
-    /// 自助開通的金鑰的累計花費上限（美元）；沒寫就不設上限。
+    /// Info: (20261219 - Luphia) 自助開通的金鑰的累計花費上限（美元）；沒寫就不設上限。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit_usd: Option<u32>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct ExecConfig {
-    /// 模型的 `run` 也在沙箱內執行（需要 Linux 的 user namespace 與 Landlock）。
+    /// Info: (20261219 - Luphia) 模型的 `run` 也在沙箱內執行（需要 Linux 的 user namespace 與 Landlock）。
     #[serde(default)]
     pub sandbox: bool,
-    /// 沙箱內可以連的網域（經出口代理）；空的表示完全不能連網。
+    /// Info: (20261219 - Luphia) 沙箱內可以連的網域（經出口代理）；空的表示完全不能連網。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub allow_domains: Vec<String>,
-    /// 主人授權的私有網段（例如 `192.168.1.0/24`）。
+    /// Info: (20261219 - Luphia) 主人授權的私有網段（例如 `192.168.1.0/24`）。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub allow_cidrs: Vec<String>,
-    /// 憑證：子程序的環境變數只拿到假值，代理送往 `domain` 時才換成真值（HTTP 與 HTTPS）。
+    /// Info: (20261219 - Luphia) 憑證：子程序的環境變數只拿到假值，代理送往 `domain` 時才換成真值（HTTP 與 HTTPS）。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub credential: Vec<CredentialConfig>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct CredentialConfig {
-    /// 真值所在的環境變數（droned 的環境）；子程序看到同名變數，值是假值。
+    /// Info: (20261219 - Luphia) 真值所在的環境變數（droned 的環境）；子程序看到同名變數，值是假值。
     pub env: String,
     pub domain: String,
 }
@@ -154,6 +156,7 @@ pub struct DronedConfig {
     pub max_steps: u32,
     #[serde(default)]
     pub owner_forbids_public: bool,
+    /// Info: (20261219 - Luphia)
     /// 重算 token 數用的模型 tokenizer 目錄（`assets/tokenizer/qwen35`；`BORG_TOKENIZER` 優先）。
     /// 沒有就用近似值，比 Qwen 實際的提示詞少算約一半。
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -163,50 +166,53 @@ pub struct DronedConfig {
     pub roles: RolesConfig,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub locutus: Vec<LocutusConfig>,
-    /// 值視為 secret 的環境變數名稱：任何 Locutus 都不送（LOCUTUS §7）。
+    /// Info: (20261219 - Luphia) 值視為 secret 的環境變數名稱：任何 Locutus 都不送（LOCUTUS §7）。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub secret_env: Vec<String>,
     #[serde(default)]
     pub exec: ExecConfig,
     #[serde(default)]
     pub p2p: P2pConfig,
-    /// `[http]`：對外的 HTTP 入口（主人簽章的 JSON-RPC，`borg_rpc::Server::serve_http`）。
+    /// Info: (20261219 - Luphia) `[http]`：對外的 HTTP 入口（主人簽章的 JSON-RPC，`borg_rpc::Server::serve_http`）。
     #[serde(default, skip_serializing_if = "HttpConfig::is_off")]
     pub http: HttpConfig,
-    /// 語意檢索的 embedding（PLAN §4.3）：本機的 OpenAI 相容端點，例如 Ollama。
+    /// Info: (20261219 - Luphia) 語意檢索的 embedding（PLAN §4.3）：本機的 OpenAI 相容端點，例如 Ollama。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub embed: Option<EmbedConfig>,
-    /// `[context]`：上下文各段的 token 預算（PLAN §6.1；`header = 400`、`history = 6000`…）。
+    /// Info: (20261219 - Luphia) `[context]`：上下文各段的 token 預算（PLAN §6.1；`header = 400`、`history = 6000`…）。
     #[serde(default)]
     pub context: borg_kernel::ContextBudget,
-    /// 認知循環的 8 個階段（PLAN §6；預設開啟）。
+    /// Info: (20261219 - Luphia) 認知循環的 8 個階段（PLAN §6；預設開啟）。
     #[serde(default = "d_true")]
     pub stages: bool,
-    /// 8 階段的變體：`playbook`（預設）、`full`、`goal`、`noaccept`。
+    /// Info: (20261219 - Luphia) 8 階段的變體：`playbook`（預設）、`full`、`goal`、`noaccept`。
     #[serde(default = "d_stage_variant")]
     pub stage_variant: String,
+    /// Info: (20261219 - Luphia)
     /// 驗收檢查（PLAN §6.1，v0.59）：理解目的時每項驗收條件附驗證方法，宣告完成前由 Kernel 執行。
     /// 預設開啟（主人決定 2026-11-25）。
     #[serde(default = "d_true")]
     pub acceptance_checks: bool,
-    /// 自動評估並承接公開的委託（PLAN §7.6，主人決定 2026-12-06；主人指令也可以 forbid `commission.accept`）。
+    /// Info: (20261219 - Luphia) 自動評估並承接公開的委託（PLAN §7.6，主人決定 2026-12-06；主人指令也可以 forbid `commission.accept`）。
     #[serde(default = "d_true")]
     pub commissions: bool,
-    /// `[agenda]`：主動議程（PLAN §5；預設開啟，一天 1 nanite，驅力 maintenance、growth）。
+    /// Info: (20261219 - Luphia) `[agenda]`：主動議程（PLAN §5；預設開啟，一天 1 nanite，驅力 maintenance、growth）。
     #[serde(default)]
     pub agenda: AgendaConfig,
+    /// Info: (20261219 - Luphia)
     /// Collective 模型（`ModelRegistry` 登記的名稱，例如 `qwen3.8-flash-next`）：服務它的公開 Locutus 回答前沿
     /// 檢查與 `ask_remote`。空字串時不看模型（開發用）。
     #[serde(default)]
     pub collective_model: String,
-    /// 等一個 Locutus 回覆的上限（秒）；真模型的長上下文要幾十秒，預設 300。
+    /// Info: (20261219 - Luphia) 等一個 Locutus 回覆的上限（秒）；真模型的長上下文要幾十秒，預設 300。
     #[serde(default = "d_locutus_timeout")]
     pub locutus_timeout_s: u64,
-    /// `[cafeca]`：經 CAFECA 與主人對話（`cafeca::run`；CAFECA `docs/borg-drone-inbox.md`）。
+    /// Info: (20261219 - Luphia) `[cafeca]`：經 CAFECA 與主人對話（`cafeca::run`；CAFECA `docs/borg-drone-inbox.md`）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cafeca: Option<CafecaConfig>,
 }
 
+/// Info: (20261219 - Luphia)
 /// `[cafeca] url = "https://cafeca.io/api/borg/drone"`：drone 以自己的金鑰簽章，到這個端點取主人的訊息、回覆。
 /// 環境變數 `BORG_CAFECA_URL` 優先（容器部署用）。
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -216,7 +222,7 @@ pub struct CafecaConfig {
 }
 
 impl DronedConfig {
-    /// 模型 tokenizer 的目錄（`BORG_TOKENIZER` 優先；空字串表示不用）。
+    /// Info: (20261219 - Luphia) 模型 tokenizer 的目錄（`BORG_TOKENIZER` 優先；空字串表示不用）。
     pub fn tokenizer_dir(&self) -> Option<PathBuf> {
         match std::env::var("BORG_TOKENIZER") {
             Ok(v) => Some(PathBuf::from(v.trim())),
@@ -225,7 +231,7 @@ impl DronedConfig {
         .filter(|p| !p.as_os_str().is_empty())
     }
 
-    /// CAFECA 的端點（`BORG_CAFECA_URL` 優先）；沒有就不開。
+    /// Info: (20261219 - Luphia) CAFECA 的端點（`BORG_CAFECA_URL` 優先）；沒有就不開。
     pub fn cafeca_url(&self) -> Option<String> {
         std::env::var("BORG_CAFECA_URL")
             .ok()
@@ -239,7 +245,7 @@ fn d_locutus_timeout() -> u64 {
     300
 }
 
-/// `[agenda]`：`enabled = true`、`daily_nanite = 1`、`drives = ["maintenance", "growth"]`。
+/// Info: (20261219 - Luphia) `[agenda]`：`enabled = true`、`daily_nanite = 1`、`drives = ["maintenance", "growth"]`。
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct AgendaConfig {
     #[serde(default = "d_true")]
@@ -272,7 +278,7 @@ fn d_drives() -> Vec<String> {
     vec!["maintenance".into(), "growth".into()]
 }
 
-/// `[embed]`：`url = "http://127.0.0.1:11434/v1"`、`model = "qwen3-embedding:0.6b"`。
+/// Info: (20261219 - Luphia) `[embed]`：`url = "http://127.0.0.1:11434/v1"`、`model = "qwen3-embedding:0.6b"`。
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct EmbedConfig {
     pub url: String,
@@ -281,17 +287,17 @@ pub struct EmbedConfig {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct P2pConfig {
-    /// libp2p 監聽位址，例如 `/ip4/0.0.0.0/tcp/4001`；空的表示不開 libp2p。
+    /// Info: (20261219 - Luphia) libp2p 監聽位址，例如 `/ip4/0.0.0.0/tcp/4001`；空的表示不開 libp2p。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub listen: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct HttpConfig {
-    /// 監聽位址，例如 `0.0.0.0:8570`；沒有就不開。環境變數 `BORG_RPC_HTTP` 優先（容器部署用）。
+    /// Info: (20261219 - Luphia) 監聽位址，例如 `0.0.0.0:8570`；沒有就不開。環境變數 `BORG_RPC_HTTP` 優先（容器部署用）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub listen: Option<String>,
-    /// 接受的角色（預設只有 `owner`）。
+    /// Info: (20261219 - Luphia) 接受的角色（預設只有 `owner`）。
     #[serde(default = "d_http_roles")]
     pub roles: Vec<String>,
 }
@@ -300,7 +306,7 @@ fn d_http_roles() -> Vec<String> {
     vec!["owner".into()]
 }
 
-// 設定檔沒有 `[http]` 時也只收主人（derive 的 Default 會給空的角色清單，全部拒絕）
+// Info: (20261219 - Luphia) 設定檔沒有 `[http]` 時也只收主人（derive 的 Default 會給空的角色清單，全部拒絕）
 impl Default for HttpConfig {
     fn default() -> HttpConfig {
         HttpConfig {
@@ -315,7 +321,7 @@ impl HttpConfig {
         self.listen.is_none()
     }
 
-    /// 實際的監聽位址：`BORG_RPC_HTTP` 優先，其次設定檔。
+    /// Info: (20261219 - Luphia) 實際的監聽位址：`BORG_RPC_HTTP` 優先，其次設定檔。
     pub fn address(&self) -> Option<String> {
         std::env::var("BORG_RPC_HTTP")
             .ok()
@@ -324,7 +330,7 @@ impl HttpConfig {
     }
 }
 
-/// drone 的金鑰（帳戶簽署者，也是 libp2p 的節點金鑰）；不在基因組裡、不會遺傳。
+/// Info: (20261219 - Luphia) drone 的金鑰（帳戶簽署者，也是 libp2p 的節點金鑰）；不在基因組裡、不會遺傳。
 pub fn drone_key_path(root: &Path) -> PathBuf {
     root.join("state").join("keys").join("drone.key")
 }
@@ -347,7 +353,7 @@ pub fn key_path(root: &Path) -> PathBuf {
     root.join("owner.key")
 }
 
-/// 預設的根目錄：`$BORG_ROOT` 或 `~/.borg`。
+/// Info: (20261219 - Luphia) 預設的根目錄：`$BORG_ROOT` 或 `~/.borg`。
 pub fn default_root() -> PathBuf {
     if let Ok(r) = std::env::var("BORG_ROOT") {
         return PathBuf::from(r);
@@ -357,7 +363,7 @@ pub fn default_root() -> PathBuf {
         .unwrap_or_else(|_| PathBuf::from(".borg"))
 }
 
-/// 種子基因組（編譯時嵌入）。
+/// Info: (20261219 - Luphia) 種子基因組（編譯時嵌入）。
 pub const SEED: &[(&str, &str)] = &[
     (
         "drone.toml",
@@ -429,12 +435,12 @@ pub const SEED: &[(&str, &str)] = &[
     ),
 ];
 
-/// 開發用的平台指令全文，以開發用的平台金鑰簽署（Kernel 只接受簽章有效的指令）。
+/// Info: (20261219 - Luphia) 開發用的平台指令全文，以開發用的平台金鑰簽署（Kernel 只接受簽章有效的指令）。
 pub fn dev_platform_directive() -> String {
     borg_directive::sig::dev::sign_platform(DEV_PLATFORM_DIRECTIVE, 1)
 }
 
-/// 開發用的平台指令（`docs/spec/examples/platform.toml`）。
+/// Info: (20261219 - Luphia) 開發用的平台指令（`docs/spec/examples/platform.toml`）。
 pub const DEV_PLATFORM_DIRECTIVE: &str = include_str!("../../../docs/spec/examples/platform.toml");
 
 pub struct InitOptions {
@@ -442,29 +448,30 @@ pub struct InitOptions {
     pub drone_id: String,
     pub owner: String,
     pub locutus: Option<LocutusConfig>,
-    /// 使用開發鏈（而不是模擬鏈）：`droned init --chain devnet --chain-url …`。
+    /// Info: (20261219 - Luphia) 使用開發鏈（而不是模擬鏈）：`droned init --chain devnet --chain-url …`。
     pub devnet: Option<DevnetInit>,
 }
 
-/// 開發鏈上的初始化參數。
+/// Info: (20261219 - Luphia) 開發鏈上的初始化參數。
 pub struct DevnetInit {
     pub url: String,
-    /// drone 金鑰（hex）；drone 的 ID 就是它的地址。
+    /// Info: (20261219 - Luphia) drone 金鑰（hex）；drone 的 ID 就是它的地址。
     pub drone_key_hex: String,
-    /// 發行者簽好的主人憑證（測試網）：有它就只登記與啟動，不用開發金鑰發布指令、撥款或登記種子。
+    /// Info: (20261219 - Luphia) 發行者簽好的主人憑證（測試網）：有它就只登記與啟動，不用開發金鑰發布指令、撥款或登記種子。
     pub credential: Option<IssuedCredential>,
 }
 
-/// 發行者簽好的主人憑證（`borg-chain credential --issuer-key …`）。
+/// Info: (20261219 - Luphia) 發行者簽好的主人憑證（`borg-chain credential --issuer-key …`）。
 pub struct IssuedCredential {
-    /// 主人地址（無主 drone 為 None）。
+    /// Info: (20261219 - Luphia) 主人地址（無主 drone 為 None）。
     pub owner: Option<String>,
-    /// 身分的 nullifier（32 位元組 hex）。
+    /// Info: (20261219 - Luphia) 身分的 nullifier（32 位元組 hex）。
     pub nullifier: String,
-    /// 發行者簽章（hex）。
+    /// Info: (20261219 - Luphia) 發行者簽章（hex）。
     pub signature: String,
 }
 
+/// Info: (20261219 - Luphia)
 /// 以發行者簽好的憑證登記 drone（免費系統交易），有餘額時 `activate()`。平台指令與撥款由平台另外處理
 /// （測試網：`borg-chain admin fund`）。每一步都可重跑。回傳 drone 的地址。
 pub fn register_with_credential(
@@ -493,7 +500,7 @@ pub fn register_with_credential(
             .submit(
                 Tx {
                     from: me.clone(),
-                    // 憑證也是鍵的一部分：登記失敗後換一張憑證要能重送
+                    // Info: (20261219 - Luphia) 憑證也是鍵的一部分：登記失敗後換一張憑證要能重送
                     idem_key: borg_types::sha256_parts(&[
                         b"register",
                         me.as_bytes(),
@@ -535,6 +542,7 @@ pub fn register_with_credential(
     Ok(me)
 }
 
+/// Info: (20261219 - Luphia)
 /// 開發鏈上建立 drone（CHAIN-C0 §7.2）：沒有平台指令就以開發平台金鑰發布、以開發發行者金鑰簽主人憑證、
 /// drone 自己登記（免費系統交易）、平台撥 100 nanite、`activate()`。每一步都可重跑。
 /// 回傳 drone 的地址。開發金鑰是公開的，只能用在開發鏈。
@@ -634,7 +642,7 @@ pub fn bootstrap_devnet(url: &str, drone_key_hex: &str, owner: &str) -> Result<S
     Ok(me)
 }
 
-/// 建立開發環境：目錄、種子基因組、設定檔、模擬鏈（登記帳戶、撥 100 nanite、發布開發用平台指令）。
+/// Info: (20261219 - Luphia) 建立開發環境：目錄、種子基因組、設定檔、模擬鏈（登記帳戶、撥 100 nanite、發布開發用平台指令）。
 pub fn init(o: &InitOptions) -> Result<PathBuf, String> {
     let io = |e: std::io::Error| e.to_string();
     for d in ["state", "work", "run", "drone"] {
@@ -740,7 +748,7 @@ pub fn init(o: &InitOptions) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-/// 模擬鏈：登記帳戶、撥 100 nanite、發布開發用平台指令。
+/// Info: (20261219 - Luphia) 模擬鏈：登記帳戶、撥 100 nanite、發布開發用平台指令。
 fn mock_init(o: &InitOptions, chain_path: &Path) -> Result<(), String> {
     let mut chain = MockChain::open(chain_path, DEV_PLATFORM).map_err(|e| e.to_string())?;
     let txs = [
@@ -813,12 +821,12 @@ mod tests {
             .directive(DirectiveKind::Platform, None)
             .unwrap()
             .is_some());
-        // 使用者在檔尾加 [[locutus]] 也能讀
+        // Info: (20261219 - Luphia) 使用者在檔尾加 [[locutus]] 也能讀
         let mut text = std::fs::read_to_string(&p).unwrap();
         text.push_str("\n[[locutus]]\nid = \"dev\"\nkind = \"public\"\nurl = \"http://127.0.0.1:11434/v1\"\nmodel = \"m\"\n");
         std::fs::write(&p, text).unwrap();
         assert_eq!(DronedConfig::load(&p).unwrap().locutus.len(), 1);
-        // 再跑一次不會壞
+        // Info: (20261219 - Luphia) 再跑一次不會壞
         init(&InitOptions {
             root: root.clone(),
             drone_id: "drone-x".into(),

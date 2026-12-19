@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Storage layer on the chain side (ADR 0009): state snapshots at epoch ends, checkpoint import
 //! (a new node starts from a snapshot instead of genesis), pruning of old block bodies.
 
@@ -12,10 +13,10 @@ use borgchain_primitives::params::MAX_REORG_DEPTH;
 use borgchain_store::StoredBlock;
 use std::collections::HashSet;
 
-/// Snapshots kept by each node (older ones are deleted once a new one is complete).
+/// Info: (20261219 - Luphia) Snapshots kept by each node (older ones are deleted once a new one is complete).
 pub const KEEP_SNAPSHOTS: usize = 2;
 
-/// Blocks before a checkpoint whose headers are fetched with it (the EVM's `BLOCKHASH` window).
+/// Info: (20261219 - Luphia) Blocks before a checkpoint whose headers are fetched with it (the EVM's `BLOCKHASH` window).
 pub const BACKFILL_HEADERS: u64 = 256;
 
 fn corrupt(what: &str) -> ChainError {
@@ -23,6 +24,7 @@ fn corrupt(what: &str) -> ChainError {
 }
 
 impl Chain {
+    /// Info: (20261219 - Luphia)
     /// Whether block `number` can no longer be reverted: produced under PoS (only final blocks
     /// are stored), covered by a phase-B checkpoint, or buried deeper than any allowed
     /// reorganisation.
@@ -36,6 +38,7 @@ impl Chain {
         Ok(self.head()?.number >= number + MAX_REORG_DEPTH)
     }
 
+    /// Info: (20261219 - Luphia)
     /// Highest block final by stake: the head once it was produced under PoS (only final blocks
     /// are stored then), otherwise the last checkpoint certified in phase B (0 for none).
     pub fn final_height(&self) -> Result<u64> {
@@ -46,7 +49,7 @@ impl Chain {
         Ok(self.finalized()?.map(|(n, _)| n).unwrap_or(0))
     }
 
-    /// Snapshot roots this node keeps, oldest first, with their block numbers.
+    /// Info: (20261219 - Luphia) Snapshot roots this node keeps, oldest first, with their block numbers.
     pub fn snapshots(&self) -> Result<Vec<(u64, Cid)>> {
         let r = self.store.reader()?;
         let mut out = Vec::new();
@@ -60,6 +63,7 @@ impl Chain {
         Ok(out)
     }
 
+    /// Info: (20261219 - Luphia)
     /// Takes a snapshot of the head if the head is the last block of an epoch and has none yet.
     /// Its blocks go to the blockstore (served over Bitswap and the gateway); snapshots beyond
     /// [`KEEP_SNAPSHOTS`] are deleted. Returns the block number and root.
@@ -77,7 +81,7 @@ impl Chain {
         let envelope = r.envelope_root(number)?.ok_or(missing(number))?;
         let td = r.total_difficulty(number)?.unwrap_or_default();
         let started = std::time::Instant::now();
-        // Build from this read snapshot on one thread while another writes the blocks.
+        // Info: (20261219 - Luphia) Build from this read snapshot on one thread while another writes the blocks.
         let (tx, rx) = std::sync::mpsc::sync_channel::<Vec<(Cid, Vec<u8>)>>(4);
         let store = &self.store;
         let (root, blocks) = std::thread::scope(|s| -> Result<(Cid, usize)> {
@@ -121,7 +125,7 @@ impl Chain {
             Ok((root?, n?))
         })?;
         drop(r);
-        // Record it and drop the oldest ones (keeping blocks the newer snapshots share).
+        // Info: (20261219 - Luphia) Record it and drop the oldest ones (keeping blocks the newer snapshots share).
         let mut roots: Vec<Cid> = existing.iter().map(|(_, c)| *c).collect();
         roots.push(root);
         let w = self.store.writer()?;
@@ -157,6 +161,7 @@ impl Chain {
         Ok(Some((number, root)))
     }
 
+    /// Info: (20261219 - Luphia)
     /// Every CID a node must hold to start from snapshot `root` (whose block is `trusted`):
     /// fetched in stages by the caller (root, then envelope and chunks, then ancestors) and
     /// written to the blockstore before [`Chain::import_checkpoint`].
@@ -167,6 +172,7 @@ impl Chain {
             .collect()
     }
 
+    /// Info: (20261219 - Luphia)
     /// Heights before checkpoint block `number` whose headers and envelopes must be present:
     /// the `BLOCKHASH` window and the rest of the checkpoint's epoch (the next block records the
     /// epoch's index).
@@ -175,6 +181,7 @@ impl Chain {
         epoch_start.min(number.saturating_sub(BACKFILL_HEADERS)).max(1)
     }
 
+    /// Info: (20261219 - Luphia)
     /// Starts this (fresh) node from snapshot `root`, whose blocks, the checkpoint block's
     /// envelope, header and body, and the envelopes and headers back to
     /// [`Chain::backfill_from`] are already in the blockstore. The block must hash to `trusted`
@@ -205,7 +212,7 @@ impl Chain {
             .map(|t| t.recover_signer())
             .collect::<Result<_, _>>()
             .map_err(|_| corrupt("bad signature"))?;
-        // Ancestors, newest first, each checked against its child's parent hash.
+        // Info: (20261219 - Luphia) Ancestors, newest first, each checked against its child's parent hash.
         let lower = self.backfill_from(header.number);
         let mut ancestors: Vec<(Header, Cid)> = Vec::new();
         let (mut parent_env, mut parent_hash) = (block.envelope.parent, header.parent_hash);
@@ -273,6 +280,7 @@ impl Chain {
         Ok(header)
     }
 
+    /// Info: (20261219 - Luphia)
     /// Drops the bodies of every block of `epoch` (headers and envelopes stay). Returns how many
     /// blocks were pruned.
     pub fn prune_epoch(&self, epoch: u64) -> Result<u64> {
@@ -288,6 +296,7 @@ impl Chain {
         Ok(n)
     }
 
+    /// Info: (20261219 - Luphia)
     /// The IPFS blocks of `epoch`'s history this node lacks: body chunks of its blocks (their
     /// envelopes are always kept). Empty once the epoch is complete locally.
     pub fn missing_epoch_data(&self, epoch: u64) -> Result<Vec<Cid>> {

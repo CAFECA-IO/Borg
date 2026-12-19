@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! A minimal TPM 2.0 client: seal a small secret to this machine's TPM and unseal it again.
 //!
 //! The sealed object lives under a primary storage key that the TPM re-derives from its owner seed
@@ -27,7 +28,7 @@ const ALG_CFB: u16 = 0x0043;
 const ALG_NULL: u16 = 0x0010;
 const ECC_NIST_P256: u16 = 0x0003;
 
-// Object attributes (TPMA_OBJECT).
+// Info: (20261219 - Luphia) Object attributes (TPMA_OBJECT).
 const FIXED_TPM: u32 = 1 << 1;
 const FIXED_PARENT: u32 = 1 << 4;
 const SENSITIVE_DATA_ORIGIN: u32 = 1 << 5;
@@ -36,7 +37,7 @@ const NO_DA: u32 = 1 << 10;
 const RESTRICTED: u32 = 1 << 16;
 const DECRYPT: u32 = 1 << 17;
 
-/// Largest secret a sealed data object holds.
+/// Info: (20261219 - Luphia) Largest secret a sealed data object holds.
 pub const MAX_SECRET: usize = 128;
 
 enum Io {
@@ -44,14 +45,14 @@ enum Io {
     Sock(std::os::unix::net::UnixStream),
 }
 
-/// An open TPM.
+/// Info: (20261219 - Luphia) An open TPM.
 pub struct Tpm(Io);
 
 fn device() -> String {
     std::env::var("BORG_TPM").unwrap_or_else(|_| "/dev/tpmrm0".into())
 }
 
-/// Whether a TPM can be opened here (exists and this user may use it).
+/// Info: (20261219 - Luphia) Whether a TPM can be opened here (exists and this user may use it).
 pub fn available() -> bool {
     Tpm::open().is_ok()
 }
@@ -62,7 +63,7 @@ impl Cmd {
     fn new(tag: u16, cc: u32) -> Cmd {
         let mut b = Vec::with_capacity(256);
         b.extend_from_slice(&tag.to_be_bytes());
-        b.extend_from_slice(&0u32.to_be_bytes()); // size, filled in by `done`
+        b.extend_from_slice(&0u32.to_be_bytes()); // Info: (20261219 - Luphia) size, filled in by `done`
         b.extend_from_slice(&cc.to_be_bytes());
         Cmd(b)
     }
@@ -83,7 +84,7 @@ impl Cmd {
         self.0.extend_from_slice(v);
         self
     }
-    /// The password session with empty authorization, as the whole authorization area.
+    /// Info: (20261219 - Luphia) The password session with empty authorization, as the whole authorization area.
     fn pw_session(&mut self) -> &mut Self {
         self.u32(9).u32(RS_PW).u16(0).raw(&[0]).u16(0)
     }
@@ -115,14 +116,14 @@ impl Reader<'_> {
             self.take(4)?.try_into().expect("4 bytes"),
         ))
     }
-    /// A TPM2B: size and bytes.
+    /// Info: (20261219 - Luphia) A TPM2B: size and bytes.
     fn b2b(&mut self) -> Result<Vec<u8>, String> {
         let n = self.u16()? as usize;
         Ok(self.take(n)?.to_vec())
     }
 }
 
-/// The storage key template (TPMT_PUBLIC of the usual ECC P-256 SRK), as a TPM2B_PUBLIC body.
+/// Info: (20261219 - Luphia) The storage key template (TPMT_PUBLIC of the usual ECC P-256 SRK), as a TPM2B_PUBLIC body.
 fn srk_template() -> Vec<u8> {
     let mut c = Cmd(Vec::new());
     c.u16(ALG_ECC)
@@ -136,32 +137,32 @@ fn srk_template() -> Vec<u8> {
                 | RESTRICTED
                 | DECRYPT,
         )
-        .u16(0) // authPolicy
+        .u16(0) // Info: (20261219 - Luphia) authPolicy
         .u16(ALG_AES)
         .u16(128)
-        .u16(ALG_CFB) // symmetric
-        .u16(ALG_NULL) // scheme
+        .u16(ALG_CFB) // Info: (20261219 - Luphia) symmetric
+        .u16(ALG_NULL) // Info: (20261219 - Luphia) scheme
         .u16(ECC_NIST_P256)
-        .u16(ALG_NULL) // kdf
+        .u16(ALG_NULL) // Info: (20261219 - Luphia) kdf
         .u16(0)
-        .u16(0); // unique (x, y)
+        .u16(0); // Info: (20261219 - Luphia) unique (x, y)
     c.0
 }
 
-/// A sealed data object holding user-provided data.
+/// Info: (20261219 - Luphia) A sealed data object holding user-provided data.
 fn sealed_template() -> Vec<u8> {
     let mut c = Cmd(Vec::new());
     c.u16(ALG_KEYEDHASH)
         .u16(ALG_SHA256)
         .u32(FIXED_TPM | FIXED_PARENT | USER_WITH_AUTH | NO_DA)
-        .u16(0) // authPolicy
-        .u16(ALG_NULL) // keyed-hash scheme
-        .u16(0); // unique
+        .u16(0) // Info: (20261219 - Luphia) authPolicy
+        .u16(ALG_NULL) // Info: (20261219 - Luphia) keyed-hash scheme
+        .u16(0); // Info: (20261219 - Luphia) unique
     c.0
 }
 
 impl Tpm {
-    /// Opens the TPM.
+    /// Info: (20261219 - Luphia) Opens the TPM.
     pub fn open() -> Result<Tpm, String> {
         let d = device();
         let io = if let Some(p) = d.strip_prefix("unix:") {
@@ -217,10 +218,10 @@ impl Tpm {
             .pw_session()
             .u16(4)
             .u16(0)
-            .u16(0) // inSensitive: empty auth and data
+            .u16(0) // Info: (20261219 - Luphia) inSensitive: empty auth and data
             .b2b(&srk_template())
-            .u16(0) // outsideInfo
-            .u32(0); // creationPCR
+            .u16(0) // Info: (20261219 - Luphia) outsideInfo
+            .u32(0); // Info: (20261219 - Luphia) creationPCR
         let body = self.transact(&c.done(), "CreatePrimary")?;
         Reader(&body).u32()
     }
@@ -231,6 +232,7 @@ impl Tpm {
         let _ = self.transact(&c.done(), "FlushContext");
     }
 
+    /// Info: (20261219 - Luphia)
     /// Seals `secret` (at most [`MAX_SECRET`] bytes): returns the sealed object's (private,
     /// public) parts, which only this TPM can load.
     pub fn seal(&mut self, secret: &[u8]) -> Result<(Vec<u8>, Vec<u8>), String> {
@@ -262,7 +264,7 @@ impl Tpm {
         out
     }
 
-    /// Unseals what [`Tpm::seal`] returned.
+    /// Info: (20261219 - Luphia) Unseals what [`Tpm::seal`] returned.
     pub fn unseal(
         &mut self,
         private: &[u8],

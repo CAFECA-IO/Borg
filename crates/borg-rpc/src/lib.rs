@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! `borg_*` JSON-RPC（PLAN §11）。
 //!
 //! - 傳輸：本機 Unix socket（權限 0600），一行一個 JSON-RPC 2.0 請求、一行一個回應；只接受與 `droned`
@@ -42,7 +43,7 @@ pub enum Role {
     User,
 }
 
-/// 角色對照：平台地址（編譯進 Kernel 的平台公鑰；開發時由設定提供）、帳戶登錄上的主人、有效雇用的雇主、宿主。
+/// Info: (20261219 - Luphia) 角色對照：平台地址（編譯進 Kernel 的平台公鑰；開發時由設定提供）、帳戶登錄上的主人、有效雇用的雇主、宿主。
 #[derive(Clone, Debug, Default)]
 pub struct Roles {
     pub platform: Vec<String>,
@@ -96,7 +97,7 @@ pub struct Server {
     handle: Arc<Handle>,
     roles: RwLock<Roles>,
     nonces: Mutex<NonceGuard>,
-    /// ERC-1271 查詢（droned 有鏈時設定）：主人等角色是合約帳戶時以合約驗簽。
+    /// Info: (20261219 - Luphia) ERC-1271 查詢（droned 有鏈時設定）：主人等角色是合約帳戶時以合約驗簽。
     contracts: RwLock<Option<Arc<dyn ContractSignatures>>>,
 }
 
@@ -126,7 +127,7 @@ impl Server {
         }
     }
 
-    /// 讓合約帳戶（ERC-1271）的角色持有者也能簽章呼叫。
+    /// Info: (20261219 - Luphia) 讓合約帳戶（ERC-1271）的角色持有者也能簽章呼叫。
     pub fn set_contract_signatures(&self, c: Arc<dyn ContractSignatures>) {
         if let Ok(mut g) = self.contracts.write() {
             *g = Some(c);
@@ -139,7 +140,7 @@ impl Server {
         }
     }
 
-    /// 處理一行請求，回傳一行回應。
+    /// Info: (20261219 - Luphia) 處理一行請求，回傳一行回應。
     pub fn handle_line(&self, line: &str) -> String {
         let req: Request = match serde_json::from_str(line) {
             Ok(r) => r,
@@ -153,7 +154,7 @@ impl Server {
         self.dispatch_only(req, None)
     }
 
-    /// 驗證簽章與 nonce；`only` 有值時，呼叫者的角色必須在其中（對外的 HTTP 入口只收主人）。
+    /// Info: (20261219 - Luphia) 驗證簽章與 nonce；`only` 有值時，呼叫者的角色必須在其中（對外的 HTTP 入口只收主人）。
     fn dispatch_only(&self, req: Request, only: Option<&[Role]>) -> Result<Value, RpcError> {
         let auth = req
             .auth
@@ -175,7 +176,7 @@ impl Server {
         self.dispatch_as(&addr, &req.method, &req.params)
     }
 
-    /// 處理一個 HTTP 入口的請求（本文是一個簽章的 JSON-RPC 請求），只接受 `only` 裡的角色。
+    /// Info: (20261219 - Luphia) 處理一個 HTTP 入口的請求（本文是一個簽章的 JSON-RPC 請求），只接受 `only` 裡的角色。
     pub fn handle_http(&self, body: &str, only: &[Role]) -> String {
         let req: Request = match serde_json::from_str(body) {
             Ok(r) => r,
@@ -185,6 +186,7 @@ impl Server {
         respond(id, self.dispatch_only(req, Some(only)))
     }
 
+    /// Info: (20261219 - Luphia)
     /// 對外的 HTTP 入口（PLAN §11；2026-12-08 主人決定）：`POST /` 的本文是一個簽章的 JSON-RPC 請求，
     /// 回應是 JSON-RPC 回應。簽章與 nonce 的檢查和 Unix socket 相同，另外只接受 `only` 裡的角色
     /// （預設只有主人），其他人連任務是否存在都看不到。給 drone 跑在容器或雲端、主人的服務要從外面交辦
@@ -200,7 +202,7 @@ impl Server {
         let only = Arc::new(only);
         let join = thread::spawn(move || {
             for c in l.incoming().flatten() {
-                // 同時最多 32 個連線，超過直接關掉
+                // Info: (20261219 - Luphia) 同時最多 32 個連線，超過直接關掉
                 if busy.load(std::sync::atomic::Ordering::SeqCst) >= HTTP_MAX_CONNS {
                     continue;
                 }
@@ -268,7 +270,7 @@ impl Server {
         }
     }
 
-    /// 呼叫者的角色。主人角色以帳戶登錄上的現任主人為準：改派後舊主人的請求立即被拒（PLAN §10.5）。
+    /// Info: (20261219 - Luphia) 呼叫者的角色。主人角色以帳戶登錄上的現任主人為準：改派後舊主人的請求立即被拒（PLAN §10.5）。
     pub fn role_of(&self, addr: &str) -> Role {
         let chain_owner = self.handle.status().and_then(|s| s.owner);
         self.roles
@@ -283,12 +285,12 @@ impl Server {
             .unwrap_or(Role::User)
     }
 
-    /// 以已驗證的呼叫者地址執行一個方法（Unix socket 以簽章驗證；libp2p 由 Noise 驗證節點 ID）。
+    /// Info: (20261219 - Luphia) 以已驗證的呼叫者地址執行一個方法（Unix socket 以簽章驗證；libp2p 由 Noise 驗證節點 ID）。
     pub fn dispatch_as(&self, addr: &str, method: &str, p: &Value) -> Result<Value, RpcError> {
         let h = &self.handle;
         let role = self.role_of(addr);
         use Role::*;
-        // 雇主只看得到、只能操作自己交辦的任務（PLAN §7.6「指定與雇用」）
+        // Info: (20261219 - Luphia) 雇主只看得到、只能操作自己交辦的任務（PLAN §7.6「指定與雇用」）
         let mine = |task: &str| -> Result<(), RpcError> {
             if role != Employer {
                 return Ok(());
@@ -395,7 +397,7 @@ impl Server {
                     let mut evs = read_events(&h.shared.events_path, since, &types, task, limit);
                     let raw_next = evs.last().map(|e| e.seq + 1).unwrap_or(since);
                     if role == Employer {
-                        // 只留自己交辦的任務的事件
+                        // Info: (20261219 - Luphia) 只留自己交辦的任務的事件
                         let me = format!("employer:{}", addr.to_lowercase());
                         let all = read_events(
                             &h.shared.events_path,
@@ -446,7 +448,7 @@ impl Server {
         }
     }
 
-    /// 在 `path` 建立 Unix socket（0600）並開始服務。
+    /// Info: (20261219 - Luphia) 在 `path` 建立 Unix socket（0600）並開始服務。
     pub fn serve_unix(self: Arc<Self>, path: &Path) -> io::Result<JoinHandle<()>> {
         if let Some(d) = path.parent() {
             std::fs::create_dir_all(d)?;
@@ -504,7 +506,7 @@ fn http_reply(c: &mut std::net::TcpStream, status: u16, body: &str) -> io::Resul
 }
 
 impl Role {
-    /// 設定檔裡的名稱（`owner`、`employer`、`platform`、`host`、`user`）。
+    /// Info: (20261219 - Luphia) 設定檔裡的名稱（`owner`、`employer`、`platform`、`host`、`user`）。
     pub fn parse(s: &str) -> Option<Role> {
         Some(match s {
             "platform" => Role::Platform,
@@ -527,7 +529,7 @@ fn respond(id: Value, r: Result<Value, RpcError>) -> String {
     v.to_string()
 }
 
-/// 連線者是否與本程序同一個使用者（或 root）。
+/// Info: (20261219 - Luphia) 連線者是否與本程序同一個使用者（或 root）。
 #[allow(unsafe_code)]
 fn same_user(c: &UnixStream) -> bool {
     #[cfg(target_os = "linux")]
@@ -535,7 +537,7 @@ fn same_user(c: &UnixStream) -> bool {
         use std::os::fd::AsRawFd;
         let mut cred: libc::ucred = unsafe { std::mem::zeroed() };
         let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
-        // SAFETY: getsockopt 寫入本地的 ucred 結構，len 是它的大小。
+        // Info: (20261219 - Luphia) SAFETY: getsockopt 寫入本地的 ucred 結構，len 是它的大小。
         let r = unsafe {
             libc::getsockopt(
                 c.as_raw_fd(),
@@ -551,16 +553,16 @@ fn same_user(c: &UnixStream) -> bool {
     #[cfg(not(target_os = "linux"))]
     {
         let _ = c;
-        true // 其他平台依靠 socket 檔案的 0600 權限
+        true // Info: (20261219 - Luphia) 其他平台依靠 socket 檔案的 0600 權限
     }
 }
 
-/// 用戶端（`borg` CLI）。
+/// Info: (20261219 - Luphia) 用戶端（`borg` CLI）。
 pub struct Client {
     path: PathBuf,
     key: Key,
     next_id: u64,
-    /// 宣稱的地址：主人是合約帳戶（ERC-1271）時填合約地址，金鑰是合約接受的工作階段金鑰。
+    /// Info: (20261219 - Luphia) 宣稱的地址：主人是合約帳戶（ERC-1271）時填合約地址，金鑰是合約接受的工作階段金鑰。
     account: Option<String>,
 }
 
@@ -574,7 +576,7 @@ impl Client {
         }
     }
 
-    /// 以合約帳戶（ERC-1271）的身分呼叫。
+    /// Info: (20261219 - Luphia) 以合約帳戶（ERC-1271）的身分呼叫。
     pub fn acting_as(mut self, account: Option<String>) -> Client {
         self.account = account;
         self

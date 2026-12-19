@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Random beacon (CHAIN.md §4.7, C1.5): threshold BLS.
 //!
 //! The committee holds Shamir shares `s_i = f(i)` of a group key `f(0)`. For epoch `e` each member
@@ -18,16 +19,16 @@ use alloy_primitives::{B256, U256, keccak256, uint};
 use blst::min_pk::{PublicKey, SecretKey, Signature};
 use blst::{BLST_ERROR, MultiPoint};
 
-/// Domain separation of beacon signatures.
+/// Info: (20261219 - Luphia) Domain separation of beacon signatures.
 pub const DST: &[u8] = b"BORG_BEACON_BLS_SIG_BLS12381G2_XMD:SHA-256_SSWU_RO_";
 
-/// Order of the BLS12-381 scalar field.
+/// Info: (20261219 - Luphia) Order of the BLS12-381 scalar field.
 pub const R: U256 = uint!(0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001_U256);
 
-/// Largest committee.
+/// Info: (20261219 - Luphia) Largest committee.
 pub const MAX_MEMBERS: usize = 64;
 
-/// The message members sign for `epoch`.
+/// Info: (20261219 - Luphia) The message members sign for `epoch`.
 pub fn message(chain_id: u64, epoch: u64) -> Vec<u8> {
     let mut m = b"borg-beacon".to_vec();
     m.extend_from_slice(&chain_id.to_be_bytes());
@@ -35,13 +36,13 @@ pub fn message(chain_id: u64, epoch: u64) -> Vec<u8> {
     m
 }
 
-/// Signs `epoch` with a share (32-byte big-endian secret).
+/// Info: (20261219 - Luphia) Signs `epoch` with a share (32-byte big-endian secret).
 pub fn sign_share(share: &[u8; 32], chain_id: u64, epoch: u64) -> Result<[u8; 96], String> {
     let sk = SecretKey::from_bytes(share).map_err(|e| format!("share key: {e:?}"))?;
     Ok(sk.sign(&message(chain_id, epoch), DST, &[]).compress())
 }
 
-/// Checks a (share or group) signature on `epoch` against a compressed public key.
+/// Info: (20261219 - Luphia) Checks a (share or group) signature on `epoch` against a compressed public key.
 pub fn verify(pk: &[u8], sig: &[u8], chain_id: u64, epoch: u64) -> bool {
     let (Ok(pk), Ok(sig)) = (PublicKey::uncompress(pk), Signature::uncompress(sig)) else {
         return false;
@@ -53,7 +54,7 @@ fn inv(a: U256) -> U256 {
     a.pow_mod(R - U256::from(2), R)
 }
 
-/// Lagrange coefficients at 0 for member indices `xs` (1-based, distinct).
+/// Info: (20261219 - Luphia) Lagrange coefficients at 0 for member indices `xs` (1-based, distinct).
 pub fn lagrange(xs: &[u64]) -> Vec<U256> {
     xs.iter()
         .map(|&j| {
@@ -71,7 +72,7 @@ pub fn lagrange(xs: &[u64]) -> Vec<U256> {
         .collect()
 }
 
-/// Combines `t` shares `(index, signature)` into the group signature.
+/// Info: (20261219 - Luphia) Combines `t` shares `(index, signature)` into the group signature.
 pub fn combine(shares: &[(u64, [u8; 96])]) -> Result<[u8; 96], String> {
     let xs: Vec<u64> = shares.iter().map(|(i, _)| *i).collect();
     let sigs = shares
@@ -85,12 +86,12 @@ pub fn combine(shares: &[(u64, [u8; 96])]) -> Result<[u8; 96], String> {
     Ok(sigs.as_slice().mult(&scalars, 255).to_signature().compress())
 }
 
-/// The beacon value of a group signature.
+/// Info: (20261219 - Luphia) The beacon value of a group signature.
 pub fn value(group_sig: &[u8; 96]) -> B256 {
     keccak256(group_sig)
 }
 
-/// A draw in `0..n` from a beacon and a subject (`keccak256(beacon ‖ subject) mod n`).
+/// Info: (20261219 - Luphia) A draw in `0..n` from a beacon and a subject (`keccak256(beacon ‖ subject) mod n`).
 pub fn draw(beacon: B256, subject: B256, n: u64) -> u64 {
     let mut b = [0u8; 64];
     b[..32].copy_from_slice(beacon.as_slice());
@@ -98,7 +99,7 @@ pub fn draw(beacon: B256, subject: B256, n: u64) -> u64 {
     (U256::from_be_bytes(keccak256(b).0) % U256::from(n.max(1))).to::<u64>()
 }
 
-/// A dealt committee: the group public key, each member's share public key and secret share.
+/// Info: (20261219 - Luphia) A dealt committee: the group public key, each member's share public key and secret share.
 #[derive(Debug, Clone)]
 pub struct Dealt {
     pub group_key: [u8; 48],
@@ -108,7 +109,7 @@ pub struct Dealt {
 }
 
 fn scalar(seed: &[u8], i: u64) -> U256 {
-    // Two hashes give a value near-uniform modulo R.
+    // Info: (20261219 - Luphia) Two hashes give a value near-uniform modulo R.
     let mut a = seed.to_vec();
     a.extend_from_slice(&i.to_be_bytes());
     let h1 = keccak256(&a);
@@ -116,7 +117,7 @@ fn scalar(seed: &[u8], i: u64) -> U256 {
     let h2 = keccak256(&a);
     let hi = U256::from_be_bytes(h1.0) % R;
     let lo = U256::from_be_bytes(h2.0) % R;
-    // hi · 2^256 + lo (mod R), with 2^256 mod R precomputed by squaring.
+    // Info: (20261219 - Luphia) hi · 2^256 + lo (mod R), with 2^256 mod R precomputed by squaring.
     let two128: U256 = (U256::from(1u8) << 128) % R;
     let two256 = two128.mul_mod(two128, R);
     let v = hi.mul_mod(two256, R).add_mod(lo, R);
@@ -128,6 +129,7 @@ fn pk_of(s: U256) -> Result<[u8; 48], String> {
     Ok(sk.sk_to_pk().compress())
 }
 
+/// Info: (20261219 - Luphia)
 /// Deals shares of a fresh group key from `seed` (bootstrap: the platform is the dealer; on
 /// development chains the seed is public).
 pub fn deal(seed: &[u8], n: usize, t: usize) -> Result<Dealt, String> {
@@ -152,7 +154,7 @@ pub fn deal(seed: &[u8], n: usize, t: usize) -> Result<Dealt, String> {
     Ok(Dealt { group_key: pk_of(coeffs[0])?, share_keys, shares, threshold: t as u8 })
 }
 
-// ---------- protocol state ----------
+// Info: (20261219 - Luphia) ---------- protocol state ----------
 
 use crate::abi::IBorgProtocol::{self as I, IBorgProtocolCalls as Call};
 use crate::store::{Store, slot};
@@ -169,13 +171,13 @@ fn ek(st: &mut Store<'_>, e: u64, f: &str) -> Result<U256, String> {
     Ok(slot("bc.epoch", &[&v.to_be_bytes(), &e.to_be_bytes(), f.as_bytes()]))
 }
 
-/// The beacon of `e`, if produced.
+/// Info: (20261219 - Luphia) The beacon of `e`, if produced.
 pub fn of(st: &mut Store<'_>, e: u64) -> Result<Option<B256>, String> {
     let v = st.get_b256(slot("bc.value", &[&e.to_be_bytes()]))?;
     Ok((!v.is_zero()).then_some(v))
 }
 
-/// Beacon views; `None` when the call is not one.
+/// Info: (20261219 - Luphia) Beacon views; `None` when the call is not one.
 pub fn view(st: &mut Store<'_>, call: &Call) -> Result<Option<Vec<u8>>, String> {
     Ok(Some(match call {
         Call::beacon(c) => {
@@ -205,7 +207,7 @@ pub fn view(st: &mut Store<'_>, call: &Call) -> Result<Option<Vec<u8>>, String> 
     }))
 }
 
-/// Beacon writes; `None` when the call is not one.
+/// Info: (20261219 - Luphia) Beacon writes; `None` when the call is not one.
 pub fn write(
     st: &mut Store<'_>,
     me: Address,
@@ -317,7 +319,7 @@ mod tests {
         assert_eq!(a, b);
         assert_eq!(a, c);
         assert!(verify(&d.group_key, &a, 28221, 7));
-        // Two shares are not enough, and another epoch gives another beacon.
+        // Info: (20261219 - Luphia) Two shares are not enough, and another epoch gives another beacon.
         let two = combine(&[sig(0), sig(1)]).unwrap();
         assert!(!verify(&d.group_key, &two, 28221, 7));
         let other: Vec<_> =

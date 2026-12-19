@@ -18,9 +18,9 @@ fn hashes_are_deterministic_and_differ_from_monero_randomx() {
     assert_eq!(a, h.hash(&key, b"borgchain").unwrap());
     assert_ne!(a, h.hash(&key, b"borgchaim").unwrap());
     assert_ne!(a, h.hash(&key_for(&B256::repeat_byte(2)), b"borgchain").unwrap());
-    // RandomX reference vector (Monero parameters): key "test key 000", input "This is a test"
-    // hashes to 639183aae1bf4c9a35884cb46b09cad9175f04efd7684e7262a0ac1c2f0b4e3f. With the
-    // BorgChain salt the same inputs must hash differently.
+    // Info: (20261219 - Luphia) RandomX reference vector (Monero parameters): key "test key 000", input "This is a test"
+    // Info: (20261219 - Luphia) hashes to 639183aae1bf4c9a35884cb46b09cad9175f04efd7684e7262a0ac1c2f0b4e3f. With the
+    // Info: (20261219 - Luphia) BorgChain salt the same inputs must hash differently.
     let monero = "639183aae1bf4c9a35884cb46b09cad9175f04efd7684e7262a0ac1c2f0b4e3f";
     let raw_key = B256::right_padding_from(b"test key 000");
     let ours = h.hash(&raw_key, b"This is a test").unwrap();
@@ -55,16 +55,16 @@ fn asert_keeps_on_schedule_halves_and_doubles() {
     assert_eq!(next_difficulty(&p, 5, d, 12), d, "on schedule: unchanged");
     let halved = next_difficulty(&p, 5, d, 12 + 3_600);
     assert_eq!(halved, d / U256::from(2u64));
-    let quick = next_difficulty(&p, 5, d, 1); // 11 s early: slightly harder
+    let quick = next_difficulty(&p, 5, d, 1); // Info: (20261219 - Luphia) 11 s early: slightly harder
     assert!(quick > d && quick < d * U256::from(101u64) / U256::from(100u64));
-    // Consistently slow blocks (24 s instead of 12) for one half-life's worth of excess time halve it.
+    // Info: (20261219 - Luphia) Consistently slow blocks (24 s instead of 12) for one half-life's worth of excess time halve it.
     let mut x = d;
     for _ in 0..300 {
         x = next_difficulty(&p, 5, x, 24);
     }
     let ratio = x.to::<u128>() as f64 / 500_000.0;
     assert!((ratio - 1.0).abs() < 0.01, "after 300 slow blocks: {x}");
-    // never below the minimum
+    // Info: (20261219 - Luphia) never below the minimum
     assert_eq!(next_difficulty(&p, 5, U256::from(1u64), 100_000), U256::from(1u64));
 }
 
@@ -94,7 +94,7 @@ fn header_seal_verifies() {
         pow.search(&key, &seal_hash(&h), h.difficulty, 0, 1, 1_000_000, &stop).unwrap().unwrap();
     h.nonce = B64::from(nonce);
     assert!(pow.verify(&key, &h).unwrap());
-    // Deterministic inputs: the next nonce happens not to meet the target.
+    // Info: (20261219 - Luphia) Deterministic inputs: the next nonce happens not to meet the target.
     h.nonce = B64::from(nonce + 1);
     assert!(!pow.verify(&key, &h).unwrap());
     h.nonce = B64::from(nonce);

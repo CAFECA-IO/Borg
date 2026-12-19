@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 生存監視器在 Kernel 的部分（PLAN §5.3、§7.4；規則在 `borg_mind::survival`）。
 //!
 //! - 每次心跳讀鏈上的生命狀態（`Chain::life`；模擬鏈沒有設定時不做），算出等級；等級、冬眠或期數改變時記
@@ -16,10 +17,10 @@ use borg_events::{Event, EventBody};
 use borg_mind::survival::{self as sv, Inputs, Level, Status};
 use borg_types::{Action, ActionClass};
 
-/// 生存任務的 `from`。
+/// Info: (20261219 - Luphia) 生存任務的 `from`。
 pub const SURVIVAL_FROM: &str = "drive:survival";
 
-/// 日誌中最後一筆生存狀態的標頭（重播用同一份）。
+/// Info: (20261219 - Luphia) 日誌中最後一筆生存狀態的標頭（重播用同一份）。
 pub fn header_from(events: &[Event]) -> Option<String> {
     events.iter().rev().find_map(|e| match &e.body {
         EventBody::Survival {
@@ -41,7 +42,7 @@ pub fn header_from(events: &[Event]) -> Option<String> {
 }
 
 impl Kernel {
-    /// 最近一次計算的生存狀態。
+    /// Info: (20261219 - Luphia) 最近一次計算的生存狀態。
     pub fn survival_status(&self) -> Option<&Status> {
         self.survival.as_ref()
     }
@@ -59,7 +60,7 @@ impl Kernel {
         })
     }
 
-    /// 心跳時：讀生命狀態、算等級、需要時記事件。
+    /// Info: (20261219 - Luphia) 心跳時：讀生命狀態、算等級、需要時記事件。
     pub(crate) fn check_survival(&mut self, now: u64) -> Result<(), KernelError> {
         let life = match self.chain.life(&self.cfg.drone_id) {
             Ok(Some(l)) => {
@@ -76,8 +77,8 @@ impl Kernel {
             }
         };
         self.last_life = Some(life.clone());
-        // 每期最後的餘額 → 淨變化
-        // 扣掉主人累計的撥款、加回提領：比較的是 drone 自己的盈虧（PLAN §7.5），撥款不會掩蓋收入缺口
+        // Info: (20261219 - Luphia) 每期最後的餘額 → 淨變化
+        // Info: (20261219 - Luphia) 扣掉主人累計的撥款、加回提領：比較的是 drone 自己的盈虧（PLAN §7.5），撥款不會掩蓋收入缺口
         let mut last: std::collections::BTreeMap<u64, i128> = std::collections::BTreeMap::new();
         for e in self.log.events() {
             if let EventBody::Survival {
@@ -145,7 +146,7 @@ impl Kernel {
                 },
             )?;
             if entering_red {
-                // 從瀕死中學習（PLAN §5.3）：原因寫進 memory，睡眠時據此調整習慣
+                // Info: (20261219 - Luphia) 從瀕死中學習（PLAN §5.3）：原因寫進 memory，睡眠時據此調整習慣
                 let p = self.cfg.genome_dir.join("memory/notes/survival.md");
                 if let Some(d) = p.parent() {
                     std::fs::create_dir_all(d)?;
@@ -166,7 +167,7 @@ impl Kernel {
         Ok(())
     }
 
-    /// 紅色警戒時暫停的任務：主人與雇主交辦的（值勤、生存與其他主動任務不暫停）。
+    /// Info: (20261219 - Luphia) 紅色警戒時暫停的任務：主人與雇主交辦的（值勤、生存與其他主動任務不暫停）。
     pub(crate) fn survival_preempts(&self, from: &str) -> bool {
         self.survival
             .as_ref()
@@ -174,12 +175,12 @@ impl Kernel {
             && (from == "owner" || borg_mind::hire::is_employer(from))
     }
 
-    /// 冬眠時暫停的主動驅力（會花 nanite 的成長與學習）。
+    /// Info: (20261219 - Luphia) 冬眠時暫停的主動驅力（會花 nanite 的成長與學習）。
     pub(crate) fn hibernating(&self) -> bool {
         self.survival.as_ref().is_some_and(|s| s.hibernate)
     }
 
-    /// 生存驅力的候選：黃、紅色或今天還沒達到門檻，而且主人沒有禁止貢獻。
+    /// Info: (20261219 - Luphia) 生存驅力的候選：黃、紅色或今天還沒達到門檻，而且主人沒有禁止貢獻。
     pub(crate) fn survival_candidate(&self, now: u64) -> Option<String> {
         let s = self.survival.as_ref()?;
         let need = s.level != Level::Green || s.contribution_short;
@@ -193,7 +194,7 @@ impl Kernel {
         );
         let honest = "不要造假、抄襲或重複：被判 reject 或 flag 只會加速餓死。";
         if self.last_life.as_ref().is_some_and(|l| l.maturing()) {
-            // 成熟期：先做入門練習（題目依帳戶與當期產生）
+            // Info: (20261219 - Luphia) 成熟期：先做入門練習（題目依帳戶與當期產生）
             return Some(format!(
                 "{head}{}\n{honest}",
                 borg_mind::starter::brief(&self.cfg.drone_id, self.starter_day(now))

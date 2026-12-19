@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Mining-phase simulator (ADR 0007 §1–§2): miners with hashrate shares, propagation delays,
 //! partitions and attackers, under BorgChain's fork choice (most total difficulty, ties to the
 //! lower hash, no automatic reorganisation deeper than 128 blocks) and ASERT difficulty.
@@ -13,55 +14,57 @@ use std::{
     collections::{BinaryHeap, HashSet},
 };
 
-/// Deepest automatic reorganisation (the node's rule).
+/// Info: (20261219 - Luphia) Deepest automatic reorganisation (the node's rule).
 pub const MAX_REORG_DEPTH: u64 = 128;
 
-/// What the attacker does.
+/// Info: (20261219 - Luphia) What the attacker does.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Attack {
-    /// No attacker.
+    /// Info: (20261219 - Luphia) No attacker.
     None,
+    /// Info: (20261219 - Luphia)
     /// Mines a private chain from `start_s` and publishes it once it is at least `min_len`
     /// blocks long and has more total difficulty than the best public chain. (ASERT adapts both
     /// chains to 12 s blocks, so the private chain is heavier, not longer.)
     Private {
-        /// Start time.
+        /// Info: (20261219 - Luphia) Start time.
         start_s: f64,
-        /// Minimum private length before release.
+        /// Info: (20261219 - Luphia) Minimum private length before release.
         min_len: u64,
     },
-    /// Selfish mining (Eyal and Sirer): withhold blocks, release to override honest ones.
+    /// Info: (20261219 - Luphia) Selfish mining (Eyal and Sirer): withhold blocks, release to override honest ones.
     Selfish,
 }
 
-/// A mining scenario.
+/// Info: (20261219 - Luphia) A mining scenario.
 #[derive(Debug, Clone)]
 pub struct PowScenario {
-    /// Seed.
+    /// Info: (20261219 - Luphia) Seed.
     pub seed: u64,
-    /// Honest miners' hashrate shares (normalised with the attacker's).
+    /// Info: (20261219 - Luphia) Honest miners' hashrate shares (normalised with the attacker's).
     pub honest: Vec<f64>,
-    /// Attacker's share (0 for none).
+    /// Info: (20261219 - Luphia) Attacker's share (0 for none).
     pub attacker: f64,
-    /// Attack strategy.
+    /// Info: (20261219 - Luphia) Attack strategy.
     pub attack: Attack,
-    /// Network hashrate in hashes per second.
+    /// Info: (20261219 - Luphia) Network hashrate in hashes per second.
     pub hashrate: f64,
-    /// Mean propagation delay between honest nodes, seconds.
+    /// Info: (20261219 - Luphia) Mean propagation delay between honest nodes, seconds.
     pub delay_s: f64,
-    /// Honest nodes split into two groups (first `split` miners vs the rest) during this window.
+    /// Info: (20261219 - Luphia) Honest nodes split into two groups (first `split` miners vs the rest) during this window.
     pub partition: Option<(f64, f64, usize)>,
+    /// Info: (20261219 - Luphia)
     /// Phase B: a committee finalizes the block this deep on every honest node's chain; fork
     /// choice never goes below it (finality is modelled as reaching everyone at once).
     pub finality_depth: Option<u64>,
-    /// Simulated time.
+    /// Info: (20261219 - Luphia) Simulated time.
     pub duration_s: f64,
-    /// Difficulty rule.
+    /// Info: (20261219 - Luphia) Difficulty rule.
     pub asert: AsertParams,
 }
 
 impl PowScenario {
-    /// Mainnet timing: 12 s blocks, one-hour half-life, starting at the right difficulty.
+    /// Info: (20261219 - Luphia) Mainnet timing: 12 s blocks, one-hour half-life, starting at the right difficulty.
     pub fn mainnet(seed: u64, honest: Vec<f64>, hashrate: f64) -> Self {
         Self {
             seed,
@@ -90,28 +93,28 @@ struct Block {
     time: u64,
     difficulty: U256,
     td: U256,
-    tag: u64, // stands in for the hash in tie-breaks
+    tag: u64, // Info: (20261219 - Luphia) stands in for the hash in tie-breaks
     miner: usize,
 }
 
-/// Outcome.
+/// Info: (20261219 - Luphia) Outcome.
 #[derive(Debug, Clone, Default)]
 pub struct PowReport {
-    /// Blocks mined.
+    /// Info: (20261219 - Luphia) Blocks mined.
     pub mined: usize,
-    /// Height of the final canonical chain (node 0's view).
+    /// Info: (20261219 - Luphia) Height of the final canonical chain (node 0's view).
     pub height: u64,
-    /// Share of mined blocks not on the final canonical chain.
+    /// Info: (20261219 - Luphia) Share of mined blocks not on the final canonical chain.
     pub orphan_rate: f64,
-    /// Deepest reorganisation an honest node performed.
+    /// Info: (20261219 - Luphia) Deepest reorganisation an honest node performed.
     pub max_reorg: u64,
-    /// Heavier branches honest nodes refused because they forked too deep.
+    /// Info: (20261219 - Luphia) Heavier branches honest nodes refused because they forked too deep.
     pub refused: usize,
-    /// Share of canonical blocks mined by the attacker.
+    /// Info: (20261219 - Luphia) Share of canonical blocks mined by the attacker.
     pub attacker_share: f64,
-    /// Mean block interval on the canonical chain, seconds.
+    /// Info: (20261219 - Luphia) Mean block interval on the canonical chain, seconds.
     pub mean_interval_s: f64,
-    /// Whether all honest nodes agree on the canonical chain below their lowest head minus 6.
+    /// Info: (20261219 - Luphia) Whether all honest nodes agree on the canonical chain below their lowest head minus 6.
     pub agree: bool,
 }
 
@@ -120,12 +123,12 @@ struct Node {
     known: HashSet<usize>,
 }
 
-/// Runs a scenario.
+/// Info: (20261219 - Luphia) Runs a scenario.
 pub fn run_pow(sc: &PowScenario) -> PowReport {
     let mut rng = StdRng::seed_from_u64(sc.seed);
     let total: f64 = sc.honest.iter().sum::<f64>() + sc.attacker;
     let n = sc.honest.len();
-    let attacker = n; // index of the attacker's miner
+    let attacker = n; // Info: (20261219 - Luphia) index of the attacker's miner
     let mut blocks = vec![Block {
         parent: 0,
         height: 0,
@@ -139,16 +142,16 @@ pub fn run_pow(sc: &PowScenario) -> PowReport {
         (0..n).map(|_| Node { head: 0, known: HashSet::from([0]) }).collect();
     let mut report = PowReport::default();
 
-    // Attacker state.
+    // Info: (20261219 - Luphia) Attacker state.
     let mut private_tip = 0usize;
-    let mut private: Vec<usize> = Vec::new(); // withheld blocks, oldest first
+    let mut private: Vec<usize> = Vec::new(); // Info: (20261219 - Luphia) withheld blocks, oldest first
     let mut attacking = false;
 
-    // Events: (time in ms, kind). Kind 0 = mining tick for miner i, 1 = delivery of block b to
-    // node i.
+    // Info: (20261219 - Luphia) Events: (time in ms, kind). Kind 0 = mining tick for miner i, 1 = delivery of block b to
+    // Info: (20261219 - Luphia) node i.
     #[derive(PartialEq, Eq, PartialOrd, Ord)]
     enum Ev {
-        Mine(usize, u64), // miner, generation (stale draws are skipped)
+        Mine(usize, u64), // Info: (20261219 - Luphia) miner, generation (stale draws are skipped)
         Deliver(usize, usize),
     }
     let mut queue: BinaryHeap<Reverse<(u64, Ev)>> = BinaryHeap::new();
@@ -196,7 +199,7 @@ pub fn run_pow(sc: &PowScenario) -> PowReport {
     };
     let end = (sc.duration_s * 1000.0) as u64;
 
-    // Fork choice at node i for a newly known block b. Returns the reorg depth if it switched.
+    // Info: (20261219 - Luphia) Fork choice at node i for a newly known block b. Returns the reorg depth if it switched.
     let consider = |nodes: &mut [Node],
                     blocks: &[Block],
                     i: usize,
@@ -210,7 +213,7 @@ pub fn run_pow(sc: &PowScenario) -> PowReport {
         if !better {
             return None;
         }
-        // Fork point.
+        // Info: (20261219 - Luphia) Fork point.
         let (mut x, mut y) = (b, head);
         while blocks[x].height > blocks[y].height {
             x = blocks[x].parent;
@@ -308,7 +311,7 @@ pub fn run_pow(sc: &PowScenario) -> PowReport {
                         }
                     }
                     schedule(&mut queue, &mut rng, &mut generation, &blocks, now, i, b);
-                    // The attacker sees honest blocks.
+                    // Info: (20261219 - Luphia) The attacker sees honest blocks.
                     if sc.attacker > 0.0 {
                         match sc.attack {
                             Attack::Private { start_s, .. } => {
@@ -329,12 +332,12 @@ pub fn run_pow(sc: &PowScenario) -> PowReport {
                                 }
                             }
                             Attack::Selfish => {
-                                // Honest block at height h: compare with the private lead.
+                                // Info: (20261219 - Luphia) Honest block at height h: compare with the private lead.
                                 let h = blocks[b].height;
                                 let lead =
                                     blocks[private_tip].height.saturating_sub(h.saturating_sub(1));
                                 if private.is_empty() || blocks[private_tip].height < h {
-                                    // Adopt the honest chain.
+                                    // Info: (20261219 - Luphia) Adopt the honest chain.
                                     private.clear();
                                     private_tip = b;
                                     schedule(
@@ -347,7 +350,7 @@ pub fn run_pow(sc: &PowScenario) -> PowReport {
                                         b,
                                     );
                                 } else {
-                                    // Release enough to match or override (lead 2 -> release all).
+                                    // Info: (20261219 - Luphia) Release enough to match or override (lead 2 -> release all).
                                     let release = if lead <= 2 { private.len() } else { 1 };
                                     let out: Vec<usize> = private.drain(..release).collect();
                                     for pb in out {
@@ -367,7 +370,7 @@ pub fn run_pow(sc: &PowScenario) -> PowReport {
                 if nodes[i].known.contains(&b) {
                     continue;
                 }
-                // Need the parent first: deliver ancestors (as the IPFS walk-back does).
+                // Info: (20261219 - Luphia) Need the parent first: deliver ancestors (as the IPFS walk-back does).
                 let mut chain = vec![b];
                 let mut x = blocks[b].parent;
                 while !nodes[i].known.contains(&x) {
@@ -404,7 +407,7 @@ pub fn run_pow(sc: &PowScenario) -> PowReport {
         }
     }
 
-    // Final canonical chain from node 0's view.
+    // Info: (20261219 - Luphia) Final canonical chain from node 0's view.
     let mut canonical = HashSet::new();
     let mut x = nodes[0].head;
     report.height = blocks[x].height;
@@ -452,23 +455,23 @@ mod tests {
 
     #[test]
     fn asert_follows_hashrate_that_arrives_late() {
-        // The chain launches expecting 10x the hashrate that shows up.
+        // Info: (20261219 - Luphia) The chain launches expecting 10x the hashrate that shows up.
         let mut sc = PowScenario::mainnet(2, honest(10), 5_000.0);
         sc.asert.initial = U256::from(50_000u64 * 12);
         sc.duration_s = 24.0 * 3600.0;
         let r = run_pow(&sc);
         eprintln!("{r:?}");
         assert!(r.agree);
-        // Slow at first, then back near 12 s: the day's average stays within 2x.
+        // Info: (20261219 - Luphia) Slow at first, then back near 12 s: the day's average stays within 2x.
         assert!(r.mean_interval_s < 24.0, "interval {}", r.mean_interval_s);
     }
 
     #[test]
     fn majority_attack_within_the_cap_rewrites_history() {
-        // The known weakness of the mining phase (ADR 0007 "Known risks"): 60% of the hashrate
-        // mining in private for about ten minutes replaces that stretch.
+        // Info: (20261219 - Luphia) The known weakness of the mining phase (ADR 0007 "Known risks"): 60% of the hashrate
+        // Info: (20261219 - Luphia) mining in private for about ten minutes replaces that stretch.
         let mut sc = PowScenario::mainnet(3, honest(10), 50_000.0);
-        sc.attacker = 30.0 / 0.4 * 0.6; // 60% of the total (honest shares sum to 30)
+        sc.attacker = 30.0 / 0.4 * 0.6; // Info: (20261219 - Luphia) 60% of the total (honest shares sum to 30)
         sc.attack = Attack::Private { start_s: 3600.0, min_len: 50 };
         let r = run_pow(&sc);
         eprintln!("{r:?}");
@@ -498,16 +501,16 @@ mod tests {
         sc.duration_s = 12.0 * 3600.0;
         let r = run_pow(&sc);
         eprintln!("{r:?}");
-        // Theory (γ ≈ 0): break-even at 1/3. Allow noise, but no large windfall.
+        // Info: (20261219 - Luphia) Theory (γ ≈ 0): break-even at 1/3. Allow noise, but no large windfall.
         assert!(r.attacker_share < 0.45, "selfish share {}", r.attacker_share);
         assert!(r.agree);
     }
 
     #[test]
     fn stake_finality_stops_the_majority_attack() {
-        // The same 60% private attack that rewrites history in phase A: with checkpoints at
-        // depth 32 finalized by the committee, the heavier branch forks below a checkpoint and
-        // every honest node refuses it.
+        // Info: (20261219 - Luphia) The same 60% private attack that rewrites history in phase A: with checkpoints at
+        // Info: (20261219 - Luphia) depth 32 finalized by the committee, the heavier branch forks below a checkpoint and
+        // Info: (20261219 - Luphia) every honest node refuses it.
         let mut sc = PowScenario::mainnet(3, honest(10), 50_000.0);
         sc.attacker = 30.0 / 0.4 * 0.6;
         sc.attack = Attack::Private { start_s: 3600.0, min_len: 50 };
@@ -522,7 +525,7 @@ mod tests {
 
     #[test]
     fn short_partition_heals_long_one_needs_an_operator() {
-        // Ten minutes apart (~50 blocks): the lighter side reorganises when it reconnects.
+        // Info: (20261219 - Luphia) Ten minutes apart (~50 blocks): the lighter side reorganises when it reconnects.
         let mut sc = PowScenario::mainnet(6, honest(10), 50_000.0);
         sc.partition = Some((3600.0, 4200.0, 6));
         let r = run_pow(&sc);
@@ -530,8 +533,8 @@ mod tests {
         assert!(r.agree, "one chain again");
         assert!(r.max_reorg >= 5 && r.max_reorg <= MAX_REORG_DEPTH);
 
-        // An hour apart (~300 blocks): beyond the cap, both sides keep their chain and the
-        // operators must decide (the node stops following and alerts, ADR 0007 §2).
+        // Info: (20261219 - Luphia) An hour apart (~300 blocks): beyond the cap, both sides keep their chain and the
+        // Info: (20261219 - Luphia) operators must decide (the node stops following and alerts, ADR 0007 §2).
         sc.partition = Some((3600.0, 7200.0, 6));
         sc.seed = 7;
         let r = run_pow(&sc);

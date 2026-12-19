@@ -7,8 +7,8 @@ interface ILeaseSigner {
     function activeSigner(uint256 id) external view returns (address);
 }
 
-/// @title Limited wallet for agents (ADR 0013 §7): an EIP-7702 delegate.
-/// @notice An account delegates to this code (`authorization` to Sys.WALLET) and configures,
+/// @title Info: (20261219 - Luphia) Limited wallet for agents (ADR 0013 §7): an EIP-7702 delegate.
+/// @notice Info: (20261219 - Luphia) An account delegates to this code (`authorization` to Sys.WALLET) and configures,
 /// by calling itself, a lease and limits. The lease's active enclave key then acts as a session
 /// key: it may send calls to whitelisted targets, each at most `perTxLimit` in value and in all
 /// at most `dailyLimit` per UTC day, directly or as a signed meta-transaction anyone submits.
@@ -17,7 +17,7 @@ interface ILeaseSigner {
 /// limited) and can revoke at any time. Storage is namespaced so it does not collide with other
 /// code the account may delegate to later.
 contract LimitedWallet {
-    /// keccak256("borgchain.limited-wallet.v1") - 1
+    /// Info: (20261219 - Luphia) keccak256("borgchain.limited-wallet.v1") - 1
     bytes32 internal constant SLOT = 0x8811f2c9f4f7ef613c51cba6159d98e8185591ab0c35bc6371a88409420b1cae;
 
     struct Config {
@@ -54,7 +54,7 @@ contract LimitedWallet {
         }
     }
 
-    /// The account (calling itself) sets the lease whose enclave may act and its limits.
+    /// Info: (20261219 - Luphia) The account (calling itself) sets the lease whose enclave may act and its limits.
     function configure(uint256 lease, uint128 dailyLimit, uint128 perTxLimit, address[] calldata targets) external {
         if (msg.sender != address(this)) revert NotAllowed();
         Config storage c = _cfg();
@@ -72,13 +72,14 @@ contract LimitedWallet {
         emit Configured(lease, dailyLimit, perTxLimit, targets);
     }
 
-    /// The account (calling itself) stops the session key.
+    /// Info: (20261219 - Luphia) The account (calling itself) stops the session key.
     function revoke() external {
         if (msg.sender != address(this)) revert NotAllowed();
         _cfg().lease = 0;
         emit Revoked();
     }
 
+    /// Info: (20261219 - Luphia)
     /// Runs `calls`: unlimited for the account itself, within the limits for the lease's active
     /// enclave key.
     function execute(Call[] calldata calls) external payable {
@@ -86,12 +87,13 @@ contract LimitedWallet {
         _run(calls);
     }
 
-    /// Digest the enclave key signs (EIP-191) for `executeSigned`.
+    /// Info: (20261219 - Luphia) Digest the enclave key signs (EIP-191) for `executeSigned`.
     function executeDigest(Call[] calldata calls, uint64 nonce, uint256 deadline) public view returns (bytes32) {
         bytes32 h = keccak256(abi.encode(keccak256("borgchain/wallet/v1"), block.chainid, address(this), calls, nonce, deadline));
         return keccak256(abi.encodePacked("\x19Ethereum Signed Message:\n32", h));
     }
 
+    /// Info: (20261219 - Luphia)
     /// Runs `calls` signed by the lease's active enclave key; anyone may submit (the enclave
     /// needs no gas of its own).
     function executeSigned(Call[] calldata calls, uint256 deadline, bytes calldata sig) external {

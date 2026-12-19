@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! C1.5 on a real multi-validator network: four HotStuff validators run in this process over libp2p
 //! on localhost, each with the Borg sidecar. Inclusion receipts are exchanged without any manual
 //! step (every validator ends up holding the others' receipts for a Vinculum submission), and the
@@ -86,6 +87,7 @@ async fn wait<F: Fn() -> bool>(what: &str, secs: u64, f: F) {
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// Removes Vinculum submissions from its node's pool right after the sidecar signed their
 /// receipt: a validator that receipts but never includes (CHAIN.md §4.5).
 #[derive(Debug)]
@@ -186,12 +188,12 @@ async fn four_validators_exchange_receipts_and_produce_the_beacon_by_themselves(
     let (nodes, d) = network(false, &[]).await;
     let n0 = &nodes[0];
 
-    // The inclusion validators come from the genesis (`--validators 4`).
+    // Info: (20261219 - Luphia) The inclusion validators come from the genesis (`--validators 4`).
     let vs = view(&n0.chain, &I::validatorSetCall {}.abi_encode()).unwrap();
     let vs = I::validatorSetCall::abi_decode_returns(&vs).unwrap();
     assert_eq!(vs.len(), 4 * 20);
 
-    // The platform sets the beacon committee; the validators hold the shares.
+    // Info: (20261219 - Luphia) The platform sets the beacon committee; the validators hold the shares.
     let raw = platform_tx(
         &n0.chain,
         I::setBeaconCommitteeCall {
@@ -203,7 +205,7 @@ async fn four_validators_exchange_receipts_and_produce_the_beacon_by_themselves(
     );
     n0.pool.add_raw(&raw, &HeadState(&n0.chain.store().reader().unwrap())).unwrap();
 
-    // A Vinculum submission reaches one validator; the others learn it by gossip.
+    // Info: (20261219 - Luphia) A Vinculum submission reaches one validator; the others learn it by gossip.
     let commitment = keccak256(b"a unit");
     wait("committee set", 60, || {
         n0.chain.store().reader().unwrap().tx_location(&keccak256(&raw)).ok().flatten().is_some()
@@ -212,14 +214,14 @@ async fn four_validators_exchange_receipts_and_produce_the_beacon_by_themselves(
     let sub = platform_tx(&n0.chain, I::promiseCall { commitment }.abi_encode());
     let h = keccak256(&sub);
     nodes[1].pool.add_raw(&sub, &HeadState(&nodes[1].chain.store().reader().unwrap())).unwrap();
-    // Every validator ends up holding receipts from at least three validators for the same S.
+    // Info: (20261219 - Luphia) Every validator ends up holding receipts from at least three validators for the same S.
     wait("receipts exchanged", 60, || nodes.iter().all(|n| n.side.receipts(&h) >= 3)).await;
     wait("submission included", 60, || {
         n0.chain.store().reader().unwrap().tx_location(&h).ok().flatten().is_some()
     })
     .await;
 
-    // The beacon of an epoch after the committee was set is produced by the validators' own shares.
+    // Info: (20261219 - Luphia) The beacon of an epoch after the committee was set is produced by the validators' own shares.
     let epoch = |c: &Chain| {
         I::epochCall::abi_decode_returns(&view(c, &I::epochCall {}.abi_encode()).unwrap())
             .unwrap()
@@ -245,12 +247,13 @@ async fn four_validators_exchange_receipts_and_produce_the_beacon_by_themselves(
     .unwrap();
     assert_ne!(b.value, B256::ZERO, "beacon of epoch {target}");
     assert!(b.shares >= 3);
-    // No validator was faulted: the submission was included in time.
+    // Info: (20261219 - Luphia) No validator was faulted: the submission was included in time.
     for v in vs.chunks(20) {
         assert_eq!(faults(&n0.chain, v), 0);
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// Every validator signs receipts for a submission and then drops it from its pool (never includes
 /// it). Past the window their sidecars report the omission by themselves, and the protocol records
 /// a fault against the producers that receipted and had room.
@@ -274,7 +277,7 @@ async fn validators_that_receipt_but_omit_are_reported_by_their_peers_sidecars()
     );
     let faulted = vs.chunks(20).filter(|v| faults(&n0.chain, v) > 0).count();
     eprintln!("faulted validators: {faulted}/4");
-    // A fault is recorded once per omission and validator.
+    // Info: (20261219 - Luphia) A fault is recorded once per omission and validator.
     tokio::time::sleep(Duration::from_secs(5)).await;
     assert!(vs.chunks(20).all(|v| faults(&n0.chain, v) <= 1));
 }

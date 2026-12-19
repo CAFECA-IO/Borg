@@ -1,10 +1,11 @@
 # Borg 對 Boltchain 的修改
 
-所有修改都標註 `Borg patch`，沒有安裝協定掛鉤時（上游的 `boltchain` 執行檔）行為完全不變。規格見
-`../docs/design/CHAIN-C0.md` §4。完整差異：`patches/borg.diff`（可對上游 `patch -p1` 重新套用）。
+協定修改都標註 `Borg patch`，沒有安裝協定掛鉤時（上游的 `boltchain` 執行檔）行為完全不變。規格見
+`../docs/design/CHAIN-C0.md` §4。協定補丁：`patches/borg.diff`（可對上游 `patch -p1` 重新套用）。
 
 | 檔案 | 修改 | 原因 |
 |---|---|---|
+| 上游程式、合約、腳本與設定的註解（2026-12-19） | 依 `../docs/DESIGN-LANGUAGE.md` §3.3 補上類型、日期與作者，保留 CLI 說明與工具指令 | 同步上游時另行套用註解格式，避免把純排版變更混入協定補丁 |
 | `crates/exec/src/hooks.rs`（新檔） | `ProtocolHooks` 介面、`install()`、`StateAccess`、precompile provider `BoltPrecompiles`、唯讀狀態 `ReadOnly`；`TxInfo.nonce`、`begin_block` 的 `BlockInfo`（出塊者、gas 上限、base fee） | 協定模組的唯一掛載點；Vinculum 收錄保證要知道每個區塊的出塊者與空間、每個 nonce 用在哪裡（C1.5） |
 | `crates/exec/src/lib.rs` | `pub mod hooks`；`transact()` 使用 `BoltPrecompiles` | 所有 EVM 都看得到協定 precompile |
 | `crates/exec/src/block.rs` | 三個 EVM 建構點使用 `BoltPrecompiles`；`add()` 在 EVM 前呼叫 `validate_tx`、之後呼叫 `after_tx`，免費交易的 gas price 與 base fee 為 0；新增 `TxRejection::Protocol`、`protocol_begin_block()`（帶 `BlockInfo`）、區塊狀態的 `StateAccess` 實作；`TxInfo` 帶 nonce | 交易進入 EVM 前的帳戶規則、免費系統交易、交易冪等鍵 |

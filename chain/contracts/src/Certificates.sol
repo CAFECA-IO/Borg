@@ -9,8 +9,8 @@ interface ISwarmDeals {
     function extendDeal(uint256 id, uint64 epochs) external payable;
 }
 
-/// @title Certificates
-/// @notice Evidence certificates (ADR 0016): a set of files is fixed on chain by the hashes of its
+/// @title Info: (20261219 - Luphia) Certificates
+/// @notice Info: (20261219 - Luphia) Evidence certificates (ADR 0016): a set of files is fixed on chain by the hashes of its
 /// files, under a short code people can look up in the explorer. The fee pays a SwarmStorage deal
 /// (ADR 0014) that keeps the certificate's manifest and, for a public certificate, the files
 /// themselves. Not a system contract: an ordinary contract with no owner, no admin and no way to
@@ -26,17 +26,17 @@ contract Certificates {
 
     struct Certificate {
         address issuer;
-        uint64 issuedAt; // unix seconds
+        uint64 issuedAt; // Info: (20261219 - Luphia) unix seconds
         uint64 blockNumber;
         uint32 files;
-        bool publicFiles; // the files themselves are kept and can be downloaded
-        bytes32 root; // Merkle root of the file leaves
-        uint256 deal; // SwarmStorage deal id
-        bytes manifest; // CID of the manifest (listed in the deal)
+        bool publicFiles; // Info: (20261219 - Luphia) the files themselves are kept and can be downloaded
+        bytes32 root; // Info: (20261219 - Luphia) Merkle root of the file leaves
+        uint256 deal; // Info: (20261219 - Luphia) SwarmStorage deal id
+        bytes manifest; // Info: (20261219 - Luphia) CID of the manifest (listed in the deal)
     }
 
     mapping(bytes10 => Certificate) internal _certs;
-    /// keccak256(deal index root CID) => certificate code
+    /// Info: (20261219 - Luphia) keccak256(deal index root CID) => certificate code
     mapping(bytes32 => bytes10) public codeOfDeal;
     uint256 public count;
 
@@ -59,6 +59,7 @@ contract Certificates {
     error DealRootUsed();
     error UnknownCode();
 
+    /// Info: (20261219 - Luphia)
     /// The code a certificate gets: the first 10 bytes of keccak256(root, issuer, salt), shown as
     /// 16 Crockford base-32 characters. The issuer picks `salt`, so the code is known before paying.
     function codeOf(bytes32 root, address issuer, bytes32 salt) public pure returns (bytes10) {
@@ -69,7 +70,7 @@ contract Certificates {
         return keccak256(abi.encode(bytes1(0x00), keccak256(abi.encode(k, s, size))));
     }
 
-    /// Merkle root of the files (see the contract notes).
+    /// Info: (20261219 - Luphia) Merkle root of the files (see the contract notes).
     function rootOf(bytes32[] calldata k, bytes32[] calldata s, uint64[] calldata sizes) public pure returns (bytes32) {
         uint256 n = k.length;
         if (n == 0 || n > MAX_FILES || s.length != n || sizes.length != n) revert BadFiles();
@@ -88,6 +89,7 @@ contract Certificates {
         return layer[0];
     }
 
+    /// Info: (20261219 - Luphia)
     /// Issues a certificate for the files and pays the storage deal with the value sent. The deal
     /// is owned by this contract, so nobody can cancel it.
     function issue(
@@ -125,7 +127,7 @@ contract Certificates {
         emit Issued(code, msg.sender, root, deal, publicFiles, k, s, sizes, manifest, dealRoot);
     }
 
-    /// Anyone can pay to keep a certificate's storage deal longer.
+    /// Info: (20261219 - Luphia) Anyone can pay to keep a certificate's storage deal longer.
     function extend(bytes10 code, uint64 epochs) external payable {
         Certificate storage c = _certs[code];
         if (c.issuer == address(0)) revert UnknownCode();
@@ -137,6 +139,6 @@ contract Certificates {
         return _certs[code];
     }
 
-    /// Refunds of closed deals (unused escrow) come back here.
+    /// Info: (20261219 - Luphia) Refunds of closed deals (unused escrow) come back here.
     receive() external payable {}
 }

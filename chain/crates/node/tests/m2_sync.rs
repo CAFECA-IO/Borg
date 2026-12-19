@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! M2 acceptance: one producer and five followers on localhost. Followers receive blocks only
 //! through IPFS (gossipsub announcements + Bitswap). Three followers are not even connected to the
 //! producer; they learn about blocks from other followers and fetch the data from whoever has it.
@@ -137,7 +138,7 @@ async fn five_followers_sync_only_over_ipfs() {
     let pid = pnet.peer_id();
     let paddr = addr_of(&pnet).await;
 
-    // f1, f2 dial the producer; f3–f5 only know f1.
+    // Info: (20261219 - Luphia) f1, f2 dial the producer; f3–f5 only know f1.
     let f1 = follower(pid, vec![paddr.clone()]).await;
     let f2 = follower(pid, vec![paddr.clone()]).await;
     let f1addr = addr_of(&f1.net).await;
@@ -145,7 +146,7 @@ async fn five_followers_sync_only_over_ipfs() {
     let f4 = follower(pid, vec![f1addr.clone()]).await;
     let f5 = follower(pid, vec![f1addr.clone()]).await;
     let all = [&f1, &f2, &f3, &f4, &f5];
-    // Let connections and gossipsub meshes form.
+    // Info: (20261219 - Luphia) Let connections and gossipsub meshes form.
     tokio::time::sleep(Duration::from_secs(3)).await;
 
     let key: PrivateKeySigner = DEV_KEY.parse().unwrap();
@@ -153,10 +154,10 @@ async fn five_followers_sync_only_over_ipfs() {
     let mut sizes = Vec::new();
     for i in 1..=24u64 {
         let batch = match i % 4 {
-            0 => txs(&key, &mut nonce, 60, 3_000, false), // ~190 KB body: fetched over bitswap
-            1 => txs(&key, &mut nonce, 5, 100, false),    // small: inlined in the announcement
-            2 => txs(&key, &mut nonce, 14, 100_000, true), // ~1.4 MB body: two chunks
-            _ => vec![],                                  // empty block
+            0 => txs(&key, &mut nonce, 60, 3_000, false), // Info: (20261219 - Luphia) ~190 KB body: fetched over bitswap
+            1 => txs(&key, &mut nonce, 5, 100, false), // Info: (20261219 - Luphia) small: inlined in the announcement
+            2 => txs(&key, &mut nonce, 14, 100_000, true), // Info: (20261219 - Luphia) ~1.4 MB body: two chunks
+            _ => vec![],                                   // Info: (20261219 - Luphia) empty block
         };
         let producer2 = producer.clone();
         let built = tokio::task::spawn_blocking(move || {
@@ -171,7 +172,7 @@ async fn five_followers_sync_only_over_ipfs() {
         wait_all(&all, i, 15).await;
     }
 
-    // Every follower has exactly the producer's chain and blockstore roots.
+    // Info: (20261219 - Luphia) Every follower has exactly the producer's chain and blockstore roots.
     let head = producer.head().unwrap();
     let proot = producer.store().reader().unwrap().envelope_root(head.number).unwrap();
     for f in all {
@@ -179,7 +180,7 @@ async fn five_followers_sync_only_over_ipfs() {
         assert_eq!(f.chain.store().reader().unwrap().envelope_root(head.number).unwrap(), proot);
     }
 
-    // Latency from announcement to having all data in hand.
+    // Info: (20261219 - Luphia) Latency from announcement to having all data in hand.
     for (i, f) in all.iter().enumerate() {
         let v = f.fetch_ms.lock().clone();
         println!("f{} ({}): {:?}", i + 1, if i < 2 { "direct" } else { "via f1" }, v);
@@ -196,7 +197,7 @@ async fn five_followers_sync_only_over_ipfs() {
     );
     assert!(p95 < 1000, "p95 {p95} ms exceeds the 1 s target");
 
-    // A late joiner that only knows f5 backfills by walking parent envelopes.
+    // Info: (20261219 - Luphia) A late joiner that only knows f5 backfills by walking parent envelopes.
     let late = follower(pid, vec![addr_of(&f5.net).await]).await;
     tokio::time::sleep(Duration::from_secs(3)).await;
     let producer2 = producer.clone();

@@ -1,8 +1,8 @@
 #!/bin/sh
-# 把這台機器的測試網金鑰改成 keystore，密碼封存在本機 TPM（PLAN §11.5）。
-#   migrate-keys.sh                 建立 keys/password.seal 與各 keystore（明文檔保留）
-#   migrate-keys.sh --remove-plain  節點以 keystore 正常運作後，刪除明文金鑰檔
-# 需要 borg 使用者能讀寫 /dev/tpmrm0（tss 群組）。
+# Info: (20261219 - Luphia) 把這台機器的測試網金鑰改成 keystore，密碼封存在本機 TPM（PLAN §11.5）。
+# Info: (20261219 - Luphia)   migrate-keys.sh                 建立 keys/password.seal 與各 keystore（明文檔保留）
+# Info: (20261219 - Luphia)   migrate-keys.sh --remove-plain  節點以 keystore 正常運作後，刪除明文金鑰檔
+# Info: (20261219 - Luphia) 需要 borg 使用者能讀寫 /dev/tpmrm0（tss 群組）。
 set -e
 cd ~/borgnet
 B=bin/borg-chain

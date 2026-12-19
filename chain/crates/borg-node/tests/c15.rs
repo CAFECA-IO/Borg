@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Chain C1.5 acceptance, protocol side (CHAIN.md §4.5, §6): Vinculum repositories, refs, commit
 //! metadata, genome binding, two-phase commits and object blocks. The git side
 //! (`git-remote-borg`, cloning and rebirth) is tested in the body's `borg-vinculum`.
@@ -66,6 +67,7 @@ fn drone(n: &Net) -> alloy_signer_local::PrivateKeySigner {
     d
 }
 
+/// Info: (20261219 - Luphia)
 /// Public repository: owner and maintainers move refs with compare-and-swap; commits get metadata;
 /// a private repository registers only its manifest.
 #[test]
@@ -94,16 +96,16 @@ fn repositories_refs_and_commit_metadata() {
     assert!(meta.blockNumber > 0);
     assert_eq!(n.call(I::repoCall { id }).manifest, m1);
 
-    // A stale `expected` (someone pushed in between) is refused.
+    // Info: (20261219 - Luphia) A stale `expected` (someone pushed in between) is refused.
     assert!(
         !set_refs(&n, &h, id, B256::ZERO, oid(0x12), &[("refs/heads/main", oid(2))], &[], false)
             .unwrap()
     );
     assert_eq!(n.call(I::repoRefCall { id, name: "refs/heads/main".into() }), oid(1));
-    // Invalid ref names are refused.
+    // Info: (20261219 - Luphia) Invalid ref names are refused.
     assert!(!set_refs(&n, &h, id, m1, oid(0x12), &[("HEAD", oid(2))], &[], false).unwrap());
 
-    // Strangers cannot push; maintainers can.
+    // Info: (20261219 - Luphia) Strangers cannot push; maintainers can.
     let other = fresh();
     let p = platform();
     assert!(n.exec(&p, other.address(), nanite(10), vec![], false).unwrap());
@@ -134,7 +136,7 @@ fn repositories_refs_and_commit_metadata() {
         "first push keeps the metadata"
     );
 
-    // Private: only the manifest (the hash of the encrypted refs).
+    // Info: (20261219 - Luphia) Private: only the manifest (the hash of the encrypted refs).
     assert!(create(&n, &h, "notes", true, false).unwrap());
     let pid = repo_id(h.address(), "notes");
     assert!(
@@ -145,7 +147,7 @@ fn repositories_refs_and_commit_metadata() {
     assert!(set_refs(&n, &h, pid, B256::ZERO, oid(0x21), &[], &[], false).unwrap());
     assert_eq!(n.call(I::repoCall { id: pid }).manifest, oid(0x21));
 
-    // Errata (M3): the owner or a maintainer withdraws a published commit, once, with a reason.
+    // Info: (20261219 - Luphia) Errata (M3): the owner or a maintainer withdraws a published commit, once, with a reason.
     let retract =
         |k: &alloy_signer_local::PrivateKeySigner, repo: B256, commit: B256, why: &str| {
             n.proto(k, I::retractCall { repo, commit, reason: why.into() }, false).unwrap()
@@ -164,6 +166,7 @@ fn repositories_refs_and_commit_metadata() {
     assert_eq!(r.reason, "computes VAT on the wrong base");
 }
 
+/// Info: (20261219 - Luphia)
 /// A genome repository starts from a registered seed; its first commit is bound to one account, so
 /// another account registering the same history is refused.
 #[test]
@@ -187,13 +190,13 @@ fn genome_history_belongs_to_one_account() {
         )
     };
     let a = drone(&n);
-    // Only seeds the platform registered start a genome.
+    // Info: (20261219 - Luphia) Only seeds the platform registered start a genome.
     assert!(!genome(&a, root, seed_tree).unwrap());
     assert!(!n.proto(&a, I::addSeedCall { tree: seed_tree }, true).unwrap_or(false));
     assert!(n.proto(&platform(), I::addSeedCall { tree: seed_tree }, false).unwrap());
     assert!(n.call(I::isSeedCall { tree: seed_tree }));
 
-    // Free system transaction: the new drone has no nanite.
+    // Info: (20261219 - Luphia) Free system transaction: the new drone has no nanite.
     assert_eq!(n.balance(a.address()), U256::ZERO);
     assert!(genome(&a, root, seed_tree).unwrap());
     let r = n.call(I::rootOwnerCall { root });
@@ -202,7 +205,7 @@ fn genome_history_belongs_to_one_account() {
     let b = drone(&n);
     assert!(!genome(&b, root, seed_tree).unwrap(), "another account registers the same history");
     assert!(genome(&b, oid(0xa2), seed_tree).unwrap());
-    // One genome per drone; humans have none; genomes are private.
+    // Info: (20261219 - Luphia) One genome per drone; humans have none; genomes are private.
     assert!(!genome(&a, oid(0xa3), seed_tree).unwrap());
     assert!(
         !n.proto(
@@ -219,17 +222,18 @@ fn genome_history_belongs_to_one_account() {
         )
         .unwrap()
     );
-    // Private: the drone pushes encrypted manifests, free.
+    // Info: (20261219 - Luphia) Private: the drone pushes encrypted manifests, free.
     let id = repo_id(a.address(), "genome");
     assert!(set_refs(&n, &a, id, B256::ZERO, oid(0x31), &[], &[], true).unwrap());
     assert!(set_refs(&n, &a, id, oid(0x31), oid(0x32), &[], &[], true).unwrap());
-    // Genomes have no maintainers.
+    // Info: (20261219 - Luphia) Genomes have no maintainers.
     assert!(
         !n.proto(&a, I::setMaintainerCall { repo: id, who: b.address(), allowed: true }, true)
             .unwrap_or(false)
     );
 }
 
+/// Info: (20261219 - Luphia)
 /// Two-phase commits: the unit belongs to the earliest promise, so a watcher who copies revealed
 /// work cannot take it, even by claiming first.
 #[test]
@@ -245,7 +249,7 @@ fn front_running_a_revealed_unit_is_refused() {
         assert!(create(&n, k, "dataset", false, true).unwrap());
     }
 
-    // The honest contributor promises keccak256(unit ‖ self): nothing about the unit is visible.
+    // Info: (20261219 - Luphia) The honest contributor promises keccak256(unit ‖ self): nothing about the unit is visible.
     assert!(
         n.proto(&honest, I::promiseCall { commitment: commitment(unit, honest.address()) }, true)
             .unwrap()
@@ -256,7 +260,7 @@ fn front_running_a_revealed_unit_is_refused() {
         "a promise is made once"
     );
 
-    // Reveal: push the commit. A claim needs the commit in the repository, pushed by the claimant.
+    // Info: (20261219 - Luphia) Reveal: push the commit. A claim needs the commit in the repository, pushed by the claimant.
     assert!(
         set_refs(
             &n,
@@ -270,7 +274,7 @@ fn front_running_a_revealed_unit_is_refused() {
         )
         .unwrap()
     );
-    // The watcher copies the unit into its own commit, promises and claims first.
+    // Info: (20261219 - Luphia) The watcher copies the unit into its own commit, promises and claims first.
     assert!(
         set_refs(
             &n,
@@ -288,16 +292,16 @@ fn front_running_a_revealed_unit_is_refused() {
         n.proto(&watcher, I::promiseCall { commitment: commitment(unit, watcher.address()) }, true)
             .unwrap()
     );
-    // A claim in the promise's own block would let a watcher promise and claim at once: refused.
+    // Info: (20261219 - Luphia) A claim in the promise's own block would let a watcher promise and claim at once: refused.
     assert!(!n.proto(&honest, I::claimCall { repo: id_w, unit, commit: oid(0x52) }, true).unwrap());
     assert!(n.proto(&watcher, I::claimCall { repo: id_w, unit, commit: oid(0x52) }, true).unwrap());
     assert_eq!(n.call(I::unitClaimCall { unit }).contributor, watcher.address());
 
-    // The honest claim wins with the earlier promise …
+    // Info: (20261219 - Luphia) The honest claim wins with the earlier promise …
     assert!(n.proto(&honest, I::claimCall { repo: id_h, unit, commit: oid(0x51) }, true).unwrap());
     let c = n.call(I::unitClaimCall { unit });
     assert_eq!((c.contributor, c.repo, c.commit), (honest.address(), id_h, oid(0x51)));
-    // … and the watcher's later attempts are refused.
+    // Info: (20261219 - Luphia) … and the watcher's later attempts are refused.
     let e = n
         .rpc(
             "eth_call",
@@ -305,7 +309,7 @@ fn front_running_a_revealed_unit_is_refused() {
         )
         .unwrap_err();
     assert!(e.contains("earlier promise"), "{e}");
-    // Claiming without a promise, or someone else's commit, is refused.
+    // Info: (20261219 - Luphia) Claiming without a promise, or someone else's commit, is refused.
     let other = keccak256(b"another unit");
     assert!(
         !n.proto(&honest, I::claimCall { repo: id_h, unit: other, commit: oid(0x51) }, true)
@@ -326,6 +330,7 @@ fn front_running_a_revealed_unit_is_refused() {
     );
 }
 
+/// Info: (20261219 - Luphia)
 /// Objects are IPFS blocks checked against their CID; a git SHA-256 object id is the block's
 /// sha2-256 digest.
 #[test]
@@ -354,6 +359,7 @@ fn object_blocks_round_trip() {
     let _ = Address::ZERO;
 }
 
+/// Info: (20261219 - Luphia)
 /// The random beacon is produced from any 3 of 4 committee shares (one member offline), every
 /// 3-subset gives the same value, invalid or early shares are refused, and draws use the beacon of
 /// two epochs earlier.
@@ -398,12 +404,12 @@ fn beacon_survives_an_offline_member() {
             false,
         )
     };
-    // A future epoch's share would reveal its beacon early.
+    // Info: (20261219 - Luphia) A future epoch's share would reveal its beacon early.
     assert!(!submit(0, e + 1, share(0, e + 1)).unwrap());
-    // A share signed by another member, or for another epoch, is refused.
+    // Info: (20261219 - Luphia) A share signed by another member, or for another epoch, is refused.
     assert!(!submit(0, e, share(1, e)).unwrap());
     assert!(!submit(0, e, share(0, e - 1)).unwrap());
-    // Member 3 is offline: 1, 2 and 4 produce the beacon.
+    // Info: (20261219 - Luphia) Member 3 is offline: 1, 2 and 4 produce the beacon.
     assert!(submit(0, e, share(0, e)).unwrap());
     assert!(submit(1, e, share(1, e)).unwrap());
     assert!(!submit(1, e, share(1, e)).unwrap(), "a share counts once");
@@ -417,7 +423,7 @@ fn beacon_survives_an_offline_member() {
     assert_eq!(b.value, expected, "every 3-subset gives the same beacon");
     assert!(!submit(2, e, share(2, e)).unwrap(), "the beacon is final once produced");
 
-    // Draws for epoch e + 2 use beacon(e); without it they are refused.
+    // Info: (20261219 - Luphia) Draws for epoch e + 2 use beacon(e); without it they are refused.
     let subject = keccak256(b"jury for case 7");
     while n.epoch() < e + 2 {
         n.block();
@@ -428,6 +434,7 @@ fn beacon_survives_an_offline_member() {
     assert!(err.contains("no beacon"), "{err}");
 }
 
+/// Info: (20261219 - Luphia)
 /// Inclusion guarantee: with receipts from at least a third of 4 validators, a Vinculum submission
 /// still missing after the window is reported; only validators that signed a receipt and then
 /// produced a block with room are faulted.
@@ -449,7 +456,7 @@ fn validators_that_receipted_but_omitted_a_submission_are_faulted() {
     let d = drone(&n);
     assert!(create(&n, &d, "dataset", false, true).unwrap());
     let repo = repo_id(d.address(), "dataset");
-    // The drone's submission reaches the validators but never a block.
+    // Info: (20261219 - Luphia) The drone's submission reaches the validators but never a block.
     let call = I::setRefsCall {
         repo,
         expected: B256::ZERO,
@@ -484,8 +491,8 @@ fn validators_that_receipted_but_omitted_a_submission_are_faulted() {
             false,
         )
     };
-    // Validator 0 signed a receipt and produces blocks; 1 signed but produces none; 2 and 3
-    // produce blocks without having signed.
+    // Info: (20261219 - Luphia) Validator 0 signed a receipt and produces blocks; 1 signed but produces none; 2 and 3
+    // Info: (20261219 - Luphia) produce blocks without having signed.
     n.block_by(vals[0].address());
     n.block_by(vals[2].address());
     assert!(!report(&receipts, &raw, seen).unwrap(), "the window is still open");
@@ -493,17 +500,17 @@ fn validators_that_receipted_but_omitted_a_submission_are_faulted() {
     n.block_by(vals[3].address());
     n.block_by(vals[2].address());
     n.block_by(vals[3].address());
-    // One receipt (a quarter) is not enough.
+    // Info: (20261219 - Luphia) One receipt (a quarter) is not enough.
     assert!(!report(&receipts[..65], &raw, seen).unwrap());
     assert!(report(&receipts, &raw, seen).unwrap());
     let faults: Vec<u64> =
         vals.iter().map(|v| n.call(I::faultsCall { validator: v.address() })).collect();
     assert_eq!(faults, vec![1, 0, 0, 0]);
-    // The same omission counts once.
+    // Info: (20261219 - Luphia) The same omission counts once.
     assert!(report(&receipts, &raw, seen).unwrap());
     assert_eq!(n.call(I::faultsCall { validator: vals[0].address() }), 1);
 
-    // Exempt once the nonce is taken by another (included) transaction.
+    // Info: (20261219 - Luphia) Exempt once the nonce is taken by another (included) transaction.
     assert!(n.proto(&d, I::promiseCall { commitment: oid(0x99) }, true).unwrap());
     let seen2 = n.head();
     let r2: Vec<u8> = [0, 1]
@@ -520,7 +527,7 @@ fn validators_that_receipted_but_omitted_a_submission_are_faulted() {
         )
         .unwrap_err();
     assert!(e.contains("nonce"), "{e}");
-    // Non-Vinculum transactions have no guarantee; receipts must come from validators.
+    // Info: (20261219 - Luphia) Non-Vinculum transactions have no guarantee; receipts must come from validators.
     let plain = n.sign(&human(), d.address(), U256::from(1), vec![], false).encoded_2718();
     let rp: Vec<u8> = [0, 1]
         .iter()
@@ -532,6 +539,7 @@ fn validators_that_receipted_but_omitted_a_submission_are_faulted() {
     assert!(!report(&[receipts.clone(), stranger].concat(), &raw, seen).unwrap());
 }
 
+/// Info: (20261219 - Luphia)
 /// Genome key escrow: holders are the platform and two beacon-drawn validators; only the drone
 /// escrows its own genome key; only its controller requests recovery; holders release only after
 /// the delay, and only their own share.
@@ -544,7 +552,7 @@ fn genome_key_escrow_and_delayed_recovery() {
     let n = Net::new(args);
     n.block();
     let p = platform();
-    // Beacon for epoch 1.
+    // Info: (20261219 - Luphia) Beacon for epoch 1.
     let d = beacon::deal(b"escrow committee", 4, 3).unwrap();
     assert!(
         n.proto(
@@ -571,7 +579,7 @@ fn genome_key_escrow_and_delayed_recovery() {
             .unwrap()
         );
     }
-    // Holder keys: the platform's, then four validators'.
+    // Info: (20261219 - Luphia) Holder keys: the platform's, then four validators'.
     let holders: Vec<PrivateKeySigner> = (0..5).map(|_| fresh()).collect();
     let fund =
         |k: &PrivateKeySigner| assert!(n.exec(&p, k.address(), nanite(5), vec![], false).unwrap());
@@ -581,7 +589,7 @@ fn genome_key_escrow_and_delayed_recovery() {
     let keys: Vec<u8> = holders.iter().flat_map(compressed).collect();
     assert!(n.proto(&p, I::setEscrowKeysCall { keys: keys.into() }, false).unwrap());
 
-    // A drone with a genome repository.
+    // Info: (20261219 - Luphia) A drone with a genome repository.
     let owner = fresh();
     fund(&owner);
     let dr = fresh();
@@ -624,7 +632,7 @@ fn genome_key_escrow_and_delayed_recovery() {
     );
     assert_eq!(n.call(I::escrowShareCall { repo, index: 1 }).to_vec(), vec![1u8; 8]);
 
-    // Recovery: the controller asks; holders release after the delay, each only its own share.
+    // Info: (20261219 - Luphia) Recovery: the controller asks; holders release after the delay, each only its own share.
     let new_key = compressed(&fresh());
     assert!(
         !n.proto(
@@ -667,6 +675,7 @@ fn genome_key_escrow_and_delayed_recovery() {
     assert_eq!(n.call(I::releasedShareCall { repo, index: 1 }).to_vec(), vec![9u8; 8]);
 }
 
+/// Info: (20261219 - Luphia)
 /// Receipt exchange between validators: each signs when a submission reaches its pool and
 /// co-signs others' receipts for transactions it held; after the window any validator's book
 /// produces the report, which faults the receipt signer that produced blocks without it.
@@ -709,17 +718,17 @@ fn validators_exchange_receipts_and_report_an_omission() {
         )
         .encoded_2718();
     let hash = keccak256(&raw);
-    // Not a Vinculum submission: no receipt.
+    // Info: (20261219 - Luphia) Not a Vinculum submission: no receipt.
     let plain = n.sign(&human(), d.address(), U256::from(1), vec![], false).encoded_2718();
     assert!(books[0].on_tx(&plain, n.head()).unwrap().is_none());
 
-    // Validators 0 and 1 hold the submission (it never reaches a block); 2 and 3 only hear of it.
+    // Info: (20261219 - Luphia) Validators 0 and 1 hold the submission (it never reaches a block); 2 and 3 only hear of it.
     let head = n.head();
     let mut wire: Vec<Message> = Vec::new();
     for i in [0, 1] {
         wire.extend(books[i].on_tx(&raw, head).unwrap());
     }
-    // Gossip until quiet.
+    // Info: (20261219 - Luphia) Gossip until quiet.
     while let Some(m) = wire.pop() {
         let bytes = m.encode();
         for b in books.iter_mut() {
@@ -728,7 +737,7 @@ fn validators_exchange_receipts_and_report_an_omission() {
             }
         }
     }
-    // A forged receipt is refused.
+    // Info: (20261219 - Luphia) A forged receipt is refused.
     let forged = Message {
         seen: head,
         sig: borg_protocol::inclusion::sign_receipt(
@@ -748,7 +757,7 @@ fn validators_exchange_receipts_and_report_an_omission() {
     for _ in 0..3 {
         n.block_by(vals[0].address());
     }
-    // Validator 3 never held the transaction, yet its book has the receipts and reports.
+    // Info: (20261219 - Luphia) Validator 3 never held the transaction, yet its book has the receipts and reports.
     let reports = books[3].on_block(n.head(), included);
     assert_eq!(reports.len(), 1);
     assert!(books[3].on_block(n.head(), included).is_empty(), "reported once");
@@ -759,6 +768,7 @@ fn validators_exchange_receipts_and_report_an_omission() {
     assert_eq!(faults, vec![1, 0, 0, 0]);
 }
 
+/// Info: (20261219 - Luphia)
 /// Escrow holders release by themselves: the validators' sidecars read the recovery request from
 /// the logs, wait out the delay, open the share sealed for them and send it sealed for the
 /// requester's key. Two released shares reach the requester; nobody else can read them.
@@ -798,7 +808,7 @@ fn escrow_holders_release_their_shares_by_themselves() {
             .unwrap()
         );
     }
-    // Holder secrets: the platform's slot first, then four validators.
+    // Info: (20261219 - Luphia) Holder secrets: the platform's slot first, then four validators.
     let secrets: Vec<[u8; 32]> =
         (0..5u8).map(|i| keccak256([b"holder".as_slice(), &[i]].concat()).0).collect();
     let keys: Vec<u8> = secrets.iter().flat_map(|s| ecies::public_key(s).unwrap()).collect();
@@ -846,7 +856,7 @@ fn escrow_holders_release_their_shares_by_themselves() {
         n.proto(&dr, I::escrowKeyCall { repo, epoch: e, shares: sealed.into() }, true).unwrap()
     );
 
-    // Sidecars for the holders (the platform's slot too).
+    // Info: (20261219 - Luphia) Sidecars for the holders (the platform's slot too).
     let sides: Vec<Sidecar> =
         secrets.iter().map(|s| Sidecar::new(*s, n.chain_id, None).unwrap()).collect();
     let tick = |n: &Net| {
@@ -872,7 +882,7 @@ fn escrow_holders_release_their_shares_by_themselves() {
         )
         .unwrap()
     );
-    // Before the delay nothing is released.
+    // Info: (20261219 - Luphia) Before the delay nothing is released.
     tick(&n);
     assert!(n.call(I::releasedShareCall { repo, index: 1 }).is_empty());
     for _ in 0..5 {

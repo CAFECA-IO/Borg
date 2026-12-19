@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! ADR 0013 from the command line, on a dev PoS chain (7 genesis validators on 3 nodes) whose
 //! genesis trusts the simulated attestation PKI:
 //!
@@ -195,7 +196,7 @@ impl Runtime {
         let _ = self.child.wait();
     }
 
-    /// The enclave key the runtime holds for `lease` (it never leaves a real enclave).
+    /// Info: (20261219 - Luphia) The enclave key the runtime holds for `lease` (it never leaves a real enclave).
     fn key(&self, lease: u64) -> PrivateKeySigner {
         let st: serde_json::Value =
             serde_json::from_slice(&std::fs::read(self.state.join("runtime.json")).unwrap())
@@ -260,7 +261,7 @@ async fn agents_lease_attested_enclaves() {
             net.clone(),
             StorageConfig {
                 keys: keys.clone(),
-                // Dev chains trust the simulated TPM vendor.
+                // Info: (20261219 - Luphia) Dev chains trust the simulated TPM vendor.
                 tpm_roots: borgchain::attest::tpm_roots(None, true).unwrap(),
                 ..Default::default()
             },
@@ -323,7 +324,7 @@ async fn agents_lease_attested_enclaves() {
         let w_renter = wallet_file(tmp.path(), "renter", &renter);
         let r = rpc1.as_str();
 
-        // Collateral and the image.
+        // Info: (20261219 - Luphia) Collateral and the image.
         let out = cli(&["collateral", "update", "--simulated", "--wallet", &w_admin, "--rpc", r]);
         assert!(out.contains("document(s) submitted"), "{out}");
         eprintln!("{out}");
@@ -371,7 +372,7 @@ async fn agents_lease_attested_enclaves() {
         ]);
         assert!(cli(&["image", "list", "--rpc", r]).contains("TPM (T2)"));
 
-        // A TDX operator: its gas comes from a small transfer; its runtime submits via the relay.
+        // Info: (20261219 - Luphia) A TDX operator: its gas comes from a small transfer; its runtime submits via the relay.
         borgchain::wallet::send_tx(
             r,
             &admin,
@@ -398,7 +399,7 @@ async fn agents_lease_attested_enclaves() {
         cli(&["enclave", "bond", "--wallet", &w_op1, "deposit", "64", "--rpc", r]);
         assert!(cli(&["lease", "offers", "--rpc", r]).contains("machine 1: TDX (T1)"));
 
-        // The lease: escrow, activation through the relay, local verification, a secret.
+        // Info: (20261219 - Luphia) The lease: escrow, activation through the relay, local verification, a secret.
         let agent = B256::repeat_byte(0xa9).to_string();
         let out = cli(&[
             "lease",
@@ -440,7 +441,7 @@ async fn agents_lease_attested_enclaves() {
             cli(&["lease", "deliver", "1", "--file", &secret.display().to_string(), "--rpc", r]);
         assert!(out.contains("secret delivered"), "{out}");
 
-        // Checkpoints arrive through the relay.
+        // Info: (20261219 - Luphia) Checkpoints arrive through the relay.
         let version = |c: &Chain, id: u64| {
             view(c, LEASES, IEnclaveLease::leaseCall { id: U256::from(id) }).version
         };
@@ -448,7 +449,7 @@ async fn agents_lease_attested_enclaves() {
         let snapshot = std::fs::read(a_state.join("runtime.json")).unwrap();
         wait("more checkpoints", 60, || version(&chain, 1) >= 4);
 
-        // Restarting from an old state cannot go back: its checkpoints are refused.
+        // Info: (20261219 - Luphia) Restarting from an old state cannot go back: its checkpoints are refused.
         let before = version(&chain, 1);
         rt_a.stop();
         std::fs::write(a_state.join("runtime.json"), &snapshot).unwrap();
@@ -459,7 +460,7 @@ async fn agents_lease_attested_enclaves() {
         rt_a.stop();
         let after_stop = version(&chain, 1);
 
-        // The operator leaves; the renter moves the lease to another machine.
+        // Info: (20261219 - Luphia) The operator leaves; the renter moves the lease to another machine.
         let b_state = tmp.path().join("runtime-b");
         let rt_b = Runtime::start("tdx", "machine-b", r, &rpc0, &b_state);
         assert!(
@@ -502,7 +503,7 @@ async fn agents_lease_attested_enclaves() {
             cli(&["lease", "verify", "1", "--simulated", "--rpc", r]).contains("safe to deliver")
         );
 
-        // Equivocation: two states for one version, both signed by machine 2's enclave key.
+        // Info: (20261219 - Luphia) Equivocation: two states for one version, both signed by machine 2's enclave key.
         let key_b = rt_b.key(1);
         let v = version(&chain, 1) + 50;
         let signed = |root: B256| {
@@ -547,7 +548,7 @@ async fn agents_lease_attested_enclaves() {
         assert_eq!(view(&chain, LEASES, IEnclaveLease::leaseCall { id: U256::from(1) }).state, 4);
         drop(rt_b);
 
-        // A T2 machine: the verifier panel appraises its evidence and challenges its TPM.
+        // Info: (20261219 - Luphia) A T2 machine: the verifier panel appraises its evidence and challenges its TPM.
         let c_state = tmp.path().join("runtime-c");
         let rt_c = Runtime::start("tpm", "t2-machine", r, &rpc0, &c_state);
         let out = cli(&[
@@ -604,7 +605,7 @@ async fn agents_lease_attested_enclaves() {
         );
         wait("T2 checkpoints", 60, || version(&chain, 2) >= 1);
 
-        // The renter's account delegates to the limited wallet; the enclave key spends in it.
+        // Info: (20261219 - Luphia) The renter's account delegates to the limited wallet; the enclave key spends in it.
         let shop = Address::repeat_byte(0x5b);
         cli(&[
             "lease",
@@ -660,7 +661,7 @@ async fn agents_lease_attested_enclaves() {
             let ok =
                 borgchain::wallet::send_tx(r, &admin, renter.address(), U256::ZERO, data.into())
                     .is_ok();
-            // Let this node catch up with the node the transaction went to.
+            // Info: (20261219 - Luphia) Let this node catch up with the node the transaction went to.
             std::thread::sleep(Duration::from_secs(2));
             ok
         };

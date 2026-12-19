@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 身體接上開發鏈（CHAIN-C0 §8 的最後兩項）：`droned init --chain devnet` 在鏈上建立並啟動 drone、讀指令；
 //! 開發鏈的 Locutus 免費模式下，drone 經 `LocutusRegistry` 找到 Locutus 並完成任務；交易冪等鍵重送只執行一次。
 //!
@@ -32,7 +33,7 @@ fn free_port() -> u16 {
         .port()
 }
 
-/// OpenAI 相容的假 Locutus：還沒寫過就寫 hello.txt，寫過就回報完成。
+/// Info: (20261219 - Luphia) OpenAI 相容的假 Locutus：還沒寫過就寫 hello.txt，寫過就回報完成。
 fn fake_locutus() -> (String, Arc<AtomicUsize>) {
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/v1", l.local_addr().unwrap());
@@ -55,7 +56,7 @@ fn fake_locutus() -> (String, Arc<AtomicUsize>) {
             let mut body = vec![0; len];
             let _ = r.read_exact(&mut body);
             n2.fetch_add(1, Ordering::SeqCst);
-            // 依對話內容回覆，不依呼叫順序：drone 也會為自己的議程、財務反思呼叫模型。
+            // Info: (20261219 - Luphia) 依對話內容回覆，不依呼叫順序：drone 也會為自己的議程、財務反思呼叫模型。
             let content = if !String::from_utf8_lossy(&body).contains("hi from the chain") {
                 r#"{"action":"write","path":"hello.txt","content":"hi from the chain"}"#
             } else {
@@ -82,7 +83,7 @@ fn drone_lives_on_the_devnet() {
         eprintln!("BORG_CHAIN_BIN not set; skipping");
         return;
     };
-    // 測試的工作目錄是 crates/borg-bin；相對路徑以倉庫根目錄為準。
+    // Info: (20261219 - Luphia) 測試的工作目錄是 crates/borg-bin；相對路徑以倉庫根目錄為準。
     let bin = {
         let p = PathBuf::from(&bin);
         if p.is_absolute() {
@@ -143,7 +144,7 @@ fn drone_lives_on_the_devnet() {
         }
     };
 
-    // A Locutus registers on chain (dev free mode).
+    // Info: (20261219 - Luphia) A Locutus registers on chain (dev free mode).
     let (loc_url, served) = fake_locutus();
     let op_key = key_from_hex(&"07".repeat(32)).unwrap();
     let op = RpcChain::connect(&url, op_key).unwrap();
@@ -179,11 +180,11 @@ fn drone_lives_on_the_devnet() {
     )
     .unwrap();
 
-    // droned init --chain devnet: platform directive, register (free), fund, activate.
+    // Info: (20261219 - Luphia) droned init --chain devnet: platform directive, register (free), fund, activate.
     let root = dir.join("borg");
     std::fs::create_dir_all(&root).unwrap();
     let drone_hex = "11".repeat(32);
-    // The owner's key, used by the `borg` CLI to sign requests.
+    // Info: (20261219 - Luphia) The owner's key, used by the `borg` CLI to sign requests.
     let owner_key = borg_rpc::auth::Key::generate().unwrap();
     std::fs::write(borg_bin::key_path(&root), owner_key.to_hex()).unwrap();
     let owner_addr = owner_key.address().to_lowercase();
@@ -220,7 +221,7 @@ fn drone_lives_on_the_devnet() {
         .unwrap()
         .unwrap();
     assert!(d.text.contains("[meta]"));
-    // Re-running init is idempotent.
+    // Info: (20261219 - Luphia) Re-running init is idempotent.
     init(&InitOptions {
         root: root.clone(),
         drone_id: "ignored".into(),
@@ -235,7 +236,7 @@ fn drone_lives_on_the_devnet() {
     .unwrap();
     assert_eq!(drone.account(&cfg.drone_id).unwrap().balance, 100 * NANITE);
 
-    // Idempotency: an anchor resent with the same key executes once.
+    // Info: (20261219 - Luphia) Idempotency: an anchor resent with the same key executes once.
     let mut dc = RpcChain::connect(&url, key_from_hex(&drone_hex).unwrap()).unwrap();
     let anchor = |dc: &mut RpcChain, events| {
         dc.submit(
@@ -260,7 +261,7 @@ fn drone_lives_on_the_devnet() {
         dc.account(&cfg.drone_id).unwrap().last_anchor.unwrap().1,
         12
     );
-    // Spending below the floor is refused before the EVM.
+    // Info: (20261219 - Luphia) Spending below the floor is refused before the EVM.
     let e = dc
         .submit(
             Tx {
@@ -276,7 +277,7 @@ fn drone_lives_on_the_devnet() {
         .unwrap_err();
     assert!(e.to_string().contains("transfer floor"), "{e}");
 
-    // droned run: the drone thinks through the registered Locutus and completes a task.
+    // Info: (20261219 - Luphia) droned run: the drone thinks through the registered Locutus and completes a task.
     cfg.p2p.listen.clear();
     cfg.heartbeat_s = 1;
     std::fs::write(&cfg_path, toml::to_string_pretty(&cfg).unwrap()).unwrap();

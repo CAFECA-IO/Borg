@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Transaction pool with BorgChain admission rules.
 //!
 //! Admission: EIP-155 replay protection with the chain's id, no blob transactions, gas limit
@@ -25,35 +26,35 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// EIP-7825 per-transaction gas cap.
+/// Info: (20261219 - Luphia) EIP-7825 per-transaction gas cap.
 pub const TX_GAS_LIMIT_CAP: u64 = 1 << 24;
 
-/// Largest accepted encoded transaction.
+/// Info: (20261219 - Luphia) Largest accepted encoded transaction.
 pub const MAX_TX_BYTES: usize = 128 * 1024;
 
-/// Pool limits and chain rules.
+/// Info: (20261219 - Luphia) Pool limits and chain rules.
 #[derive(Debug, Clone)]
 pub struct PoolConfig {
-    /// Chain id transactions must be signed for.
+    /// Info: (20261219 - Luphia) Chain id transactions must be signed for.
     pub chain_id: u64,
-    /// Block gas limit.
+    /// Info: (20261219 - Luphia) Block gas limit.
     pub block_gas_limit: u64,
-    /// Minimum base fee (fee cap floor).
+    /// Info: (20261219 - Luphia) Minimum base fee (fee cap floor).
     pub min_base_fee: u64,
-    /// Maximum number of transactions.
+    /// Info: (20261219 - Luphia) Maximum number of transactions.
     pub max_txs: usize,
-    /// Maximum total encoded size.
+    /// Info: (20261219 - Luphia) Maximum total encoded size.
     pub max_bytes: usize,
-    /// Maximum transactions per sender.
+    /// Info: (20261219 - Luphia) Maximum transactions per sender.
     pub max_per_sender: usize,
-    /// Required tip increase to replace a transaction, in percent.
+    /// Info: (20261219 - Luphia) Required tip increase to replace a transaction, in percent.
     pub price_bump_pct: u128,
-    /// Transactions not included within this time are dropped.
+    /// Info: (20261219 - Luphia) Transactions not included within this time are dropped.
     pub max_age: Duration,
 }
 
 impl PoolConfig {
-    /// Defaults from the development plan.
+    /// Info: (20261219 - Luphia) Defaults from the development plan.
     pub fn new(chain_id: u64, block_gas_limit: u64, min_base_fee: u64) -> Self {
         Self {
             chain_id,
@@ -68,76 +69,77 @@ impl PoolConfig {
     }
 }
 
-/// Why a transaction was not admitted.
+/// Info: (20261219 - Luphia) Why a transaction was not admitted.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum AddError {
-    /// Not a valid EIP-2718 transaction.
+    /// Info: (20261219 - Luphia) Not a valid EIP-2718 transaction.
     #[error("invalid transaction encoding")]
     Decode,
-    /// Transaction is larger than [`MAX_TX_BYTES`].
+    /// Info: (20261219 - Luphia) Transaction is larger than [`MAX_TX_BYTES`].
     #[error("transaction too large")]
     TooLarge,
-    /// Signature does not recover.
+    /// Info: (20261219 - Luphia) Signature does not recover.
     #[error("invalid signature")]
     Signature,
-    /// Blob transactions are not supported.
+    /// Info: (20261219 - Luphia) Blob transactions are not supported.
     #[error("blob transactions are not supported on BorgChain")]
     Blob,
-    /// Missing EIP-155 replay protection.
+    /// Info: (20261219 - Luphia) Missing EIP-155 replay protection.
     #[error("transaction must be replay-protected (EIP-155)")]
     Unprotected,
-    /// Wrong chain id.
+    /// Info: (20261219 - Luphia) Wrong chain id.
     #[error("wrong chain id {0}")]
     ChainId(u64),
-    /// Gas limit exceeds the per-tx cap or block gas limit, or is below intrinsic 21000.
+    /// Info: (20261219 - Luphia) Gas limit exceeds the per-tx cap or block gas limit, or is below intrinsic 21000.
     #[error("gas limit {0} out of range")]
     GasLimit(u64),
+    /// Info: (20261219 - Luphia)
     /// Gas limit below what the transaction must pay before executing: intrinsic gas (calldata,
     /// access list, authorizations, contract creation) or the EIP-7623 calldata floor.
     #[error("intrinsic gas too low: needs at least {0}")]
     IntrinsicGas(u64),
-    /// Fee cap below the minimum base fee, or tip above fee cap.
+    /// Info: (20261219 - Luphia) Fee cap below the minimum base fee, or tip above fee cap.
     #[error("fee too low")]
     FeeTooLow,
-    /// Nonce already used.
+    /// Info: (20261219 - Luphia) Nonce already used.
     #[error("nonce too low: next nonce is {0}")]
     NonceTooLow(u64),
-    /// Nonce too far ahead.
+    /// Info: (20261219 - Luphia) Nonce too far ahead.
     #[error("nonce too high")]
     NonceTooHigh,
-    /// Balance does not cover gas * fee cap + value.
+    /// Info: (20261219 - Luphia) Balance does not cover gas * fee cap + value.
     #[error("insufficient funds for gas * price + value")]
     InsufficientFunds,
-    /// Same nonce already pooled with a similar tip.
+    /// Info: (20261219 - Luphia) Same nonce already pooled with a similar tip.
     #[error("replacement transaction underpriced")]
     Underpriced,
-    /// Exact transaction already pooled.
+    /// Info: (20261219 - Luphia) Exact transaction already pooled.
     #[error("already known")]
     AlreadyKnown,
-    /// Pool at capacity.
+    /// Info: (20261219 - Luphia) Pool at capacity.
     #[error("transaction pool is full")]
     PoolFull,
-    /// Rejected by the installed protocol's pre-EVM rules (Borg patch).
+    /// Info: (20261219 - Luphia) Rejected by the installed protocol's pre-EVM rules (Borg patch).
     #[error("protocol: {0}")]
     Protocol(String),
 }
 
-/// A transaction in the pool.
+/// Info: (20261219 - Luphia) A transaction in the pool.
 #[derive(Debug, Clone)]
 pub struct PooledTx {
-    /// The transaction.
+    /// Info: (20261219 - Luphia) The transaction.
     pub tx: TxEnvelope,
-    /// The account it acts for (the recovered signer, or the account of a rotated key).
+    /// Info: (20261219 - Luphia) The account it acts for (the recovered signer, or the account of a rotated key).
     pub sender: Address,
-    /// Recovered signer (Borg patch: differs from `sender` after a key rotation).
+    /// Info: (20261219 - Luphia) Recovered signer (Borg patch: differs from `sender` after a key rotation).
     pub signer: Address,
-    /// Hash.
+    /// Info: (20261219 - Luphia) Hash.
     pub hash: B256,
-    /// Encoded size.
+    /// Info: (20261219 - Luphia) Encoded size.
     pub size: usize,
-    /// When the pool admitted it.
+    /// Info: (20261219 - Luphia) When the pool admitted it.
     pub admitted: Instant,
-    /// Runs without a gas price under the protocol's system-transaction quota (Borg patch).
+    /// Info: (20261219 - Luphia) Runs without a gas price under the protocol's system-transaction quota (Borg patch).
     pub free: bool,
 }
 
@@ -159,11 +161,12 @@ impl PooledTx {
     }
 }
 
-/// Account state the pool validates against.
+/// Info: (20261219 - Luphia) Account state the pool validates against.
 pub trait AccountState {
-    /// (nonce, balance) of `addr` at the head.
+    /// Info: (20261219 - Luphia) (nonce, balance) of `addr` at the head.
     fn nonce_balance(&self, addr: &Address) -> (u64, U256);
 
+    /// Info: (20261219 - Luphia)
     /// Borg patch: the installed protocol's pre-EVM rules. `Ok(true)` admits a zero-fee
     /// transaction under the system-transaction quota; an error rejects the transaction.
     fn protocol_check(
@@ -175,7 +178,7 @@ pub trait AccountState {
         Ok(false)
     }
 
-    /// Borg patch: the account a transaction signed by `signer` acts for (key rotation).
+    /// Info: (20261219 - Luphia) Borg patch: the account a transaction signed by `signer` acts for (key rotation).
     fn resolve_sender(&self, signer: &Address) -> Address {
         *signer
     }
@@ -188,16 +191,17 @@ struct Inner {
     bytes: usize,
 }
 
-/// The transaction pool.
+/// Info: (20261219 - Luphia) The transaction pool.
 pub struct TxPool {
     cfg: PoolConfig,
     inner: Mutex<Inner>,
+    /// Info: (20261219 - Luphia)
     /// Called with the raw bytes of every transaction admitted locally (RPC, forwarding), so the
     /// node can gossip it. Not called for transactions that arrived by gossip.
     on_admit: Mutex<Option<AdmitHook>>,
 }
 
-/// See [`TxPool::on_admit`].
+/// Info: (20261219 - Luphia) See [`TxPool::on_admit`].
 pub type AdmitHook = Box<dyn Fn(&[u8]) + Send + Sync>;
 
 impl std::fmt::Debug for TxPool {
@@ -207,23 +211,24 @@ impl std::fmt::Debug for TxPool {
 }
 
 impl TxPool {
-    /// Empty pool.
+    /// Info: (20261219 - Luphia) Empty pool.
     pub fn new(cfg: PoolConfig) -> Self {
         Self { cfg, inner: Mutex::new(Inner::default()), on_admit: Mutex::new(None) }
     }
 
-    /// Registers the hook called for every locally admitted transaction (see the field docs).
+    /// Info: (20261219 - Luphia) Registers the hook called for every locally admitted transaction (see the field docs).
     pub fn on_admit(&self, hook: AdmitHook) {
         *self.on_admit.lock() = Some(hook);
     }
 
+    /// Info: (20261219 - Luphia)
     /// Admits a raw transaction received from a peer by gossip (the hook is not called: gossip
     /// already relays it).
     pub fn add_gossiped(&self, raw: &[u8], state: &impl AccountState) -> Result<B256, AddError> {
         self.add_raw_inner(raw, state)
     }
 
-    /// Decodes and admits a raw EIP-2718 transaction, then passes it to the admit hook.
+    /// Info: (20261219 - Luphia) Decodes and admits a raw EIP-2718 transaction, then passes it to the admit hook.
     pub fn add_raw(&self, raw: &[u8], state: &impl AccountState) -> Result<B256, AddError> {
         let h = self.add_raw_inner(raw, state)?;
         if let Some(hook) = self.on_admit.lock().as_ref() {
@@ -244,7 +249,7 @@ impl TxPool {
         self.add(tx, state)
     }
 
-    /// Admits a transaction.
+    /// Info: (20261219 - Luphia) Admits a transaction.
     pub fn add(&self, tx: TxEnvelope, state: &impl AccountState) -> Result<B256, AddError> {
         let c = &self.cfg;
         if tx.is_eip4844() {
@@ -319,22 +324,23 @@ impl TxPool {
         Ok(hash)
     }
 
+    /// Info: (20261219 - Luphia)
     /// Executable transactions ordered for block building: per sender in nonce order starting
     /// at the account nonce, across senders by effective tip at `base_fee`.
     pub fn best(&self, base_fee: u64, state: &impl AccountState) -> Vec<(TxEnvelope, Address)> {
         let inner = self.inner.lock();
-        // Per sender: the executable run of consecutive nonces.
+        // Info: (20261219 - Luphia) Per sender: the executable run of consecutive nonces.
         let mut runs: Vec<Vec<Arc<PooledTx>>> = Vec::new();
         for (sender, nonces) in &inner.by_sender {
             let start = state.nonce_balance(sender).0;
             let mut run = Vec::new();
             for (expected, (n, h)) in (start..).zip(nonces.range(start..)) {
                 if *n != expected {
-                    break; // nonce gap
+                    break; // Info: (20261219 - Luphia) nonce gap
                 }
                 let p = &inner.by_hash[h];
                 if p.tip(base_fee).is_none() {
-                    break; // fee cap below base fee: this and later nonces must wait
+                    break; // Info: (20261219 - Luphia) fee cap below base fee: this and later nonces must wait
                 }
                 run.push(p.clone());
             }
@@ -342,7 +348,7 @@ impl TxPool {
                 runs.push(run);
             }
         }
-        // Merge runs by tip of their next transaction.
+        // Info: (20261219 - Luphia) Merge runs by tip of their next transaction.
         let mut heap: BinaryHeap<(u128, Reverse<usize>, usize)> = BinaryHeap::new();
         for (i, run) in runs.iter().enumerate() {
             heap.push((run[0].tip(base_fee).unwrap_or(0), Reverse(i), 0));
@@ -358,6 +364,7 @@ impl TxPool {
         out
     }
 
+    /// Info: (20261219 - Luphia)
     /// Drops transactions that are now included, expired, or no longer affordable (see the
     /// module docs).
     pub fn on_new_block(&self, state: &impl AccountState) {
@@ -373,7 +380,7 @@ impl TxPool {
             for (n, h) in &inner.by_sender[&s] {
                 let p = &inner.by_hash[h];
                 let expired = now.saturating_duration_since(p.admitted) > self.cfg.max_age;
-                // the next one to execute: it can only run if the balance still covers it
+                // Info: (20261219 - Luphia) the next one to execute: it can only run if the balance still covers it
                 let unaffordable = *n == nonce && p.max_cost() > balance;
                 if *n < nonce || expired || unaffordable {
                     drop.push(*h);
@@ -385,7 +392,7 @@ impl TxPool {
         }
     }
 
-    /// Removes transactions by hash (e.g. ones a block builder found invalid).
+    /// Info: (20261219 - Luphia) Removes transactions by hash (e.g. ones a block builder found invalid).
     pub fn remove(&self, hashes: &[B256]) {
         let mut inner = self.inner.lock();
         for h in hashes {
@@ -393,7 +400,7 @@ impl TxPool {
         }
     }
 
-    /// Next nonce for `sender` counting pooled transactions ("pending" block tag).
+    /// Info: (20261219 - Luphia) Next nonce for `sender` counting pooled transactions ("pending" block tag).
     pub fn pending_nonce(&self, sender: &Address, account_nonce: u64) -> u64 {
         let inner = self.inner.lock();
         let mut next = account_nonce;
@@ -405,17 +412,17 @@ impl TxPool {
         next
     }
 
-    /// A pooled transaction by hash.
+    /// Info: (20261219 - Luphia) A pooled transaction by hash.
     pub fn get(&self, hash: &B256) -> Option<Arc<PooledTx>> {
         self.inner.lock().by_hash.get(hash).cloned()
     }
 
-    /// Number of pooled transactions.
+    /// Info: (20261219 - Luphia) Number of pooled transactions.
     pub fn len(&self) -> usize {
         self.inner.lock().by_hash.len()
     }
 
-    /// Whether the pool is empty.
+    /// Info: (20261219 - Luphia) Whether the pool is empty.
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
@@ -438,6 +445,7 @@ impl Inner {
 #[cfg(test)]
 mod tests;
 
+/// Info: (20261219 - Luphia)
 /// Gas a transaction must provide before any execution under the chain's rules (Osaka): the
 /// intrinsic cost or the EIP-7623 calldata floor, whichever is higher. Execution rejects a
 /// transaction below it, so the pool must too (otherwise it would be accepted and silently

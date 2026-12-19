@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 送出 `state/outbox/` 的訓練資料單元（PLAN §9.6.2；CHAIN.md §4.2；M5 第 2 步）。
 //!
 //! 每個單元：
@@ -22,14 +23,14 @@ use std::path::{Path, PathBuf};
 
 pub const DATASET_REPO: &str = "dataset";
 
-/// 一個單元的送出結果。
+/// Info: (20261219 - Luphia) 一個單元的送出結果。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
     Sent {
         unit: String,
         commit: String,
     },
-    /// 鏈上指定的 Locutus 與前沿檢查問過的不同：要重做前沿檢查。
+    /// Info: (20261219 - Luphia) 鏈上指定的 Locutus 與前沿檢查問過的不同：要重做前沿檢查。
     Recheck {
         unit: String,
     },
@@ -46,19 +47,19 @@ fn w32(hex_id: &str) -> Result<[u8; 32], String> {
         .ok_or_else(|| format!("{hex_id}: not a 32-byte hex id"))
 }
 
-/// `keccak256(unit ‖ contributor)`（與協定的 `vinculum::commitment` 相同）。
+/// Info: (20261219 - Luphia) `keccak256(unit ‖ contributor)`（與協定的 `vinculum::commitment` 相同）。
 pub fn commitment(unit: &[u8; 32], me: &[u8; 20]) -> [u8; 32] {
     let mut b = unit.to_vec();
     b.extend_from_slice(me);
     borg_chain::eth::keccak(&b)
 }
 
-/// 模板鍵（16 個十六進位字元）在鏈上的 32 位元組形式。
+/// Info: (20261219 - Luphia) 模板鍵（16 個十六進位字元）在鏈上的 32 位元組形式。
 pub fn template_word(t: &str) -> [u8; 32] {
     borg_types::sha256(t.as_bytes()).0
 }
 
-/// 前沿檢查紀錄的雜湊（標頭中 `frontier` 的 TOML）。
+/// Info: (20261219 - Luphia) 前沿檢查紀錄的雜湊（標頭中 `frontier` 的 TOML）。
 pub fn record_hash(u: &Unit) -> [u8; 32] {
     #[derive(serde::Serialize)]
     struct R<'a> {
@@ -87,6 +88,7 @@ fn move_to(path: &Path, sub: &str) -> Result<(), String> {
     std::fs::rename(path, dir.join(path.file_name().unwrap_or_default())).map_err(|e| e.to_string())
 }
 
+/// Info: (20261219 - Luphia)
 /// 把一個檔案寫進自己的公開資料集倉庫 `borg://<自己>/dataset`（沒有就建立）並推送；回傳 HEAD。
 /// 單元放 `units/`，陪審的結論放 `attests/`。
 pub fn publish(
@@ -108,7 +110,7 @@ pub fn publish(
     )
 }
 
-/// 寫進自己的公開倉庫 `borg://<自己>/<名稱>`（本機在 `state/<名稱>`）並推送；回傳 HEAD。
+/// Info: (20261219 - Luphia) 寫進自己的公開倉庫 `borg://<自己>/<名稱>`（本機在 `state/<名稱>`）並推送；回傳 HEAD。
 pub fn publish_to(
     root: &Path,
     chain_url: &str,
@@ -156,6 +158,7 @@ pub fn publish_to(
     Ok(head.trim().to_owned())
 }
 
+/// Info: (20261219 - Luphia)
 /// 取回別人的公開倉庫 `borg://<owner>/<名稱>`（本機在 `state/peer-repos/<owner>/<名稱>`）；回傳本機目錄與遠端
 /// main 的 commit（倉庫是空的時 None）。
 pub fn fetch_public(
@@ -191,7 +194,7 @@ pub fn fetch_public(
     Ok((dir, head))
 }
 
-/// 送出 outbox 裡的所有單元。
+/// Info: (20261219 - Luphia) 送出 outbox 裡的所有單元。
 pub fn submit(root: &Path, chain_url: &str, key_hex: &str) -> Result<Vec<Outcome>, String> {
     let outbox = root.join("state").join("outbox");
     let mut files: Vec<PathBuf> = std::fs::read_dir(&outbox)
@@ -227,7 +230,7 @@ fn submit_one(root: &Path, chain_url: &str, key_hex: &str, f: &Path) -> Result<O
     let me = chain.address();
     let vin = Vinculum::new(chain);
     let c = commitment(&unit, &me);
-    // 1. 承諾
+    // Info: (20261219 - Luphia) 1. 承諾
     let state = f.with_extension("state");
     if !state.exists() {
         let h = vin.chain.height();
@@ -236,7 +239,7 @@ fn submit_one(root: &Path, chain_url: &str, key_hex: &str, f: &Path) -> Result<O
         wait_next_block(&vin.chain, h + 1)?;
     }
     let starter = u.header.kind == borg_mind::unit::STARTER;
-    // 2. 指定（入門練習沒有前沿檢查，跳過）
+    // Info: (20261219 - Luphia) 2. 指定（入門練習沒有前沿檢查，跳過）
     let mut want: Vec<String> = vin
         .frontier_locutus(&c)?
         .iter()
@@ -258,7 +261,7 @@ fn submit_one(root: &Path, chain_url: &str, key_hex: &str, f: &Path) -> Result<O
         return Err("no Locutus serving the Collective model is designated yet".into());
     }
     if !starter && asked != want {
-        // Kernel 依鏈上的指定重做前沿檢查（睡眠時，`Kernel::recheck_units`）；單元編號與承諾不變
+        // Info: (20261219 - Luphia) Kernel 依鏈上的指定重做前沿檢查（睡眠時，`Kernel::recheck_units`）；單元編號與承諾不變
         let dir = f.parent().unwrap_or(root).join("recheck");
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         std::fs::write(
@@ -272,7 +275,7 @@ fn submit_one(root: &Path, chain_url: &str, key_hex: &str, f: &Path) -> Result<O
             unit: u.header.unit.clone(),
         });
     }
-    // 3. 推送到資料集倉庫
+    // Info: (20261219 - Luphia) 3. 推送到資料集倉庫
     let head = publish(
         root,
         chain_url,
@@ -281,7 +284,7 @@ fn submit_one(root: &Path, chain_url: &str, key_hex: &str, f: &Path) -> Result<O
         &md,
         &format!("unit {}", &u.header.unit[..16]),
     )?;
-    // 4. 認領（入門練習用一般認領；成熟期過後鏈會要求前沿檢查而拒收）
+    // Info: (20261219 - Luphia) 4. 認領（入門練習用一般認領；成熟期過後鏈會要求前沿檢查而拒收）
     if starter {
         vin.claim(&repo_id(&me, DATASET_REPO), &unit, &w32(head.trim())?)?;
         move_to(f, "sent")?;

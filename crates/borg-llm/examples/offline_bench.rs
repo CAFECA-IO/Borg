@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 離線後備模型的基準測試（PLAN §1：參考設備 ≥ 15 tokens/s、載入 ≤ 5 秒）。
 //!
 //! ```text
@@ -23,7 +24,7 @@ fn main() {
         .expect("load");
     let load = l.last.load_ms;
     let t = Duration::from_secs(600);
-    // 自由生成（量速度）
+    // Info: (20261219 - Luphia) 自由生成（量速度）
     let _ = l
         .generate(
             "You are a helpful assistant.",
@@ -34,7 +35,7 @@ fn main() {
         )
         .expect("generate");
     let free = l.last.clone();
-    // 行動格式（文法約束）
+    // Info: (20261219 - Luphia) 行動格式（文法約束）
     let action = l
         .generate(
             "每一步只輸出一個 JSON 物件，例如 {\"action\":\"run\",\"argv\":[\"ls\"]}",

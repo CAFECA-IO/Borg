@@ -1,24 +1,24 @@
 #!/usr/bin/env bash
-# Run the Ethereum execution-spec-tests state tests against revm (the EVM BorgChain embeds).
-# M0 acceptance: every Osaka state test passes.
+# Info: (20261219 - Luphia) Run the Ethereum execution-spec-tests state tests against revm (the EVM BorgChain embeds).
+# Info: (20261219 - Luphia) M0 acceptance: every Osaka state test passes.
 #
-# Usage: scripts/statetest.sh [fixtures-dir]
-#   FIXTURES_URL  override the fixtures tarball (default: EEST v5.4.0, the release M0 passed with)
-#   (default fixtures dir: ~/.cache/borgchain/eest-v5.4.0, outside target/ so build caches that
-#   prune target/ cannot leave a hollow copy behind)
-#   REVME_VERSION revme version to install (must match the workspace revm major version)
+# Info: (20261219 - Luphia) Usage: scripts/statetest.sh [fixtures-dir]
+# Info: (20261219 - Luphia)   FIXTURES_URL  override the fixtures tarball (default: EEST v5.4.0, the release M0 passed with)
+# Info: (20261219 - Luphia)   (default fixtures dir: ~/.cache/borgchain/eest-v5.4.0, outside target/ so build caches that
+# Info: (20261219 - Luphia)   prune target/ cannot leave a hollow copy behind)
+# Info: (20261219 - Luphia)   REVME_VERSION revme version to install (must match the workspace revm major version)
 set -euo pipefail
 
 REVME_VERSION="${REVME_VERSION:-43.0.3}"
 FIXTURES_URL="${FIXTURES_URL:-https://github.com/ethereum/execution-spec-tests/releases/download/v5.4.0/fixtures_stable.tar.gz}"
 WORK="${1:-$HOME/.cache/borgchain/eest-v5.4.0}"
 
-# revme has no --version flag: ask cargo which version is installed.
+# Info: (20261219 - Luphia) revme has no --version flag: ask cargo which version is installed.
 if ! command -v revme >/dev/null || ! cargo install --list | grep -q "^revme v$REVME_VERSION:"; then
   cargo install revme --version "$REVME_VERSION" --locked --force
 fi
 
-# Require actual test files, not just the directory.
+# Info: (20261219 - Luphia) Require actual test files, not just the directory.
 if [ -z "$(find "$WORK" -name '*.json' -path '*state_tests*' -print -quit 2>/dev/null)" ]; then
   rm -rf "$WORK"
   mkdir -p "$WORK"
@@ -28,8 +28,8 @@ if [ -z "$(find "$WORK" -name '*.json' -path '*state_tests*' -print -quit 2>/dev
   rm "$WORK/fixtures.tar.gz"
 fi
 
-# The top-level fixtures/state_tests (blockchain_tests/static/state_tests holds blockchain-format
-# files that `revme statetest` cannot read).
+# Info: (20261219 - Luphia) The top-level fixtures/state_tests (blockchain_tests/static/state_tests holds blockchain-format
+# Info: (20261219 - Luphia) files that `revme statetest` cannot read).
 STATE_DIR="$(find "$WORK" -maxdepth 2 -type d -path '*/fixtures/state_tests' | head -n1)"
 [ -n "$STATE_DIR" ] || { echo "state_tests directory not found in $WORK" >&2; exit 1; }
 

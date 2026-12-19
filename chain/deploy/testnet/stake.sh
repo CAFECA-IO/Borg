@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# On every host: stake each validator key with <amount> nanite from the host's mining account and
-# publish the node as its history peer. Run once the accounts have mined enough.
+# Info: (20261219 - Luphia) On every host: stake each validator key with <amount> nanite from the host's mining account and
+# Info: (20261219 - Luphia) publish the node as its history peer. Run once the accounts have mined enough.
 #
-#   stake.sh <hosts.txt> <amount-per-key> [ssh-key]
+# Info: (20261219 - Luphia)   stake.sh <hosts.txt> <amount-per-key> [ssh-key]
 set -euo pipefail
 HOSTS=$1; AMOUNT=$2; KEY=${3:-}
 SSH_OPTS=(-o StrictHostKeyChecking=accept-new -o ConnectTimeout=15)

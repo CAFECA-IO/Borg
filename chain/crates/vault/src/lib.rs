@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! BorgChain Vault (ADR 0011): a file is padded, cut into chunks, each chunk encrypted
 //! (XChaCha20-Poly1305), the ciphertext erasure-coded (Reed-Solomon, `k` data + `m` parity
 //! shards per stripe) and every shard stored as an IPFS raw block. A manifest listing the shards
@@ -26,17 +27,17 @@ use sha2::{Digest, Sha256};
 #[cfg(feature = "wasm")]
 pub mod wasm;
 
-/// Format version.
+/// Info: (20261219 - Luphia) Format version.
 pub const VERSION: u32 = 1;
-/// Largest plaintext chunk; a shard is a chunk plus its 16-byte tag (fits any IPFS block limit).
+/// Info: (20261219 - Luphia) Largest plaintext chunk; a shard is a chunk plus its 16-byte tag (fits any IPFS block limit).
 pub const MAX_CHUNK: usize = 256 * 1024;
-/// Smallest plaintext chunk.
+/// Info: (20261219 - Luphia) Smallest plaintext chunk.
 pub const MIN_CHUNK: usize = 4 * 1024;
-/// Authentication tag per chunk.
+/// Info: (20261219 - Luphia) Authentication tag per chunk.
 pub const TAG: usize = 16;
-/// Default data shards per stripe.
+/// Info: (20261219 - Luphia) Default data shards per stripe.
 pub const DEFAULT_K: usize = 4;
-/// Default parity shards per stripe (any 2 of 6 may be lost).
+/// Info: (20261219 - Luphia) Default parity shards per stripe (any 2 of 6 may be lost).
 pub const DEFAULT_M: usize = 2;
 
 const CHUNK_AAD: &[u8] = b"borgchain-vault/v1/chunk";
@@ -47,55 +48,55 @@ type Kem = hpke::kem::X25519HkdfSha256;
 type Kdf = hpke::kdf::HkdfSha256;
 type WrapAead = hpke::aead::ChaCha20Poly1305;
 
-/// Errors.
+/// Info: (20261219 - Luphia) Errors.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// Parameters out of range.
+    /// Info: (20261219 - Luphia) Parameters out of range.
     #[error("invalid parameters: {0}")]
     Params(String),
-    /// None of the wrapped keys opens with this secret key.
+    /// Info: (20261219 - Luphia) None of the wrapped keys opens with this secret key.
     #[error("not a recipient of this file")]
     NotRecipient,
-    /// A block does not match its CID, fails authentication, or is malformed.
+    /// Info: (20261219 - Luphia) A block does not match its CID, fails authentication, or is malformed.
     #[error("corrupt data: {0}")]
     Corrupt(String),
-    /// Too few intact shards in a stripe.
+    /// Info: (20261219 - Luphia) Too few intact shards in a stripe.
     #[error("stripe {stripe}: {have} intact shards, {need} needed")]
     TooFewShards {
-        /// Stripe index.
+        /// Info: (20261219 - Luphia) Stripe index.
         stripe: usize,
-        /// Intact shards.
+        /// Info: (20261219 - Luphia) Intact shards.
         have: usize,
-        /// Data shards needed.
+        /// Info: (20261219 - Luphia) Data shards needed.
         need: usize,
     },
 }
 
-/// Result.
+/// Info: (20261219 - Luphia) Result.
 pub type Result<T> = std::result::Result<T, Error>;
 
-// ---------------------------------------------------------------------------------------------
-// CIDs (CIDv1, raw codec, sha2-256), without pulling in a CID library (the crate also builds for
-// the browser).
+// Info: (20261219 - Luphia) ---------------------------------------------------------------------------------------------
+// Info: (20261219 - Luphia) CIDs (CIDv1, raw codec, sha2-256), without pulling in a CID library (the crate also builds for
+// Info: (20261219 - Luphia) the browser).
 
-/// CIDv1 of a raw block (codec 0x55, sha2-256).
+/// Info: (20261219 - Luphia) CIDv1 of a raw block (codec 0x55, sha2-256).
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Cid(pub [u8; 32]);
 
 impl Cid {
-    /// CID of `data`.
+    /// Info: (20261219 - Luphia) CID of `data`.
     pub fn of(data: &[u8]) -> Self {
         Self(Sha256::digest(data).into())
     }
 
-    /// Binary form: `0x01 0x55 0x12 0x20 ‖ digest`.
+    /// Info: (20261219 - Luphia) Binary form: `0x01 0x55 0x12 0x20 ‖ digest`.
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut b = vec![0x01, 0x55, 0x12, 0x20];
         b.extend_from_slice(&self.0);
         b
     }
 
-    /// Whether `data` is this block.
+    /// Info: (20261219 - Luphia) Whether `data` is this block.
     pub fn matches(&self, data: &[u8]) -> bool {
         Self::of(data) == *self
     }
@@ -194,55 +195,55 @@ fn unhex(s: &str) -> Option<Vec<u8>> {
     (0..s.len()).step_by(2).map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok()).collect()
 }
 
-// ---------------------------------------------------------------------------------------------
-// Keys
+// Info: (20261219 - Luphia) ---------------------------------------------------------------------------------------------
+// Info: (20261219 - Luphia) Keys
 
-/// A recipient's X25519 secret key (keep it private).
+/// Info: (20261219 - Luphia) A recipient's X25519 secret key (keep it private).
 #[derive(Clone)]
 pub struct SecretKey(<Kem as hpke::Kem>::PrivateKey);
 
-/// A recipient's X25519 public key (register it, e.g. in `ComputeMarket`).
+/// Info: (20261219 - Luphia) A recipient's X25519 public key (register it, e.g. in `ComputeMarket`).
 #[derive(Clone, PartialEq, Eq)]
 pub struct PublicKey(<Kem as hpke::Kem>::PublicKey);
 
 impl SecretKey {
-    /// A fresh key pair.
+    /// Info: (20261219 - Luphia) A fresh key pair.
     pub fn generate() -> (Self, PublicKey) {
         let (sk, pk) = Kem::gen_keypair(&mut UnwrapErr(OsRng));
         (Self(sk), PublicKey(pk))
     }
 
-    /// Deterministic key pair from 32+ bytes of secret input (e.g. derived from a wallet key).
+    /// Info: (20261219 - Luphia) Deterministic key pair from 32+ bytes of secret input (e.g. derived from a wallet key).
     pub fn derive(ikm: &[u8]) -> (Self, PublicKey) {
         let (sk, pk) = Kem::derive_keypair(ikm);
         (Self(sk), PublicKey(pk))
     }
 
-    /// 32 bytes.
+    /// Info: (20261219 - Luphia) 32 bytes.
     pub fn to_bytes(&self) -> [u8; 32] {
         self.0.to_bytes().into()
     }
 
-    /// From 32 bytes.
+    /// Info: (20261219 - Luphia) From 32 bytes.
     pub fn from_bytes(b: &[u8]) -> Result<Self> {
         <Kem as hpke::Kem>::PrivateKey::from_bytes(b)
             .map(Self)
             .map_err(|_| Error::Params("secret key must be 32 bytes".into()))
     }
 
-    /// Its public key.
+    /// Info: (20261219 - Luphia) Its public key.
     pub fn public_key(&self) -> PublicKey {
         PublicKey(Kem::sk_to_pk(&self.0))
     }
 }
 
 impl PublicKey {
-    /// 32 bytes.
+    /// Info: (20261219 - Luphia) 32 bytes.
     pub fn to_bytes(&self) -> [u8; 32] {
         self.0.to_bytes().into()
     }
 
-    /// From 32 bytes.
+    /// Info: (20261219 - Luphia) From 32 bytes.
     pub fn from_bytes(b: &[u8]) -> Result<Self> {
         <Kem as hpke::Kem>::PublicKey::from_bytes(b)
             .map(Self)
@@ -256,7 +257,7 @@ impl std::fmt::Debug for PublicKey {
     }
 }
 
-/// A file's content key.
+/// Info: (20261219 - Luphia) A file's content key.
 #[derive(Clone, PartialEq, Eq)]
 pub struct ContentKey([u8; 32]);
 
@@ -267,12 +268,12 @@ impl ContentKey {
         Self(k)
     }
 
-    /// Raw key (for disclosure to a dispute panel, ADR 0011).
+    /// Info: (20261219 - Luphia) Raw key (for disclosure to a dispute panel, ADR 0011).
     pub fn to_bytes(&self) -> [u8; 32] {
         self.0
     }
 
-    /// From raw bytes.
+    /// Info: (20261219 - Luphia) From raw bytes.
     pub fn from_bytes(b: &[u8]) -> Result<Self> {
         Ok(Self(b.try_into().map_err(|_| Error::Params("content key must be 32 bytes".into()))?))
     }
@@ -288,75 +289,77 @@ impl std::fmt::Debug for ContentKey {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Format
+// Info: (20261219 - Luphia) ---------------------------------------------------------------------------------------------
+// Info: (20261219 - Luphia) Format
 
-/// The public part of a sealed file.
+/// Info: (20261219 - Luphia) The public part of a sealed file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Envelope {
-    /// Format version.
+    /// Info: (20261219 - Luphia) Format version.
     pub v: u32,
-    /// Encrypted manifest block.
+    /// Info: (20261219 - Luphia) Encrypted manifest block.
     pub manifest: Cid,
-    /// Nonce the manifest was encrypted with (24 bytes).
+    /// Info: (20261219 - Luphia) Nonce the manifest was encrypted with (24 bytes).
     #[serde(with = "hexser")]
     pub nonce: Vec<u8>,
+    /// Info: (20261219 - Luphia)
     /// The content key, wrapped for each recipient (no recipient identifiers: a recipient finds
     /// its entry by trying them).
     pub keys: Vec<WrappedKey>,
 }
 
+/// Info: (20261219 - Luphia)
 /// A content key wrapped for one recipient (HPKE base mode, X25519 / HKDF-SHA256 /
 /// ChaCha20-Poly1305).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WrappedKey {
-    /// Encapsulated key.
+    /// Info: (20261219 - Luphia) Encapsulated key.
     #[serde(with = "hexser")]
     pub enc: Vec<u8>,
-    /// Wrapped content key.
+    /// Info: (20261219 - Luphia) Wrapped content key.
     #[serde(with = "hexser")]
     pub ct: Vec<u8>,
 }
 
-/// What only recipients see.
+/// Info: (20261219 - Luphia) What only recipients see.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Manifest {
-    /// Format version.
+    /// Info: (20261219 - Luphia) Format version.
     pub v: u32,
-    /// File name.
+    /// Info: (20261219 - Luphia) File name.
     pub name: String,
-    /// Media type.
+    /// Info: (20261219 - Luphia) Media type.
     pub mime: String,
-    /// Exact size in bytes.
+    /// Info: (20261219 - Luphia) Exact size in bytes.
     pub size: u64,
-    /// Plaintext bytes per chunk.
+    /// Info: (20261219 - Luphia) Plaintext bytes per chunk.
     pub chunk: u32,
-    /// Chunks (a multiple of `k`).
+    /// Info: (20261219 - Luphia) Chunks (a multiple of `k`).
     pub chunks: u32,
-    /// Data shards per stripe.
+    /// Info: (20261219 - Luphia) Data shards per stripe.
     pub k: u8,
-    /// Parity shards per stripe.
+    /// Info: (20261219 - Luphia) Parity shards per stripe.
     pub m: u8,
-    /// First 16 bytes of every chunk nonce (the last 8 are the chunk index).
+    /// Info: (20261219 - Luphia) First 16 bytes of every chunk nonce (the last 8 are the chunk index).
     #[serde(with = "hexser")]
     pub nonce_prefix: Vec<u8>,
-    /// Shards, stripe after stripe: `k` data then `m` parity.
+    /// Info: (20261219 - Luphia) Shards, stripe after stripe: `k` data then `m` parity.
     pub shards: Vec<Cid>,
 }
 
 impl Manifest {
-    /// Stripes.
+    /// Info: (20261219 - Luphia) Stripes.
     pub fn stripes(&self) -> usize {
         self.chunks as usize / self.k as usize
     }
 }
 
-/// An IPFS raw block to store.
+/// Info: (20261219 - Luphia) An IPFS raw block to store.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Block {
-    /// Its CID.
+    /// Info: (20261219 - Luphia) Its CID.
     pub cid: Cid,
-    /// Its bytes.
+    /// Info: (20261219 - Luphia) Its bytes.
     pub data: Vec<u8>,
 }
 
@@ -366,32 +369,32 @@ impl Block {
     }
 }
 
-/// Result of [`seal`].
+/// Info: (20261219 - Luphia) Result of [`seal`].
 #[derive(Debug, Clone)]
 pub struct Sealed {
-    /// Envelope block (its CID names the file).
+    /// Info: (20261219 - Luphia) Envelope block (its CID names the file).
     pub envelope: Block,
-    /// Encrypted manifest block.
+    /// Info: (20261219 - Luphia) Encrypted manifest block.
     pub manifest: Block,
-    /// Shard blocks, in manifest order.
+    /// Info: (20261219 - Luphia) Shard blocks, in manifest order.
     pub shards: Vec<Block>,
-    /// The content key (to wrap for more recipients later, see [`add_recipient`]).
+    /// Info: (20261219 - Luphia) The content key (to wrap for more recipients later, see [`add_recipient`]).
     pub key: ContentKey,
 }
 
 impl Sealed {
-    /// Every block to store: envelope, manifest, shards.
+    /// Info: (20261219 - Luphia) Every block to store: envelope, manifest, shards.
     pub fn blocks(&self) -> impl Iterator<Item = &Block> {
         [&self.envelope, &self.manifest].into_iter().chain(&self.shards)
     }
 }
 
-/// Options for [`seal`].
+/// Info: (20261219 - Luphia) Options for [`seal`].
 #[derive(Debug, Clone)]
 pub struct Options {
-    /// Data shards per stripe (1..=32).
+    /// Info: (20261219 - Luphia) Data shards per stripe (1..=32).
     pub k: usize,
-    /// Parity shards per stripe (0..=32).
+    /// Info: (20261219 - Luphia) Parity shards per stripe (0..=32).
     pub m: usize,
 }
 
@@ -401,6 +404,7 @@ impl Default for Options {
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// Chunk size and chunk count for `size` bytes: sizes are padded to buckets so ciphertext
 /// reveals only a range. Small files: `k` chunks of 4 KiB, 16 KiB, 64 KiB or 256 KiB; larger ones
 /// a multiple of `k` chunks of 256 KiB.
@@ -452,7 +456,7 @@ fn unwrap(w: &WrappedKey, sk: &SecretKey) -> Option<ContentKey> {
     ContentKey::from_bytes(&k).ok()
 }
 
-/// Seals `data` for `recipients`.
+/// Info: (20261219 - Luphia) Seals `data` for `recipients`.
 pub fn seal(
     data: &[u8],
     name: &str,
@@ -529,7 +533,7 @@ pub fn seal(
     Ok(Sealed { envelope: envelope_block, manifest: manifest_block, shards, key })
 }
 
-/// Parses an envelope block.
+/// Info: (20261219 - Luphia) Parses an envelope block.
 pub fn parse_envelope(data: &[u8]) -> Result<Envelope> {
     let e: Envelope =
         serde_json::from_slice(data).map_err(|e| Error::Corrupt(format!("envelope: {e}")))?;
@@ -539,11 +543,12 @@ pub fn parse_envelope(data: &[u8]) -> Result<Envelope> {
     Ok(e)
 }
 
-/// The content key, if `sk` is one of the recipients.
+/// Info: (20261219 - Luphia) The content key, if `sk` is one of the recipients.
 pub fn open_key(envelope: &Envelope, sk: &SecretKey) -> Result<ContentKey> {
     envelope.keys.iter().find_map(|w| unwrap(w, sk)).ok_or(Error::NotRecipient)
 }
 
+/// Info: (20261219 - Luphia)
 /// A copy of the envelope that also lets `to` read the file (e.g. the executor, once a job is
 /// matched: no re-upload of the data). Only a holder of the content key can do this.
 pub fn add_recipient(envelope: &Envelope, key: &ContentKey, to: &PublicKey) -> Block {
@@ -552,7 +557,7 @@ pub fn add_recipient(envelope: &Envelope, key: &ContentKey, to: &PublicKey) -> B
     Block::new(serde_json::to_vec(&e).expect("envelope serializes"))
 }
 
-/// Decrypts the manifest block.
+/// Info: (20261219 - Luphia) Decrypts the manifest block.
 pub fn open_manifest(
     envelope: &Envelope,
     manifest_block: &[u8],
@@ -586,6 +591,7 @@ pub fn open_manifest(
     Ok(m)
 }
 
+/// Info: (20261219 - Luphia)
 /// Reassembles the file from the shards that could be fetched (`None` for missing ones, in
 /// manifest order). Shards that do not match their CID count as missing; each stripe needs any
 /// `k` intact shards.
@@ -644,7 +650,7 @@ pub fn recover(
     Ok(out)
 }
 
-/// Convenience: opens a file whose blocks `get` returns by CID (`None` when unavailable).
+/// Info: (20261219 - Luphia) Convenience: opens a file whose blocks `get` returns by CID (`None` when unavailable).
 pub fn open(
     envelope_block: &[u8],
     sk: &SecretKey,

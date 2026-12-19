@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! ComputeMarket on a running chain (ADR 0011): a job is posted, taken, delivered and disputed
 //! with ordinary transactions; the first block of the next epoch hands the dispute to a verifier
 //! panel drawn from the committee.
@@ -14,7 +15,7 @@ fn disputes_reach_a_panel_at_the_next_epoch() {
     let dir = tempfile::tempdir().unwrap();
     let chain = Chain::open(dir.path(), &g).unwrap();
     let requester = signer();
-    // Second funded dev account as the provider.
+    // Info: (20261219 - Luphia) Second funded dev account as the provider.
     let provider: PrivateKeySigner =
         "59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d".parse().unwrap();
     produce(&chain, vec![]);
@@ -60,7 +61,7 @@ fn disputes_reach_a_panel_at_the_next_epoch() {
     produce(&chain, vec![call_tx(&requester, 2, COMPUTE, nanite(1), dispute.abi_encode())]);
     assert_eq!(view(&chain, COMPUTE, IComputeMarket::pendingDisputesCall {}), vec![id]);
 
-    // Up to the first block of the next epoch.
+    // Info: (20261219 - Luphia) Up to the first block of the next epoch.
     let head = chain.head().unwrap().number;
     let next_start = (chain.rules().epoch_of(head) + 1) * chain.rules().epoch_slots + 1;
     while chain.head().unwrap().number < next_start {

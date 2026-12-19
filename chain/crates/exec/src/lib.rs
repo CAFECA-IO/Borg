@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! BorgChain execution layer.
 //!
 //! Every block runs under `SpecId::OSAKA` from genesis; there is no hard-fork switching logic.
@@ -21,12 +22,13 @@ use revm::{
     primitives::{Address, B256, U256, hardfork::SpecId},
 };
 
-/// The only EVM spec BorgChain runs.
+/// Info: (20261219 - Luphia) The only EVM spec BorgChain runs.
 pub const SPEC: SpecId = SpecId::OSAKA;
 
-/// EIP-2718 type byte of blob transactions.
+/// Info: (20261219 - Luphia) EIP-2718 type byte of blob transactions.
 pub const BLOB_TX_TYPE: u8 = 3;
 
+/// Info: (20261219 - Luphia)
 /// EVM configuration: Osaka with the mainnet gas schedule.
 ///
 /// `chain_id` is [`borgchain_primitives::params::CHAIN_ID`] (8017) on BorgChain itself; local dev chains use their own id.
@@ -36,27 +38,27 @@ pub fn cfg_env(chain_id: u64) -> CfgEnv {
     cfg
 }
 
-/// Per-block inputs to the EVM.
+/// Info: (20261219 - Luphia) Per-block inputs to the EVM.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BlockInput {
-    /// EIP-155 chain id.
+    /// Info: (20261219 - Luphia) EIP-155 chain id.
     pub chain_id: u64,
-    /// Block height.
+    /// Info: (20261219 - Luphia) Block height.
     pub number: u64,
-    /// Unix timestamp.
+    /// Info: (20261219 - Luphia) Unix timestamp.
     pub timestamp: u64,
-    /// Fee recipient (the slot leader).
+    /// Info: (20261219 - Luphia) Fee recipient (the slot leader).
     pub beneficiary: Address,
-    /// Block gas limit.
+    /// Info: (20261219 - Luphia) Block gas limit.
     pub gas_limit: u64,
-    /// EIP-1559 base fee.
+    /// Info: (20261219 - Luphia) EIP-1559 base fee.
     pub base_fee: u64,
-    /// PREVRANDAO: the epoch randomness mixed with the leader's BLS-VRF output.
+    /// Info: (20261219 - Luphia) PREVRANDAO: the epoch randomness mixed with the leader's BLS-VRF output.
     pub prevrandao: B256,
 }
 
 impl BlockInput {
-    /// Builds the revm block environment. Blob excess gas is always zero.
+    /// Info: (20261219 - Luphia) Builds the revm block environment. Blob excess gas is always zero.
     pub fn block_env(&self) -> BlockEnv {
         let mut env = BlockEnv {
             number: U256::from(self.number),
@@ -74,21 +76,21 @@ impl BlockInput {
     }
 }
 
-/// Why a transaction was not executed.
+/// Info: (20261219 - Luphia) Why a transaction was not executed.
 #[derive(Debug, thiserror::Error)]
 pub enum ExecError<DbErr> {
-    /// BorgChain does not accept blob transactions.
+    /// Info: (20261219 - Luphia) BorgChain does not accept blob transactions.
     #[error("blob transactions (type 3) are not supported on BorgChain")]
     BlobTxRejected,
-    /// The EVM rejected the transaction or the database failed.
+    /// Info: (20261219 - Luphia) The EVM rejected the transaction or the database failed.
     #[error("evm: {0}")]
     Evm(#[from] EVMError<DbErr>),
 }
 
-/// Result of executing one transaction, with the state changes not yet committed.
+/// Info: (20261219 - Luphia) Result of executing one transaction, with the state changes not yet committed.
 pub type TxOutcome = ExecResultAndState<ExecutionResult>;
 
-/// Executes one transaction against `db` without committing.
+/// Info: (20261219 - Luphia) Executes one transaction against `db` without committing.
 pub fn transact<DB: Database>(
     db: DB,
     block: &BlockInput,

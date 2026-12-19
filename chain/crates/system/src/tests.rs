@@ -1,4 +1,4 @@
-//! Contract tests on an in-memory revm database built from the genesis state.
+//! Info: (20261219 - Luphia) Contract tests on an in-memory revm database built from the genesis state.
 
 use crate::{abi::*, addresses::*, artifacts, genesis_alloc};
 use alloy_primitives::{Address, B256, Bytes, TxKind, U256};
@@ -62,13 +62,13 @@ impl Evm {
         self.db.load_account(a).unwrap().info.balance
     }
 
-    /// A transaction; returns (success, output).
+    /// Info: (20261219 - Luphia) A transaction; returns (success, output).
     pub fn tx(&mut self, from: Address, to: Address, value: U256, data: Vec<u8>) -> (bool, Bytes) {
         let (ok, out, _) = self.tx_gas(from, to, value, data);
         (ok, out)
     }
 
-    /// A transaction; returns (success, output, gas used).
+    /// Info: (20261219 - Luphia) A transaction; returns (success, output, gas used).
     pub fn tx_gas(
         &mut self,
         from: Address,
@@ -161,10 +161,10 @@ fn solidity_bls_matches_blst() {
         let sk = dev_key(i);
         let pk = sk.public_key();
         let pkp = pubkey_point(&pk).unwrap();
-        // compression matches blst's
+        // Info: (20261219 - Luphia) compression matches blst's
         let c = evm.view(harness, IBLSHarness::compressCall { pk: bytes(&pkp) });
         assert_eq!(c.as_ref(), pk.as_slice());
-        // signature over a message
+        // Info: (20261219 - Luphia) signature over a message
         let msg = format!("borgchain test message {i}").into_bytes();
         let sig = sk.sign(&msg);
         let sp = signature_point(&sig).unwrap();
@@ -181,7 +181,7 @@ fn solidity_bls_matches_blst() {
             harness,
             IBLSHarness::verifyCall { pk: bytes(&other), message: bytes(&msg), sig: bytes(&sp) }
         ));
-        // proof of possession uses the PoP DST
+        // Info: (20261219 - Luphia) proof of possession uses the PoP DST
         let pop = signature_point(&sk.proof_of_possession()).unwrap();
         assert!(evm.view(
             harness,
@@ -200,7 +200,7 @@ fn solidity_bls_matches_blst() {
             }
         ));
     }
-    // gas of one verification, as a transaction
+    // Info: (20261219 - Luphia) gas of one verification, as a transaction
     let sk = BlsSecretKey::from_ikm(&[9u8; 32]).unwrap();
     let pkp = pubkey_point(&sk.public_key()).unwrap();
     let sp = signature_point(&sk.sign(b"gas")).unwrap();
@@ -217,7 +217,7 @@ fn solidity_bls_matches_blst() {
 
 #[test]
 fn genesis_deploys_system_contracts() {
-    // Dev chain with genesis validators: PoS from the start.
+    // Info: (20261219 - Luphia) Dev chain with genesis validators: PoS from the start.
     let g = dev_genesis();
     let mut evm = Evm::from_genesis(&g);
     let n = g.dev_validators.len() as u32;
@@ -232,14 +232,14 @@ fn genesis_deploys_system_contracts() {
     let staked: U256 = g.dev_validators.iter().map(|v| nanite(v.stake_nanite)).sum();
     assert_eq!(evm.view(STAKING, IStakingManager::totalActiveStakeCall {}), staked);
     assert_eq!(evm.balance(STAKING), staked);
-    // Genesis stake counts as matured.
+    // Info: (20261219 - Luphia) Genesis stake counts as matured.
     assert_eq!(
         evm.view(STAKING, IStakingManager::maturedStakeCall { id: 1, minAge: 14 }),
         nanite(g.dev_validators[0].stake_nanite)
     );
     let funded: U256 = g.alloc.values().map(|a| a.balance).sum();
     assert_eq!(evm.view(REWARDS, IRewardDistributor::supplyCall {}), funded + staked);
-    // Genesis-only functions are closed afterwards.
+    // Info: (20261219 - Luphia) Genesis-only functions are closed afterwards.
     assert!(!evm.try_call(
         SYSTEM,
         STAKING,
@@ -252,7 +252,7 @@ fn genesis_deploys_system_contracts() {
         }
     ));
 
-    // Public genesis: nobody is a validator, the chain is mined, nothing is allocated.
+    // Info: (20261219 - Luphia) Public genesis: nobody is a validator, the chain is mined, nothing is allocated.
     let g = Genesis::from_json(include_str!("../../../genesis/devnet.json")).unwrap();
     let mut evm = Evm::from_genesis(&g);
     let p = evm.view(CONSENSUS, IConsensusRegistry::phaseCall {});
@@ -260,8 +260,8 @@ fn genesis_deploys_system_contracts() {
     assert!(evm.view(CONSENSUS, IConsensusRegistry::committeeCall { epoch: 0 }).ids.is_empty());
     assert_eq!(evm.view(STAKING, IStakingManager::countCall {}), 0);
     assert_eq!(evm.view(REWARDS, IRewardDistributor::supplyCall {}), U256::ZERO);
-    // Only the system contracts (ComputeMarket and ModelRegistry, ADR 0011; the TEE contracts,
-    // ADR 0013) and the two Osaka predeploys.
+    // Info: (20261219 - Luphia) Only the system contracts (ComputeMarket and ModelRegistry, ADR 0011; the TEE contracts,
+    // Info: (20261219 - Luphia) ADR 0013) and the two Osaka predeploys.
     let alloc = genesis_alloc(&g).unwrap();
     for a in [COMPUTE, MODELS, IMAGES, COLLATERAL, TDX, LEASES, WALLET] {
         assert!(alloc.contains_key(&a), "{a}");
@@ -270,7 +270,7 @@ fn genesis_deploys_system_contracts() {
     assert!(alloc.values().all(|a| a.balance.is_zero()));
 }
 
-/// Registers validator `i` (dev key) from `owner` with `stake` wei.
+/// Info: (20261219 - Luphia) Registers validator `i` (dev key) from `owner` with `stake` wei.
 pub(crate) fn register(evm: &mut Evm, i: u32, owner: Address, stake: U256) -> bool {
     let sk = dev_key(i);
     let pk = sk.public_key();
@@ -308,12 +308,12 @@ fn begin_epoch(evm: &mut Evm, epoch: u64) {
 fn staking_register_exit_withdraw() {
     let mut evm = Evm::from_genesis(&dev_genesis());
     let alice = Address::repeat_byte(0xa1);
-    // below the minimum
+    // Info: (20261219 - Luphia) below the minimum
     assert!(!register(&mut evm, 20, alice, nanite(63)));
     assert!(register(&mut evm, 20, alice, nanite(64)));
-    // same key twice
+    // Info: (20261219 - Luphia) same key twice
     assert!(!register(&mut evm, 20, Address::repeat_byte(0xa2), nanite(64)));
-    // wrong proof of possession
+    // Info: (20261219 - Luphia) wrong proof of possession
     let (sk, other) = (dev_key(21), dev_key(22));
     evm.fund(alice, nanite(100));
     assert!(!evm.try_call(
@@ -332,14 +332,14 @@ fn staking_register_exit_withdraw() {
     let snap = evm.view(STAKING, IStakingManager::snapshotCall { minAge: 0 });
     assert_eq!(snap.ids.len(), 8);
     assert!(snap.ids.contains(&id));
-    // Not matured yet: left out of a draw that requires 14 epochs of age.
+    // Info: (20261219 - Luphia) Not matured yet: left out of a draw that requires 14 epochs of age.
     let snap = evm.view(STAKING, IStakingManager::snapshotCall { minAge: 14 });
     assert!(!snap.ids.contains(&id));
     begin_epoch(&mut evm, 13);
     assert_eq!(evm.view(STAKING, IStakingManager::maturedStakeCall { id, minAge: 14 }), U256::ZERO);
     begin_epoch(&mut evm, 14);
     assert_eq!(evm.view(STAKING, IStakingManager::maturedStakeCall { id, minAge: 14 }), nanite(64));
-    // top-up by anyone (restarts the clock for the new deposit), exit by owner only
+    // Info: (20261219 - Luphia) top-up by anyone (restarts the clock for the new deposit), exit by owner only
     evm.fund(Address::repeat_byte(0xb0), nanite(10));
     evm.call(Address::repeat_byte(0xb0), STAKING, nanite(1), IStakingManager::depositCall { id });
     assert_eq!(evm.view(STAKING, IStakingManager::maturedStakeCall { id, minAge: 14 }), nanite(64));
@@ -352,7 +352,7 @@ fn staking_register_exit_withdraw() {
     ));
     evm.call(alice, STAKING, U256::ZERO, IStakingManager::requestExitCall { id });
     assert!(!evm.view(STAKING, IStakingManager::snapshotCall { minAge: 0 }).ids.contains(&id));
-    // bonded for 1 + 14 epochs
+    // Info: (20261219 - Luphia) bonded for 1 + 14 epochs
     assert!(!evm.try_call(alice, STAKING, U256::ZERO, IStakingManager::withdrawCall { id }));
     begin_epoch(&mut evm, 28);
     assert!(!evm.try_call(alice, STAKING, U256::ZERO, IStakingManager::withdrawCall { id }));
@@ -362,6 +362,7 @@ fn staking_register_exit_withdraw() {
     assert_eq!(evm.balance(alice) - before, nanite(65));
 }
 
+/// Info: (20261219 - Luphia)
 /// Consensus message layouts (duplicated here so the contract test does not depend on the
 /// consensus crate; the node-level test checks the real encoder).
 fn vote_msg(chain: u64, epoch: u64, round: u64, block: B256) -> Vec<u8> {
@@ -383,7 +384,7 @@ fn double_vote_is_slashed() {
     for (i, o) in owners.iter().enumerate() {
         assert!(register(&mut evm, 30 + i as u32, *o, nanite(1000)));
     }
-    let id = 8u32; // dev key 30
+    let id = 8u32; // Info: (20261219 - Luphia) dev key 30
     let sk = dev_key(30);
     let (a, b) = (
         vote_msg(g.config.chain_id, 0, 5, B256::repeat_byte(1)),
@@ -394,22 +395,22 @@ fn double_vote_is_slashed() {
     evm.fund(reporter, nanite(1));
     let data =
         crate::evidence::submit_evidence_calldata(id, &sk.public_key(), &a, &sa, &b, &sb).unwrap();
-    // wrong validator id: rejected
+    // Info: (20261219 - Luphia) wrong validator id: rejected
     let wrong =
         crate::evidence::submit_evidence_calldata(id + 1, &sk.public_key(), &a, &sa, &b, &sb)
             .unwrap();
     assert!(!evm.tx(reporter, CONSENSUS, U256::ZERO, wrong.to_vec()).0);
-    // same message twice: not a conflict
+    // Info: (20261219 - Luphia) same message twice: not a conflict
     let same =
         crate::evidence::submit_evidence_calldata(id, &sk.public_key(), &a, &sa, &a, &sa).unwrap();
     assert!(!evm.tx(reporter, CONSENSUS, U256::ZERO, same.to_vec()).0);
-    // different rounds: not a conflict
+    // Info: (20261219 - Luphia) different rounds: not a conflict
     let c = vote_msg(g.config.chain_id, 0, 6, B256::repeat_byte(2));
     let other_round =
         crate::evidence::submit_evidence_calldata(id, &sk.public_key(), &a, &sa, &c, &sk.sign(&c))
             .unwrap();
     assert!(!evm.tx(reporter, CONSENSUS, U256::ZERO, other_round.to_vec()).0);
-    // forged second signature
+    // Info: (20261219 - Luphia) forged second signature
     let forged = crate::evidence::submit_evidence_calldata(
         id,
         &sk.public_key(),
@@ -438,9 +439,9 @@ fn double_vote_is_slashed() {
     assert_eq!(v.stake, nanite(950));
     assert!(matches!(v.status, IStakingManager::Status::Slashed));
     assert!(!evm.view(STAKING, IStakingManager::snapshotCall { minAge: 0 }).ids.contains(&id));
-    // replay rejected
+    // Info: (20261219 - Luphia) replay rejected
     assert!(!evm.tx(reporter, CONSENSUS, U256::ZERO, data.to_vec()).0);
-    // correlated: the next offender pays more (5% + 3 x 50 / (9 x 1000 + 7 x 1000 genesis stake))
+    // Info: (20261219 - Luphia) correlated: the next offender pays more (5% + 3 x 50 / (9 x 1000 + 7 x 1000 genesis stake))
     let bps = evm.view(CONSENSUS, IConsensusRegistry::slashBpsCall {});
     assert_eq!(bps, U256::from(500 + 3 * 50 * 10_000 / 16_000));
 }
@@ -451,7 +452,7 @@ fn no_governance_only_the_node_can_call_admin_functions() {
     let mut evm = Evm::from_genesis(&g);
     let anyone = Address::repeat_byte(0x99);
     evm.fund(anyone, nanite(1));
-    // Former governance addresses are empty; ParamRegistry's address stays unused.
+    // Info: (20261219 - Luphia) Former governance addresses are empty; ParamRegistry's address stays unused.
     for a in [
         "0xB0170000000000000000000000000000000000A0",
         "0xB0170000000000000000000000000000000000A1",
@@ -461,7 +462,7 @@ fn no_governance_only_the_node_can_call_admin_functions() {
         let a: Address = a.parse().unwrap();
         assert!(evm.db.load_account(a).unwrap().info.code.as_ref().is_none_or(|c| c.is_empty()));
     }
-    // No upgrade entry point.
+    // Info: (20261219 - Luphia) No upgrade entry point.
     alloy_sol_types::sol! {
         function upgradeToAndCall(address newImplementation, bytes data) external payable;
     }
@@ -469,7 +470,7 @@ fn no_governance_only_the_node_can_call_admin_functions() {
         let call = upgradeToAndCallCall { newImplementation: anyone, data: Bytes::new() };
         assert!(!evm.try_call(anyone, c, U256::ZERO, call));
     }
-    // System-only functions.
+    // Info: (20261219 - Luphia) System-only functions.
     assert!(!evm.try_call(
         anyone,
         CONSENSUS,
@@ -529,7 +530,7 @@ fn phases_are_scheduled_after_the_threshold_streaks() {
     };
     assert!(!begin(&mut evm, 1, true, false).cpScheduled);
     assert!(!begin(&mut evm, 2, true, false).cpScheduled);
-    // A miss restarts the count.
+    // Info: (20261219 - Luphia) A miss restarts the count.
     assert!(!begin(&mut evm, 3, false, false).cpScheduled);
     assert_eq!(evm.view(CONSENSUS, IConsensusRegistry::phaseCall {}).checkpointStreak, 0);
     assert!(!begin(&mut evm, 4, true, false).cpScheduled);
@@ -547,11 +548,11 @@ fn phases_are_scheduled_after_the_threshold_streaks() {
     assert!(r.scheduled);
     assert_eq!(r.firstPosEpoch, 13);
     assert_eq!(r.firstCheckpointEpoch, 8, "unchanged");
-    // Final: later misses change nothing.
+    // Info: (20261219 - Luphia) Final: later misses change nothing.
     let r = begin(&mut evm, 12, false, false);
     assert!(r.scheduled && r.cpScheduled);
 
-    // Stake that jumps straight past T2 skips phase B.
+    // Info: (20261219 - Luphia) Stake that jumps straight past T2 skips phase B.
     let mut evm = Evm::from_genesis(&g);
     for e in 1..3 {
         begin(&mut evm, e, true, true);
@@ -559,7 +560,7 @@ fn phases_are_scheduled_after_the_threshold_streaks() {
     let r = begin(&mut evm, 3, true, true);
     assert_eq!((r.firstCheckpointEpoch, r.firstPosEpoch), (5, 5));
 
-    // Mined blocks add their reward to the supply; a certificate's votes count once.
+    // Info: (20261219 - Luphia) Mined blocks add their reward to the supply; a certificate's votes count once.
     evm.system(
         REWARDS,
         IRewardDistributor::onBlockCall {
@@ -590,6 +591,7 @@ fn phases_are_scheduled_after_the_threshold_streaks() {
     assert_eq!(votes(&mut evm, 1), U256::from(1));
 }
 
+/// Info: (20261219 - Luphia)
 /// Genesis now includes the compiled system contracts: any change to them, to the deployment
 /// procedure or to genesis construction changes this hash. Update it deliberately (and note the
 /// new devnet hash in the milestone log).
@@ -602,8 +604,8 @@ fn devnet_genesis_hash_is_pinned() {
             .parse::<B256>()
             .unwrap()
     );
-    // The testnet template (upstream's 8018 genesis; the BorgChain rename changed its hash, so it
-    // no longer matches upstream's network): every chain has ComputeMarket at genesis.
+    // Info: (20261219 - Luphia) The testnet template (upstream's 8018 genesis; the BorgChain rename changed its hash, so it
+    // Info: (20261219 - Luphia) no longer matches upstream's network): every chain has ComputeMarket at genesis.
     let t = Genesis::from_json(include_str!("../../../genesis/testnet.json")).unwrap();
     assert_eq!(
         crate::genesis_hash(&t).unwrap(),
@@ -612,7 +614,7 @@ fn devnet_genesis_hash_is_pinned() {
             .unwrap()
     );
     assert!(genesis_alloc(&t).unwrap().contains_key(&COMPUTE));
-    // Deterministic across runs (no dependence on the cache).
+    // Info: (20261219 - Luphia) Deterministic across runs (no dependence on the cache).
     assert_eq!(
         crate::genesis::genesis_state_root(&g).unwrap(),
         crate::genesis::genesis_state_root(&g).unwrap()

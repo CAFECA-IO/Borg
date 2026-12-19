@@ -1,4 +1,4 @@
-//! 平台連線（`borg-locutus-link/1`）：模擬的集線器與後端，驗證握手、派單、串流、取消、收據與重連。
+//! Info: (20261219 - Luphia) 平台連線（`borg-locutus-link/1`）：模擬的集線器與後端，驗證握手、派單、串流、取消、收據與重連。
 
 use borg_locutus::link::{self, hello_message, receipt_message, LinkConfig, ModelInfo};
 use borg_locutus::proto::{personal_recover, personal_sign};
@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio_tungstenite::tungstenite::Message;
 
-/// Hardhat #0；簽章由 viem 的 `privateKeyToAccount(...).signMessage` 產生（同一套平台端驗證程式庫）。
+/// Info: (20261219 - Luphia) Hardhat #0；簽章由 viem 的 `privateKeyToAccount(...).signMessage` 產生（同一套平台端驗證程式庫）。
 const HARDHAT0: &str = "ac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
 const VIEM_SIG: &str = "0xe09cd565ce33333abf11e4226d416831fbc0830a25dd0fcb03decb976529e6f04c4ed40842d89251bf2115925777fc7bd5318ccc4a4572449b61cb062aca55e41c";
 
@@ -20,7 +20,7 @@ const VIEM_SIG: &str = "0xe09cd565ce33333abf11e4226d416831fbc0830a25dd0fcb03decb
 fn hello_signature_matches_viem() {
     let key = SigningKey::from_slice(&hex::decode(HARDHAT0).unwrap()).unwrap();
     let addr = "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266";
-    // 簽章是以這個集線器名稱產生的固定向量，名稱不能換
+    // Info: (20261219 - Luphia) 簽章是以這個集線器名稱產生的固定向量，名稱不能換
     let msg = hello_message("sinobee.ai", "00ff", addr, 1793700000);
     assert_eq!(personal_sign(&key, &msg), VIEM_SIG);
     assert_eq!(personal_recover(&msg, VIEM_SIG).unwrap(), addr);
@@ -34,7 +34,7 @@ fn usage_is_read_from_plain_and_streamed_answers() {
     );
     let sse = "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":7,\"completion_tokens\":2}}\n\ndata: [DONE]\n\n";
     assert_eq!(link::usage_of(sse), (7, 2));
-    // Anthropic：input 加上快取；output 取最後的 message_delta
+    // Info: (20261219 - Luphia) Anthropic：input 加上快取；output 取最後的 message_delta
     let anth = "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":5,\"cache_read_input_tokens\":10,\"output_tokens\":1}}}\n\nevent: message_delta\ndata: {\"type\":\"message_delta\",\"usage\":{\"output_tokens\":9}}\n\n";
     assert_eq!(link::usage_of(anth), (15, 9));
     assert_eq!(link::usage_of("not json"), (0, 0));
@@ -42,7 +42,7 @@ fn usage_is_read_from_plain_and_streamed_answers() {
 
 #[test]
 fn usage_at_the_end_of_a_very_long_stream_is_found() {
-    // 超過 8 MiB 的串流，用量在最後一個事件；分段的邊界落在行的中間
+    // Info: (20261219 - Luphia) 超過 8 MiB 的串流，用量在最後一個事件；分段的邊界落在行的中間
     let event = "data: {\"choices\":[{\"delta\":{\"content\":\"好\"}}]}\n\n";
     let mut text = event.repeat((9 << 20) / event.len() + 1);
     text.push_str("data: {\"choices\":[],\"usage\":{\"prompt_tokens\":21,\"completion_tokens\":65536}}\n\ndata: [DONE]\n\n");
@@ -79,7 +79,7 @@ fn the_default_reasoning_effort_is_added_in_each_format_only_when_the_request_ha
         )["reasoning_effort"],
         "high"
     );
-    // Anthropic 格式：output_config.effort；none 是關閉思考；請求自己指定時不動
+    // Info: (20261219 - Luphia) Anthropic 格式：output_config.effort；none 是關閉思考；請求自己指定時不動
     let v = effort("messages", json!({"output_config":{"format":"x"}}), "low");
     assert_eq!(v["output_config"], json!({"format":"x","effort":"low"}));
     assert!(v.get("reasoning_effort").is_none());
@@ -93,7 +93,7 @@ fn the_default_reasoning_effort_is_added_in_each_format_only_when_the_request_ha
     assert_eq!(effort("messages", own.clone(), "none"), own);
 }
 
-/// 假的後端：每個連線回一段 SSE；`slow` 時每個 chunk 間隔 200 ms（給取消測試用）。回傳收到的請求本文。
+/// Info: (20261219 - Luphia) 假的後端：每個連線回一段 SSE；`slow` 時每個 chunk 間隔 200 ms（給取消測試用）。回傳收到的請求本文。
 fn backend(slow: bool) -> (String, Arc<Mutex<Vec<String>>>, Arc<AtomicUsize>) {
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/v1", l.local_addr().unwrap());
@@ -131,7 +131,7 @@ fn backend(slow: bool) -> (String, Arc<Mutex<Vec<String>>>, Arc<AtomicUsize>) {
                     if slow {
                         std::thread::sleep(Duration::from_millis(if i == 0 { 50 } else { 400 }));
                     }
-                    // 把「你」切在位元組中間送出，節點必須等完整的 UTF-8 才轉送
+                    // Info: (20261219 - Luphia) 把「你」切在位元組中間送出，節點必須等完整的 UTF-8 才轉送
                     let b = ch.as_bytes();
                     let cut = if i == 0 {
                         ch.find("你").unwrap() + 1
@@ -201,7 +201,7 @@ async fn send(ws: &mut Ws, v: Value) {
     ws.send(Message::text(v.to_string())).await.unwrap();
 }
 
-/// 接受一個節點：challenge → 驗證 hello → welcome。回傳節點地址。
+/// Info: (20261219 - Luphia) 接受一個節點：challenge → 驗證 hello → welcome。回傳節點地址。
 async fn accept(l: &tokio::net::TcpListener) -> (Ws, Value) {
     let (s, _) = l.accept().await.unwrap();
     let mut ws = tokio_tungstenite::accept_async(s).await.unwrap();
@@ -230,7 +230,7 @@ async fn a_node_links_serves_a_streamed_job_and_signs_a_receipt() {
         Some(Arc::new(move |p, o| *u2.lock().unwrap() = (p, o))),
     );
     let (mut ws, hello) = accept(&l).await;
-    // hello：地址、宣告的模型、簽章能以 EIP-191 還原出同一個地址
+    // Info: (20261219 - Luphia) hello：地址、宣告的模型、簽章能以 EIP-191 還原出同一個地址
     assert_eq!(hello["t"], "hello");
     assert_eq!(hello["address"], addr);
     assert_eq!(hello["models"][0]["id"], "qwen-test");
@@ -242,7 +242,7 @@ async fn a_node_links_serves_a_streamed_job_and_signs_a_receipt() {
     );
     send(&mut ws, json!({"t":"welcome","label":"test node"})).await;
 
-    // 派單：body 以字串傳送，節點原樣交給後端
+    // Info: (20261219 - Luphia) 派單：body 以字串傳送，節點原樣交給後端
     let body =
         json!({"model":"qwen-test","stream":true,"messages":[{"role":"user","content":"hi"}]})
             .to_string();
@@ -271,7 +271,7 @@ async fn a_node_links_serves_a_streamed_job_and_signs_a_receipt() {
         "{text}"
     );
     assert_eq!(seen.lock().unwrap()[0], body);
-    // 收據：請求雜湊、用量、簽章
+    // Info: (20261219 - Luphia) 收據：請求雜湊、用量、簽章
     let r = &end["receipt"];
     use sha2::Digest;
     let req_hash = hex::encode(sha2::Sha256::digest(body.as_bytes()));
@@ -287,7 +287,7 @@ async fn a_node_links_serves_a_streamed_job_and_signs_a_receipt() {
     );
     assert_eq!(*usage.lock().unwrap(), (11, 4));
 
-    // 不服務的模型、不轉送的路徑：在 head 之前 fail
+    // Info: (20261219 - Luphia) 不服務的模型、不轉送的路徑：在 head 之前 fail
     let other = json!({"model":"gpt-x","messages":[]}).to_string();
     send(
         &mut ws,
@@ -309,7 +309,7 @@ async fn a_node_links_serves_a_streamed_job_and_signs_a_receipt() {
         (f["t"].as_str(), f["status"].as_u64()),
         (Some("fail"), Some(400))
     );
-    // Anthropic 格式：這個模型只宣告 openai
+    // Info: (20261219 - Luphia) Anthropic 格式：這個模型只宣告 openai
     send(
         &mut ws,
         json!({"t":"job","id":"j4","path":"messages","body":body}),
@@ -344,7 +344,7 @@ async fn a_cancelled_job_stops_reading_the_backend_and_sends_no_receipt() {
     assert_eq!(recv(&mut ws).await["t"], "head");
     assert_eq!(recv(&mut ws).await["t"], "data");
     send(&mut ws, json!({"t":"cancel","id":"c1"})).await;
-    // 之後不會再有 end（最多再收到正在送的一個 data）
+    // Info: (20261219 - Luphia) 之後不會再有 end（最多再收到正在送的一個 data）
     let deadline = tokio::time::Instant::now() + Duration::from_millis(2500);
     while tokio::time::Instant::now() < deadline {
         if let Ok(Some(Ok(Message::Text(t)))) =
@@ -354,7 +354,7 @@ async fn a_cancelled_job_stops_reading_the_backend_and_sends_no_receipt() {
             assert_ne!(v["t"], "end", "cancelled job sent a receipt");
         }
     }
-    // 節點停止讀取並關閉連線，後端寫不出去
+    // Info: (20261219 - Luphia) 節點停止讀取並關閉連線，後端寫不出去
     assert!(closed.load(Ordering::SeqCst) >= 1, "backend kept streaming");
 }
 
@@ -383,7 +383,7 @@ async fn a_node_does_not_sign_a_challenge_for_another_hub() {
         None,
         None,
     );
-    // 第一次：轉來別的平台的 challenge。節點不簽，直接斷線
+    // Info: (20261219 - Luphia) 第一次：轉來別的平台的 challenge。節點不簽，直接斷線
     let (s, _) = l.accept().await.unwrap();
     let mut ws = tokio_tungstenite::accept_async(s).await.unwrap();
     send(
@@ -399,7 +399,7 @@ async fn a_node_does_not_sign_a_challenge_for_another_hub() {
         "node answered a challenge for another hub: {next:?}"
     );
     drop(ws);
-    // 重連後名稱相符，照常簽 hello
+    // Info: (20261219 - Luphia) 重連後名稱相符，照常簽 hello
     let (_ws, hello) = tokio::time::timeout(Duration::from_secs(5), accept(&l))
         .await
         .expect("node reconnected");
@@ -415,21 +415,21 @@ async fn a_node_links_only_while_its_backend_is_ready() {
     let u2 = up.clone();
     c.ready = Some(Arc::new(move || u2.load(Ordering::SeqCst)));
     link::spawn(c, SigningKey::from_slice(&[9u8; 32]).unwrap(), None, None);
-    // 後端還在載入：不連集線器
+    // Info: (20261219 - Luphia) 後端還在載入：不連集線器
     assert!(
         tokio::time::timeout(Duration::from_millis(1500), l.accept())
             .await
             .is_err(),
         "node linked before its backend was ready"
     );
-    // 就緒後連上
+    // Info: (20261219 - Luphia) 就緒後連上
     up.store(true, Ordering::SeqCst);
     let (mut ws, hello) = tokio::time::timeout(Duration::from_secs(5), accept(&l))
         .await
         .expect("node linked once ready");
     assert_eq!(hello["t"], "hello");
     send(&mut ws, json!({"t":"welcome","label":"n"})).await;
-    // 後端停了：連續幾次檢查不到之後斷線，而且不再連回來
+    // Info: (20261219 - Luphia) 後端停了：連續幾次檢查不到之後斷線，而且不再連回來
     up.store(false, Ordering::SeqCst);
     let closed = tokio::time::timeout(Duration::from_secs(12), async {
         loop {
@@ -473,7 +473,7 @@ async fn a_stopping_node_finishes_its_job_refuses_new_ones_and_closes() {
         json!({"t":"job","id":"s2","path":"chat/completions","body":body}),
     )
     .await;
-    // 新的請求被拒絕；進行中的照常結束並附收據；然後節點關閉連線
+    // Info: (20261219 - Luphia) 新的請求被拒絕；進行中的照常結束並附收據；然後節點關閉連線
     let (mut refused, mut ended) = (false, false);
     loop {
         let m = tokio::time::timeout(Duration::from_secs(10), ws.next())
@@ -495,7 +495,7 @@ async fn a_stopping_node_finishes_its_job_refuses_new_ones_and_closes() {
         }
     }
     assert!(refused && ended, "refused {refused}, ended {ended}");
-    // 不再重連，背景執行緒結束
+    // Info: (20261219 - Luphia) 不再重連，背景執行緒結束
     let done = tokio::time::Instant::now() + Duration::from_secs(3);
     while !t.is_finished() && tokio::time::Instant::now() < done {
         tokio::time::sleep(Duration::from_millis(50)).await;
@@ -551,7 +551,7 @@ async fn a_refused_node_reconnects() {
         None,
         None,
     );
-    // 第一次：不認得這個地址
+    // Info: (20261219 - Luphia) 第一次：不認得這個地址
     let (mut ws, _) = accept(&l).await;
     send(
         &mut ws,
@@ -559,13 +559,13 @@ async fn a_refused_node_reconnects() {
     )
     .await;
     drop(ws);
-    // 節點約 1 秒後重連，這次歡迎
+    // Info: (20261219 - Luphia) 節點約 1 秒後重連，這次歡迎
     let (mut ws, hello) = tokio::time::timeout(Duration::from_secs(5), accept(&l))
         .await
         .expect("node reconnected");
     assert_eq!(hello["t"], "hello");
     send(&mut ws, json!({"t":"welcome","label":"n"})).await;
-    // 後端連不上：fail 502
+    // Info: (20261219 - Luphia) 後端連不上：fail 502
     let body = json!({"model":"qwen-test","messages":[]}).to_string();
     send(
         &mut ws,

@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 任務狀態：完全由事件日誌推導（PLAN §10.4「推導」），續跑與重播都用同一個函式。
 //!
 //! 一步的事件順序：`ModelRequest` → `ModelReply` → `Infer` → `Step{n}` → （指令檢驗、意圖、結果…）→ `Observation{n}`。
@@ -11,14 +12,15 @@ use borg_types::{Hash32, MicroNanite};
 use std::collections::HashSet;
 
 pub const JUDGE_MODEL_PREFIX: &str = "judge:";
-/// 觀察中標示失敗的開頭（自檢以它判斷「錯誤」）。
+/// Info: (20261219 - Luphia) 觀察中標示失敗的開頭（自檢以它判斷「錯誤」）。
 pub const ERROR_PREFIX: &str = "[error] ";
-/// 子任務的編號：`<父任務>.d<n>`。
+/// Info: (20261219 - Luphia) 子任務的編號：`<父任務>.d<n>`。
 pub const DELEGATE_ID: &str = ".d";
-/// 子任務的 `from`：`delegate:<父任務>:<限定的動作>`。
+/// Info: (20261219 - Luphia) 子任務的 `from`：`delegate:<父任務>:<限定的動作>`。
 pub const DELEGATE_FROM: &str = "delegate:";
-/// 子任務的步數上限。
+/// Info: (20261219 - Luphia) 子任務的步數上限。
 pub const MAX_DELEGATE_STEPS: u32 = 30;
+/// Info: (20261219 - Luphia)
 /// 完整列出的最近步數；更早的只列一行摘要。
 /// 獨立審查看到的結果上限（字元）。
 const OBS_MAX: usize = 4000;
@@ -26,62 +28,64 @@ const OBS_MAX: usize = 4000;
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct StepRecord {
     pub n: u32,
-    /// 這一步 `Step` 事件的序號（交接包引用的事件編號）。
+    /// Info: (20261219 - Luphia) 這一步 `Step` 事件的序號（交接包引用的事件編號）。
     pub seq: u64,
-    /// 重跑時被撤回的步驟：不再放進上下文、不算子目標，但仍計入步數。
+    /// Info: (20261219 - Luphia) 重跑時被撤回的步驟：不再放進上下文、不算子目標，但仍計入步數。
     pub hidden: bool,
     pub action: Option<String>,
     pub observation: Option<String>,
     pub locutus: Option<String>,
 }
 
-/// 完成前驗證（M4 任務自檢的第一步）：提醒一次的訊息開頭，用來判斷這個任務是否已經提醒過。
+/// Info: (20261219 - Luphia) 完成前驗證（M4 任務自檢的第一步）：提醒一次的訊息開頭，用來判斷這個任務是否已經提醒過。
 pub const VERIFY_NUDGE: &str = "宣告完成前請先檢查結果";
-/// 主張分級不合格時 done 的回覆開頭（PLAN §6.4）。
+/// Info: (20261219 - Luphia) 主張分級不合格時 done 的回覆開頭（PLAN §6.4）。
 pub const CLAIMS_INVALID: &str = "主張分級不合格";
+/// Info: (20261219 - Luphia)
 /// 主張分級不合格最多退回幾次（之後照常接受，並在結果註明）。
 /// 一次就好：每次退回都用掉一步，小的步數上限（例如 8）會因此用盡（2026-11-15 M4 驗收）。
 pub const MAX_CLAIM_REJECTIONS: usize = 1;
-/// 刪除沒有快照的資料、但還沒有唯讀預覽時的訊息開頭。
+/// Info: (20261219 - Luphia) 刪除沒有快照的資料、但還沒有唯讀預覽時的訊息開頭。
 pub const DELETE_NEEDS_PREVIEW: &str = "刪除工作目錄外、沒有快照的資料前，需要先預覽";
-/// 沒有可用的視覺 Locutus 時 `look` 的訊息開頭。
+/// Info: (20261219 - Luphia) 沒有可用的視覺 Locutus 時 `look` 的訊息開頭。
 pub const LOOK_UNAVAILABLE: &str = "目前沒有可用的視覺 Locutus";
+/// Info: (20261219 - Luphia)
 /// 上一次推論失敗時加在狀態裡的提示：最常見的原因是回覆太長被截斷（2026-11-05 長任務題組：一次寫出整支腳本，
 /// 超過 max_tokens，Strata 對截斷的 JSON 回覆回 HTTP 502）。
 pub const SHORTER_REPLY: &str = "上一次的回覆沒有成功（可能太長被截斷）：這一步請縮短回覆。write 一次只寫一個檔案、不超過約 150 行；較長的程式分成幾個檔案，或先寫一部分再以 run 附加。";
-/// 一個任務最多從最早的錯誤重跑幾次（PLAN §6.1）。
+/// Info: (20261219 - Luphia) 一個任務最多從最早的錯誤重跑幾次（PLAN §6.1）。
 pub const MAX_REWINDS: usize = 2;
-/// 工作目錄超過這個大小或檔案數就不記檢查點（不能重跑）。
+/// Info: (20261219 - Luphia) 工作目錄超過這個大小或檔案數就不記檢查點（不能重跑）。
 pub const CHECKPOINT_MAX_BYTES: u64 = 32 << 20;
 pub const CHECKPOINT_MAX_FILES: usize = 2000;
-/// 推論失敗時，等待 Locutus 之前立刻重試幾次。
+/// Info: (20261219 - Luphia) 推論失敗時，等待 Locutus 之前立刻重試幾次。
 pub const INFERENCE_RETRIES: u32 = 2;
-/// 完成前逐項核對（M4）：第一次 done 時要求逐項驗證的訊息開頭。
+/// Info: (20261219 - Luphia) 完成前逐項核對（M4）：第一次 done 時要求逐項驗證的訊息開頭。
 pub const CHECKLIST: &str = "完成前逐項核對";
-/// playbook 還有步驟沒完成也沒說明理由略過時，done 的回覆開頭。
+/// Info: (20261219 - Luphia) playbook 還有步驟沒完成也沒說明理由略過時，done 的回覆開頭。
 pub const PLAYBOOK_OPEN: &str = "playbook 還有步驟沒有完成或說明理由";
-/// 一個任務最多轉向幾次。
+/// Info: (20261219 - Luphia) 一個任務最多轉向幾次。
 pub const MAX_PIVOTS: usize = 3;
-/// 交接包的檔名（放在任務工作目錄）。
+/// Info: (20261219 - Luphia) 交接包的檔名（放在任務工作目錄）。
 pub const HANDOFF_FILE: &str = "HANDOFF.md";
-/// subgoal 完成的回覆開頭（觀察中的一行）。
+/// Info: (20261219 - Luphia) subgoal 完成的回覆開頭（觀察中的一行）。
 pub const SUBGOAL_DONE: &str = "子目標完成：";
-/// subgoal 略過的回覆開頭（觀察中的一行）。
+/// Info: (20261219 - Luphia) subgoal 略過的回覆開頭（觀察中的一行）。
 pub const SUBGOAL_SKIPPED: &str = "子目標略過：";
-/// 獨立審查認為沒有完成時，回給模型的訊息開頭。
+/// Info: (20261219 - Luphia) 獨立審查認為沒有完成時，回給模型的訊息開頭。
 pub const REVIEW_REJECTED: &str = "獨立審查認為還沒有完成";
-/// 一個任務最多被獨立審查退回幾次；之後的 done 照常接受。
+/// Info: (20261219 - Luphia) 一個任務最多被獨立審查退回幾次；之後的 done 照常接受。
 pub const MAX_REVIEW_REJECTIONS: usize = 2;
-/// 給審查者看的最近步數。
+/// Info: (20261219 - Luphia) 給審查者看的最近步數。
 const REVIEW_STEPS: usize = 6;
-/// 更早的步驟中，動作最多列出的字元數（寫入的內容通常在這裡面）。
+/// Info: (20261219 - Luphia) 更早的步驟中，動作最多列出的字元數（寫入的內容通常在這裡面）。
 const REVIEW_OLD_ACTION_MAX: usize = 1500;
 
-/// 連續幾次 think 之後，下一次 think 會被拒絕、要求採取行動。
+/// Info: (20261219 - Luphia) 連續幾次 think 之後，下一次 think 會被拒絕、要求採取行動。
 pub const MAX_CONSECUTIVE_THINKS: usize = 2;
 
 impl StepRecord {
-    /// 被接受的 think（規劃）：不計入步數預算。被拒絕的 think 是錯誤，照常計入。
+    /// Info: (20261219 - Luphia) 被接受的 think（規劃）：不計入步數預算。被拒絕的 think 是錯誤，照常計入。
     pub fn is_think(&self) -> bool {
         !self.is_error()
             && self
@@ -91,9 +95,9 @@ impl StepRecord {
                 .is_some_and(|a| matches!(a, borg_mind::ModelAction::Think { .. }))
     }
 
-    /// 被接受的 subgoal 回報：(步驟, 狀態)。
+    /// Info: (20261219 - Luphia) 被接受的 subgoal 回報：(步驟, 狀態)。
     pub fn subgoal(&self) -> Option<(u32, borg_mind::SubgoalStatus)> {
-        // Kernel 接受的回報會在觀察裡留下固定開頭的一行（單獨的 subgoal 動作，或附在其他動作上的）
+        // Info: (20261219 - Luphia) Kernel 接受的回報會在觀察裡留下固定開頭的一行（單獨的 subgoal 動作，或附在其他動作上的）
         let obs = self.observation.as_deref()?;
         if obs.starts_with(ERROR_PREFIX) {
             return None;
@@ -116,7 +120,7 @@ impl StepRecord {
         })
     }
 
-    /// 回報子目標時附的說明（證據或略過的理由）。
+    /// Info: (20261219 - Luphia) 回報子目標時附的說明（證據或略過的理由）。
     pub fn subgoal_note(&self) -> String {
         let a = self.action.as_deref().unwrap_or("");
         if let Some((_, _, note)) = borg_mind::attached_subgoal(a) {
@@ -128,7 +132,7 @@ impl StepRecord {
         }
     }
 
-    /// 單獨的 subgoal 動作（被接受的）：只是記帳，不計步數。
+    /// Info: (20261219 - Luphia) 單獨的 subgoal 動作（被接受的）：只是記帳，不計步數。
     fn is_subgoal_action(&self) -> bool {
         !self.is_error()
             && matches!(
@@ -137,7 +141,7 @@ impl StepRecord {
             )
     }
 
-    /// 被接受的轉向：回傳取代先前軌跡的摘要。
+    /// Info: (20261219 - Luphia) 被接受的轉向：回傳取代先前軌跡的摘要。
     pub fn pivot_summary(&self) -> Option<String> {
         if self.is_error() {
             return None;
@@ -176,7 +180,7 @@ impl StepRecord {
         }
     }
 
-    /// 不計入步數預算的步：think（規劃）、被接受的 subgoal 回報（記帳）與轉向（壓縮）。
+    /// Info: (20261219 - Luphia) 不計入步數預算的步：think（規劃）、被接受的 subgoal 回報（記帳）與轉向（壓縮）。
     pub fn is_free(&self) -> bool {
         self.is_think() || self.is_subgoal_action() || self.pivot_summary().is_some()
     }
@@ -196,26 +200,26 @@ pub struct TaskState {
     pub max_steps: u32,
     pub budget: MicroNanite,
     pub steps: Vec<StepRecord>,
-    /// (在第幾步之後, 內容)
+    /// Info: (20261219 - Luphia) (在第幾步之後, 內容)
     pub steers: Vec<(u32, String)>,
     pub spent: MicroNanite,
     pub outcome: Option<TaskOutcome>,
     pub signals: Vec<String>,
     pub started_at: u64,
-    /// 上下文是否含不可信內容（M1：外部內容事件出現過就算）。
+    /// Info: (20261219 - Luphia) 上下文是否含不可信內容（M1：外部內容事件出現過就算）。
     pub untrusted: bool,
-    /// 上一步之後連續幾次推論失敗（`Failure` 以 "inference:" 開頭；新的一步歸零）。
+    /// Info: (20261219 - Luphia) 上一步之後連續幾次推論失敗（`Failure` 以 "inference:" 開頭；新的一步歸零）。
     pub inference_failures: u32,
-    /// Kernel 在任務開始時選定的 playbook（PLAN §6.3）。
+    /// Info: (20261219 - Luphia) Kernel 在任務開始時選定的 playbook（PLAN §6.3）。
     pub playbook: Option<borg_mind::Playbook>,
     pub priority: borg_events::Priority,
-    /// 從最早的錯誤重跑：(回到第幾步之前, 原因)。
+    /// Info: (20261219 - Luphia) 從最早的錯誤重跑：(回到第幾步之前, 原因)。
     pub rewinds: Vec<(u32, String)>,
-    /// 最近一次進度評估：(第幾步之後, 給模型看的結論)。
+    /// Info: (20261219 - Luphia) 最近一次進度評估：(第幾步之後, 給模型看的結論)。
     pub assessment: Option<(u32, String)>,
-    /// 任務開始時選定的經驗條目與它們在上下文中的段落（PLAN §9）。
+    /// Info: (20261219 - Luphia) 任務開始時選定的經驗條目與它們在上下文中的段落（PLAN §9）。
     pub experience: Option<(Vec<String>, String)>,
-    /// 認知循環各階段的結果（PLAN §6；名稱 → 內容）。
+    /// Info: (20261219 - Luphia) 認知循環各階段的結果（PLAN §6；名稱 → 內容）。
     pub stages: std::collections::BTreeMap<String, String>,
 }
 
@@ -306,7 +310,7 @@ impl TaskState {
                 EventBody::SelfCheck { signal, .. } => s.signals.push(signal.clone()),
                 EventBody::External { .. } => s.untrusted = true,
                 EventBody::DelegateResult { spent, .. } => {
-                    // 子任務的花費計入父任務；摘要是不可信資料
+                    // Info: (20261219 - Luphia) 子任務的花費計入父任務；摘要是不可信資料
                     s.spent += spent;
                     s.untrusted = true;
                 }
@@ -335,17 +339,17 @@ impl TaskState {
         st.ok_or_else(|| TaskError::NotFound(id.to_owned()))
     }
 
-    /// 計入步數預算的步數：think 是規劃不是行動，不算（進度取代步數）。
+    /// Info: (20261219 - Luphia) 計入步數預算的步數：think 是規劃不是行動，不算（進度取代步數）。
     pub fn acting_steps(&self) -> u32 {
         self.steps.iter().filter(|s| !s.is_free()).count() as u32
     }
 
-    /// playbook 各步驟目前的狀態（後來的回報取代先前的）。
+    /// Info: (20261219 - Luphia) playbook 各步驟目前的狀態（後來的回報取代先前的）。
     pub fn subgoals(&self) -> std::collections::BTreeMap<u32, borg_mind::SubgoalStatus> {
         self.visible().filter_map(StepRecord::subgoal).collect()
     }
 
-    /// 還沒完成也沒有說明理由略過的 playbook 步驟。
+    /// Info: (20261219 - Luphia) 還沒完成也沒有說明理由略過的 playbook 步驟。
     pub fn open_subgoals(&self) -> Vec<&borg_mind::PlaybookStep> {
         let done = self.subgoals();
         self.playbook
@@ -359,12 +363,12 @@ impl TaskState {
             .unwrap_or_default()
     }
 
-    /// 最後連續幾步是 think。
+    /// Info: (20261219 - Luphia) 最後連續幾步是 think。
     pub fn trailing_thinks(&self) -> usize {
         self.steps.iter().rev().take_while(|s| s.is_think()).count()
     }
 
-    /// 步數用盡：行動步數到上限，或連同 think 的總步數到上限的兩倍。
+    /// Info: (20261219 - Luphia) 步數用盡：行動步數到上限，或連同 think 的總步數到上限的兩倍。
     pub fn steps_exhausted(&self) -> bool {
         self.acting_steps() >= self.max_steps
             || self.steps.len() as u32 >= self.max_steps.saturating_mul(2)
@@ -374,19 +378,19 @@ impl TaskState {
         self.steps.len() as u32 + 1
     }
 
-    /// 最後一次被接受的轉向在 `steps` 中的位置。
+    /// Info: (20261219 - Luphia) 最後一次被接受的轉向在 `steps` 中的位置。
     fn last_pivot(&self) -> Option<usize> {
         self.steps
             .iter()
             .rposition(|r| !r.hidden && r.pivot_summary().is_some())
     }
 
-    /// 沒有被重跑撤回的步驟。
+    /// Info: (20261219 - Luphia) 沒有被重跑撤回的步驟。
     pub fn visible(&self) -> impl Iterator<Item = &StepRecord> {
         self.steps.iter().filter(|r| !r.hidden)
     }
 
-    /// 被接受的轉向次數。
+    /// Info: (20261219 - Luphia) 被接受的轉向次數。
     pub fn pivots(&self) -> usize {
         self.steps
             .iter()
@@ -394,13 +398,13 @@ impl TaskState {
             .count()
     }
 
-    /// 轉向之後、還在上下文裡的步驟（之前的由摘要取代，PLAN §6.1「轉向時壓縮」）。
+    /// Info: (20261219 - Luphia) 轉向之後、還在上下文裡的步驟（之前的由摘要取代，PLAN §6.1「轉向時壓縮」）。
     fn context_steps(&self) -> Vec<&StepRecord> {
         let start = self.last_pivot().map_or(0, |i| i + 1);
         self.steps[start..].iter().filter(|r| !r.hidden).collect()
     }
 
-    /// 依上下文預算壓縮的歷史（PLAN §6.1「上下文預算」）。
+    /// Info: (20261219 - Luphia) 依上下文預算壓縮的歷史（PLAN §6.1「上下文預算」）。
     pub fn history(&self, b: &Budget) -> context::History {
         let steps = self.context_steps();
         let hs: Vec<HistStep> = steps
@@ -422,7 +426,7 @@ impl TaskState {
         h
     }
 
-    /// 壓縮清掉了輸出的步驟裡用過的工具（由新到舊）：Kernel 重新附上這些工具的說明。
+    /// Info: (20261219 - Luphia) 壓縮清掉了輸出的步驟裡用過的工具（由新到舊）：Kernel 重新附上這些工具的說明。
     pub fn compressed_tools(&self, b: &Budget) -> Vec<String> {
         let h = self.history(b);
         if !h.compressed() {
@@ -431,7 +435,7 @@ impl TaskState {
         let gone: Vec<u32> = h.summarized.iter().chain(&h.cleared).copied().collect();
         let steps = self.context_steps();
         let recent: Vec<&str> = steps.iter().filter_map(|r| r.action.as_deref()).collect();
-        // 只列被壓縮的步驟用過的工具，但依整體的使用順序（最近用過的優先）
+        // Info: (20261219 - Luphia) 只列被壓縮的步驟用過的工具，但依整體的使用順序（最近用過的優先）
         let used = context::tools_used(recent.iter().copied(), usize::MAX);
         let in_gone = context::tools_used(
             steps
@@ -446,7 +450,7 @@ impl TaskState {
             .collect()
     }
 
-    /// 同一個大輸出讓壓縮連續失敗幾次：最近幾個步驟各自就超過歷史預算、而且結果完全相同。
+    /// Info: (20261219 - Luphia) 同一個大輸出讓壓縮連續失敗幾次：最近幾個步驟各自就超過歷史預算、而且結果完全相同。
     pub fn compression_failures(&self, b: &Budget) -> usize {
         let steps = self.context_steps();
         let mut n = 0;
@@ -467,6 +471,7 @@ impl TaskState {
         n
     }
 
+    /// Info: (20261219 - Luphia)
     /// 交接包（PLAN §6.1，格式見「失敗處理」playbook）：原始請求、已完成的子目標、試過的方法與失敗原因、
     /// 建議的下一步、剩餘預算。`tried`、`next` 是模型提出的；失敗的步驟由 Kernel 從日誌列出，附事件編號。
     pub fn handoff(&self, reason: &str, tried: &[String], next: &[String]) -> String {
@@ -560,6 +565,7 @@ impl TaskState {
         s
     }
 
+    /// Info: (20261219 - Luphia)
     /// 這一步的模型輸入。`prefix` 是公開的固定開頭（指令、準則、劇本、格式），其餘依任務狀態產生。
     /// 只依日誌推導出的狀態，不讀時鐘，所以重播時能產生相同的輸入。
     /// 最後一個寫入或修改的動作之後，是否還沒有讀出任何結果。寫入是 `write`，或沒有輸出的 `run`
@@ -586,7 +592,7 @@ impl TaskState {
         pending
     }
 
-    /// 獨立審查退回過幾次。
+    /// Info: (20261219 - Luphia) 獨立審查退回過幾次。
     pub fn review_rejections(&self) -> usize {
         self.steps
             .iter()
@@ -598,6 +604,7 @@ impl TaskState {
             .count()
     }
 
+    /// Info: (20261219 - Luphia)
     /// 給審查者的經過：全部行動步（略過 think）。最近幾步完整列出；更早的列出動作（寫入的內容就在動作裡）
     /// 與結果的前幾行，讓審查者看得到每個檔案改過什麼，不會因為證據在視窗外而誤判沒完成。
     pub fn review_context(&self) -> String {
@@ -630,6 +637,7 @@ impl TaskState {
         out
     }
 
+    /// Info: (20261219 - Luphia)
     /// 刪除沒有快照的資料前的證據（PLAN §10.3 動作類別表）：這個任務稍早成功執行過列出這個路徑的唯讀指令
     /// （`ls`、`find`（不含 `-delete`、`-exec`）、`du`、`stat`、`tree`）。
     pub fn previewed(&self, path: &str) -> bool {
@@ -645,7 +653,7 @@ impl TaskState {
             };
             let words: Vec<String> = match shell {
                 Some(sh) => {
-                    // 只接受單一指令的 shell（沒有管線、串接、替換），避免藏著刪除
+                    // Info: (20261219 - Luphia) 只接受單一指令的 shell（沒有管線、串接、替換），避免藏著刪除
                     if sh.contains(['|', ';', '&', '`', '$', '>', '<']) {
                         return false;
                     }
@@ -668,7 +676,7 @@ impl TaskState {
         })
     }
 
-    /// 這個任務已經要求過逐項核對。
+    /// Info: (20261219 - Luphia) 這個任務已經要求過逐項核對。
     pub fn checklist_asked(&self) -> bool {
         self.steps.iter().any(|s| {
             s.observation
@@ -677,7 +685,7 @@ impl TaskState {
         })
     }
 
-    /// 這個任務產生或修改過檔案（寫入，或沒有標準輸出的 run，例如重導向到檔案）。
+    /// Info: (20261219 - Luphia) 這個任務產生或修改過檔案（寫入，或沒有標準輸出的 run，例如重導向到檔案）。
     pub fn produced_output(&self) -> bool {
         self.visible().any(|s| {
             let obs = s.observation.as_deref().unwrap_or("");
@@ -695,6 +703,7 @@ impl TaskState {
         })
     }
 
+    /// Info: (20261219 - Luphia)
     /// 這個任務已經提醒過完成前驗證。
     /// done 因主張分級不合格被退回的次數。
     pub fn claim_rejections(&self) -> usize {
@@ -764,7 +773,7 @@ impl TaskState {
             text: self.history(ctx).text,
         });
         if let Some(t) = recent_tools.filter(|t| !t.is_empty()) {
-            // 壓縮清掉了用過工具的步驟：重新附上那些工具的說明（PLAN §6.1）
+            // Info: (20261219 - Luphia) 壓縮清掉了用過工具的步驟：重新附上那些工具的說明（PLAN §6.1）
             sections.push(InputSection {
                 name: "tools-recent".into(),
                 private: false,
@@ -785,8 +794,8 @@ impl TaskState {
             });
         }
         let thinks = self.steps.len() as u32 - self.acting_steps();
-        // 上下文標頭（PLAN §6.1）：依優先順序放，超過預算時從後面丟；預算與進度行、格式提醒一定保留
-        // 生存警戒排第一（PLAN §6.1）
+        // Info: (20261219 - Luphia) 上下文標頭（PLAN §6.1）：依優先順序放，超過預算時從後面丟；預算與進度行、格式提醒一定保留
+        // Info: (20261219 - Luphia) 生存警戒排第一（PLAN §6.1）
         let mut items: Vec<HeaderItem> = survival.map(HeaderItem::keep).into_iter().collect();
         items.push(HeaderItem::keep(format!(
             "預算：步數 {}/{}{}、推論花費 {}/{}（micro-nanite）",
@@ -825,7 +834,7 @@ impl TaskState {
             }
             items.push(HeaderItem::keep(progress));
         }
-        // 對象摘要（PLAN §6.5）與遠期想像的後果表（§6.6）
+        // Info: (20261219 - Luphia) 對象摘要（PLAN §6.5）與遠期想像的後果表（§6.6）
         if let Some(p) = self.stages.get(crate::peers::PEER_STAGE) {
             items.push(HeaderItem::optional(p.clone()));
         }
@@ -833,7 +842,7 @@ impl TaskState {
             items.push(HeaderItem::optional(f.clone()));
         }
         if !self.signals.is_empty() {
-            // 卡關階梯（PLAN §6.1）：依做過的動作算出下一階
+            // Info: (20261219 - Luphia) 卡關階梯（PLAN §6.1）：依做過的動作算出下一階
             let done: Vec<&str> = self.visible().filter_map(|r| r.action.as_deref()).collect();
             let next = borg_mind::ladder::next_rung(&done, &borg_mind::ladder::AVAILABLE);
             items.push(HeaderItem::optional(format!(
@@ -923,7 +932,7 @@ mod tests {
         )
         .unwrap();
         log.append(2, Some("t1"), EventBody::Step { n: 1 }).unwrap();
-        // 裁決請求不算在步驟裡
+        // Info: (20261219 - Luphia) 裁決請求不算在步驟裡
         let j = ModelInput {
             model: format!("{JUDGE_MODEL_PREFIX}m"),
             sections: vec![],
@@ -965,7 +974,7 @@ mod tests {
         assert_eq!(st.steers, vec![(1, "also check b".to_owned())]);
         let input = st.build_input("m", &[], None, &Budget::default(), None, None);
         assert!(input.sections.iter().any(|s| s.name == "steer"));
-        // 同樣的日誌兩次推導出相同的輸入
+        // Info: (20261219 - Luphia) 同樣的日誌兩次推導出相同的輸入
         let again = TaskState::load(&log, &blobs, "t1").unwrap().build_input(
             "m",
             &[],

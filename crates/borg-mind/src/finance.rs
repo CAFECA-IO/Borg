@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 財務反思（PLAN §7.4、§7.5）：睡眠時由 Kernel 對帳，不呼叫模型。
 //!
 //! - 餘額的變化先扣掉主人的撥款與提領，剩下的才是 drone 自己的盈虧。
@@ -7,38 +8,38 @@
 
 use serde::{Deserialize, Serialize};
 
-/// 一個任務在這段期間的帳。金額都是 micro-nanite。
+/// Info: (20261219 - Luphia) 一個任務在這段期間的帳。金額都是 micro-nanite。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TaskLine {
-    /// 交辦者（`owner`、`employer`、`peer:…`、`drive:survival`…）。
+    /// Info: (20261219 - Luphia) 交辦者（`owner`、`employer`、`peer:…`、`drive:survival`…）。
     pub from: String,
     pub ok: bool,
-    /// 推論花費（含子任務）。
+    /// Info: (20261219 - Luphia) 推論花費（含子任務）。
     pub cost: u64,
-    /// 別人實際付給自己的。
+    /// Info: (20261219 - Luphia) 別人實際付給自己的。
     pub paid: u64,
-    /// 放進 outbox 的訓練資料單元數。
+    /// Info: (20261219 - Luphia) 放進 outbox 的訓練資料單元數。
     pub units: u32,
 }
 
-/// 這段期間的輸入。
+/// Info: (20261219 - Luphia) 這段期間的輸入。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Period {
     pub epoch_from: u64,
     pub epoch_to: u64,
-    /// 期初與期末的餘額 − 負債；沒有上一次的紀錄時 None。
+    /// Info: (20261219 - Luphia) 期初與期末的餘額 − 負債；沒有上一次的紀錄時 None。
     pub net_from: Option<i128>,
     pub net_to: i128,
-    /// 這段期間主人的撥款與提領。
+    /// Info: (20261219 - Luphia) 這段期間主人的撥款與提領。
     pub funded: i128,
     pub withdrawn: i128,
-    /// 每期的再生費，與一個單元估計值多少（當期身份獎勵 ÷ 門檻分數）。
+    /// Info: (20261219 - Luphia) 每期的再生費，與一個單元估計值多少（當期身份獎勵 ÷ 門檻分數）。
     pub regen_fee: i128,
     pub unit_value: i128,
     pub tasks: Vec<TaskLine>,
 }
 
-/// 一個來源的小計。
+/// Info: (20261219 - Luphia) 一個來源的小計。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Origin {
     pub origin: String,
@@ -47,29 +48,29 @@ pub struct Origin {
     pub cost: u64,
     pub paid: u64,
     pub units: u32,
-    /// 單元的估計價值。
+    /// Info: (20261219 - Luphia) 單元的估計價值。
     pub unit_value: i128,
-    /// 收入（含估計）− 花費。
+    /// Info: (20261219 - Luphia) 收入（含估計）− 花費。
     pub net: i128,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Report {
     pub epochs: u64,
-    /// 餘額的變化；沒有期初紀錄時 None。
+    /// Info: (20261219 - Luphia) 餘額的變化；沒有期初紀錄時 None。
     pub change: Option<i128>,
     pub funded: i128,
     pub withdrawn: i128,
-    /// 扣掉撥款與提領後自己的盈虧。
+    /// Info: (20261219 - Luphia) 扣掉撥款與提領後自己的盈虧。
     pub own_net: Option<i128>,
     pub spent: u64,
     pub origins: Vec<Origin>,
     pub advice: Vec<String>,
-    /// 自己的盈虧為負而且有主動花費：下一天的主動額度減半。
+    /// Info: (20261219 - Luphia) 自己的盈虧為負而且有主動花費：下一天的主動額度減半。
     pub tighten: bool,
 }
 
-/// 來源的分組：`peer:0xabc` → `peer`、`drive:growth` 保留、學習的練習（`drive:learning:…`）歸 `learning`。
+/// Info: (20261219 - Luphia) 來源的分組：`peer:0xabc` → `peer`、`drive:growth` 保留、學習的練習（`drive:learning:…`）歸 `learning`。
 pub fn origin_of(from: &str) -> String {
     if from.starts_with("peer:") {
         "peer".into()
@@ -151,7 +152,7 @@ pub fn reflect(p: &Period) -> Report {
         }
     }
     for o in &origins {
-        // 主人交辦的工作不以 nanite 計盈虧
+        // Info: (20261219 - Luphia) 主人交辦的工作不以 nanite 計盈虧
         if o.origin == "owner" || o.origin == "sleep" {
             continue;
         }
@@ -202,7 +203,7 @@ pub fn reflect(p: &Period) -> Report {
     }
 }
 
-/// 報告全文（成長報告的一節，也寫進 `memory/notes/finance.md`）。
+/// Info: (20261219 - Luphia) 報告全文（成長報告的一節，也寫進 `memory/notes/finance.md`）。
 pub fn render(r: &Report) -> String {
     let mut t = String::from("## 財務反思\n\n");
     match (r.change, r.own_net) {
@@ -310,7 +311,7 @@ mod tests {
 
     #[test]
     fn withdrawals_and_a_first_report() {
-        // 主人提領 40：餘額少 40 不是虧損
+        // Info: (20261219 - Luphia) 主人提領 40：餘額少 40 不是虧損
         let r = reflect(&Period {
             net_from: Some(100 * N),
             net_to: 65 * N,
@@ -319,7 +320,7 @@ mod tests {
         });
         assert_eq!(r.own_net, Some(5 * N));
         assert!(!r.tighten);
-        // 生存驅力花錢卻沒有單元
+        // Info: (20261219 - Luphia) 生存驅力花錢卻沒有單元
         let r = reflect(&Period {
             net_to: 10 * N,
             unit_value: 16 * N,

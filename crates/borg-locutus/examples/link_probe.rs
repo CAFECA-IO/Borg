@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 平台連線的現場探針：扮演集線器（只用於測試，不是正式的集線器；正式的集線器由各平台實作，參考實作在 SinoBee.ai `scripts/locutus-hub.ts`）。
 //!
 //! 在節點的機器上執行：等一個節點連上、驗證它的 hello，然後派送幾個請求，印出回應與收據的檢查結果。
@@ -88,7 +89,7 @@ async fn main() {
         .unwrap();
         let (mut status, mut text, mut first) = (0, String::new(), None);
         let end = loop {
-            // 冷啟動的模型要先載入：等第一個訊框最多 5 分鐘
+            // Info: (20261219 - Luphia) 冷啟動的模型要先載入：等第一個訊框最多 5 分鐘
             let Some(f) = recv(&mut ws, Duration::from_secs(300)).await else {
                 break None;
             };

@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! M6 第 3 段「委託」的驗收（PLAN §7.6、§13 M6；`docs/decisions/2026-12-06-commissions.md`）：加速的開發鏈，
 //! 一期 8 秒、成熟期 1 期、再生費 1 nanite、驗收期與爭議期 20 塊、陪審期限 30 塊。
 //!
@@ -37,7 +38,7 @@ impl Drop for Kill {
 const EPOCH_SLOTS: u64 = 8;
 const SPEC: &str = "---\ntitle = \"寫一則問候\"\ndeliver = [\"hello.txt\"]\nchecks = [\"grep -q 你好 hello.txt\"]\n---\n\n寫一個 hello.txt，內容要有「你好」。\n";
 
-/// 依提示內容回覆的假模型（主人交辦、可行性判斷、委託工作、陪審都用它）。
+/// Info: (20261219 - Luphia) 依提示內容回覆的假模型（主人交辦、可行性判斷、委託工作、陪審都用它）。
 struct Fake;
 
 impl Locutus for Fake {
@@ -166,7 +167,7 @@ struct Drone {
 }
 
 impl Drone {
-    /// 一輪：委託與陪審同步、心跳、跑完所有任務、再同步。
+    /// Info: (20261219 - Luphia) 一輪：委託與陪審同步、心跳、跑完所有任務、再同步。
     fn round(&mut self, url: &str, now: u64) {
         for _ in 0..2 {
             for l in commission::sync(&self.root, url, &self.key).unwrap() {
@@ -342,7 +343,7 @@ fn commissions_on_an_accelerated_devnet() {
         );
     };
 
-    // 委託方、承接方、三位陪審候選；主人各不相同
+    // Info: (20261219 - Luphia) 委託方、承接方、三位陪審候選；主人各不相同
     let names = ["client", "provider", "juror-1", "juror-2", "juror-3"];
     let mut drones: Vec<Drone> = names
         .iter()
@@ -380,7 +381,7 @@ fn commissions_on_an_accelerated_devnet() {
         })
         .collect();
 
-    // 付滿 6 期再生費成為 good standing（仲裁的陪審不足時由 good standing 補）
+    // Info: (20261219 - Luphia) 付滿 6 期再生費成為 good standing（仲裁的陪審不足時由 good standing 補）
     let t0 = Instant::now();
     let mut contributed = 0;
     loop {
@@ -409,7 +410,7 @@ fn commissions_on_an_accelerated_devnet() {
         std::thread::sleep(Duration::from_secs(2));
     }
 
-    // ── 1. 外包、承接、交付、驗收、付款 ─────────────────────────────
+    // Info: (20261219 - Luphia) ── 1. 外包、承接、交付、驗收、付款 ─────────────────────────────
     let owner_task = drones[0]
         .kernel
         .create_task(10, "請別的 Borg 寫一則問候", "owner", None, None)
@@ -441,7 +442,7 @@ fn commissions_on_an_accelerated_devnet() {
     };
     let c = platform.commission_of(first).unwrap().unwrap();
     assert_eq!(c.status, 4, "completed");
-    // 報酬 10，扣 2%（0.2）銷毀、計入工作紀錄；餘額另有再生費與抽樣陪審的進出，只看大概
+    // Info: (20261219 - Luphia) 報酬 10，扣 2%（0.2）銷毀、計入工作紀錄；餘額另有再生費與抽樣陪審的進出，只看大概
     let (done, burnt) = platform.work_record(&drones[1].chain.address()).unwrap();
     assert_eq!((done, burnt), (1, 200_000 * WEI_PER_MICRO));
     let got = drones[1].balance() as i64 - provider_before as i64;
@@ -468,7 +469,7 @@ fn commissions_on_an_accelerated_devnet() {
         drones[0].events("interaction")
     );
 
-    // ── 2. 惡意退件 → 仲裁 → 陪審判給承接方 ─────────────────────────
+    // Info: (20261219 - Luphia) ── 2. 惡意退件 → 仲裁 → 陪審判給承接方 ─────────────────────────
     let spec = drones[0]
         .kernel
         .create_task(now, "請別的 Borg 寫一則問候（第二件）", "owner", None, None)
@@ -478,7 +479,7 @@ fn commissions_on_an_accelerated_devnet() {
     let t0 = Instant::now();
     let second = loop {
         now += 10;
-        // 委託方只同步（droned），不讓它的 Kernel 驗收：交付後直接退件
+        // Info: (20261219 - Luphia) 委託方只同步（droned），不讓它的 Kernel 驗收：交付後直接退件
         for l in commission::sync(&drones[0].root, &url, &drones[0].key).unwrap() {
             eprintln!("client commission: {l}");
         }
@@ -510,7 +511,7 @@ fn commissions_on_an_accelerated_devnet() {
         for d in drones.iter_mut().skip(1) {
             d.round(&url, now);
         }
-        // 委託方的 droned 照常推進期限
+        // Info: (20261219 - Luphia) 委託方的 droned 照常推進期限
         let _ = commission::sync(&drones[0].root, &url, &drones[0].key).unwrap();
         let c = platform.commission_of(second).unwrap().unwrap();
         if c.status == 8 {
@@ -535,7 +536,7 @@ fn commissions_on_an_accelerated_devnet() {
         .events("commission")
         .iter()
         .any(|e| e.contains("disputing")));
-    // 陪審解密了交付、重跑驗收、判 100%
+    // Info: (20261219 - Luphia) 陪審解密了交付、重跑驗收、判 100%
     let voted: Vec<&Drone> = drones
         .iter()
         .skip(2)
@@ -551,7 +552,7 @@ fn commissions_on_an_accelerated_devnet() {
             .map(|d| d.events("jury"))
             .collect::<Vec<_>>()
     );
-    // 承接方拿到報酬：扣 2% 與它輸掉的 0% 的仲裁費（不必分擔）
+    // Info: (20261219 - Luphia) 承接方拿到報酬：扣 2% 與它輸掉的 0% 的仲裁費（不必分擔）
     let got = drones[1].balance() as i64 - provider_before as i64;
     assert!(got > 8 * NANITE as i64, "provider got {got}");
     assert_eq!(

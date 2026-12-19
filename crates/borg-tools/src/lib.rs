@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 工具（PLAN §4.1，M3）：`tool/<名稱>/` 裡的 `TOOL.md`（frontmatter ＋ 說明）、`run`（進入點）、
 //! `tests/`（自我測試）、`deps.sh`（選用）。
 //!
@@ -13,16 +14,16 @@
 pub mod migrate;
 pub mod shot;
 
-/// 自我測試暫存目錄的序號（同一個程序裡可能同時有好幾個測試）。
+/// Info: (20261219 - Luphia) 自我測試暫存目錄的序號（同一個程序裡可能同時有好幾個測試）。
 static SCRATCH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// 一句用途的上限（字元）。
+/// Info: (20261219 - Luphia) 一句用途的上限（字元）。
 pub const PURPOSE_MAX: usize = 200;
 
-/// `TOOL.md` 的內容。
+/// Info: (20261219 - Luphia) `TOOL.md` 的內容。
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ToolMeta {
     pub name: String,
@@ -35,7 +36,7 @@ pub struct ToolMeta {
     pub body: String,
 }
 
-/// 解析並檢查 `TOOL.md`。
+/// Info: (20261219 - Luphia) 解析並檢查 `TOOL.md`。
 pub fn parse(text: &str) -> Result<ToolMeta, String> {
     let rest = text
         .strip_prefix("---\n")
@@ -104,18 +105,18 @@ fn validate(m: &ToolMeta) -> Result<(), String> {
     Ok(())
 }
 
-/// `tool` 指令所在的目錄：與目前執行檔同一個目錄（`cargo build` 與安裝包都把它們放在一起）。
+/// Info: (20261219 - Luphia) `tool` 指令所在的目錄：與目前執行檔同一個目錄（`cargo build` 與安裝包都把它們放在一起）。
 pub fn bin_dir() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let mut dirs = vec![exe.parent()?.to_path_buf()];
-    // 測試執行檔在 target/<profile>/deps/
+    // Info: (20261219 - Luphia) 測試執行檔在 target/<profile>/deps/
     if let Some(p) = exe.parent()?.parent() {
         dirs.push(p.to_path_buf());
     }
     dirs.into_iter().find(|d| d.join("tool").is_file())
 }
 
-/// 基因組的工具目錄。
+/// Info: (20261219 - Luphia) 基因組的工具目錄。
 pub struct Tools {
     pub dir: PathBuf,
 }
@@ -134,7 +135,7 @@ fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// 自我測試的結果。
+/// Info: (20261219 - Luphia) 自我測試的結果。
 #[derive(Debug, Clone, PartialEq)]
 pub struct TestReport {
     pub passed: usize,
@@ -142,14 +143,14 @@ pub struct TestReport {
 }
 
 impl Tools {
-    /// `genome` 是基因組根目錄（含 `tool/`）。
+    /// Info: (20261219 - Luphia) `genome` 是基因組根目錄（含 `tool/`）。
     pub fn new(genome: &Path) -> Tools {
         Tools {
             dir: genome.join("tool"),
         }
     }
 
-    /// 已安裝的工具（依名稱排序；`.versions` 除外；TOOL.md 壞掉的略過）。
+    /// Info: (20261219 - Luphia) 已安裝的工具（依名稱排序；`.versions` 除外；TOOL.md 壞掉的略過）。
     pub fn list(&self) -> Vec<ToolMeta> {
         let mut out = Vec::new();
         if let Ok(rd) = std::fs::read_dir(&self.dir) {
@@ -169,6 +170,7 @@ impl Tools {
         out
     }
 
+    /// Info: (20261219 - Luphia)
     /// 給模型的工具清單：每個工具一行用途（`drive_or_owner` 的不列；用途最多 `purpose_chars` 字元）。
     /// 超過 `max` 個時不列全表，改請模型以 `tool find <關鍵字>` 搜尋（PLAN §6.1「上下文預算」）。
     pub fn context_list(&self, max: usize, purpose_chars: usize) -> Option<String> {
@@ -205,7 +207,7 @@ impl Tools {
         ))
     }
 
-    /// 以關鍵字搜尋工具（名稱與用途，不分大小寫；全部關鍵字都要出現）。
+    /// Info: (20261219 - Luphia) 以關鍵字搜尋工具（名稱與用途，不分大小寫；全部關鍵字都要出現）。
     pub fn find(&self, words: &[String]) -> Vec<ToolMeta> {
         let words: Vec<String> = words.iter().map(|w| w.to_lowercase()).collect();
         self.list()
@@ -224,7 +226,7 @@ impl Tools {
         parse(&t)
     }
 
-    /// 在 `dir` 產生工具骨架。
+    /// Info: (20261219 - Luphia) 在 `dir` 產生工具骨架。
     pub fn scaffold(dir: &Path, name: &str) -> Result<(), String> {
         if !valid_name(name) {
             return Err("name: lowercase letters, digits and -, at most 48".into());
@@ -247,10 +249,11 @@ impl Tools {
         Ok(())
     }
 
+    /// Info: (20261219 - Luphia)
     /// 執行 `dir` 的自我測試：`tests/*.sh` 逐一在暫存目錄執行（`TOOL_DIR` 指向工具目錄）。至少要有一個測試。
     /// 失敗的測試附上輸出的最後幾行。
     pub fn self_test(dir: &Path) -> Result<TestReport, String> {
-        // 測試在另一個目錄執行：路徑一律用絕對路徑
+        // Info: (20261219 - Luphia) 測試在另一個目錄執行：路徑一律用絕對路徑
         let abs = std::fs::canonicalize(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let mut tests: Vec<PathBuf> = std::fs::read_dir(abs.join("tests"))
             .map(|rd| {
@@ -264,7 +267,7 @@ impl Tools {
         if tests.is_empty() {
             return Err("a tool needs at least one test in tests/*.sh".into());
         }
-        // 以 write 寫出的 run 沒有執行權限
+        // Info: (20261219 - Luphia) 以 write 寫出的 run 沒有執行權限
         make_exec(&abs.join("run"))?;
         let mut r = TestReport {
             passed: 0,
@@ -307,7 +310,7 @@ impl Tools {
         Ok(r)
     }
 
-    /// 檢查一個工具目錄的格式：TOOL.md 正確、有 `run`。
+    /// Info: (20261219 - Luphia) 檢查一個工具目錄的格式：TOOL.md 正確、有 `run`。
     pub fn check(src: &Path) -> Result<ToolMeta, String> {
         let m = parse(
             &std::fs::read_to_string(src.join("TOOL.md")).map_err(|_| "TOOL.md is missing")?,
@@ -318,7 +321,7 @@ impl Tools {
         Ok(m)
     }
 
-    /// 存入 `tool/`：格式正確、自我測試全部通過才存；已有的版本移到 `.versions/`。版本號必須不同。
+    /// Info: (20261219 - Luphia) 存入 `tool/`：格式正確、自我測試全部通過才存；已有的版本移到 `.versions/`。版本號必須不同。
     pub fn save(&self, src: &Path) -> Result<ToolMeta, String> {
         Self::check(src)?;
         let r = Self::self_test(src)?;
@@ -328,7 +331,7 @@ impl Tools {
         self.install(src)
     }
 
-    /// 存入 `tool/`，不再執行自我測試（呼叫者已在沙箱內測過，例如 Kernel）。
+    /// Info: (20261219 - Luphia) 存入 `tool/`，不再執行自我測試（呼叫者已在沙箱內測過，例如 Kernel）。
     pub fn install(&self, src: &Path) -> Result<ToolMeta, String> {
         let m = Self::check(src)?;
         let dst = self.dir.join(&m.name);
@@ -351,7 +354,7 @@ impl Tools {
         Ok(m)
     }
 
-    /// 回到上一個版本（目前的版本移到 `.versions/`）。
+    /// Info: (20261219 - Luphia) 回到上一個版本（目前的版本移到 `.versions/`）。
     pub fn rollback(&self, name: &str) -> Result<String, String> {
         let vers = self.dir.join(".versions").join(name);
         let cur = self.meta(name)?;
@@ -377,7 +380,7 @@ impl Tools {
         Ok(prev)
     }
 
-    /// 執行工具：`tool/<名稱>/run <參數>`，在目前的目錄。回傳結束碼。
+    /// Info: (20261219 - Luphia) 執行工具：`tool/<名稱>/run <參數>`，在目前的目錄。回傳結束碼。
     pub fn run(&self, name: &str, args: &[String]) -> Result<i32, String> {
         let m = self.meta(name)?;
         let dir = self.dir.join(&m.name);
@@ -468,7 +471,7 @@ mod tests {
             .context_list(30, 200)
             .unwrap()
             .contains("csv-sum：加總 CSV 的某一欄"));
-        // 超過上限時不列全表，改用 tool find
+        // Info: (20261219 - Luphia) 超過上限時不列全表，改用 tool find
         let l = tools.context_list(0, 200).unwrap();
         assert!(l.contains("tool find") && !l.contains("csv-sum"));
         assert_eq!(tools.find(&["CSV".into()]).len(), 1);

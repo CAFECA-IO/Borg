@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 請求簽章（PLAN §11.2）：每個 `borg_*` 請求附上呼叫者以 secp256k1 私鑰對
 //! `(方法, H(參數), 時間, nonce)` 的可回復簽章；伺服器回復出公鑰、導出 Ethereum 形式的地址，依地址判斷角色。
 //!
@@ -13,16 +14,16 @@ use sha3::{Digest, Keccak256};
 use std::collections::HashMap;
 use std::io::Read;
 
-/// 時間誤差上限（秒）。
+/// Info: (20261219 - Luphia) 時間誤差上限（秒）。
 pub const MAX_SKEW_S: u64 = 300;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Auth {
-    /// 呼叫者宣稱的地址（`0x` 開頭的 40 個十六進位字元）。
+    /// Info: (20261219 - Luphia) 呼叫者宣稱的地址（`0x` 開頭的 40 個十六進位字元）。
     pub addr: String,
     pub ts: u64,
     pub nonce: String,
-    /// 65 位元組（r ‖ s ‖ v）的十六進位；合約地址則是合約接受的任何簽章（ERC-1271）。
+    /// Info: (20261219 - Luphia) 65 位元組（r ‖ s ‖ v）的十六進位；合約地址則是合約接受的任何簽章（ERC-1271）。
     pub sig: String,
 }
 
@@ -44,16 +45,17 @@ pub enum AuthError {
     ContractUnavailable(String),
 }
 
+/// Info: (20261219 - Luphia)
 /// ERC-1271 的查詢：`account` 的 `isValidSignature(hash, sig)` 是否回傳 `0x1626ba7e`。
 /// droned 以自己連的鏈節點實作（`eth_call`）；`Ok(false)` 包括地址沒有程式碼。
 pub trait ContractSignatures: Send + Sync {
     fn is_valid(&self, account: &str, hash: [u8; 32], sig: &[u8]) -> Result<bool, String>;
 }
 
-/// ERC-1271 `isValidSignature(bytes32,bytes)` 的 selector，也是合約接受時的回傳值。
+/// Info: (20261219 - Luphia) ERC-1271 `isValidSignature(bytes32,bytes)` 的 selector，也是合約接受時的回傳值。
 pub const ERC1271_MAGIC: [u8; 4] = [0x16, 0x26, 0xba, 0x7e];
 
-/// `isValidSignature(hash, sig)` 的 calldata。
+/// Info: (20261219 - Luphia) `isValidSignature(hash, sig)` 的 calldata。
 pub fn erc1271_calldata(hash: [u8; 32], sig: &[u8]) -> Vec<u8> {
     let mut d = ERC1271_MAGIC.to_vec();
     d.extend_from_slice(&hash);
@@ -69,26 +71,27 @@ pub fn erc1271_calldata(hash: [u8; 32], sig: &[u8]) -> Vec<u8> {
     d
 }
 
-/// `isValidSignature` 的回傳是否表示接受（第一個 32 位元組字的前 4 個位元組是 magic）。
+/// Info: (20261219 - Luphia) `isValidSignature` 的回傳是否表示接受（第一個 32 位元組字的前 4 個位元組是 magic）。
 pub fn erc1271_accepted(out: &[u8]) -> bool {
     out.len() >= 32 && out[..4] == ERC1271_MAGIC && out[4..32].iter().all(|b| *b == 0)
 }
 
-/// 公鑰 → Ethereum 形式的地址。
+/// Info: (20261219 - Luphia) 公鑰 → Ethereum 形式的地址。
 pub fn address_of(vk: &VerifyingKey) -> String {
     let p = vk.to_encoded_point(false);
     let h = Keccak256::digest(&p.as_bytes()[1..]);
     format!("0x{}", hex::encode(&h[12..]))
 }
 
-/// 簽章的內容。
+/// Info: (20261219 - Luphia) 簽章的內容。
 pub fn message(method: &str, params: &serde_json::Value, ts: u64, nonce: &str) -> [u8; 32] {
     message_in(DOMAIN, method, params, ts, nonce)
 }
 
-/// `borg_*` 請求的網域字串。
+/// Info: (20261219 - Luphia) `borg_*` 請求的網域字串。
 pub const DOMAIN: &str = "borg-rpc-v1";
 
+/// Info: (20261219 - Luphia)
 /// 同樣的簽章格式、不同的網域字串：drone 呼叫別的服務時用（例如 CAFECA 的 `cafeca-drone-v1`），
 /// 簽給一個服務的請求不能拿到另一個服務重放。
 pub fn message_in(
@@ -109,7 +112,7 @@ pub fn message_in(
     .0
 }
 
-/// 一把簽署用的金鑰（CLI 與測試用）。
+/// Info: (20261219 - Luphia) 一把簽署用的金鑰（CLI 與測試用）。
 pub struct Key(SigningKey);
 
 impl Key {
@@ -154,7 +157,7 @@ impl Key {
         self.sign_in(DOMAIN, method, params, ts)
     }
 
-    /// 以指定的網域字串簽章（[`message_in`]）。
+    /// Info: (20261219 - Luphia) 以指定的網域字串簽章（[`message_in`]）。
     pub fn sign_in(
         &self,
         domain: &str,
@@ -182,6 +185,7 @@ impl Key {
         })
     }
 
+    /// Info: (20261219 - Luphia)
     /// 以這把金鑰簽章、宣稱 `account` 的身分：`account` 是接受這把金鑰的 ERC-1271 合約（例如主人的
     /// 合約帳戶裡登記的工作階段金鑰）。
     pub fn sign_as(
@@ -197,6 +201,7 @@ impl Key {
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// 先驗 secp256k1；不符時，`may_ask(地址)` 為真且有 `contracts` 就問合約（ERC-1271）。回傳呼叫者的地址
 /// （小寫）。
 pub fn verify_with(
@@ -231,10 +236,10 @@ pub fn verify_with(
     }
 }
 
-/// 交給合約驗的簽章最長幾個位元組（WebAuthn 斷言約 300～700）。
+/// Info: (20261219 - Luphia) 交給合約驗的簽章最長幾個位元組（WebAuthn 斷言約 300～700）。
 pub const MAX_CONTRACT_SIG: usize = 4096;
 
-/// 驗證 secp256k1 簽章並回傳呼叫者的地址。
+/// Info: (20261219 - Luphia) 驗證 secp256k1 簽章並回傳呼叫者的地址。
 pub fn verify(method: &str, params: &serde_json::Value, auth: &Auth) -> Result<String, AuthError> {
     let bytes = hex::decode(&auth.sig).map_err(|_| AuthError::BadSignature)?;
     if bytes.len() != 65 {
@@ -252,7 +257,7 @@ pub fn verify(method: &str, params: &serde_json::Value, auth: &Auth) -> Result<S
     Ok(addr)
 }
 
-/// 防重放：時間窗內每個 nonce 只能用一次。
+/// Info: (20261219 - Luphia) 防重放：時間窗內每個 nonce 只能用一次。
 #[derive(Default)]
 pub struct NonceGuard {
     seen: HashMap<String, u64>,
@@ -280,7 +285,7 @@ mod tests {
 
     #[test]
     fn known_address_vector() {
-        // 私鑰 1 的 Ethereum 地址
+        // Info: (20261219 - Luphia) 私鑰 1 的 Ethereum 地址
         let mut b = [0u8; 32];
         b[31] = 1;
         let k = Key::from_bytes(&b).unwrap();
@@ -293,17 +298,17 @@ mod tests {
         let p = json!({"task": "t1"});
         let a = k.sign("borg_getTask", &p, 1000).unwrap();
         assert_eq!(verify("borg_getTask", &p, &a).unwrap(), k.address());
-        // 改方法、改參數、改時間都會失敗
+        // Info: (20261219 - Luphia) 改方法、改參數、改時間都會失敗
         assert!(verify("borg_cancelTask", &p, &a).is_err());
         assert!(verify("borg_getTask", &json!({"task": "t2"}), &a).is_err());
         let mut b = a.clone();
         b.ts += 1;
         assert!(verify("borg_getTask", &p, &b).is_err());
-        // 冒用別人的地址
+        // Info: (20261219 - Luphia) 冒用別人的地址
         let mut c = a.clone();
         c.addr = Key::generate().unwrap().address();
         assert_eq!(verify("borg_getTask", &p, &c), Err(AuthError::WrongAddress));
-        // 往返
+        // Info: (20261219 - Luphia) 往返
         let k2 = Key::from_hex(&k.to_hex()).unwrap();
         assert_eq!(k2.address(), k.address());
     }
@@ -323,12 +328,12 @@ mod tests {
         let a = k.sign_as(account, "borg_status", &p, 1000).unwrap();
         let sig = hex::decode(&a.sig).unwrap();
         let c = Fake(account.into(), sig);
-        // a role holder: asked, accepted
+        // Info: (20261219 - Luphia) a role holder: asked, accepted
         assert_eq!(
             verify_with("borg_status", &p, &a, Some(&c), |_| true).unwrap(),
             account
         );
-        // without a role nobody asks the chain
+        // Info: (20261219 - Luphia) without a role nobody asks the chain
         assert_eq!(
             verify_with("borg_status", &p, &a, Some(&c), |_| false),
             Err(AuthError::WrongAddress)
@@ -337,7 +342,7 @@ mod tests {
             verify_with("borg_status", &p, &a, None, |_| true),
             Err(AuthError::WrongAddress)
         );
-        // a signature of any length (a WebAuthn assertion)
+        // Info: (20261219 - Luphia) a signature of any length (a WebAuthn assertion)
         let mut w = a.clone();
         w.sig = hex::encode(vec![7u8; 300]);
         let c2 = Fake(account.into(), vec![7u8; 300]);
@@ -349,7 +354,7 @@ mod tests {
             verify_with("borg_status", &p, &w, Some(&c), |_| true),
             Err(AuthError::ContractRejected)
         );
-        // a plain key still verifies without asking
+        // Info: (20261219 - Luphia) a plain key still verifies without asking
         let own = k.sign("borg_status", &p, 1000).unwrap();
         assert_eq!(
             verify_with("borg_status", &p, &own, Some(&c), |_| panic!()).unwrap(),

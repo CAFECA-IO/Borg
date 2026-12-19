@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 委託在 Kernel 的部分（PLAN §7.4、§7.6；CHAIN.md §4.1；規則在 `borg_mind::commission`；M6 第 3 段）。
 //! droned 負責鏈與 Vinculum（`borg-bin::commission`），兩邊以 `state/commission/` 的檔案交接。
 //!
@@ -28,7 +29,7 @@ use borg_mind::peers::{self as pm, Situation};
 use borg_types::{Action, ActionClass, MicroNanite, NANITE};
 use std::path::{Path, PathBuf};
 
-/// 交付期限換算：一小時的區塊數（6 秒一塊）。
+/// Info: (20261219 - Luphia) 交付期限換算：一小時的區塊數（6 秒一塊）。
 pub const BLOCKS_PER_HOUR: u64 = 600;
 
 fn toml_files(dir: &Path) -> Vec<PathBuf> {
@@ -53,7 +54,7 @@ fn nanite(m: u64) -> String {
     format!("{:.2}", m as f64 / NANITE as f64)
 }
 
-/// 複製目錄（只有一般檔案與子目錄）。
+/// Info: (20261219 - Luphia) 複製目錄（只有一般檔案與子目錄）。
 fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(to)?;
     for e in std::fs::read_dir(from)?.flatten() {
@@ -103,7 +104,7 @@ impl Kernel {
         })
     }
 
-    /// 心跳時處理 droned 交來的委託檔案。
+    /// Info: (20261219 - Luphia) 心跳時處理 droned 交來的委託檔案。
     pub(crate) fn commission_heartbeat(&mut self, now: u64) -> Result<(), KernelError> {
         for f in toml_files(&self.cm_dir("offers")) {
             if let Ok(o) = Offer::parse(&std::fs::read_to_string(&f)?) {
@@ -152,7 +153,7 @@ impl Kernel {
         Ok(())
     }
 
-    /// 承接或不承接；回傳理由（也記成事件）。
+    /// Info: (20261219 - Luphia) 承接或不承接；回傳理由（也記成事件）。
     fn evaluate_offer(&mut self, now: u64, o: &Offer) -> Result<(), KernelError> {
         let decision = self.offer_decision(now, o)?;
         let (action, file) = match &decision {
@@ -214,8 +215,8 @@ impl Kernel {
         let Some(mut f) = cm::parse_feasibility(&text) else {
             return Ok(Err("可行性判斷的回覆看不懂".into()));
         };
-        // 以自己過去承接的結果校準模型估的機率（紀錄少於 20 件時打八折；2026-12-07 評估：修正問法後模型對做得到
-        // 的工作一律估 0.85–0.9，長任務實際只有 57%）
+        // Info: (20261219 - Luphia) 以自己過去承接的結果校準模型估的機率（紀錄少於 20 件時打八折；2026-12-07 評估：修正問法後模型對做得到
+        // Info: (20261219 - Luphia) 的工作一律估 0.85–0.9，長任務實際只有 57%）
         let raw = f.p;
         let cal = self.commission_calibration();
         f.p = cal.adjust(raw);
@@ -240,14 +241,14 @@ impl Kernel {
                 st.label()
             )));
         }
-        // 承接的話記下模型估的機率，結案時和結果一起放進校準紀錄
+        // Info: (20261219 - Luphia) 承接的話記下模型估的機率，結案時和結果一起放進校準紀錄
         let dir = self.cm_dir("feasibility");
         std::fs::create_dir_all(&dir)?;
         std::fs::write(dir.join(o.id.to_string()), format!("{raw}\n"))?;
         Ok(Ok(format!("{}；{calibrated}", d.reason)))
     }
 
-    /// 承接委託的校準紀錄（模型估的機率, 有沒有拿到報酬），`state/commission/calibration.json`。
+    /// Info: (20261219 - Luphia) 承接委託的校準紀錄（模型估的機率, 有沒有拿到報酬），`state/commission/calibration.json`。
     pub fn commission_calibration(&self) -> borg_mind::Calibration {
         std::fs::read(self.cm_dir("calibration.json"))
             .ok()
@@ -255,7 +256,7 @@ impl Kernel {
             .unwrap_or_default()
     }
 
-    /// 結案時把承接前估的機率和結果記進校準紀錄：完成或陪審判給自己一半以上算成功。
+    /// Info: (20261219 - Luphia) 結案時把承接前估的機率和結果記進校準紀錄：完成或陪審判給自己一半以上算成功。
     fn record_feasibility(&mut self, n: &Note) -> Result<(), KernelError> {
         let f = self.cm_dir("feasibility").join(n.id.to_string());
         let Some(p) = std::fs::read_to_string(&f)
@@ -286,7 +287,7 @@ impl Kernel {
         self.cm_log(now, Some(&id), o.id, "working", id.clone())
     }
 
-    /// 進行中的委託工作：(委託編號, 任務)，還沒交付或判定失敗的。
+    /// Info: (20261219 - Luphia) 進行中的委託工作：(委託編號, 任務)，還沒交付或判定失敗的。
     fn commission_work(&self) -> Vec<(u64, String)> {
         let mut work: Vec<(u64, String)> = Vec::new();
         for e in self.log.events() {
@@ -301,7 +302,7 @@ impl Kernel {
         work
     }
 
-    /// 在 `dir` 跑說明的驗收指令：(全部通過, 說明)。
+    /// Info: (20261219 - Luphia) 在 `dir` 跑說明的驗收指令：(全部通過, 說明)。
     fn run_checks(
         &mut self,
         now: u64,
@@ -395,7 +396,7 @@ impl Kernel {
         Ok(())
     }
 
-    /// 被退件：拿自己交付的檔案再驗收一次，通過就申請仲裁。
+    /// Info: (20261219 - Luphia) 被退件：拿自己交付的檔案再驗收一次，通過就申請仲裁。
     fn consider_dispute(&mut self, now: u64, n: &Note) -> Result<(), KernelError> {
         let files = self.cm_dir("deliver/sent").join(n.id.to_string());
         let spec = Spec::parse(&n.spec);
@@ -427,7 +428,7 @@ impl Kernel {
         }
     }
 
-    /// `tool commission post <說明.md> <報酬 nanite> [小時] [承接者]`。
+    /// Info: (20261219 - Luphia) `tool commission post <說明.md> <報酬 nanite> [小時] [承接者]`。
     pub(crate) fn commission_post(
         &mut self,
         now: u64,
@@ -476,7 +477,7 @@ impl Kernel {
             Ok(s) => s,
             Err(e) => return Ok(Err(e)),
         };
-        // 隱私：說明是公開的
+        // Info: (20261219 - Luphia) 隱私：說明是公開的
         let found = self.privacy_scan(state, &text);
         if !found.is_empty() {
             return Ok(Err(format!(
@@ -487,7 +488,7 @@ impl Kernel {
         if !self.cm_allowed("commission.post", ActionClass::Transfer) {
             return Ok(Err("指令禁止發布委託（commission.post）".into()));
         }
-        // 預算：這個任務已發布的報酬加這一次
+        // Info: (20261219 - Luphia) 預算：這個任務已發布的報酬加這一次
         let posted: Vec<u64> = self
             .log
             .events()
@@ -542,7 +543,7 @@ impl Kernel {
         )))
     }
 
-    /// 委託方收到交付：驗收並決定付款或退件。
+    /// Info: (20261219 - Luphia) 委託方收到交付：驗收並決定付款或退件。
     fn review_delivery(&mut self, now: u64, n: &Note) -> Result<(), KernelError> {
         let files = self.cm_dir("received").join(n.id.to_string());
         let spec = Spec::parse(&n.spec);
@@ -580,7 +581,7 @@ impl Kernel {
         self.cm_log(now, task.as_deref(), n.id, action, detail)
     }
 
-    /// 結案：記下對方這次的表現。
+    /// Info: (20261219 - Luphia) 結案：記下對方這次的表現。
     fn commission_closed(&mut self, now: u64, n: &Note) -> Result<(), KernelError> {
         let peer = n.peer.to_lowercase();
         let provider = n.role == "provider";
@@ -588,10 +589,10 @@ impl Kernel {
             self.record_feasibility(n)?;
         }
         let outcome = match (provider, n.outcome.as_str()) {
-            // 承接方看委託方：付款就是成功；退件而陪審判給自己一半以上，是對方不對
+            // Info: (20261219 - Luphia) 承接方看委託方：付款就是成功；退件而陪審判給自己一半以上，是對方不對
             (true, "completed") => Some(pm::SUCCESS),
             (true, "resolved") if n.award_pct >= 50 => Some(pm::FAILURE),
-            // 委託方看承接方：完成是成功；沒有交付、或退件後沒有爭議、或陪審判給承接方不到一半，是對方不對
+            // Info: (20261219 - Luphia) 委託方看承接方：完成是成功；沒有交付、或退件後沒有爭議、或陪審判給承接方不到一半，是對方不對
             (false, "completed") => Some(pm::SUCCESS),
             (false, "reopened") | (false, "refunded") => Some(pm::FAILURE),
             (false, "resolved") if n.award_pct < 50 => Some(pm::FAILURE),

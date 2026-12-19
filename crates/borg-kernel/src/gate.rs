@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 修正閘門（PLAN §9.7.8）：修正本身也要驗證，指標變差就自動退回。
 //!
 //! - **套用前**（[`Kernel::apply_change`]）：
@@ -17,16 +18,16 @@ use crate::{Kernel, KernelError, DELEGATE_FROM};
 use borg_events::{EventBody, TaskOutcome};
 use borg_mind::lessons::tool_in;
 
-/// 修改後至少幾次（任務或工具呼叫）才判斷。
+/// Info: (20261219 - Luphia) 修改後至少幾次（任務或工具呼叫）才判斷。
 pub const MIN_AFTER: usize = 5;
-/// 修改前最多看幾次。
+/// Info: (20261219 - Luphia) 修改前最多看幾次。
 const BEFORE_WINDOW: usize = 20;
-/// 變差超過這個比例就退回。
+/// Info: (20261219 - Luphia) 變差超過這個比例就退回。
 pub const MARGIN: f64 = 0.10;
-/// 沒有修改前的紀錄時（新工具、新頁），修改後的成功率低於這個值就退回。
+/// Info: (20261219 - Luphia) 沒有修改前的紀錄時（新工具、新頁），修改後的成功率低於這個值就退回。
 const FLOOR: f64 = 0.5;
 
-/// 一次修改的判斷結果。
+/// Info: (20261219 - Luphia) 一次修改的判斷結果。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Review {
     pub id: String,
@@ -46,7 +47,7 @@ fn rate(v: &[bool]) -> Option<f64> {
 }
 
 impl Kernel {
-    /// 經過閘門修改基因組的一個檔案（PLAN §9.7.8）。回傳修改編號。
+    /// Info: (20261219 - Luphia) 經過閘門修改基因組的一個檔案（PLAN §9.7.8）。回傳修改編號。
     pub fn apply_change(
         &mut self,
         now: u64,
@@ -119,7 +120,7 @@ impl Kernel {
         Ok(id)
     }
 
-    /// 指標的樣本：(事件編號, 是否成功)，依時間排序。
+    /// Info: (20261219 - Luphia) 指標的樣本：(事件編號, 是否成功)，依時間排序。
     fn samples(&self, scope: &str) -> Result<Vec<(u64, bool)>, KernelError> {
         let mut out = Vec::new();
         if let Some(tool) = scope.strip_prefix("tool:") {
@@ -180,7 +181,7 @@ impl Kernel {
         v
     }
 
-    /// 睡眠時：判斷還沒結論的修改；變差的退回。
+    /// Info: (20261219 - Luphia) 睡眠時：判斷還沒結論的修改；變差的退回。
     pub fn review_changes(&mut self, now: u64) -> Result<Vec<Review>, KernelError> {
         let reviewed: std::collections::HashSet<String> = self
             .log
@@ -276,7 +277,7 @@ impl Kernel {
         if let Some(name) = scope.strip_prefix("tool:") {
             let tools = borg_tools::Tools::new(&self.cfg.genome_dir);
             if tools.rollback(name).is_err() {
-                // 沒有上一版：停用
+                // Info: (20261219 - Luphia) 沒有上一版：停用
                 let dir = self.cfg.genome_dir.join("tool");
                 std::fs::create_dir_all(dir.join(".disabled"))?;
                 let _ = std::fs::rename(dir.join(name), dir.join(".disabled").join(name));
@@ -299,7 +300,7 @@ impl Kernel {
         Ok(())
     }
 
-    /// `tool save` 存入新版本後記一次修改（範圍 `tool:<名稱>`），之後依呼叫的失敗率判斷。
+    /// Info: (20261219 - Luphia) `tool save` 存入新版本後記一次修改（範圍 `tool:<名稱>`），之後依呼叫的失敗率判斷。
     pub(crate) fn note_tool_saved(&mut self, now: u64, name: &str) -> Result<(), KernelError> {
         let manifest = self.cfg.genome_dir.join("tool").join(name).join("TOOL.md");
         let after = self.blobs.put(&std::fs::read(manifest)?)?;

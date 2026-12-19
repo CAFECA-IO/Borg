@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! C1.5 acceptance, git side (CHAIN.md §6): people use ordinary git against Vinculum; a drone keeps
 //! its private, encrypted genome there and is reborn from it on another machine; another account
 //! cannot register the same history.
@@ -16,7 +17,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-/// Hardhat account #2, funded by the development genesis.
+/// Info: (20261219 - Luphia) Hardhat account #2, funded by the development genesis.
 const HUMAN_KEY: &str = "5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a";
 
 struct Kill(Child);
@@ -105,7 +106,7 @@ fn devnet() -> Option<Devnet> {
     })
 }
 
-/// Runs git in `dir` with the helper on PATH.
+/// Info: (20261219 - Luphia) Runs git in `dir` with the helper on PATH.
 fn git(dir: &Path, env: &[(&str, &str)], args: &[&str]) -> Result<String, String> {
     let helper = PathBuf::from(env!("CARGO_BIN_EXE_git-remote-borg"));
     let path = format!(
@@ -167,7 +168,7 @@ fn people_use_ordinary_git_and_drones_are_reborn_from_their_genome() {
     let Some(net) = devnet() else { return };
     let chain_env = [("BORG_CHAIN_URL", net.url.as_str())];
 
-    // ---- A person: ordinary git, public repository ----
+    // Info: (20261219 - Luphia) ---- A person: ordinary git, public repository ----
     let human = RpcChain::connect(&net.url, key_from_hex(HUMAN_KEY).unwrap()).unwrap();
     let owner = human.address_hex();
     let url = format!("borg://{owner}/borg-tools");
@@ -175,7 +176,7 @@ fn people_use_ordinary_git_and_drones_are_reborn_from_their_genome() {
     init(&a, "sha1");
     commit(&a, "README.md", b"# Borg tools\n", "first");
     commit(&a, "src/lib.rs", b"pub fn hi() {}\n", "second");
-    // A file larger than one block, and an annotated tag.
+    // Info: (20261219 - Luphia) A file larger than one block, and an annotated tag.
     let big: Vec<u8> = (0..1_500_000u32)
         .map(|i| (i.wrapping_mul(2_654_435_761) >> 13) as u8)
         .collect();
@@ -189,13 +190,13 @@ fn people_use_ordinary_git_and_drones_are_reborn_from_their_genome() {
     git(&a, &with_key, &["push", "origin", "main", "v1"]).unwrap();
     let head_a = git(&a, &[], &["rev-parse", "main"]).unwrap();
 
-    // The protocol records the repository, its refs and commits.
+    // Info: (20261219 - Luphia) The protocol records the repository, its refs and commits.
     let vin = Vinculum::new(RpcChain::connect(&net.url, key_from_hex(HUMAN_KEY).unwrap()).unwrap());
     let id = repo_id(&human.address(), "borg-tools");
     let r = vin.repo(&id).unwrap().unwrap();
     assert!(!r.private && r.manifest != [0u8; 32]);
 
-    // Clone into SHA-1: the same commit ids, the same files.
+    // Info: (20261219 - Luphia) Clone into SHA-1: the same commit ids, the same files.
     let b = net.dir.join("b");
     git(
         &net.dir,
@@ -211,7 +212,7 @@ fn people_use_ordinary_git_and_drones_are_reborn_from_their_genome() {
     );
     git(&b, &[], &["fsck", "--strict"]).unwrap();
 
-    // Clone into SHA-256 (Vinculum's own format): the same content.
+    // Info: (20261219 - Luphia) Clone into SHA-256 (Vinculum's own format): the same content.
     let c = net.dir.join("c");
     init(&c, "sha256");
     git(
@@ -232,7 +233,7 @@ fn people_use_ordinary_git_and_drones_are_reborn_from_their_genome() {
     );
     assert_eq!(std::fs::read(c.join("data/big.bin")).unwrap(), big);
     git(&c, &[], &["fsck", "--strict"]).unwrap();
-    // The SHA-256 commit is the one the protocol recorded.
+    // Info: (20261219 - Luphia) The SHA-256 commit is the one the protocol recorded.
     let s256 = git(&c, &[], &["rev-parse", "main"]).unwrap();
     let meta = vin
         .chain
@@ -243,7 +244,7 @@ fn people_use_ordinary_git_and_drones_are_reborn_from_their_genome() {
         .unwrap();
     assert_eq!(&meta[..32], &id, "commit metadata names the repository");
 
-    // Work continues from the SHA-256 clone; the SHA-1 repository pulls it with the same ids.
+    // Info: (20261219 - Luphia) Work continues from the SHA-256 clone; the SHA-1 repository pulls it with the same ids.
     commit(
         &c,
         "src/lib.rs",
@@ -267,7 +268,7 @@ fn people_use_ordinary_git_and_drones_are_reborn_from_their_genome() {
         git(&a, &[], &["rev-parse", "HEAD"]).unwrap()
     );
 
-    // A stale clone cannot overwrite: non-fast-forward is refused, and so is pushing without the key.
+    // Info: (20261219 - Luphia) A stale clone cannot overwrite: non-fast-forward is refused, and so is pushing without the key.
     let d = net.dir.join("d");
     git(
         &net.dir,
@@ -286,7 +287,7 @@ fn people_use_ordinary_git_and_drones_are_reborn_from_their_genome() {
     let e = git(&d, &chain_env, &["push", "-q", "--force", "origin", "main"]).unwrap_err();
     assert!(e.contains("error") || e.contains("failed"), "{e}");
 
-    // ---- A drone: private, encrypted genome; rebirth on another machine ----
+    // Info: (20261219 - Luphia) ---- A drone: private, encrypted genome; rebirth on another machine ----
     let platform = RpcChain::connect(&net.url, key_from_hex(DEV_PLATFORM_KEY).unwrap()).unwrap();
     let issuer = key_from_hex(DEV_ISSUER_KEY).unwrap();
     let new_drone = |seed: &str| {
@@ -301,7 +302,7 @@ fn people_use_ordinary_git_and_drones_are_reborn_from_their_genome() {
     let repo_key = hex::encode(borg_types::sha256(b"genome key").0);
     let g = net.dir.join("genome");
     init(&g, "sha1");
-    // The seed, instantiated for this drone (its first commit names the drone).
+    // Info: (20261219 - Luphia) The seed, instantiated for this drone (its first commit names the drone).
     commit(&g, "mind/playbooks/README.md", b"seed playbooks\n", "seed");
     git(
         &g,
@@ -315,7 +316,7 @@ fn people_use_ordinary_git_and_drones_are_reborn_from_their_genome() {
         ],
     )
     .unwrap();
-    // The platform registers the seed tree.
+    // Info: (20261219 - Luphia) The platform registers the seed tree.
     let mut l = Local::open(&g.join(".git")).unwrap();
     let rem = Remote::new(
         Vinculum::new(RpcChain::connect(&net.url, key_from_hex(&drone_key).unwrap()).unwrap()),
@@ -350,7 +351,7 @@ fn people_use_ordinary_git_and_drones_are_reborn_from_their_genome() {
     assert!(gr.private && gr.kind == REPO_GENOME);
     assert_eq!(gr.root, root);
     assert_eq!(vin.root_owner(&root).unwrap(), drone.address());
-    // The drone paid nothing: genome pushes are free system transactions.
+    // Info: (20261219 - Luphia) The drone paid nothing: genome pushes are free system transactions.
     assert_eq!(drone.balance_wei(&drone.address()).unwrap(), 0);
     commit(
         &g,
@@ -360,7 +361,7 @@ fn people_use_ordinary_git_and_drones_are_reborn_from_their_genome() {
     );
     git(&g, &drone_env, &["push", "-q", &genome_url, "main"]).unwrap();
 
-    // Nothing readable without the key.
+    // Info: (20261219 - Luphia) Nothing readable without the key.
     let x = net.dir.join("stranger");
     let e = git(
         &net.dir,
@@ -370,7 +371,7 @@ fn people_use_ordinary_git_and_drones_are_reborn_from_their_genome() {
     .unwrap_err();
     assert!(e.contains("key"), "{e}");
 
-    // Another machine: clone with the drone's keys, same history.
+    // Info: (20261219 - Luphia) Another machine: clone with the drone's keys, same history.
     let reborn = net.dir.join("reborn");
     git(
         &net.dir,
@@ -388,7 +389,7 @@ fn people_use_ordinary_git_and_drones_are_reborn_from_their_genome() {
     );
     git(&reborn, &[], &["fsck", "--strict"]).unwrap();
 
-    // Another account registering the same history is refused.
+    // Info: (20261219 - Luphia) Another account registering the same history is refused.
     let (_, other) = new_drone("drone two");
     let other_vin = Vinculum::new(other);
     let e = other_vin

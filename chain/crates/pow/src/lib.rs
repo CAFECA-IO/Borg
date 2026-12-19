@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! BorgChain proof of work (ADR 0007 §1).
 //!
 //! * **RandomBORG**: RandomX with BorgChain's Argon2 salt (`third_party/randomx`), so Monero
@@ -18,12 +19,12 @@ pub use randomborg::{Hasher, Mode, PowError};
 use alloy_consensus::Header;
 use alloy_primitives::{B64, B256, U256, keccak256};
 
-/// Blocks between RandomX key changes.
+/// Info: (20261219 - Luphia) Blocks between RandomX key changes.
 pub const SEED_EPOCH: u64 = 2048;
-/// Delay before a new key takes effect (so miners can prepare the dataset in advance).
+/// Info: (20261219 - Luphia) Delay before a new key takes effect (so miners can prepare the dataset in advance).
 pub const SEED_LAG: u64 = 64;
 
-/// Height of the block whose hash keys RandomBORG for block `height` (0 = genesis).
+/// Info: (20261219 - Luphia) Height of the block whose hash keys RandomBORG for block `height` (0 = genesis).
 pub fn seed_height(height: u64) -> u64 {
     if height <= SEED_EPOCH + SEED_LAG {
         0
@@ -32,14 +33,14 @@ pub fn seed_height(height: u64) -> u64 {
     }
 }
 
-/// The header hash the miner commits to: everything but the nonce.
+/// Info: (20261219 - Luphia) The header hash the miner commits to: everything but the nonce.
 pub fn seal_hash(header: &Header) -> B256 {
     let mut h = header.clone();
     h.nonce = B64::ZERO;
     h.hash_slow()
 }
 
-/// RandomBORG input: `seal_hash ‖ nonce` (40 bytes).
+/// Info: (20261219 - Luphia) RandomBORG input: `seal_hash ‖ nonce` (40 bytes).
 pub fn pow_input(seal: &B256, nonce: u64) -> [u8; 40] {
     let mut buf = [0u8; 40];
     buf[..32].copy_from_slice(seal.as_slice());
@@ -47,7 +48,7 @@ pub fn pow_input(seal: &B256, nonce: u64) -> [u8; 40] {
     buf
 }
 
-/// Whether `pow` meets `difficulty` (`pow ≤ ⌊(2²⁵⁶ − 1) / difficulty⌋`).
+/// Info: (20261219 - Luphia) Whether `pow` meets `difficulty` (`pow ≤ ⌊(2²⁵⁶ − 1) / difficulty⌋`).
 pub fn meets(pow: &B256, difficulty: U256) -> bool {
     if difficulty.is_zero() {
         return false;
@@ -55,22 +56,23 @@ pub fn meets(pow: &B256, difficulty: U256) -> bool {
     U256::from_be_bytes(pow.0) <= U256::MAX / difficulty
 }
 
+/// Info: (20261219 - Luphia)
 /// Work represented by a block of `difficulty` (the expected number of hashes), for total
 /// difficulty accounting.
 pub fn work(difficulty: U256) -> U256 {
     difficulty
 }
 
-/// Proof-of-work function of a chain.
+/// Info: (20261219 - Luphia) Proof-of-work function of a chain.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Algorithm {
-    /// RandomBORG (every public network).
+    /// Info: (20261219 - Luphia) RandomBORG (every public network).
     RandomBorg,
-    /// keccak256(key ‖ input): a fast stand-in for tests on dev chains.
+    /// Info: (20261219 - Luphia) keccak256(key ‖ input): a fast stand-in for tests on dev chains.
     Keccak,
 }
 
-/// Hashes seals with a chain's algorithm.
+/// Info: (20261219 - Luphia) Hashes seals with a chain's algorithm.
 #[derive(Debug, Clone)]
 pub struct Pow {
     algorithm: Algorithm,
@@ -78,6 +80,7 @@ pub struct Pow {
 }
 
 impl Pow {
+    /// Info: (20261219 - Luphia)
     /// Verification: RandomBORG in light mode, one hasher shared by the whole process (each
     /// cached key costs 256 MiB).
     pub fn light(algorithm: Algorithm) -> Self {
@@ -87,7 +90,7 @@ impl Pow {
         Self { algorithm, hasher }
     }
 
-    /// Mining: RandomBORG in `mode` with its own hasher (fast mode allocates 2 GiB per key).
+    /// Info: (20261219 - Luphia) Mining: RandomBORG in `mode` with its own hasher (fast mode allocates 2 GiB per key).
     pub fn with_mode(algorithm: Algorithm, mode: Mode) -> Self {
         if mode == Mode::Light {
             return Self::light(algorithm);
@@ -97,7 +100,7 @@ impl Pow {
         Self { algorithm, hasher }
     }
 
-    /// Algorithm.
+    /// Info: (20261219 - Luphia) Algorithm.
     pub fn algorithm(&self) -> Algorithm {
         self.algorithm
     }
@@ -109,18 +112,19 @@ impl Pow {
         }
     }
 
-    /// The PoW hash of `seal` with `nonce`.
+    /// Info: (20261219 - Luphia) The PoW hash of `seal` with `nonce`.
     pub fn hash(&self, key: &B256, seal: &B256, nonce: u64) -> Result<B256, PowError> {
         let input = pow_input(seal, nonce);
         Ok(self.hash_batch(key, &[input.as_slice()])?.remove(0))
     }
 
-    /// Whether `header`'s nonce seals it at its own difficulty under `key`.
+    /// Info: (20261219 - Luphia) Whether `header`'s nonce seals it at its own difficulty under `key`.
     pub fn verify(&self, key: &B256, header: &Header) -> Result<bool, PowError> {
         let pow = self.hash(key, &seal_hash(header), u64::from_be_bytes(header.nonce.0))?;
         Ok(meets(&pow, header.difficulty))
     }
 
+    /// Info: (20261219 - Luphia)
     /// Searches nonces `start, start + step, …` (up to `tries` of them) for one whose hash meets
     /// `difficulty`. Checks `stop` between batches. Returns (nonce, pow hash).
     #[allow(clippy::too_many_arguments)]
@@ -157,7 +161,7 @@ impl Pow {
     }
 }
 
-/// Keccak of the RandomX key material for `seed_block` (domain-separated).
+/// Info: (20261219 - Luphia) Keccak of the RandomX key material for `seed_block` (domain-separated).
 pub fn key_for(seed_block: &B256) -> B256 {
     keccak256([b"borgchain/pow-key/v1".as_slice(), seed_block.as_slice()].concat())
 }

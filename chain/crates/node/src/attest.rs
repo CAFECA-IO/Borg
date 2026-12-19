@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Verifier-panel duty for TEE attestations (ADR 0013 §6.4): a T2 machine's registration or a
 //! lease activation waits in `EnclaveLease` until the panel of its epoch appraises the evidence
 //! the machine serves, challenges its TPM, and certifies the result with BLS signatures.
@@ -14,26 +15,26 @@ use borgchain_attest::tpm::{self, Evidence};
 use borgchain_system::{abi::*, addresses::*};
 use std::time::Duration;
 
-/// Request kinds (`EnclaveLease`).
+/// Info: (20261219 - Luphia) Request kinds (`EnclaveLease`).
 pub const REQ_MACHINE: u8 = 1;
 #[allow(missing_docs)]
 pub const REQ_ACTIVATE: u8 = 2;
 
-/// How long a member waits for a machine's endpoint.
+/// Info: (20261219 - Luphia) How long a member waits for a machine's endpoint.
 pub const ENDPOINT_TIMEOUT: Duration = Duration::from_secs(20);
 
-/// What a verifier reads from the chain for one request.
+/// Info: (20261219 - Luphia) What a verifier reads from the chain for one request.
 #[derive(Clone)]
 pub struct Pending {
-    /// Request id.
+    /// Info: (20261219 - Luphia) Request id.
     pub id: u64,
-    /// The request.
+    /// Info: (20261219 - Luphia) The request.
     pub request: IEnclaveLease::Request,
-    /// The machine it concerns.
+    /// Info: (20261219 - Luphia) The machine it concerns.
     pub machine: IEnclaveLease::Machine,
-    /// The qualifying data its quote must carry.
+    /// Info: (20261219 - Luphia) The qualifying data its quote must carry.
     pub expect: B256,
-    /// For activations: the lease's image (whose TPM measurements are allowed).
+    /// Info: (20261219 - Luphia) For activations: the lease's image (whose TPM measurements are allowed).
     pub image: Option<u64>,
 }
 
@@ -43,7 +44,7 @@ impl std::fmt::Debug for Pending {
     }
 }
 
-/// Reads request `id` and what its evidence must show; `None` if it is not waiting for a panel.
+/// Info: (20261219 - Luphia) Reads request `id` and what its evidence must show; `None` if it is not waiting for a panel.
 pub fn pending<F>(id: u64, view: F) -> Result<Option<Pending>>
 where
     F: Fn(Address, Vec<u8>) -> Result<Vec<u8>>,
@@ -86,6 +87,7 @@ where
     Ok(Some(Pending { id, request: req, machine, expect, image }))
 }
 
+/// Info: (20261219 - Luphia)
 /// The panel's answer for one request: `Some((accepted, machine ID))`, or `None` to abstain
 /// (endpoint unreachable, no trusted TPM roots configured): the member tries again later.
 pub fn appraise<A>(p: &Pending, roots: &[Vec<u8>], now: u64, allows: A) -> Option<(bool, B256)>
@@ -138,7 +140,7 @@ where
             Err(_) => return None,
         }
     }
-    // The AK must be in the TPM holding the EK: only it can open the credential.
+    // Info: (20261219 - Luphia) The AK must be in the TPM holding the EK: only it can open the credential.
     let mut rng = rand_core::OsRng;
     let secret = tpm::challenge_secret(&mut rng);
     let (blob, enc) = match tpm::make_credential(&a.ek_spki, &a.ak_name, &secret, &mut rng) {
@@ -161,6 +163,7 @@ where
     Some((true, a.machine_id))
 }
 
+/// Info: (20261219 - Luphia)
 /// TPM vendor roots a verifier trusts: those in `dir` (DER or PEM files), plus the simulated
 /// vendor on development chains.
 pub fn tpm_roots(dir: Option<&std::path::Path>, dev: bool) -> Result<Vec<Vec<u8>>> {

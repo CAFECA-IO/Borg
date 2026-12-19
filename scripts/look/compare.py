@@ -11,7 +11,7 @@ import base64, json, pathlib, re, sys, time, urllib.request
 
 try:
     from tomllib import loads as load_task
-except ImportError:  # Python 3.10（Ubuntu 22.04）：只讀這個腳本需要的欄位
+except ImportError:  # Info: (20261219 - Luphia) Python 3.10（Ubuntu 22.04）：只讀這個腳本需要的欄位
     def load_task(text):
         def one(k):
             return json.loads(re.search(rf'^{k} = ("(?:[^"\\]|\\.)*")', text, re.M).group(1))
@@ -43,7 +43,7 @@ def ask(url, model, img, context, task=""):
 def main():
     global LOOK
     args, dirs, look, out_file, extra = sys.argv[1:], [], None, "look-compare.json", ""
-    # 和 Kernel 一樣附上任務原文（`## task`）；舊的比較沒有附，`--no-task` 重現舊的作法
+    # Info: (20261219 - Luphia) 和 Kernel 一樣附上任務原文（`## task`）；舊的比較沒有附，`--no-task` 重現舊的作法
     with_task = "--no-task" not in args
     args = [a for a in args if a != "--no-task"]
     while any(f in args for f in ("--tasks", "--look", "--out", "--check-extra")):
@@ -70,7 +70,7 @@ def main():
             t = load_task(f.read_text(encoding="utf-8"))
             img = base64.b64decode("".join(t["setup"][0]["content_base64"].split()))
             context = re.sub(r"^shot\.png 是成果的截圖：|。用 look.*$", "", t["request"])
-            if extra:  # 模擬 drone 自己寫得太寬的檢查要點
+            if extra:  # Info: (20261219 - Luphia) 模擬 drone 自己寫得太寬的檢查要點
                 context = f"{context}。{extra}"
             want = "通過" if "-ok-" in t["id"] else "有問題"
             try:

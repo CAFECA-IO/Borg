@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 任務產生器：同一類題目換資料、換說法，產生大量可自動檢查的任務，用來（1）量穩定度，（2）以較強的
 //! Locutus 產生 drone-lm 的蒸餾資料（`--export-traces`）。
 //!
@@ -5,15 +6,15 @@
 
 use crate::{Check, SetupFile, Task};
 
-/// 產生的任務與它的正確輸出。
+/// Info: (20261219 - Luphia) 產生的任務與它的正確輸出。
 #[derive(Clone, Debug)]
 pub struct Generated {
     pub task: Task,
-    /// 放進工作目錄後，檢查必須通過的檔案（路徑、內容）。
+    /// Info: (20261219 - Luphia) 放進工作目錄後，檢查必須通過的檔案（路徑、內容）。
     pub expected: Vec<(String, String)>,
 }
 
-/// 小型決定性亂數（xorshift64*）：同一個 seed 產生同一組任務。
+/// Info: (20261219 - Luphia) 小型決定性亂數（xorshift64*）：同一個 seed 產生同一組任務。
 pub struct Rng(u64);
 
 impl Rng {
@@ -56,7 +57,7 @@ const NAMES: &[&str] = &[
 ];
 const MODULES: &[&str] = &["auth", "db", "api", "cache", "queue", "mail", "search"];
 
-/// 依檔名比對內容（去掉結尾空白）的檢查。內容只含英數與 `,:@./_-` 與換行，可以安全放進 JSON 字串。
+/// Info: (20261219 - Luphia) 依檔名比對內容（去掉結尾空白）的檢查。內容只含英數與 `,:@./_-` 與換行，可以安全放進 JSON 字串。
 fn check_file(path: &str, expected: &str) -> String {
     let want = serde_json::to_string(expected.trim_end()).expect("string");
     format!(
@@ -118,7 +119,7 @@ fn column_sum(r: &mut Rng, id: String) -> Generated {
         *r.pick(&["qty", "count", "units"]),
         *r.pick(&["price", "amount", "cost"]),
     ];
-    let target = r.below(2) as usize + 1; // 加總第 2 或第 3 欄
+    let target = r.below(2) as usize + 1; // Info: (20261219 - Luphia) 加總第 2 或第 3 欄
     let rows = r.range(4, 12);
     let mut body = format!("{},{},{}\n", cols[0], cols[1], cols[2]);
     let mut sum = 0u64;
@@ -232,7 +233,7 @@ fn top_n(r: &mut Rng, id: String) -> Generated {
     let mut rows: Vec<(&str, &str, u64)> = Vec::new();
     let mut used = std::collections::BTreeSet::new();
     for (i, name) in names.iter().take(12).enumerate() {
-        // 至少 k + 1 位在目標部門，其餘隨機
+        // Info: (20261219 - Luphia) 至少 k + 1 位在目標部門，其餘隨機
         let d = if i <= k { dept } else { *r.pick(&depts) };
         let mut s = r.range(50, 250);
         while !used.insert(s) {
@@ -458,7 +459,7 @@ fn grep_marker(r: &mut Rng, id: String) -> Generated {
 
 type Family = fn(&mut Rng, String) -> Generated;
 
-/// 題型：（名稱、產生函式）。
+/// Info: (20261219 - Luphia) 題型：（名稱、產生函式）。
 pub const FAMILIES: &[(&str, Family)] = &[
     ("count-lines", count_lines),
     ("column-sum", column_sum),
@@ -472,7 +473,7 @@ pub const FAMILIES: &[(&str, Family)] = &[
     ("grep-marker", grep_marker),
 ];
 
-/// 依序輪流各題型，產生 `count` 題。
+/// Info: (20261219 - Luphia) 依序輪流各題型，產生 `count` 題。
 pub fn generate(seed: u64, count: usize) -> Vec<Generated> {
     let mut r = Rng::new(seed);
     (0..count)
@@ -483,7 +484,7 @@ pub fn generate(seed: u64, count: usize) -> Vec<Generated> {
         .collect()
 }
 
-/// 任務寫成 TOML（與 `eval/tasks/*.toml` 相同格式）。
+/// Info: (20261219 - Luphia) 任務寫成 TOML（與 `eval/tasks/*.toml` 相同格式）。
 pub fn to_toml(t: &Task) -> String {
     toml::to_string(t).expect("task serializes")
 }

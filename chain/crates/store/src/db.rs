@@ -1,4 +1,4 @@
-//! libmdbx environment, tables and key/value encodings.
+//! Info: (20261219 - Luphia) libmdbx environment, tables and key/value encodings.
 
 use crate::trie::{NodeSource, NodeWrites};
 use alloy_consensus::{Header, ReceiptEnvelope, TxEnvelope};
@@ -13,46 +13,47 @@ use libmdbx::{
 };
 use std::path::Path;
 
-/// All tables. Keys and values are raw bytes; encodings are documented per table.
+/// Info: (20261219 - Luphia) All tables. Keys and values are raw bytes; encodings are documented per table.
 pub(crate) mod t {
-    /// addr(20) -> Account (104 bytes: nonce u64 BE, balance, code_hash, storage_root)
+    /// Info: (20261219 - Luphia) addr(20) -> Account (104 bytes: nonce u64 BE, balance, code_hash, storage_root)
     pub const ACCOUNTS: &str = "accounts";
-    /// addr(20) ++ slot(32) -> value(32)
+    /// Info: (20261219 - Luphia) addr(20) ++ slot(32) -> value(32)
     pub const STORAGE: &str = "storage";
-    /// code_hash(32) -> bytecode
+    /// Info: (20261219 - Luphia) code_hash(32) -> bytecode
     pub const CODES: &str = "codes";
-    /// nibble path -> account-trie node RLP
+    /// Info: (20261219 - Luphia) nibble path -> account-trie node RLP
     pub const TRIE_ACC: &str = "trie_acc";
-    /// keccak(addr)(32) ++ nibble path -> storage-trie node RLP
+    /// Info: (20261219 - Luphia) keccak(addr)(32) ++ nibble path -> storage-trie node RLP
     pub const TRIE_STO: &str = "trie_sto";
-    /// number(8 BE) -> header RLP
+    /// Info: (20261219 - Luphia) number(8 BE) -> header RLP
     pub const HEADERS: &str = "headers";
-    /// hash(32) -> number(8 BE)
+    /// Info: (20261219 - Luphia) hash(32) -> number(8 BE)
     pub const HASH_NUM: &str = "hash_num";
-    /// number(8 BE) -> RLP list of EIP-2718 transactions
+    /// Info: (20261219 - Luphia) number(8 BE) -> RLP list of EIP-2718 transactions
     pub const BODIES: &str = "bodies";
-    /// number(8 BE) -> concatenated 20-byte senders
+    /// Info: (20261219 - Luphia) number(8 BE) -> concatenated 20-byte senders
     pub const SENDERS: &str = "senders";
-    /// number(8 BE) -> RLP list of EIP-2718 receipts
+    /// Info: (20261219 - Luphia) number(8 BE) -> RLP list of EIP-2718 receipts
     pub const RECEIPTS: &str = "receipts";
-    /// tx hash(32) -> number(8 BE) ++ index(4 BE)
+    /// Info: (20261219 - Luphia) tx hash(32) -> number(8 BE) ++ index(4 BE)
     pub const TX_INDEX: &str = "tx_index";
-    /// addr(20) ++ number(8 BE) -> account info (72 bytes) before block `number`, empty = absent
+    /// Info: (20261219 - Luphia) addr(20) ++ number(8 BE) -> account info (72 bytes) before block `number`, empty = absent
     pub const ACC_HIST: &str = "acc_hist";
-    /// addr(20) ++ slot(32) ++ number(8 BE) -> value(32) before block `number`
+    /// Info: (20261219 - Luphia) addr(20) ++ slot(32) ++ number(8 BE) -> value(32) before block `number`
     pub const STO_HIST: &str = "sto_hist";
-    /// number(8 BE) ++ key of acc_hist/sto_hist entry (without the number) -> ()
+    /// Info: (20261219 - Luphia) number(8 BE) ++ key of acc_hist/sto_hist entry (without the number) -> ()
     pub const HIST_KEYS: &str = "hist_keys";
-    /// name -> value
+    /// Info: (20261219 - Luphia) name -> value
     pub const META: &str = "meta";
-    /// CID bytes -> IPFS block (the blockstore served over bitswap)
+    /// Info: (20261219 - Luphia) CID bytes -> IPFS block (the blockstore served over bitswap)
     pub const IPLD: &str = "ipld";
-    /// number(8 BE) -> CID bytes of the block's envelope (its IPFS root)
+    /// Info: (20261219 - Luphia) number(8 BE) -> CID bytes of the block's envelope (its IPFS root)
     pub const ENVELOPES: &str = "envelopes";
-    /// number(8 BE) -> total difficulty (32 bytes BE) of the canonical chain up to that block
+    /// Info: (20261219 - Luphia) number(8 BE) -> total difficulty (32 bytes BE) of the canonical chain up to that block
     pub const TD: &str = "td";
-    /// addr(20) ++ number(8 BE) ++ index(4 BE) -> role flags (address index, when enabled)
+    /// Info: (20261219 - Luphia) addr(20) ++ number(8 BE) ++ index(4 BE) -> role flags (address index, when enabled)
     pub const ADDR_TX: &str = "addr_tx";
+    /// Info: (20261219 - Luphia)
     /// number(8 BE) ++ hash(32) -> CID bytes of the envelope of an executed block that is not
     /// final yet (its IPFS blocks are in `ipld`); lets a restarted node re-execute the blocks it
     /// voted for or proposed
@@ -68,33 +69,33 @@ const META_HEAD: &[u8] = b"head";
 const META_FINALIZED: &[u8] = b"finalized";
 pub(crate) const META_BASE: &[u8] = b"base";
 
-/// Storage error.
+/// Info: (20261219 - Luphia) Storage error.
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
-    /// libmdbx failed.
+    /// Info: (20261219 - Luphia) libmdbx failed.
     #[error("mdbx: {0}")]
     Mdbx(#[from] libmdbx::Error),
-    /// A stored value could not be decoded.
+    /// Info: (20261219 - Luphia) A stored value could not be decoded.
     #[error("corrupt value in table {0}")]
     Corrupt(&'static str),
-    /// The trie is inconsistent.
+    /// Info: (20261219 - Luphia) The trie is inconsistent.
     #[error("trie: {0}")]
     Trie(String),
 }
 
-/// Result alias.
+/// Info: (20261219 - Luphia) Result alias.
 pub type Result<T, E = StoreError> = std::result::Result<T, E>;
 
-/// Flat account record.
+/// Info: (20261219 - Luphia) Flat account record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Account {
-    /// Nonce.
+    /// Info: (20261219 - Luphia) Nonce.
     pub nonce: u64,
-    /// Balance in wei.
+    /// Info: (20261219 - Luphia) Balance in wei.
     pub balance: U256,
-    /// keccak256 of the code, `KECCAK_EMPTY` for none.
+    /// Info: (20261219 - Luphia) keccak256 of the code, `KECCAK_EMPTY` for none.
     pub code_hash: B256,
-    /// Root of the account's storage trie.
+    /// Info: (20261219 - Luphia) Root of the account's storage trie.
     pub storage_root: B256,
 }
 
@@ -131,7 +132,7 @@ impl Account {
         })
     }
 
-    /// Trie leaf value: RLP of `[nonce, balance, storage_root, code_hash]`.
+    /// Info: (20261219 - Luphia) Trie leaf value: RLP of `[nonce, balance, storage_root, code_hash]`.
     pub fn trie_value(&self) -> Vec<u8> {
         alloy_rlp::encode(alloy_trie::TrieAccount {
             nonce: self.nonce,
@@ -142,7 +143,7 @@ impl Account {
     }
 }
 
-/// History encoding of account info (no storage root): 72 bytes, or empty for "did not exist".
+/// Info: (20261219 - Luphia) History encoding of account info (no storage root): 72 bytes, or empty for "did not exist".
 pub(crate) fn encode_hist_info(info: Option<(u64, U256, B256)>) -> Vec<u8> {
     match info {
         None => Vec::new(),
@@ -179,25 +180,25 @@ pub(crate) fn storage_key(addr: &Address, slot: &B256) -> [u8; 52] {
     k
 }
 
-/// A stored block: header plus body with recovered senders.
+/// Info: (20261219 - Luphia) A stored block: header plus body with recovered senders.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoredBlock {
-    /// Header.
+    /// Info: (20261219 - Luphia) Header.
     pub header: Header,
-    /// Transactions.
+    /// Info: (20261219 - Luphia) Transactions.
     pub transactions: Vec<TxEnvelope>,
-    /// Sender of each transaction.
+    /// Info: (20261219 - Luphia) Sender of each transaction.
     pub senders: Vec<Address>,
 }
 
-/// The node's database.
+/// Info: (20261219 - Luphia) The node's database.
 #[derive(Debug)]
 pub struct Store {
     env: Database<NoWriteMap>,
 }
 
 impl Store {
-    /// Opens (creating if needed) the database in directory `path`.
+    /// Info: (20261219 - Luphia) Opens (creating if needed) the database in directory `path`.
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
         std::fs::create_dir_all(path.as_ref()).map_err(|_| StoreError::Corrupt("datadir"))?;
         let env = Database::<NoWriteMap>::open_with_options(
@@ -207,7 +208,7 @@ impl Store {
                 mode: Mode::ReadWrite(ReadWriteOptions {
                     sync_mode: SyncMode::Durable,
                     min_size: None,
-                    // 1 TiB address space; the file itself grows in 256 MiB steps.
+                    // Info: (20261219 - Luphia) 1 TiB address space; the file itself grows in 256 MiB steps.
                     max_size: Some(1 << 40),
                     growth_step: Some(256 << 20),
                     shrink_threshold: None,
@@ -225,18 +226,18 @@ impl Store {
         Ok(Self { env })
     }
 
-    /// Starts a read-only snapshot.
+    /// Info: (20261219 - Luphia) Starts a read-only snapshot.
     pub fn reader(&self) -> Result<Tx<'_, RO>> {
         Ok(Tx { txn: self.env.begin_ro_txn()? })
     }
 
-    /// Starts a read-write transaction. Only one can be open at a time.
+    /// Info: (20261219 - Luphia) Starts a read-write transaction. Only one can be open at a time.
     pub fn writer(&self) -> Result<Tx<'_, RW>> {
         Ok(Tx { txn: self.env.begin_rw_txn()? })
     }
 }
 
-/// A database transaction. Read methods work on both read-only and read-write transactions.
+/// Info: (20261219 - Luphia) A database transaction. Read methods work on both read-only and read-write transactions.
 #[derive(Debug)]
 pub struct Tx<'e, K: TransactionKind> {
     pub(crate) txn: Transaction<'e, K, NoWriteMap>,
@@ -252,28 +253,28 @@ impl<'e, K: TransactionKind> Tx<'e, K> {
         Ok(self.txn.get::<Vec<u8>>(&tbl, key)?)
     }
 
-    /// Latest persisted block number.
+    /// Info: (20261219 - Luphia) Latest persisted block number.
     pub fn head(&self) -> Result<Option<u64>> {
         Ok(self
             .get_raw(t::META, META_HEAD)?
             .map(|v| u64::from_be_bytes(v.try_into().unwrap_or_default())))
     }
 
-    /// Flat account.
+    /// Info: (20261219 - Luphia) Flat account.
     pub fn account(&self, addr: &Address) -> Result<Option<Account>> {
         self.get_raw(t::ACCOUNTS, addr.as_slice())?
             .map(|v| Account::decode(&v).ok_or(StoreError::Corrupt(t::ACCOUNTS)))
             .transpose()
     }
 
-    /// Merkle proof of an account in the latest state trie (EIP-1186 `accountProof`).
+    /// Info: (20261219 - Luphia) Merkle proof of an account in the latest state trie (EIP-1186 `accountProof`).
     pub fn account_proof(&self, addr: &Address) -> Result<Vec<Bytes>> {
         crate::trie::proof(&AccountNodes(self), &hashed_address(addr))
             .map(|p| p.into_iter().map(Bytes::from).collect())
             .map_err(|e| StoreError::Trie(format!("{e:?}")))
     }
 
-    /// Merkle proof of a storage slot in the account's latest storage trie (EIP-1186).
+    /// Info: (20261219 - Luphia) Merkle proof of a storage slot in the account's latest storage trie (EIP-1186).
     pub fn storage_proof(&self, addr: &Address, slot: &B256) -> Result<Vec<Bytes>> {
         let nodes = StorageNodes { tx: self, hashed: hashed_address(addr) };
         crate::trie::proof(&nodes, &keccak256(slot))
@@ -281,7 +282,7 @@ impl<'e, K: TransactionKind> Tx<'e, K> {
             .map_err(|e| StoreError::Trie(format!("{e:?}")))
     }
 
-    /// Flat storage slot (zero if unset).
+    /// Info: (20261219 - Luphia) Flat storage slot (zero if unset).
     pub fn storage(&self, addr: &Address, slot: &B256) -> Result<U256> {
         Ok(self
             .get_raw(t::STORAGE, &storage_key(addr, slot))?
@@ -289,35 +290,35 @@ impl<'e, K: TransactionKind> Tx<'e, K> {
             .unwrap_or_default())
     }
 
-    /// Bytecode by hash.
+    /// Info: (20261219 - Luphia) Bytecode by hash.
     pub fn code(&self, hash: &B256) -> Result<Option<Bytes>> {
         Ok(self.get_raw(t::CODES, hash.as_slice())?.map(Bytes::from))
     }
 
-    /// Header by number.
+    /// Info: (20261219 - Luphia) Header by number.
     pub fn header(&self, number: u64) -> Result<Option<Header>> {
         self.get_raw(t::HEADERS, &num_key(number))?
             .map(|v| Header::decode(&mut v.as_slice()).map_err(|_| StoreError::Corrupt(t::HEADERS)))
             .transpose()
     }
 
-    /// Block number by hash.
+    /// Info: (20261219 - Luphia) Block number by hash.
     pub fn block_number(&self, hash: &B256) -> Result<Option<u64>> {
         Ok(self
             .get_raw(t::HASH_NUM, hash.as_slice())?
             .and_then(|v| v.try_into().ok().map(u64::from_be_bytes)))
     }
 
-    /// Block hash by number.
+    /// Info: (20261219 - Luphia) Block hash by number.
     pub fn block_hash(&self, number: u64) -> Result<Option<B256>> {
         Ok(self.header(number)?.map(|h| h.hash_slow()))
     }
 
-    /// Full block by number.
+    /// Info: (20261219 - Luphia) Full block by number.
     pub fn block(&self, number: u64) -> Result<Option<StoredBlock>> {
         let Some(header) = self.header(number)? else { return Ok(None) };
         let Some(raw) = self.get_raw(t::BODIES, &num_key(number))? else {
-            // Pruned, or before a snapshot base: only a block without transactions is complete.
+            // Info: (20261219 - Luphia) Pruned, or before a snapshot base: only a block without transactions is complete.
             if header.transactions_root != alloy_trie::EMPTY_ROOT_HASH {
                 return Ok(None);
             }
@@ -342,7 +343,7 @@ impl<'e, K: TransactionKind> Tx<'e, K> {
         Ok(Some(StoredBlock { header, transactions, senders }))
     }
 
-    /// Receipts of a block.
+    /// Info: (20261219 - Luphia) Receipts of a block.
     pub fn receipts(&self, number: u64) -> Result<Option<Vec<ReceiptEnvelope>>> {
         let Some(raw) = self.get_raw(t::RECEIPTS, &num_key(number))? else { return Ok(None) };
         let items: Vec<Bytes> =
@@ -355,7 +356,7 @@ impl<'e, K: TransactionKind> Tx<'e, K> {
             .map_err(|_| StoreError::Corrupt(t::RECEIPTS))
     }
 
-    /// (block number, index) of a transaction.
+    /// Info: (20261219 - Luphia) (block number, index) of a transaction.
     pub fn tx_location(&self, hash: &B256) -> Result<Option<(u64, u32)>> {
         Ok(self.get_raw(t::TX_INDEX, hash.as_slice())?.and_then(|v| {
             (v.len() == 12).then(|| {
@@ -367,6 +368,7 @@ impl<'e, K: TransactionKind> Tx<'e, K> {
         }))
     }
 
+    /// Info: (20261219 - Luphia)
     /// Account info as of the end of block `number`, using recent history.
     /// Returns `None` in the outer option if `number` is older than the retained history.
     pub fn account_at(&self, addr: &Address, number: u64) -> Result<Option<Option<Account>>> {
@@ -384,13 +386,13 @@ impl<'e, K: TransactionKind> Tx<'e, K> {
                 nonce,
                 balance,
                 code_hash,
-                storage_root: EMPTY_ROOT_HASH, // not tracked historically
+                storage_root: EMPTY_ROOT_HASH, // Info: (20261219 - Luphia) not tracked historically
             })));
         }
         Ok(Some(self.account(addr)?))
     }
 
-    /// Storage value as of the end of block `number`, using recent history.
+    /// Info: (20261219 - Luphia) Storage value as of the end of block `number`, using recent history.
     pub fn storage_at(&self, addr: &Address, slot: &B256, number: u64) -> Result<Option<U256>> {
         if !self.history_covers(number)? {
             return Ok(None);
@@ -407,18 +409,19 @@ impl<'e, K: TransactionKind> Tx<'e, K> {
         Ok(Some(self.storage(addr, slot)?))
     }
 
-    /// An IPFS block from the blockstore.
+    /// Info: (20261219 - Luphia) An IPFS block from the blockstore.
     pub fn ipld(&self, cid: &Cid) -> Result<Option<Vec<u8>>> {
         self.get_raw(t::IPLD, &cid.to_bytes())
     }
 
-    /// Envelope CID (IPFS root) of block `number`.
+    /// Info: (20261219 - Luphia) Envelope CID (IPFS root) of block `number`.
     pub fn envelope_root(&self, number: u64) -> Result<Option<Cid>> {
         self.get_raw(t::ENVELOPES, &num_key(number))?
             .map(|b| Cid::try_from(b.as_slice()).map_err(|_| StoreError::Corrupt(t::ENVELOPES)))
             .transpose()
     }
 
+    /// Info: (20261219 - Luphia)
     /// Executed blocks above `above` that are not final yet: (number, hash, envelope CID),
     /// lowest first.
     pub fn pending_blocks(&self, above: u64) -> Result<Vec<(u64, B256, Cid)>> {
@@ -438,7 +441,7 @@ impl<'e, K: TransactionKind> Tx<'e, K> {
         Ok(out)
     }
 
-    /// Latest block known final by stake (a checkpoint certified in phase B): (number, hash).
+    /// Info: (20261219 - Luphia) Latest block known final by stake (a checkpoint certified in phase B): (number, hash).
     pub fn finalized(&self) -> Result<Option<(u64, B256)>> {
         Ok(self.get_raw(t::META, META_FINALIZED)?.and_then(|v| {
             (v.len() == 40).then(|| {
@@ -450,13 +453,14 @@ impl<'e, K: TransactionKind> Tx<'e, K> {
         }))
     }
 
+    /// Info: (20261219 - Luphia)
     /// Total difficulty of the canonical chain up to block `number` (sum of mined blocks'
     /// difficulties; blocks produced under PoS add nothing).
     pub fn total_difficulty(&self, number: u64) -> Result<Option<U256>> {
         Ok(self.get_raw(t::TD, &num_key(number))?.map(|v| U256::from_be_slice(&v)))
     }
 
-    /// Whether state as of block `number` can be reconstructed.
+    /// Info: (20261219 - Luphia) Whether state as of block `number` can be reconstructed.
     pub fn history_covers(&self, number: u64) -> Result<bool> {
         let head = self.head()?.unwrap_or(0);
         Ok(number <= head && head - number <= crate::HISTORY_BLOCKS && number >= self.base()?)
@@ -469,7 +473,7 @@ impl<'e> Tx<'e, RW> {
         Ok(self.txn.put(&tbl, key, value, WriteFlags::UPSERT)?)
     }
 
-    /// Deletes every entry of `table`.
+    /// Info: (20261219 - Luphia) Deletes every entry of `table`.
     pub(crate) fn clear_table(&self, table: &str) -> Result<()> {
         let tbl = self.table(table)?;
         Ok(self.txn.clear_table(&tbl)?)
@@ -481,7 +485,7 @@ impl<'e> Tx<'e, RW> {
         Ok(())
     }
 
-    /// Deletes every key starting with `prefix`.
+    /// Info: (20261219 - Luphia) Deletes every key starting with `prefix`.
     pub(crate) fn del_prefix(&self, table: &str, prefix: &[u8]) -> Result<()> {
         let tbl = self.table(table)?;
         let mut cursor = self.txn.cursor(&tbl)?;
@@ -517,7 +521,7 @@ impl<'e> Tx<'e, RW> {
         Ok(())
     }
 
-    /// Writes a block, its senders and receipts, indexes its transactions and moves the head.
+    /// Info: (20261219 - Luphia) Writes a block, its senders and receipts, indexes its transactions and moves the head.
     pub fn put_block(&self, block: &StoredBlock, receipts: &[ReceiptEnvelope]) -> Result<B256> {
         let number = block.header.number;
         let hash = block.header.hash_slow();
@@ -552,6 +556,7 @@ impl<'e> Tx<'e, RW> {
         Ok(hash)
     }
 
+    /// Info: (20261219 - Luphia)
     /// Removes block `number` (which must be the head) from the block tables and moves the head
     /// to its parent. State is reverted separately ([`Tx::unwind_state`]).
     pub(crate) fn remove_head_block(&self, number: u64) -> Result<StoredBlock> {
@@ -578,17 +583,17 @@ impl<'e> Tx<'e, RW> {
         Ok(block)
     }
 
-    /// Records block `number` (`hash`) as final by stake.
+    /// Info: (20261219 - Luphia) Records block `number` (`hash`) as final by stake.
     pub fn set_finalized(&self, number: u64, hash: &B256) -> Result<()> {
         self.put_raw(t::META, META_FINALIZED, &[&num_key(number)[..], hash.as_slice()].concat())
     }
 
-    /// Stores one IPFS block.
+    /// Info: (20261219 - Luphia) Stores one IPFS block.
     pub fn put_ipld(&self, cid: &Cid, data: &[u8]) -> Result<()> {
         self.put_raw(t::IPLD, &cid.to_bytes(), data)
     }
 
-    /// Stores IPFS blocks and records `root` as the envelope of block `number`.
+    /// Info: (20261219 - Luphia) Stores IPFS blocks and records `root` as the envelope of block `number`.
     pub fn put_ipld_bundle(
         &self,
         number: u64,
@@ -601,7 +606,7 @@ impl<'e> Tx<'e, RW> {
         self.put_raw(t::ENVELOPES, &num_key(number), &root.to_bytes())
     }
 
-    /// Records an executed, not yet final block (its IPFS blocks must be stored too).
+    /// Info: (20261219 - Luphia) Records an executed, not yet final block (its IPFS blocks must be stored too).
     pub fn put_pending(&self, number: u64, hash: &B256, root: &Cid) -> Result<()> {
         self.put_raw(
             t::PENDING,
@@ -610,7 +615,7 @@ impl<'e> Tx<'e, RW> {
         )
     }
 
-    /// Forgets pending-block records up to and including `number`.
+    /// Info: (20261219 - Luphia) Forgets pending-block records up to and including `number`.
     pub fn prune_pending(&self, number: u64) -> Result<()> {
         let tbl = self.table(t::PENDING)?;
         let mut cursor = self.txn.cursor(&tbl)?;
@@ -630,14 +635,14 @@ impl<'e> Tx<'e, RW> {
         Ok(())
     }
 
-    /// Commits the transaction.
+    /// Info: (20261219 - Luphia) Commits the transaction.
     pub fn commit(self) -> Result<()> {
         self.txn.commit()?;
         Ok(())
     }
 }
 
-/// Account-trie nodes of a transaction.
+/// Info: (20261219 - Luphia) Account-trie nodes of a transaction.
 #[derive(Debug)]
 pub struct AccountNodes<'a, 'e, K: TransactionKind>(pub(crate) &'a Tx<'e, K>);
 
@@ -648,7 +653,7 @@ impl<K: TransactionKind> NodeSource for AccountNodes<'_, '_, K> {
     }
 }
 
-/// Storage-trie nodes of one account.
+/// Info: (20261219 - Luphia) Storage-trie nodes of one account.
 #[derive(Debug)]
 pub struct StorageNodes<'a, 'e, K: TransactionKind> {
     pub(crate) tx: &'a Tx<'e, K>,
@@ -662,7 +667,7 @@ impl<K: TransactionKind> NodeSource for StorageNodes<'_, '_, K> {
     }
 }
 
-/// keccak256 of an address, the account's key in the state trie.
+/// Info: (20261219 - Luphia) keccak256 of an address, the account's key in the state trie.
 pub fn hashed_address(addr: &Address) -> B256 {
     keccak256(addr)
 }

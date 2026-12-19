@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! `git-remote-borg`: the git remote helper for `borg://<owner>/<name>` (gitremote-helpers(7)).
 //!
 //! ```text
@@ -23,7 +24,7 @@ use borg_chain::RpcChain;
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
 
-/// `borg://<owner>/<name>` → (owner, name).
+/// Info: (20261219 - Luphia) `borg://<owner>/<name>` → (owner, name).
 pub fn parse_url(url: &str) -> Result<([u8; 20], String), String> {
     let rest = url
         .strip_prefix("borg://")
@@ -49,7 +50,7 @@ fn hex32(s: &str) -> Result<[u8; 32], String> {
         .ok_or_else(|| "expected 32 bytes of hex".to_owned())
 }
 
-/// Connects the remote described by `url` for the repository `local`.
+/// Info: (20261219 - Luphia) Connects the remote described by `url` for the repository `local`.
 pub fn connect(local: &Local, url: &str) -> Result<Remote, String> {
     let (owner, name) = parse_url(url)?;
     let chain_url = setting(local, "borg.chain", "BORG_CHAIN_URL")
@@ -61,7 +62,7 @@ pub fn connect(local: &Local, url: &str) -> Result<Remote, String> {
             .map(|p| std::fs::read_to_string(p).map_err(|e| format!("borg.keyFile: {e}")))
             .transpose()?,
     };
-    // Reading needs no account; a fixed throwaway key signs nothing.
+    // Info: (20261219 - Luphia) Reading needs no account; a fixed throwaway key signs nothing.
     let signer = match key {
         Some(k) => key_from_hex(&k)?,
         None => key_from_hex(&hex::encode(borg_types::sha256(b"borg read-only").0))?,
@@ -87,7 +88,7 @@ fn create_as(local: &Local) -> Result<CreateAs, String> {
     })
 }
 
-/// Runs the helper protocol on stdin/stdout.
+/// Info: (20261219 - Luphia) Runs the helper protocol on stdin/stdout.
 pub fn run(remote_name: &str, url: &str) -> Result<(), String> {
     let _ = remote_name;
     let dir = PathBuf::from(
@@ -111,7 +112,7 @@ pub fn run(remote_name: &str, url: &str) -> Result<(), String> {
         } else if line == "capabilities" {
             w("fetch\npush\noption\nobject-format\n\n")?;
         } else if line.starts_with("option object-format") {
-            // Ids in the local repository's format (git assumes SHA-1 otherwise).
+            // Info: (20261219 - Luphia) Ids in the local repository's format (git assumes SHA-1 otherwise).
             object_format = true;
             w("ok\n")?;
         } else if line.starts_with("option ") {
@@ -135,7 +136,7 @@ pub fn run(remote_name: &str, url: &str) -> Result<(), String> {
             s.push('\n');
             w(&s)?;
         } else if line.starts_with("fetch ") {
-            // A batch of fetch lines ends with a blank line; everything is fetched at once.
+            // Info: (20261219 - Luphia) A batch of fetch lines ends with a blank line; everything is fetched at once.
             for l in lines.by_ref() {
                 if l.map_err(|e| e.to_string())?.is_empty() {
                     break;

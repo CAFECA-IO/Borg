@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 推論付款通道（CHAIN.md §4.11；M6 第 1 階段「生命」）：鏈上的 `locutus.free` 為 0 時，drone 對每個公開的
 //! Locutus 開一條通道，每次推論後簽一張累計憑證，附在下一個請求裡；Locutus 定期兌付最新的一張。
 //!
@@ -16,7 +17,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-/// 通道編號 → 最後簽出的（累計、其中 Collective 部分），micro-nanite。
+/// Info: (20261219 - Luphia) 通道編號 → 最後簽出的（累計、其中 Collective 部分），micro-nanite。
 pub type Ledger = BTreeMap<u64, (MicroNanite, MicroNanite)>;
 
 static LEDGER_LOCK: Mutex<()> = Mutex::new(());
@@ -56,7 +57,7 @@ fn micro(w: u128) -> MicroNanite {
     (w / WEI_PER_MICRO).min(MicroNanite::MAX as u128) as MicroNanite
 }
 
-/// 對憑證簽章（鏈上的憑證摘要；有 Collective 部分時用分項摘要），並記下簽出的累計。
+/// Info: (20261219 - Luphia) 對憑證簽章（鏈上的憑證摘要；有 Collective 部分時用分項摘要），並記下簽出的累計。
 pub fn sign(key: &SigningKey, chain_id: u64, ledger: &Path, v: &Voucher) -> Result<String, String> {
     let ch: u64 = v
         .channel
@@ -76,15 +77,16 @@ pub fn signer(key: SigningKey, chain_id: u64, ledger: PathBuf) -> VoucherSigner 
     Arc::new(move |v: &Voucher| sign(&key, chain_id, &ledger, v))
 }
 
-/// 開通道的結果。
+/// Info: (20261219 - Luphia) 開通道的結果。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Opened {
     pub id: u64,
     pub info: ChannelInfo,
-    /// 這次新開或補了押金。
+    /// Info: (20261219 - Luphia) 這次新開或補了押金。
     pub funded: bool,
 }
 
+/// Info: (20261219 - Luphia)
 /// 開通道的押金從哪裡來（CHAIN.md §4.11；PLAN §7.2「思考津貼與成熟期預支」）：先用可動用的餘額（餘額 − 轉出
 /// 下限），不夠的部分用成熟期預支。回傳（從餘額鎖的, 預支的）；兩者都是 0 表示開不了。
 pub fn funding(
@@ -97,6 +99,7 @@ pub fn funding(
     (from_balance, credit)
 }
 
+/// Info: (20261219 - Luphia)
 /// 確保對 `operator` 有一條開著的通道；沒有就開一條鎖 `deposit`（餘額不夠的部分用成熟期預支，餘額 0 出生的
 /// drone 第一天就能思考）；剩不到四分之一時從餘額補（預支只能在開通道時用）。
 pub fn ensure(
@@ -135,12 +138,12 @@ pub fn ensure(
     Ok(Opened { id, info, funded })
 }
 
-/// 已簽出的累計：本機紀錄與鏈上已兌付取大。
+/// Info: (20261219 - Luphia) 已簽出的累計：本機紀錄與鏈上已兌付取大。
 pub fn spent(info: &ChannelInfo, rec: Option<&(MicroNanite, MicroNanite)>) -> MicroNanite {
     micro(info.redeemed_wei).max(rec.map(|r| r.0).unwrap_or(0))
 }
 
-/// 給推論池用的通道（押金 = 鏈上鎖住的總額，從已簽出的累計接著簽）。
+/// Info: (20261219 - Luphia) 給推論池用的通道（押金 = 鏈上鎖住的總額，從已簽出的累計接著簽）。
 pub fn channel(o: &Opened, ledger: &Ledger, sign: VoucherSigner) -> Channel {
     let rec = ledger.get(&o.id);
     Channel::open(o.id.to_string(), micro(o.info.locked_wei))
@@ -165,11 +168,11 @@ mod tests {
 
     #[test]
     fn the_deposit_uses_balance_first_then_maturation_credit() {
-        // 餘額夠：不預支
+        // Info: (20261219 - Luphia) 餘額夠：不預支
         assert_eq!(funding(1_000_000, 5_000_000, 9_000_000), (1_000_000, 0));
-        // 餘額 0 出生：全用預支
+        // Info: (20261219 - Luphia) 餘額 0 出生：全用預支
         assert_eq!(funding(1_000_000, 0, 9_000_000), (0, 1_000_000));
-        // 各出一部分；預支額度不夠時通道小一點
+        // Info: (20261219 - Luphia) 各出一部分；預支額度不夠時通道小一點
         assert_eq!(funding(1_000_000, 300_000, 500_000), (300_000, 500_000));
         assert_eq!(funding(1_000_000, 0, 0), (0, 0));
     }
@@ -188,7 +191,7 @@ mod tests {
         };
         let s = sign(&key, 28222, &ledger, &v).unwrap();
         assert_eq!(s.len(), 2 + 130);
-        // 舊的累計不會蓋掉新的
+        // Info: (20261219 - Luphia) 舊的累計不會蓋掉新的
         sign(
             &key,
             28222,
@@ -202,7 +205,7 @@ mod tests {
         .unwrap();
         let l = load_ledger(&ledger);
         assert_eq!(l.get(&3), Some(&(500, 100)));
-        // 重新啟動：從本機紀錄與鏈上已兌付取大
+        // Info: (20261219 - Luphia) 重新啟動：從本機紀錄與鏈上已兌付取大
         let o = Opened {
             id: 3,
             info: info(10_000, 300),

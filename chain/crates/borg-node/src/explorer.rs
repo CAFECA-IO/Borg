@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Borg pages of the built-in block explorer (CHAIN.md §3A.1, `docs/spec/explorer-borg.md`).
 //!
 //! The pages are drawn by the explorer's own single-page app: `/ext.js` (this module's
@@ -38,20 +39,20 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 const APP: &str = include_str!("explorer/borg.js");
-/// Rows per page.
+/// Info: (20261219 - Luphia) Rows per page.
 const PER_PAGE: usize = 50;
-/// Epochs of score history on the drone page.
+/// Info: (20261219 - Luphia) Epochs of score history on the drone page.
 const HISTORY: u64 = 14;
-/// Epochs of regeneration fee the suggested funding keeps in reserve (owner's decision 2026-12-08).
+/// Info: (20261219 - Luphia) Epochs of regeneration fee the suggested funding keeps in reserve (owner's decision 2026-12-08).
 const RESERVE_EPOCHS: u64 = 7;
-/// Jury case status "closed": votes are shown from then on (`borg_protocol::jury`).
+/// Info: (20261219 - Luphia) Jury case status "closed": votes are shown from then on (`borg_protocol::jury`).
 const CASE_CLOSED: u8 = 3;
-/// Inference deposit the suggestion aims for when the drone has no channel yet (droned's default).
+/// Info: (20261219 - Luphia) Inference deposit the suggestion aims for when the drone has no channel yet (droned's default).
 const DEPOSIT_TARGET: u128 = 1_000_000_000_000_000_000;
 
 type Response = (u16, &'static str, Vec<u8>);
 
-/// Installs the Borg routes into the explorer and the event index under its address-index switch.
+/// Info: (20261219 - Luphia) Installs the Borg routes into the explorer and the event index under its address-index switch.
 pub fn install() {
     borgchain::explorer::set_extension(Box::new(respond));
     borgchain::explorer::set_on_index(Box::new(index::start));
@@ -62,7 +63,7 @@ fn call<C: SolCall>(chain: &Chain, c: C) -> Result<C::Return, String> {
     C::abi_decode_returns(&out).map_err(|e| e.to_string())
 }
 
-/// Wei as a decimal string (JSON numbers cannot hold 18 decimals).
+/// Info: (20261219 - Luphia) Wei as a decimal string (JSON numbers cannot hold 18 decimals).
 fn wei(v: U256) -> Value {
     Value::String(v.to_string())
 }
@@ -92,7 +93,7 @@ fn status(chain: &Chain) -> Result<Value, String> {
     }))
 }
 
-/// Facts shared by every drone summary in one request.
+/// Info: (20261219 - Luphia) Facts shared by every drone summary in one request.
 struct Ctx {
     epoch: u64,
     fee: U256,
@@ -121,6 +122,7 @@ fn balance(chain: &Chain, a: &Address) -> Result<U256, String> {
         .unwrap_or_default())
 }
 
+/// Info: (20261219 - Luphia)
 /// An inference channel as the chain sees it. What the payer has signed but the Locutus has not
 /// redeemed yet is known only to the two of them.
 fn channel(chain: &Chain, id: u64) -> Result<Value, String> {
@@ -141,6 +143,7 @@ fn signed(v: U256) -> i128 {
     i128::try_from(v).unwrap_or(i128::MAX)
 }
 
+/// Info: (20261219 - Luphia)
 /// The suggested funding (owner's decision 2026-12-08, `docs/spec/explorer-borg.md` §4.4):
 /// `max(0, deposit target − deposit left) + max(0, 7 × regen fee − net)`, the second term left out
 /// in the maturation period. The chain only knows what was redeemed, so "deposit left" is
@@ -153,7 +156,7 @@ fn suggestion(locked: U256, redeemed: U256, net: i128, fee: U256, maturing: bool
     first + U256::from(second.max(0) as u128)
 }
 
-/// One drone's row for the directory, the owner page and the overview.
+/// Info: (20261219 - Luphia) One drone's row for the directory, the owner page and the overview.
 fn summary(chain: &Chain, c: &Ctx, a: Address, idx: Option<&Index>) -> Result<Value, String> {
     let acct = call(chain, I::accountOfCall { account: a })?;
     let bal = balance(chain, &a)?;
@@ -235,7 +238,7 @@ fn drone(chain: &Chain, a: Address) -> Result<Value, String> {
     let mut cases = Vec::new();
     for id in known.cases.iter().rev() {
         let mut r = case_row(chain, *id, idx.as_deref())?;
-        // This drone's seat and, once closed, its vote.
+        // Info: (20261219 - Luphia) This drone's seat and, once closed, its vote.
         r["seat"] = r["jurors"]
             .as_array()
             .and_then(|j| j.iter().position(|x| x["address"] == a.to_string()))
@@ -281,7 +284,7 @@ fn drone(chain: &Chain, a: Address) -> Result<Value, String> {
         "suggestedFunding": summary["suggestedFunding"],
         "indexed": idx.is_some(),
     });
-    // Phase 2 (`docs/spec/explorer-borg.md` §4.3): commissions, hires, jury, anchors, directive.
+    // Info: (20261219 - Luphia) Phase 2 (`docs/spec/explorer-borg.md` §4.3): commissions, hires, jury, anchors, directive.
     let versions: Vec<Value> = idx
         .as_deref()
         .map(|i| i.directives())
@@ -325,7 +328,7 @@ fn page(query: &str) -> usize {
     qp(query, "page").and_then(|v| v.parse().ok()).unwrap_or(0)
 }
 
-/// What needs attention (spec §4.1), from drone summaries.
+/// Info: (20261219 - Luphia) What needs attention (spec §4.1), from drone summaries.
 fn attention(c: &Ctx, slots: u64, head: u64, rows: &[Value]) -> Vec<Value> {
     let mut out = Vec::new();
     let elapsed = head % slots.max(1);
@@ -519,7 +522,7 @@ fn locutus(chain: &Chain, only: Option<Address>) -> Result<Value, (u16, String)>
                 ch["redeemed"].as_str().and_then(|v| v.parse::<U256>().ok()).unwrap_or_default();
             channels.push(ch);
         }
-        // The endpoint's address part is not shown (spec §4.6): protocol and node id only.
+        // Info: (20261219 - Luphia) The endpoint's address part is not shown (spec §4.6): protocol and node id only.
         let endpoint =
             l.endpoint.rsplit_once("/p2p/").map_or(String::new(), |(_, id)| format!("…/p2p/{id}"));
         list.push(json!({
@@ -557,7 +560,7 @@ fn events(query: &str, subject: Option<Address>) -> Result<Value, (u16, String)>
     Ok(json!({ "total": total, "page": p, "perPage": PER_PAGE, "events": evs }))
 }
 
-/// `incidentsOf`: 17 bytes each (kind, epoch, case).
+/// Info: (20261219 - Luphia) `incidentsOf`: 17 bytes each (kind, epoch, case).
 fn incidents(b: &[u8]) -> Vec<Value> {
     b.chunks_exact(17)
         .map(|x| {
@@ -673,7 +676,7 @@ fn hire(chain: &Chain, id: u64) -> Result<Value, (u16, String)> {
     Ok(r)
 }
 
-/// Jurors with their votes once the case is closed; `null` votes before (owner's decision).
+/// Info: (20261219 - Luphia) Jurors with their votes once the case is closed; `null` votes before (owner's decision).
 fn juror_rows(jurors: &[Address], votes: &[u8], closed: bool) -> Vec<Value> {
     jurors
         .iter()
@@ -685,6 +688,7 @@ fn juror_rows(jurors: &[Address], votes: &[u8], closed: bool) -> Vec<Value> {
         .collect()
 }
 
+/// Info: (20261219 - Luphia)
 /// A case as the chain sees it. Before it closes, only the number of jurors who voted is shown;
 /// each juror's vote is listed once it is closed (owner's decision 2026-12-08).
 fn case_row(chain: &Chain, id: u64, idx: Option<&Index>) -> Result<Value, String> {
@@ -699,7 +703,7 @@ fn case_row(chain: &Chain, id: u64, idx: Option<&Index>) -> Result<Value, String
         "level": c.level,
         "status": c.status,
         "subject": c.subject.to_string(),
-        // A commission dispute's subject is the commission id.
+        // Info: (20261219 - Luphia) A commission dispute's subject is the commission id.
         "commission": (c.kind == 2).then(|| u64::from_be_bytes(c.subject.0[24..].try_into().unwrap_or([0; 8]))),
         "jurors": juror_rows(&jurors, &c.votes, closed),
         "voted": voted,
@@ -740,7 +744,7 @@ fn case(chain: &Chain, id: u64) -> Result<Value, (u16, String)> {
     if r["status"] == 0 {
         return Err((404, "no such case".into()));
     }
-    // The lower level this case is an appeal of (the index knows the levels).
+    // Info: (20261219 - Luphia) The lower level this case is an appeal of (the index knows the levels).
     let mut parent = Value::Null;
     if r["level"].as_u64().unwrap_or(1) > 1 {
         for (pid, _) in idx.as_deref().map(Index::cases).unwrap_or_default() {
@@ -801,6 +805,7 @@ fn directives(chain: &Chain) -> Result<Value, (u16, String)> {
     }))
 }
 
+/// Info: (20261219 - Luphia)
 /// One version's text and the version before it. A revoked directive has version 0 in state; its
 /// old versions still come from the index.
 fn directive(chain: &Chain, who: &str, version: u64) -> Result<Value, (u16, String)> {
@@ -925,7 +930,7 @@ fn unit(chain: &Chain, id: B256) -> Result<Value, (u16, String)> {
     }))
 }
 
-/// Vinculum overview: repos, units and the frontier check, per epoch from the claim blocks.
+/// Info: (20261219 - Luphia) Vinculum overview: repos, units and the frontier check, per epoch from the claim blocks.
 fn vinculum(chain: &Chain) -> Result<Value, (u16, String)> {
     let idx = need_index()?;
     let e = |e: String| (500, e);
@@ -986,7 +991,7 @@ fn vinculum(chain: &Chain) -> Result<Value, (u16, String)> {
     }))
 }
 
-/// Where a search lands on the Borg pages.
+/// Info: (20261219 - Luphia) Where a search lands on the Borg pages.
 fn search(chain: &Chain, query: &str) -> Result<Value, (u16, String)> {
     let e = |e: String| (500, e);
     let q = qp(query, "q").map(unescape).unwrap_or_default();
@@ -1034,7 +1039,7 @@ fn search(chain: &Chain, query: &str) -> Result<Value, (u16, String)> {
     Ok(json!({ "path": format!("/borg/{page}/{id}") }))
 }
 
-/// Percent-decoding of a query value (`+` is a space).
+/// Info: (20261219 - Luphia) Percent-decoding of a query value (`+` is a space).
 fn unescape(v: &str) -> String {
     let b = v.as_bytes();
     let mut out = Vec::with_capacity(b.len());
@@ -1074,7 +1079,7 @@ fn addr(s: &str) -> Result<Address, (u16, String)> {
     s.parse::<Address>().map_err(|_| (400, "not an address".to_string()))
 }
 
-/// The explorer extension: `None` for paths that are not Borg's.
+/// Info: (20261219 - Luphia) The explorer extension: `None` for paths that are not Borg's.
 pub fn respond(chain: &Arc<Chain>, path: &str, query: &str) -> Option<Response> {
     if path == "/ext.js" {
         return Some((200, "text/javascript; charset=utf-8", APP.as_bytes().to_vec()));
@@ -1128,12 +1133,12 @@ mod tests {
     #[test]
     fn suggested_funding_follows_the_formula() {
         let fee = U256::from(48 * N);
-        // no channel yet, maturing: the default deposit only
+        // Info: (20261219 - Luphia) no channel yet, maturing: the default deposit only
         assert_eq!(suggestion(U256::ZERO, U256::ZERO, 0, fee, true), U256::from(N));
-        // half the deposit redeemed, past maturation, net 100: half a deposit + 7×48 − 100
+        // Info: (20261219 - Luphia) half the deposit redeemed, past maturation, net 100: half a deposit + 7×48 − 100
         let s = suggestion(U256::from(N), U256::from(N / 2), (100 * N) as i128, fee, false);
         assert_eq!(s, U256::from(N / 2 + (336 - 100) * N));
-        // enough of both: nothing
+        // Info: (20261219 - Luphia) enough of both: nothing
         assert_eq!(
             suggestion(U256::from(N), U256::ZERO, (400 * N) as i128, fee, false),
             U256::ZERO

@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! The local git repository, through the `git` command (the helper runs inside git, with
 //! `GIT_DIR` set).
 
@@ -7,7 +8,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
-/// A local repository.
+/// Info: (20261219 - Luphia) A local repository.
 pub struct Local {
     dir: PathBuf,
     pub format: Format,
@@ -42,7 +43,7 @@ fn run(dir: &Path, args: &[&str]) -> Result<String, String> {
 }
 
 impl Local {
-    /// Opens the repository at `GIT_DIR` (or `dir`).
+    /// Info: (20261219 - Luphia) Opens the repository at `GIT_DIR` (or `dir`).
     pub fn open(dir: &Path) -> Result<Local, String> {
         let format = Format::parse(&run(dir, &["rev-parse", "--show-object-format"])?)
             .ok_or("unknown object format")?;
@@ -61,7 +62,7 @@ impl Local {
         run(&self.dir, args)
     }
 
-    /// `git config --get`.
+    /// Info: (20261219 - Luphia) `git config --get`.
     pub fn config(&self, key: &str) -> Option<String> {
         run(&self.dir, &["config", "--get", key])
             .ok()
@@ -69,7 +70,7 @@ impl Local {
             .filter(|s| !s.is_empty())
     }
 
-    /// Resolves a revision to an id.
+    /// Info: (20261219 - Luphia) Resolves a revision to an id.
     pub fn rev(&self, r: &str) -> Result<Vec<u8>, String> {
         let s = self.git(&[
             "rev-parse",
@@ -97,7 +98,7 @@ impl Local {
         Ok(self.cat.as_mut().expect("just set"))
     }
 
-    /// Reads an object; `None` when missing.
+    /// Info: (20261219 - Luphia) Reads an object; `None` when missing.
     pub fn read(&mut self, id: &[u8]) -> Result<Option<(Kind, Vec<u8>)>, String> {
         let (_, stdin, out) = self.cat()?;
         writeln!(stdin, "{}", hex::encode(id)).map_err(|e| e.to_string())?;
@@ -123,7 +124,7 @@ impl Local {
         Ok(self.read(id)?.is_some())
     }
 
-    /// Writes objects (any order); returns their ids in the local format.
+    /// Info: (20261219 - Luphia) Writes objects (any order); returns their ids in the local format.
     pub fn write(&mut self, objects: &[(Kind, Vec<u8>)]) -> Result<Vec<Vec<u8>>, String> {
         let tmp = self.dir.join("borg").join("tmp");
         std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
@@ -165,7 +166,7 @@ impl Local {
         Ok(ids)
     }
 
-    /// Objects reachable from `tips` but not from `not` (`git rev-list --objects`).
+    /// Info: (20261219 - Luphia) Objects reachable from `tips` but not from `not` (`git rev-list --objects`).
     pub fn objects(&self, tips: &[Vec<u8>], not: &[Vec<u8>]) -> Result<Vec<Vec<u8>>, String> {
         let mut args = vec!["rev-list".to_owned(), "--objects".to_owned()];
         args.extend(tips.iter().map(hex::encode));
@@ -182,7 +183,7 @@ impl Local {
             .collect()
     }
 
-    /// Commits reachable from `tips` but not `not`.
+    /// Info: (20261219 - Luphia) Commits reachable from `tips` but not `not`.
     pub fn commits(&self, tips: &[Vec<u8>], not: &[Vec<u8>]) -> Result<Vec<Vec<u8>>, String> {
         let mut args = vec!["rev-list".to_owned()];
         args.extend(tips.iter().map(hex::encode));
@@ -211,7 +212,7 @@ impl Local {
         self.dir.join("borg").join("map")
     }
 
-    /// The SHA-256 ↔ SHA-1 pairs this repository has seen.
+    /// Info: (20261219 - Luphia) The SHA-256 ↔ SHA-1 pairs this repository has seen.
     pub fn load_map(&self) -> IdMap {
         let mut m = IdMap::default();
         if let Ok(s) = std::fs::read_to_string(self.map_file()) {
@@ -243,7 +244,7 @@ impl Local {
         f.write_all(text.as_bytes()).map_err(|e| e.to_string())
     }
 
-    /// Full bytes of an object in the local format.
+    /// Info: (20261219 - Luphia) Full bytes of an object in the local format.
     pub fn full(&mut self, id: &[u8]) -> Result<(Kind, Vec<u8>), String> {
         let (k, b) = self
             .read(id)?

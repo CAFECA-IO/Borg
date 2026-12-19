@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! TEE attestation for BorgChain's enclave leases (ADR 0013).
 //!
 //! - [`tdx`]: Intel TDX quotes (DCAP v4), verified against [`intel::Collateral`] with the same
@@ -19,28 +20,28 @@ pub mod tpm_sim;
 pub use der::Point;
 pub use intel::Collateral;
 
-/// Why an attestation was refused.
+/// Info: (20261219 - Luphia) Why an attestation was refused.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// Malformed DER (certificate, CRL, extension).
+    /// Info: (20261219 - Luphia) Malformed DER (certificate, CRL, extension).
     #[error("DER: {0}")]
     Der(&'static str),
-    /// Malformed or unacceptable collateral.
+    /// Info: (20261219 - Luphia) Malformed or unacceptable collateral.
     #[error("collateral: {0}")]
     Collateral(&'static str),
-    /// A signature did not verify.
+    /// Info: (20261219 - Luphia) A signature did not verify.
     #[error("bad signature: {0}")]
     Signature(&'static str),
-    /// Outside a validity period.
+    /// Info: (20261219 - Luphia) Outside a validity period.
     #[error("expired: {0}")]
     Expired(&'static str),
-    /// A revoked certificate.
+    /// Info: (20261219 - Luphia) A revoked certificate.
     #[error("revoked certificate")]
     Revoked,
-    /// Malformed or unacceptable TDX quote.
+    /// Info: (20261219 - Luphia) Malformed or unacceptable TDX quote.
     #[error("TDX quote: {0}")]
     Quote(&'static str),
-    /// Malformed or unacceptable TPM evidence.
+    /// Info: (20261219 - Luphia) Malformed or unacceptable TPM evidence.
     #[error("TPM: {0}")]
     Tpm(String),
 }

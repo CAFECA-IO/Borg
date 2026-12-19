@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Vinculum object storage of a development node (C1.5): `borgchain_hostBlocks` / `borgchain_getBlocks`
 //! keep raw IPFS blocks in `<datadir>/objects/`, each checked against its CID.
 //!
@@ -8,17 +9,17 @@
 use borgchain_ipld::{Cid, sha256_cid};
 use std::path::{Path, PathBuf};
 
-/// Largest block.
+/// Info: (20261219 - Luphia) Largest block.
 pub const MAX_BLOCK: usize = 1 << 20;
 
-/// Blocks stored as files named by CID.
+/// Info: (20261219 - Luphia) Blocks stored as files named by CID.
 #[derive(Debug)]
 pub struct ObjectStore {
     dir: PathBuf,
 }
 
 impl ObjectStore {
-    /// Opens (creates) `dir`.
+    /// Info: (20261219 - Luphia) Opens (creates) `dir`.
     pub fn open(dir: &Path) -> std::io::Result<ObjectStore> {
         std::fs::create_dir_all(dir)?;
         Ok(ObjectStore { dir: dir.to_owned() })
@@ -28,7 +29,7 @@ impl ObjectStore {
         self.dir.join(c.to_string())
     }
 
-    /// Stores blocks after checking each against its CID.
+    /// Info: (20261219 - Luphia) Stores blocks after checking each against its CID.
     pub fn put(&self, blocks: &[(Cid, Vec<u8>)]) -> Result<(), String> {
         for (c, b) in blocks {
             if b.len() > MAX_BLOCK {
@@ -51,7 +52,7 @@ impl ObjectStore {
         Ok(())
     }
 
-    /// Reads one block.
+    /// Info: (20261219 - Luphia) Reads one block.
     pub fn get(&self, c: &Cid) -> Option<Vec<u8>> {
         std::fs::read(self.path(c)).ok()
     }

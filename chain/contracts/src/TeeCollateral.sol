@@ -4,23 +4,23 @@ pragma solidity 0.8.30;
 import {SystemContract} from "./System.sol";
 import {Bytes, Crl, Json, P256, X509} from "./TeeLib.sol";
 
-/// @title Intel attestation collateral (ADR 0013 §6.2): the certificate authorities under the
+/// @title Info: (20261219 - Luphia) Intel attestation collateral (ADR 0013 §6.2): the certificate authorities under the
 /// Intel SGX Root CA, revocation lists, TDX TCB information and the TD quoting enclave identity.
-/// @notice Every document is signed by Intel and checked here against the root key compiled
+/// @notice Info: (20261219 - Luphia) Every document is signed by Intel and checked here against the root key compiled
 /// into this contract, so anyone may submit them: nodes do so automatically from Intel's
 /// Provisioning Certification Service. Only newer documents replace older ones.
 contract TeeCollateral is SystemContract {
-    // ------------------------------------------------------------------ root
+    // Info: (20261219 - Luphia) ------------------------------------------------------------------ root
 
-    /// Intel SGX Root CA (P-256), the trust anchor of every Intel attestation.
+    /// Info: (20261219 - Luphia) Intel SGX Root CA (P-256), the trust anchor of every Intel attestation.
     bytes32 public constant INTEL_ROOT_X = 0x0ba9c4c0c0c86193a3fe23d6b02cda10a8bbd4e88e48b4458561a36e705525f5;
     bytes32 public constant INTEL_ROOT_Y = 0x67918e2edc88e40d860bd0cc4ee26aacc988e505a953558c453f6b0904ae7394;
 
-    /// Development chains only: a test root replacing Intel's, set at genesis.
+    /// Info: (20261219 - Luphia) Development chains only: a test root replacing Intel's, set at genesis.
     bytes32 public devRootX;
     bytes32 public devRootY;
 
-    // ------------------------------------------------------------------ statuses
+    // Info: (20261219 - Luphia) ------------------------------------------------------------------ statuses
 
     uint8 public constant UNKNOWN = 0;
     uint8 public constant UP_TO_DATE = 1;
@@ -31,7 +31,7 @@ contract TeeCollateral is SystemContract {
     uint8 public constant OUT_OF_DATE_CONFIGURATION_NEEDED = 6;
     uint8 public constant REVOKED = 7;
 
-    // ------------------------------------------------------------------ state
+    // Info: (20261219 - Luphia) ------------------------------------------------------------------ state
 
     struct Ca {
         bytes32 x;
@@ -39,17 +39,17 @@ contract TeeCollateral is SystemContract {
         uint64 notAfter;
     }
 
-    /// Certificate authorities signed by the root, by keccak256 of their subject Name.
+    /// Info: (20261219 - Luphia) Certificate authorities signed by the root, by keccak256 of their subject Name.
     mapping(bytes32 => Ca) public cas;
-    /// Revoked serial numbers per issuer (keccak256 of the issuer Name).
+    /// Info: (20261219 - Luphia) Revoked serial numbers per issuer (keccak256 of the issuer Name).
     mapping(bytes32 => mapping(bytes32 => bool)) public revoked;
     mapping(bytes32 => uint64) public crlThisUpdate;
     mapping(bytes32 => uint64) public crlNextUpdate;
 
     struct TcbLevel {
-        bytes16 sgx; // SGX TCB component SVNs
+        bytes16 sgx; // Info: (20261219 - Luphia) SGX TCB component SVNs
         uint16 pcesvn;
-        bytes16 tdx; // TDX TCB component SVNs
+        bytes16 tdx; // Info: (20261219 - Luphia) TDX TCB component SVNs
         uint8 status;
     }
 
@@ -60,7 +60,7 @@ contract TeeCollateral is SystemContract {
         bytes2 pceid;
         bytes8 seamAttributes;
         bytes8 seamAttributesMask;
-        bytes seamMrSigner; // 48 bytes
+        bytes seamMrSigner; // Info: (20261219 - Luphia) 48 bytes
     }
 
     struct ModuleIdentity {
@@ -68,13 +68,13 @@ contract TeeCollateral is SystemContract {
         bytes8 attributes;
         bytes8 attributesMask;
         bytes mrsigner;
-        uint8[] isvsvn; // descending, with their statuses
+        uint8[] isvsvn; // Info: (20261219 - Luphia) descending, with their statuses
         uint8[] status;
     }
 
     mapping(bytes6 => TcbInfo) internal tcbInfos;
     mapping(bytes6 => TcbLevel[]) internal tcbLevels;
-    /// TDX module identities per FMSPC, by major version.
+    /// Info: (20261219 - Luphia) TDX module identities per FMSPC, by major version.
     mapping(bytes6 => mapping(uint8 => ModuleIdentity)) internal modules;
 
     struct QeIdentity {
@@ -87,7 +87,7 @@ contract TeeCollateral is SystemContract {
         bytes16 attributesMask;
         bytes32 mrsigner;
         uint16 isvprodid;
-        uint16[] isvsvn; // descending, with their statuses
+        uint16[] isvsvn; // Info: (20261219 - Luphia) descending, with their statuses
         uint8[] status;
     }
 
@@ -104,9 +104,9 @@ contract TeeCollateral is SystemContract {
     error UnknownSigner();
     error Unsupported();
 
-    // ------------------------------------------------------------------ root
+    // Info: (20261219 - Luphia) ------------------------------------------------------------------ root
 
-    /// Genesis of development chains: replaces Intel's root with a test root.
+    /// Info: (20261219 - Luphia) Genesis of development chains: replaces Intel's root with a test root.
     function initDevRoot(bytes32 x, bytes32 y) external onlyGenesis {
         devRootX = x;
         devRootY = y;
@@ -117,9 +117,9 @@ contract TeeCollateral is SystemContract {
         return (INTEL_ROOT_X, INTEL_ROOT_Y);
     }
 
-    // ------------------------------------------------------------------ certificates and CRLs
+    // Info: (20261219 - Luphia) ------------------------------------------------------------------ certificates and CRLs
 
-    /// Adds a CA certificate signed by the root (PCK Processor CA, PCK Platform CA, TCB Signing).
+    /// Info: (20261219 - Luphia) Adds a CA certificate signed by the root (PCK Processor CA, PCK Platform CA, TCB Signing).
     function addCa(bytes calldata der) external {
         bytes memory d = der;
         X509.Cert memory c = X509.parse(d);
@@ -131,6 +131,7 @@ contract TeeCollateral is SystemContract {
         emit CaAdded(c.subject, uint64(c.notAfter));
     }
 
+    /// Info: (20261219 - Luphia)
     /// A CRL signed by the root or by a known CA; only one issued later than the current one.
     /// Revocations accumulate (a revoked certificate is never reinstated).
     function setCrl(bytes calldata der) external {
@@ -154,8 +155,9 @@ contract TeeCollateral is SystemContract {
         emit CrlUpdated(l.issuer, uint64(l.thisUpdate), l.serials.length);
     }
 
-    // ------------------------------------------------------------------ TCB info
+    // Info: (20261219 - Luphia) ------------------------------------------------------------------ TCB info
 
+    /// Info: (20261219 - Luphia)
     /// TDX TCB info (version 3) as served by Intel PCS: `{"tcbInfo":{…},"signature":"…"}`, signed
     /// by a CA added with `addCa` (the TCB Signing certificate).
     function setTcbInfo(bytes calldata document, bytes32 signer) external {
@@ -205,7 +207,7 @@ contract TeeCollateral is SystemContract {
     }
 
     function _moduleIdentity(bytes memory j, Json.Token[] memory t, uint256 obj, bytes6 fmspc) private {
-        // "TDX_03": the module's major version in hex.
+        // Info: (20261219 - Luphia) "TDX_03": the module's major version in hex.
         Json.Token memory id = t[Json.must(j, t, obj, "id")];
         if (id.kind != Json.STRING || id.end - id.start != 6 || !Bytes.eq(j, id.start, 4, "TDX_")) {
             revert Unsupported();
@@ -226,7 +228,7 @@ contract TeeCollateral is SystemContract {
         }
     }
 
-    /// The TD quoting enclave identity (`{"enclaveIdentity":{… "id":"TD_QE" …},"signature":"…"}`).
+    /// Info: (20261219 - Luphia) The TD quoting enclave identity (`{"enclaveIdentity":{… "id":"TD_QE" …},"signature":"…"}`).
     function setQeIdentity(bytes calldata document, bytes32 signer) external {
         bytes memory j = document;
         Json.Token[] memory t = Json.parse(j);
@@ -290,8 +292,9 @@ contract TeeCollateral is SystemContract {
         revert Unsupported();
     }
 
-    // ------------------------------------------------------------------ evaluation
+    // Info: (20261219 - Luphia) ------------------------------------------------------------------ evaluation
 
+    /// Info: (20261219 - Luphia)
     /// TCB status of a TDX platform: the first level its PCK certificate's SVNs and the TD's
     /// TEE_TCB_SVN reach, combined with the TDX module identity (Intel's algorithm). Also the
     /// TCB info's `nextUpdate`.
@@ -345,7 +348,7 @@ contract TeeCollateral is SystemContract {
         return (UNKNOWN, nextUpdate);
     }
 
-    /// Status of a TD quoting enclave given its report fields; also the identity's `nextUpdate`.
+    /// Info: (20261219 - Luphia) Status of a TD quoting enclave given its report fields; also the identity's `nextUpdate`.
     function qeStatus(bytes4 miscselect, bytes16 attributes, bytes32 mrsigner, uint16 isvprodid, uint16 isvsvn)
         external
         view

@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! BorgChain networking on libp2p.
 //!
 //! * Transports: QUIC (preferred) and TCP + Noise + Yamux, with DNS (including `/dnsaddr`).
@@ -30,12 +31,13 @@ use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, sync::Arc, time::Duration};
 use tokio::sync::{mpsc, oneshot};
 
-/// Default P2P port (TCP and UDP/QUIC).
+/// Info: (20261219 - Luphia) Default P2P port (TCP and UDP/QUIC).
 pub const DEFAULT_PORT: u16 = 8017;
 
-/// Maximum gossip message (announcements may inline up to 64 KiB of body).
+/// Info: (20261219 - Luphia) Maximum gossip message (announcements may inline up to 64 KiB of body).
 pub const MAX_GOSSIP_BYTES: usize = 512 * 1024;
 
+/// Info: (20261219 - Luphia)
 /// Mainnet bootstrap nodes. Each name publishes `_dnsaddr` TXT records with its current
 /// addresses and peer id, so hosts can move without a client release.
 pub fn mainnet_bootnodes() -> Vec<Multiaddr> {
@@ -44,7 +46,7 @@ pub fn mainnet_bootnodes() -> Vec<Multiaddr> {
         .collect()
 }
 
-/// Default listen addresses on `port`.
+/// Info: (20261219 - Luphia) Default listen addresses on `port`.
 pub fn default_listen(port: u16) -> Vec<Multiaddr> {
     vec![
         format!("/ip4/0.0.0.0/udp/{port}/quic-v1").parse().expect("valid multiaddr"),
@@ -52,34 +54,35 @@ pub fn default_listen(port: u16) -> Vec<Multiaddr> {
     ]
 }
 
-/// A body chunk carried inside an announcement.
+/// Info: (20261219 - Luphia) A body chunk carried inside an announcement.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InlineBlock {
-    /// CID.
+    /// Info: (20261219 - Luphia) CID.
     pub cid: Cid,
-    /// Content.
+    /// Info: (20261219 - Luphia) Content.
     #[serde(with = "serde_bytes")]
     pub data: Vec<u8>,
 }
 
-/// New-block announcement.
+/// Info: (20261219 - Luphia) New-block announcement.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Announce {
-    /// Block number.
+    /// Info: (20261219 - Luphia) Block number.
     pub height: u64,
-    /// Envelope CID.
+    /// Info: (20261219 - Luphia) Envelope CID.
     pub root: Cid,
-    /// Envelope bytes (small; saves one round trip).
+    /// Info: (20261219 - Luphia) Envelope bytes (small; saves one round trip).
     #[serde(with = "serde_bytes")]
     pub envelope: Vec<u8>,
-    /// Header RLP (about 600 bytes).
+    /// Info: (20261219 - Luphia) Header RLP (about 600 bytes).
     #[serde(with = "serde_bytes")]
     pub header: Vec<u8>,
-    /// Body chunks, when the body is small enough to inline.
+    /// Info: (20261219 - Luphia) Body chunks, when the body is small enough to inline.
     pub inline: Vec<InlineBlock>,
-    /// Finality proof (consensus networks): encoded `CommitProof` for this block.
+    /// Info: (20261219 - Luphia) Finality proof (consensus networks): encoded `CommitProof` for this block.
     #[serde(default, with = "serde_bytes")]
     pub proof: Vec<u8>,
+    /// Info: (20261219 - Luphia)
     /// Sender's clock (unix ms) at publication, set by the network task: a re-announcement of
     /// the same block is then a new gossip message (gossipsub drops repeats of recent messages
     /// by content), so peers that joined since still receive it.
@@ -88,62 +91,64 @@ pub struct Announce {
 }
 
 impl Announce {
-    /// Encodes as dag-cbor.
+    /// Info: (20261219 - Luphia) Encodes as dag-cbor.
     pub fn encode(&self) -> Vec<u8> {
         serde_ipld_dagcbor::to_vec(self).expect("announce serializes")
     }
 
-    /// Decodes dag-cbor.
+    /// Info: (20261219 - Luphia) Decodes dag-cbor.
     pub fn decode(b: &[u8]) -> Option<Self> {
         serde_ipld_dagcbor::from_slice(b).ok()
     }
 }
 
-/// Transaction forwarding request.
+/// Info: (20261219 - Luphia) Transaction forwarding request.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TxRequest(#[serde(with = "serde_bytes")] pub Vec<u8>);
 
-/// Transaction forwarding response: the hash, or the pool's rejection reason.
+/// Info: (20261219 - Luphia) Transaction forwarding response: the hash, or the pool's rejection reason.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TxResponse(pub Result<B256, String>);
 
-/// Network configuration.
+/// Info: (20261219 - Luphia) Network configuration.
 #[derive(Debug, Clone)]
 pub struct NetConfig {
-    /// Chain id (namespaces every protocol).
+    /// Info: (20261219 - Luphia) Chain id (namespaces every protocol).
     pub chain_id: u64,
-    /// Node identity.
+    /// Info: (20261219 - Luphia) Node identity.
     pub keypair: identity::Keypair,
-    /// Listen addresses.
+    /// Info: (20261219 - Luphia) Listen addresses.
     pub listen: Vec<Multiaddr>,
-    /// Peers to dial at start (with or without `/p2p/<id>`; `/dnsaddr` supported).
+    /// Info: (20261219 - Luphia) Peers to dial at start (with or without `/p2p/<id>`; `/dnsaddr` supported).
     pub bootnodes: Vec<Multiaddr>,
+    /// Info: (20261219 - Luphia)
     /// Only announcements authored by this peer are accepted and relayed (single-producer
     /// devnet). `None` accepts announcements from anyone (validation moves to consensus in M3).
     pub producer: Option<PeerId>,
-    /// This node's fork id (ADR 0008 §2), advertised in the identify agent string.
+    /// Info: (20261219 - Luphia) This node's fork id (ADR 0008 §2), advertised in the identify agent string.
     pub fork_id: String,
-    /// Judges a peer's fork id; peers on incompatible rules are disconnected.
+    /// Info: (20261219 - Luphia) Judges a peer's fork id; peers on incompatible rules are disconnected.
     pub fork_check: Option<ForkCheck>,
-    /// Relay connections for peers behind NAT (public nodes).
+    /// Info: (20261219 - Luphia) Relay connections for peers behind NAT (public nodes).
     pub relay_server: bool,
+    /// Info: (20261219 - Luphia)
     /// Software name and version advertised to peers and in heartbeats, e.g.
     /// `borgchain/v0.1.0-c01aee5` (empty: `borgchain/<crate version>`).
     pub agent: String,
 }
 
-/// Verdict on a peer's fork id.
+/// Info: (20261219 - Luphia) Verdict on a peer's fork id.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PeerRules {
-    /// Same rules.
+    /// Info: (20261219 - Luphia) Same rules.
     Compatible,
-    /// The peer runs software with a fork this node does not know: the operator should upgrade.
+    /// Info: (20261219 - Luphia) The peer runs software with a fork this node does not know: the operator should upgrade.
     Newer,
-    /// Different rules.
+    /// Info: (20261219 - Luphia) Different rules.
     Incompatible,
 }
 
-/// Fork id checker: peer fork id string -> verdict.
+/// Info: (20261219 - Luphia) Fork id checker: peer fork id string -> verdict.
 #[derive(Clone)]
 pub struct ForkCheck(pub std::sync::Arc<dyn Fn(&str) -> PeerRules + Send + Sync>);
 
@@ -153,43 +158,43 @@ impl std::fmt::Debug for ForkCheck {
     }
 }
 
-/// Events delivered to the node.
+/// Info: (20261219 - Luphia) Events delivered to the node.
 #[derive(Debug)]
 pub enum NetEvent {
-    /// A valid-looking announcement arrived.
+    /// Info: (20261219 - Luphia) A valid-looking announcement arrived.
     Announce {
-        /// Peer that relayed it to us (best first source for its blocks).
+        /// Info: (20261219 - Luphia) Peer that relayed it to us (best first source for its blocks).
         via: PeerId,
-        /// The announcement.
+        /// Info: (20261219 - Luphia) The announcement.
         announce: Announce,
     },
-    /// A peer forwarded a transaction; answer through `reply`.
+    /// Info: (20261219 - Luphia) A peer forwarded a transaction; answer through `reply`.
     Tx {
-        /// Raw EIP-2718 bytes.
+        /// Info: (20261219 - Luphia) Raw EIP-2718 bytes.
         raw: Vec<u8>,
-        /// Reply channel.
+        /// Info: (20261219 - Luphia) Reply channel.
         reply: oneshot::Sender<Result<B256, String>>,
     },
-    /// A consensus message (proposal, vote or timeout), still encoded.
+    /// Info: (20261219 - Luphia) A consensus message (proposal, vote or timeout), still encoded.
     Consensus {
-        /// Peer that relayed it.
+        /// Info: (20261219 - Luphia) Peer that relayed it.
         via: PeerId,
-        /// dag-cbor bytes.
+        /// Info: (20261219 - Luphia) dag-cbor bytes.
         data: Vec<u8>,
     },
-    /// A transaction gossiped by a peer (raw EIP-2718 bytes, not yet validated).
+    /// Info: (20261219 - Luphia) A transaction gossiped by a peer (raw EIP-2718 bytes, not yet validated).
     GossipTx {
-        /// Raw transaction.
+        /// Info: (20261219 - Luphia) Raw transaction.
         raw: Vec<u8>,
     },
-    /// A storage-layer message (snapshot announcement or audit vote), still encoded.
+    /// Info: (20261219 - Luphia) A storage-layer message (snapshot announcement or audit vote), still encoded.
     Storage {
-        /// Peer that relayed it.
+        /// Info: (20261219 - Luphia) Peer that relayed it.
         via: PeerId,
-        /// Encoded message.
+        /// Info: (20261219 - Luphia) Encoded message.
         data: Vec<u8>,
     },
-    /// A connection was established.
+    /// Info: (20261219 - Luphia) A connection was established.
     Connected(PeerId),
 }
 
@@ -208,10 +213,10 @@ struct Behaviour {
     dcutr: dcutr::Behaviour,
 }
 
-/// Circuit relay v2 hop protocol (a peer that relays for others).
+/// Info: (20261219 - Luphia) Circuit relay v2 hop protocol (a peer that relays for others).
 const RELAY_HOP: &str = "/libp2p/circuit/relay/0.2.0/hop";
 
-/// Relays a node behind NAT reserves slots on.
+/// Info: (20261219 - Luphia) Relays a node behind NAT reserves slots on.
 const MAX_RELAYS: usize = 2;
 
 enum Command {
@@ -228,21 +233,21 @@ enum Command {
     Shutdown,
 }
 
-/// Network errors.
+/// Info: (20261219 - Luphia) Network errors.
 #[derive(Debug, thiserror::Error)]
 pub enum NetError {
-    /// Transport or behaviour setup failed.
+    /// Info: (20261219 - Luphia) Transport or behaviour setup failed.
     #[error("setup: {0}")]
     Setup(String),
-    /// The network task stopped.
+    /// Info: (20261219 - Luphia) The network task stopped.
     #[error("network task stopped")]
     Stopped,
-    /// Blocks did not arrive in time.
+    /// Info: (20261219 - Luphia) Blocks did not arrive in time.
     #[error(transparent)]
     Fetch(#[from] FetchError),
 }
 
-/// Handle to the running network.
+/// Info: (20261219 - Luphia) Handle to the running network.
 #[derive(Clone, Debug)]
 pub struct NetHandle {
     cmd: mpsc::Sender<Command>,
@@ -270,38 +275,39 @@ impl std::fmt::Debug for Command {
 }
 
 impl NetHandle {
-    /// This node's peer id.
+    /// Info: (20261219 - Luphia) This node's peer id.
     pub fn peer_id(&self) -> PeerId {
         self.peer_id
     }
 
-    /// Nodes online: this one, its peers and those whose heartbeats arrived (see [`nodes`]).
+    /// Info: (20261219 - Luphia) Nodes online: this one, its peers and those whose heartbeats arrived (see [`nodes`]).
     pub fn nodes(&self) -> Vec<nodes::NodeRecord> {
         self.book.nodes()
     }
 
-    /// Publishes an announcement.
+    /// Info: (20261219 - Luphia) Publishes an announcement.
     pub async fn publish(&self, a: Announce) -> Result<(), NetError> {
         self.cmd.send(Command::Publish(a)).await.map_err(|_| NetError::Stopped)
     }
 
-    /// Publishes an encoded consensus message.
+    /// Info: (20261219 - Luphia) Publishes an encoded consensus message.
     pub async fn publish_consensus(&self, data: Vec<u8>) -> Result<(), NetError> {
         self.cmd.send(Command::PublishConsensus(data)).await.map_err(|_| NetError::Stopped)
     }
 
-    /// Publishes an encoded storage-layer message (ADR 0009).
+    /// Info: (20261219 - Luphia) Publishes an encoded storage-layer message (ADR 0009).
     pub async fn publish_storage(&self, data: Vec<u8>) -> Result<(), NetError> {
         self.cmd.send(Command::PublishStorage(data)).await.map_err(|_| NetError::Stopped)
     }
 
+    /// Info: (20261219 - Luphia)
     /// Gossips a transaction this node admitted (never blocks: dropped if the network task is
     /// saturated, like any gossip).
     pub fn gossip_tx(&self, raw: Vec<u8>) {
         let _ = self.cmd.try_send(Command::PublishTx(raw));
     }
 
-    /// Asks `peer` alone for one block, bypassing the local blockstore (storage audits).
+    /// Info: (20261219 - Luphia) Asks `peer` alone for one block, bypassing the local blockstore (storage audits).
     pub async fn probe(
         &self,
         cid: Cid,
@@ -311,6 +317,7 @@ impl NetHandle {
         Ok(self.bitswap.probe(cid, peer, timeout).await?)
     }
 
+    /// Info: (20261219 - Luphia)
     /// Fetches blocks over bitswap: `peers[0]` first, the others on its DONT_HAVE or after
     /// 150 ms, repeating every 150 ms for up to 5 s.
     pub async fn fetch(
@@ -324,7 +331,7 @@ impl NetHandle {
             .await?)
     }
 
-    /// Forwards a raw transaction to `peer` (the producer) and returns its answer.
+    /// Info: (20261219 - Luphia) Forwards a raw transaction to `peer` (the producer) and returns its answer.
     pub async fn forward_tx(&self, peer: PeerId, raw: Vec<u8>) -> Result<B256, String> {
         let (tx, rx) = oneshot::channel();
         self.cmd
@@ -334,7 +341,7 @@ impl NetHandle {
         rx.await.map_err(|_| "network stopped".to_string())?
     }
 
-    /// Currently connected peers.
+    /// Info: (20261219 - Luphia) Currently connected peers.
     pub async fn peers(&self) -> Vec<PeerId> {
         let (tx, rx) = oneshot::channel();
         if self.cmd.send(Command::Peers(tx)).await.is_err() {
@@ -343,7 +350,7 @@ impl NetHandle {
         rx.await.unwrap_or_default()
     }
 
-    /// Addresses we listen on (with `/p2p/<id>` appended).
+    /// Info: (20261219 - Luphia) Addresses we listen on (with `/p2p/<id>` appended).
     pub async fn listen_addrs(&self) -> Vec<Multiaddr> {
         let (tx, rx) = oneshot::channel();
         if self.cmd.send(Command::ListenAddrs(tx)).await.is_err() {
@@ -352,16 +359,17 @@ impl NetHandle {
         rx.await.unwrap_or_default()
     }
 
-    /// Stops the network (closes all connections).
+    /// Info: (20261219 - Luphia) Stops the network (closes all connections).
     pub async fn shutdown(&self) {
         let _ = self.cmd.send(Command::Shutdown).await;
     }
 
-    /// Dials an address.
+    /// Info: (20261219 - Luphia) Dials an address.
     pub async fn dial(&self, addr: Multiaddr) -> Result<(), NetError> {
         self.cmd.send(Command::Dial(addr)).await.map_err(|_| NetError::Stopped)
     }
 
+    /// Info: (20261219 - Luphia)
     /// Listens on an additional address, e.g. `<relay>/p2p/<id>/p2p-circuit` to be reachable
     /// through a relay.
     pub async fn listen(&self, addr: Multiaddr) -> Result<(), NetError> {
@@ -389,7 +397,7 @@ fn nodes_topic(chain_id: u64) -> gossipsub::IdentTopic {
     gossipsub::IdentTopic::new(format!("/borgchain/{chain_id}/nodes"))
 }
 
-/// Agent string: software and version, then the fork id.
+/// Info: (20261219 - Luphia) Agent string: software and version, then the fork id.
 fn agent_string(cfg: &NetConfig) -> String {
     let sw = if cfg.agent.is_empty() {
         format!("borgchain/{}", env!("CARGO_PKG_VERSION"))
@@ -399,7 +407,7 @@ fn agent_string(cfg: &NetConfig) -> String {
     format!("{sw} fork/{}", cfg.fork_id)
 }
 
-/// Behind NAT: listen through relay-capable peers (up to [`MAX_RELAYS`]).
+/// Info: (20261219 - Luphia) Behind NAT: listen through relay-capable peers (up to [`MAX_RELAYS`]).
 fn listen_via_relays(
     swarm: &mut Swarm<Behaviour>,
     candidates: &HashMap<PeerId, Multiaddr>,
@@ -423,16 +431,16 @@ fn listen_via_relays(
     }
 }
 
-/// Who can use an address.
+/// Info: (20261219 - Luphia) Who can use an address.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Scope {
-    /// Globally routable (or a DNS name).
+    /// Info: (20261219 - Luphia) Globally routable (or a DNS name).
     Public,
-    /// RFC 1918, CGNAT, unique-local IPv6.
+    /// Info: (20261219 - Luphia) RFC 1918, CGNAT, unique-local IPv6.
     Private,
-    /// Loopback.
+    /// Info: (20261219 - Luphia) Loopback.
     Loopback,
-    /// Unspecified, link-local, multicast, documentation, container bridges.
+    /// Info: (20261219 - Luphia) Unspecified, link-local, multicast, documentation, container bridges.
     Unroutable,
 }
 
@@ -450,7 +458,7 @@ fn addr_scope(addr: &Multiaddr) -> Scope {
                     || ip.is_documentation()
                     || (o[0] == 172 && o[1] == 17)
                 {
-                    // 172.17/16 is Docker's default bridge: never reachable from another host.
+                    // Info: (20261219 - Luphia) 172.17/16 is Docker's default bridge: never reachable from another host.
                     Scope::Unroutable
                 } else if ip.is_private() || (o[0] == 100 && (64..128).contains(&o[1])) {
                     Scope::Private
@@ -483,7 +491,7 @@ fn peer_of(addr: &Multiaddr) -> Option<PeerId> {
     addr.iter().find_map(|p| if let Protocol::P2p(id) = p { Some(id) } else { None })
 }
 
-/// Starts the network.
+/// Info: (20261219 - Luphia) Starts the network.
 pub async fn start(
     cfg: NetConfig,
     source: Arc<dyn BlockSource>,
@@ -569,9 +577,9 @@ pub async fn start(
                             relay::Config {
                                 max_reservations: 256,
                                 max_circuits: 256,
-                                // Relayed peers sync blocks through us until hole punching gives
-                                // them a direct path: allow more than the libp2p defaults (2 min,
-                                // 128 KiB per circuit).
+                                // Info: (20261219 - Luphia) Relayed peers sync blocks through us until hole punching gives
+                                // Info: (20261219 - Luphia) them a direct path: allow more than the libp2p defaults (2 min,
+                                // Info: (20261219 - Luphia) 128 KiB per circuit).
                                 max_circuit_duration: Duration::from_secs(30 * 60),
                                 max_circuit_bytes: 256 << 20,
                                 ..Default::default()
@@ -623,16 +631,16 @@ async fn run(
     let topic = topic(cfg.chain_id);
     let ntopic = nodes_topic(cfg.chain_id);
     let agent = agent_string(&cfg);
-    // Census: our first heartbeat goes out once peers know our addresses, then every 10 minutes.
+    // Info: (20261219 - Luphia) Census: our first heartbeat goes out once peers know our addresses, then every 10 minutes.
     let mut heartbeat_tick = tokio::time::interval_at(
         tokio::time::Instant::now() + Duration::from_secs(if cfg!(test) { 3 } else { 30 }),
         if cfg!(test) { Duration::from_secs(3) } else { nodes::HEARTBEAT },
     );
-    // Public IP of our connection to each peer, and public addresses peers observe us at.
+    // Info: (20261219 - Luphia) Public IP of our connection to each peer, and public addresses peers observe us at.
     let mut conn_ip: HashMap<PeerId, std::net::IpAddr> = HashMap::new();
     let mut observed: HashMap<Multiaddr, std::time::Instant> = HashMap::new();
     let mut heard: HashMap<PeerId, u32> = HashMap::new();
-    // Count ourselves from the start (addresses follow with the first heartbeat).
+    // Info: (20261219 - Luphia) Count ourselves from the start (addresses follow with the first heartbeat).
     book.set_local(*swarm.local_peer_id(), &agent, &[]);
     let ctopic = consensus_topic(cfg.chain_id);
     let stopic = storage_topic(cfg.chain_id);
@@ -644,37 +652,37 @@ async fn run(
     let mut inbound_tx: HashMap<u64, request_response::ResponseChannel<TxResponse>> =
         HashMap::new();
     let mut next_id = 0u64;
-    // How we reached each peer (scope of the remote address of our connection).
+    // Info: (20261219 - Luphia) How we reached each peer (scope of the remote address of our connection).
     let mut reach: HashMap<PeerId, Scope> = HashMap::new();
     let mut last_at = 0u64;
     let mut published = RecentlyPublished::default();
     let mut storage_rate: HashMap<PeerId, (u32, std::time::Instant)> = HashMap::new();
-    // NAT traversal: relay-capable peers (dialable address with /p2p) and the ones we listen via.
+    // Info: (20261219 - Luphia) NAT traversal: relay-capable peers (dialable address with /p2p) and the ones we listen via.
     let mut relay_candidates: HashMap<PeerId, Multiaddr> = HashMap::new();
     let mut relayed: std::collections::HashSet<PeerId> = std::collections::HashSet::new();
     let mut behind_nat = false;
     let mut bootstrap_tick = tokio::time::interval(Duration::from_secs(60));
-    // Chain peers (identify passed the fork check) and when their first connection opened.
+    // Info: (20261219 - Luphia) Chain peers (identify passed the fork check) and when their first connection opened.
     let mut chain_peers: HashMap<PeerId, std::time::Instant> = HashMap::new();
     let mut subs_tick = tokio::time::interval(Duration::from_secs(10));
     let mut last_publish_warn: Option<std::time::Instant> = None;
-    // Peers dropped for missing subscriptions, redialled once their last connection closed (a
-    // dial while an old connection is still open would again be a "second" connection).
+    // Info: (20261219 - Luphia) Peers dropped for missing subscriptions, redialled once their last connection closed (a
+    // Info: (20261219 - Luphia) dial while an old connection is still open would again be a "second" connection).
     let mut redial: std::collections::HashSet<PeerId> = std::collections::HashSet::new();
-    // Open connections per peer. Extra ones (AutoNAT dial-backs, simultaneous dials, a hole punch
-    // next to its relayed connection) are closed after a grace period: they would otherwise stay
-    // open for good (the testnet ran out of file descriptors after a week, 2026-10-11).
+    // Info: (20261219 - Luphia) Open connections per peer. Extra ones (AutoNAT dial-backs, simultaneous dials, a hole punch
+    // Info: (20261219 - Luphia) next to its relayed connection) are closed after a grace period: they would otherwise stay
+    // Info: (20261219 - Luphia) open for good (the testnet ran out of file descriptors after a week, 2026-10-11).
     let mut conns: HashMap<PeerId, HashMap<libp2p::swarm::ConnectionId, ConnInfo>> = HashMap::new();
 
     loop {
         tokio::select! {
             _ = subs_tick.tick() => {
-                // Gossipsub sends its subscriptions only on a peer's first connection. When a
-                // peer restarts while we still hold a stale connection to its old process, its
-                // new connection counts as a second one: it never learns our topics (and we may
-                // never learn its), so it cannot publish to us — the one-sided meshes behind the
-                // testnet finality stalls. A chain peer that announced no topics well after
-                // connecting is dropped and redialled, which exchanges subscriptions afresh.
+                // Info: (20261219 - Luphia) Gossipsub sends its subscriptions only on a peer's first connection. When a
+                // Info: (20261219 - Luphia) peer restarts while we still hold a stale connection to its old process, its
+                // Info: (20261219 - Luphia) new connection counts as a second one: it never learns our topics (and we may
+                // Info: (20261219 - Luphia) never learn its), so it cannot publish to us — the one-sided meshes behind the
+                // Info: (20261219 - Luphia) testnet finality stalls. A chain peer that announced no topics well after
+                // Info: (20261219 - Luphia) connecting is dropped and redialled, which exchanges subscriptions afresh.
                 let now = std::time::Instant::now();
                 let silent = stale_subscriptions(
                     swarm.behaviour().gossipsub.all_peers().map(|(p, t)| (*p, t.len())),
@@ -719,7 +727,7 @@ async fn run(
             }
             _ = bootstrap_tick.tick() => {
                 let _ = swarm.behaviour_mut().kad.bootstrap();
-                // Gossip health: peers whose score keeps them out of the mesh stop relaying.
+                // Info: (20261219 - Luphia) Gossip health: peers whose score keeps them out of the mesh stop relaying.
                 let g = &swarm.behaviour().gossipsub;
                 let mesh = g.mesh_peers(&ctopic.hash()).count();
                 let scores: Vec<String> = g
@@ -732,7 +740,7 @@ async fn run(
                 let Some(cmd) = cmd else { break };
                 match cmd {
                     Command::Publish(mut a) => {
-                        // Unique per message even when two go out in the same millisecond.
+                        // Info: (20261219 - Luphia) Unique per message even when two go out in the same millisecond.
                         let now = std::time::SystemTime::now()
                             .duration_since(std::time::UNIX_EPOCH)
                             .map(|d| d.as_millis() as u64)
@@ -740,9 +748,9 @@ async fn run(
                         last_at = now.max(last_at + 1);
                         a.at = last_at;
                         let data = a.encode();
-                        // Validators on one host commit the same block in the same millisecond
-                        // and so build byte-identical announcements; when a peer's copy arrived
-                        // first ours is already out (gossipsub would refuse it with a warning).
+                        // Info: (20261219 - Luphia) Validators on one host commit the same block in the same millisecond
+                        // Info: (20261219 - Luphia) and so build byte-identical announcements; when a peer's copy arrived
+                        // Info: (20261219 - Luphia) first ours is already out (gossipsub would refuse it with a warning).
                         if !published.fresh(&data) {
                             tracing::trace!(height = a.height, "announcement already gossiped");
                             continue;
@@ -756,8 +764,8 @@ async fn run(
                             continue;
                         }
                         if let Err(e) = swarm.behaviour_mut().gossipsub.publish(ctopic.clone(), data) {
-                            // A validator that cannot publish stalls its rounds: say so (at most
-                            // every 30 s) rather than only at debug level.
+                            // Info: (20261219 - Luphia) A validator that cannot publish stalls its rounds: say so (at most
+                            // Info: (20261219 - Luphia) every 30 s) rather than only at debug level.
                             let now = std::time::Instant::now();
                             if last_publish_warn.is_none_or(|t| now.duration_since(t) > Duration::from_secs(30)) {
                                 last_publish_warn = Some(now);
@@ -816,8 +824,8 @@ async fn run(
             event = swarm.select_next_some() => match event {
                 SwarmEvent::NewListenAddr { address, .. } => {
                     tracing::info!(%address, "p2p listening");
-                    // A relay only offers its service once it knows an address others can
-                    // reach it at: a relay server's own listen addresses are that.
+                    // Info: (20261219 - Luphia) A relay only offers its service once it knows an address others can
+                    // Info: (20261219 - Luphia) reach it at: a relay server's own listen addresses are that.
                     if cfg.relay_server
                         && matches!(addr_scope(&address), Scope::Public | Scope::Loopback)
                         && !address.iter().any(|p| matches!(p, Protocol::P2pCircuit))
@@ -864,8 +872,8 @@ async fn run(
                     let verdict = match (&cfg.fork_check, remote) {
                         (None, _) => PeerRules::Compatible,
                         (Some(check), Some(r)) => (check.0)(r),
-                        // Not a BorgChain node (e.g. a stock IPFS client fetching blocks over
-                        // Bitswap): keep the connection, but it is not a chain peer.
+                        // Info: (20261219 - Luphia) Not a BorgChain node (e.g. a stock IPFS client fetching blocks over
+                        // Info: (20261219 - Luphia) Bitswap): keep the connection, but it is not a chain peer.
                         (Some(_), None) => {
                             tracing::debug!(%peer_id, agent = %info.agent_version, "non-BorgChain peer (IPFS client)");
                             continue;
@@ -909,10 +917,10 @@ async fn run(
                         }
                     }
                     if info.protocols.contains(&kad_protocol) {
-                        // Only addresses others can use: public ones, plus private or loopback
-                        // ones when we reach this peer that way ourselves (LAN, local tests).
-                        // Otherwise nodes behind NAT or in containers would spread 192.168.x /
-                        // 172.17.x addresses that nobody else can dial.
+                        // Info: (20261219 - Luphia) Only addresses others can use: public ones, plus private or loopback
+                        // Info: (20261219 - Luphia) ones when we reach this peer that way ourselves (LAN, local tests).
+                        // Info: (20261219 - Luphia) Otherwise nodes behind NAT or in containers would spread 192.168.x /
+                        // Info: (20261219 - Luphia) 172.17.x addresses that nobody else can dial.
                         let via = reach.get(&peer_id).copied().unwrap_or(Scope::Public);
                         for addr in info.listen_addrs {
                             match addr_scope(&addr) {
@@ -928,7 +936,7 @@ async fn run(
                 SwarmEvent::Behaviour(BehaviourEvent::Gossipsub(gossipsub::Event::Message {
                     propagation_source, message_id, message,
                 })) if message.topic == ctopic.hash() => {
-                    // Signatures are checked by the consensus engine; relay promptly.
+                    // Info: (20261219 - Luphia) Signatures are checked by the consensus engine; relay promptly.
                     let _ = swarm.behaviour_mut().gossipsub.report_message_validation_result(
                         &message_id, &propagation_source, gossipsub::MessageAcceptance::Accept,
                     );
@@ -939,8 +947,8 @@ async fn run(
                 SwarmEvent::Behaviour(BehaviourEvent::Gossipsub(gossipsub::Event::Message {
                     propagation_source, message_id, message,
                 })) if message.topic == ttopic.hash() => {
-                    // Stateless checks here (a peer relaying a malformed or wrongly signed
-                    // transaction is penalised by peer scoring); nonce and balance in the pool.
+                    // Info: (20261219 - Luphia) Stateless checks here (a peer relaying a malformed or wrongly signed
+                    // Info: (20261219 - Luphia) transaction is penalised by peer scoring); nonce and balance in the pool.
                     let ok = tx_stateless_ok(&message.data, cfg.chain_id);
                     let _ = swarm.behaviour_mut().gossipsub.report_message_validation_result(
                         &message_id, &propagation_source,
@@ -953,8 +961,8 @@ async fn run(
                 SwarmEvent::Behaviour(BehaviourEvent::Gossipsub(gossipsub::Event::Message {
                     propagation_source, message_id, message,
                 })) if message.topic == ntopic.hash() => {
-                    // Heartbeats: one per author per two minutes; a relaying peer may pass on a
-                    // bounded number between our own heartbeats.
+                    // Info: (20261219 - Luphia) Heartbeats: one per author per two minutes; a relaying peer may pass on a
+                    // Info: (20261219 - Luphia) bounded number between our own heartbeats.
                     let n = heard.entry(propagation_source).or_insert(0);
                     *n += 1;
                     let ok = *n <= nodes::MAX_NODES as u32 / 4
@@ -969,8 +977,8 @@ async fn run(
                 SwarmEvent::Behaviour(BehaviourEvent::Gossipsub(gossipsub::Event::Message {
                     propagation_source, message_id, message,
                 })) if message.topic == stopic.hash() => {
-                    // Checked by the node (signatures, snapshot roots against local headers);
-                    // each peer may relay a bounded number per minute.
+                    // Info: (20261219 - Luphia) Checked by the node (signatures, snapshot roots against local headers);
+                    // Info: (20261219 - Luphia) each peer may relay a bounded number per minute.
                     let now = std::time::Instant::now();
                     let (count, since) = storage_rate.entry(propagation_source).or_insert((0, now));
                     if now.duration_since(*since) > Duration::from_secs(60) {
@@ -1014,7 +1022,7 @@ async fn run(
                         next_id += 1;
                         inbound_tx.insert(id, channel);
                         let (reply, rx) = oneshot::channel();
-                        // If the node is saturated the reply is dropped and the peer gets an error.
+                        // Info: (20261219 - Luphia) If the node is saturated the reply is dropped and the peer gets an error.
                         deliver(&ev_tx, NetEvent::Tx { raw: request.0, reply });
                         let cmd_tx = cmd_tx.clone();
                         tokio::spawn(async move {
@@ -1050,7 +1058,7 @@ async fn run(
                 },
                 SwarmEvent::ExternalAddrConfirmed { address } => tracing::info!(%address, "external address confirmed"),
                 SwarmEvent::ListenerClosed { addresses, .. } => {
-                    // A relay went away: forget it so another can be used.
+                    // Info: (20261219 - Luphia) A relay went away: forget it so another can be used.
                     for a in &addresses {
                         if a.iter().any(|p| matches!(p, Protocol::P2pCircuit))
                             && let Some(p) = peer_of(a)
@@ -1078,10 +1086,10 @@ async fn run(
     }
 }
 
-/// Storage-topic messages (snapshot announcements, audit votes) relayed per peer per minute.
+/// Info: (20261219 - Luphia) Storage-topic messages (snapshot announcements, audit votes) relayed per peer per minute.
 const MAX_STORAGE_PER_MINUTE: u32 = 600;
 
-/// Whether gossiped bytes are a well-formed, correctly signed transaction for this chain.
+/// Info: (20261219 - Luphia) Whether gossiped bytes are a well-formed, correctly signed transaction for this chain.
 fn tx_stateless_ok(raw: &[u8], chain_id: u64) -> bool {
     use alloy_consensus::{Transaction as _, TxEnvelope, transaction::SignerRecoverable};
     use alloy_eips::eip2718::Decodable2718;
@@ -1096,28 +1104,31 @@ fn tx_stateless_ok(raw: &[u8], chain_id: u64) -> bool {
         && tx.recover_signer().is_ok()
 }
 
-/// How long a chain peer may stay connected without announcing any gossip topic.
+/// Info: (20261219 - Luphia) How long a chain peer may stay connected without announcing any gossip topic.
 const SUBSCRIPTION_GRACE: Duration = Duration::from_secs(20);
 
-/// One open connection to a peer.
+/// Info: (20261219 - Luphia) One open connection to a peer.
 #[derive(Debug, Clone, Copy)]
 struct ConnInfo {
-    /// Through a circuit relay.
+    /// Info: (20261219 - Luphia) Through a circuit relay.
     relayed: bool,
-    /// When it was established.
+    /// Info: (20261219 - Luphia) When it was established.
     opened: std::time::Instant,
-    /// Last successful ping on it.
+    /// Info: (20261219 - Luphia) Last successful ping on it.
     last_pong: Option<std::time::Instant>,
 }
 
+/// Info: (20261219 - Luphia)
 /// How long an extra connection may stay open (an AutoNAT dial-back or a hole punch completes
 /// well within it).
 const EXTRA_CONNECTION_GRACE: Duration = Duration::from_secs(30);
 
+/// Info: (20261219 - Luphia)
 /// A connection without a successful ping for this long is not trusted to be alive (pings go
 /// every 15 s).
 const PING_STALE: Duration = Duration::from_secs(45);
 
+/// Info: (20261219 - Luphia)
 /// Connections to one peer that should be closed: all but the best one, once past
 /// [`EXTRA_CONNECTION_GRACE`]. Best: direct before relayed, then answering pings (a connection
 /// to a peer's previous, dead process does not), then the oldest (gossipsub and Bitswap streams
@@ -1145,6 +1156,7 @@ fn redundant(
         .collect()
 }
 
+/// Info: (20261219 - Luphia)
 /// Chain peers connected longer than [`SUBSCRIPTION_GRACE`] whose gossip subscriptions we never
 /// received (`gossip` lists each gossipsub peer with its number of topics; chain peers missing
 /// from it have not even opened gossipsub).
@@ -1169,6 +1181,7 @@ fn short_peer(p: &PeerId) -> String {
     s[s.len().saturating_sub(6)..].to_owned()
 }
 
+/// Info: (20261219 - Luphia)
 /// Messages this node published recently. Gossipsub refuses (and logs a warning for) a message
 /// identical to one it saw within its duplicate-cache window, so repeats (re-broadcast votes,
 /// timeouts, storage messages) are dropped here quietly; after the window a repeat goes out again.
@@ -1178,15 +1191,15 @@ struct RecentlyPublished {
 }
 
 impl RecentlyPublished {
-    /// Gossipsub's default duplicate-cache time.
+    /// Info: (20261219 - Luphia) Gossipsub's default duplicate-cache time.
     const WINDOW: Duration = Duration::from_secs(60);
 
-    /// Records `data` as received from the network (publishing it again would be a duplicate).
+    /// Info: (20261219 - Luphia) Records `data` as received from the network (publishing it again would be a duplicate).
     fn seen(&mut self, data: &[u8]) {
         self.seen.insert(alloy_primitives::keccak256(data), std::time::Instant::now());
     }
 
-    /// Whether `data` was neither published nor received within the window (and records it).
+    /// Info: (20261219 - Luphia) Whether `data` was neither published nor received within the window (and records it).
     fn fresh(&mut self, data: &[u8]) -> bool {
         let now = std::time::Instant::now();
         if self.seen.len() > 4096 {
@@ -1203,6 +1216,7 @@ impl RecentlyPublished {
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// Peer scoring (gossipsub v1.1): peers that relay invalid messages (undecodable announcements,
 /// malformed or wrongly signed transactions) lose score and are eventually ignored. Delivery-rate
 /// penalties are off: our topics are quiet (a block every few seconds, few transactions), and
@@ -1239,12 +1253,13 @@ fn score_params(chain_id: u64) -> (gossipsub::PeerScoreParams, gossipsub::PeerSc
     (params, thresholds)
 }
 
-/// Largest transaction relayed by gossip (the pool's own limit is 128 KiB).
+/// Info: (20261219 - Luphia) Largest transaction relayed by gossip (the pool's own limit is 128 KiB).
 const MAX_TX_GOSSIP_BYTES: usize = 128 * 1024;
 
-/// Events buffered between the network task and the node.
+/// Info: (20261219 - Luphia) Events buffered between the network task and the node.
 const EVENT_BUFFER: usize = 1024;
 
+/// Info: (20261219 - Luphia)
 /// Hands an event to the node without ever blocking the swarm: a node that falls behind loses
 /// gossip (which is lossy anyway, and recovered through announcements and certificates) instead
 /// of stalling Bitswap and every other protocol for all its peers.
@@ -1268,7 +1283,7 @@ impl NetEvent {
     }
 }
 
-/// Loads an ed25519 node key from `path`, creating it on first use.
+/// Info: (20261219 - Luphia) Loads an ed25519 node key from `path`, creating it on first use.
 pub fn load_or_create_key(path: &std::path::Path) -> std::io::Result<identity::Keypair> {
     if let Ok(bytes) = std::fs::read(path) {
         return identity::Keypair::from_protobuf_encoding(&bytes).map_err(std::io::Error::other);
@@ -1296,12 +1311,12 @@ mod scope_tests {
         let old = now - SUBSCRIPTION_GRACE - Duration::from_secs(1);
         let chain: HashMap<PeerId, std::time::Instant> =
             [(a, old), (b, old), (c, now), (d, old)].into_iter().collect();
-        // a: subscribed; b: known to gossipsub without topics; c: too recent; d: absent.
+        // Info: (20261219 - Luphia) a: subscribed; b: known to gossipsub without topics; c: too recent; d: absent.
         let gossip = [(a, 4usize), (b, 0), (c, 0)].into_iter();
         let mut want = vec![b, d];
         want.sort();
         assert_eq!(stale_subscriptions(gossip, &chain, now), want);
-        // An IPFS client (not a chain peer) without topics is left alone.
+        // Info: (20261219 - Luphia) An IPFS client (not a chain peer) without topics is left alone.
         let ipfs = PeerId::random();
         assert!(stale_subscriptions([(ipfs, 0)].into_iter(), &HashMap::new(), now).is_empty());
     }
@@ -1321,18 +1336,18 @@ mod scope_tests {
             ConnectionId::new_unchecked(2),
             ConnectionId::new_unchecked(3),
         );
-        // An AutoNAT dial-back next to a live connection: closed after the grace period only.
+        // Info: (20261219 - Luphia) An AutoNAT dial-back next to a live connection: closed after the grace period only.
         let mut cs = HashMap::from([(a, c(false, 0, Some(100))), (b, c(false, 100, Some(110)))]);
         assert!(redundant(&cs, at(110)).is_empty(), "still in its grace period");
         assert_eq!(redundant(&cs, at(131)), vec![b], "the newer one goes");
-        // The old connection went to the peer's previous process (no pong for a while): keep
-        // the new one.
+        // Info: (20261219 - Luphia) The old connection went to the peer's previous process (no pong for a while): keep
+        // Info: (20261219 - Luphia) the new one.
         cs.insert(a, c(false, 0, Some(60)));
         assert_eq!(redundant(&cs, at(131)), vec![a]);
-        // A hole punch replaces the relayed connection even though it is newer.
+        // Info: (20261219 - Luphia) A hole punch replaces the relayed connection even though it is newer.
         let cs = HashMap::from([(r, c(true, 0, Some(100))), (b, c(false, 90, Some(100)))]);
         assert_eq!(redundant(&cs, at(125)), vec![r]);
-        // A single connection is never touched, healthy or not.
+        // Info: (20261219 - Luphia) A single connection is never touched, healthy or not.
         assert!(redundant(&HashMap::from([(a, c(true, 0, None))]), at(1000)).is_empty());
     }
 

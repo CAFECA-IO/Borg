@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Evidence certificates in the explorer (ADR 0016): uploads for the certificate's storage deal,
 //! the deal index, storage quotes and certificate lookups. The `Certificates` contract is an
 //! ordinary contract whose address the operator passes with `--certificates`.
@@ -22,31 +23,31 @@ use std::{
     time::Duration,
 };
 
-/// Largest block accepted (files are cut into 256 KiB pieces; the manifest is small).
+/// Info: (20261219 - Luphia) Largest block accepted (files are cut into 256 KiB pieces; the manifest is small).
 pub const MAX_BLOCK: usize = 1 << 20;
-/// Largest certificate (all files and the manifest).
+/// Info: (20261219 - Luphia) Largest certificate (all files and the manifest).
 pub const MAX_CERT_BYTES: u64 = 256 << 20;
-/// Unpaid uploads this node holds at most.
+/// Info: (20261219 - Luphia) Unpaid uploads this node holds at most.
 pub const MAX_PENDING_BYTES: u64 = 2 << 30;
-/// A deal index must be paid for (a certificate issued) within this time.
+/// Info: (20261219 - Luphia) A deal index must be paid for (a certificate issued) within this time.
 pub const PAY_WITHIN: Duration = Duration::from_secs(6 * 3600);
-/// Blocks not listed in any deal index are deleted after this time.
+/// Info: (20261219 - Luphia) Blocks not listed in any deal index are deleted after this time.
 pub const LOOSE_FOR: Duration = Duration::from_secs(2 * 3600);
-/// Copies kept by SwarmStorage.
+/// Info: (20261219 - Luphia) Copies kept by SwarmStorage.
 pub const REPLICAS: u8 = 3;
-/// Storage period asked for: about a year, within SwarmStorage's limit.
+/// Info: (20261219 - Luphia) Storage period asked for: about a year, within SwarmStorage's limit.
 pub const KEEP_SECS: u64 = 365 * 86_400;
 const MAX_DEAL_EPOCHS: u64 = 3650;
 
-/// Certificate settings of the explorer.
+/// Info: (20261219 - Luphia) Certificate settings of the explorer.
 pub struct Certs {
-    /// `Certificates` contract.
+    /// Info: (20261219 - Luphia) `Certificates` contract.
     pub address: Address,
-    /// CAFECA wallet origin (payments).
+    /// Info: (20261219 - Luphia) CAFECA wallet origin (payments).
     pub wallet: String,
-    /// Announces a deal index to storage providers (validator nodes); `None` on a devnet.
+    /// Info: (20261219 - Luphia) Announces a deal index to storage providers (validator nodes); `None` on a devnet.
     pub announce: Option<Arc<dyn Fn(Cid) + Send + Sync>>,
-    /// Where upload bookkeeping is kept across restarts.
+    /// Info: (20261219 - Luphia) Where upload bookkeeping is kept across restarts.
     pub state_file: Option<PathBuf>,
     state: Mutex<Uploads>,
 }
@@ -60,13 +61,14 @@ impl std::fmt::Debug for Certs {
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// Upload bookkeeping. Only blocks this node did not already have are tracked (and can be
 /// deleted); blocks of paid deals leave the bookkeeping and are kept.
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct Uploads {
-    /// cid -> (size, uploaded at, deal indexes listing it)
+    /// Info: (20261219 - Luphia) cid -> (size, uploaded at, deal indexes listing it)
     blocks: HashMap<String, (u64, u64, HashSet<String>)>,
-    /// deal index root -> (created at, every block of the deal including the index blocks)
+    /// Info: (20261219 - Luphia) deal index root -> (created at, every block of the deal including the index blocks)
     roots: HashMap<String, (u64, Vec<String>)>,
 }
 
@@ -84,7 +86,7 @@ fn now() -> u64 {
 }
 
 impl Certs {
-    /// Settings for the contract at `address`; loads upload bookkeeping from `state_file`.
+    /// Info: (20261219 - Luphia) Settings for the contract at `address`; loads upload bookkeeping from `state_file`.
     pub fn new(
         address: Address,
         wallet: String,
@@ -121,18 +123,19 @@ fn internal(e: impl std::fmt::Display) -> (u16, String) {
     (500, e.to_string())
 }
 
-// ---------------------------------------------------------------------------------------------
-// codes: 10 bytes <-> 16 Crockford base-32 characters
-// ---------------------------------------------------------------------------------------------
+// Info: (20261219 - Luphia) ---------------------------------------------------------------------------------------------
+// Info: (20261219 - Luphia) codes: 10 bytes <-> 16 Crockford base-32 characters
+// Info: (20261219 - Luphia) ---------------------------------------------------------------------------------------------
 
 const CROCKFORD: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
-/// 10 bytes as 16 Crockford base-32 characters.
+/// Info: (20261219 - Luphia) 10 bytes as 16 Crockford base-32 characters.
 pub fn encode_code(code: &[u8; 10]) -> String {
     let v = code.iter().fold(0u128, |a, b| (a << 8) | u128::from(*b));
     (0..16).rev().map(|i| CROCKFORD[((v >> (5 * i)) & 31) as usize] as char).collect()
 }
 
+/// Info: (20261219 - Luphia)
 /// Parses a code: 16 Crockford characters, any case, dashes and spaces ignored, I/L read as 1
 /// and O as 0.
 pub fn decode_code(s: &str) -> Option<[u8; 10]> {
@@ -161,9 +164,9 @@ pub fn decode_code(s: &str) -> Option<[u8; 10]> {
     Some(out)
 }
 
-// ---------------------------------------------------------------------------------------------
-// handlers
-// ---------------------------------------------------------------------------------------------
+// Info: (20261219 - Luphia) ---------------------------------------------------------------------------------------------
+// Info: (20261219 - Luphia) handlers
+// Info: (20261219 - Luphia) ---------------------------------------------------------------------------------------------
 
 impl Explorer {
     fn certs(&self) -> Result<&Certs, (u16, String)> {
@@ -203,6 +206,7 @@ impl Explorer {
         C::abi_decode_returns(&out).map_err(internal)
     }
 
+    /// Info: (20261219 - Luphia)
     /// `POST /api/upload`: blocks as `[u32 big-endian length][bytes]…`; each is stored as a raw
     /// sha-256 block. Returns their CIDs.
     pub(crate) fn upload(&self, body: &[u8]) -> ApiResult {
@@ -245,6 +249,7 @@ impl Explorer {
         Ok(json!({ "cids": cids }))
     }
 
+    /// Info: (20261219 - Luphia)
     /// `POST /api/deal-index` `{ "entry": cid, "blocks": [cid…] }`: builds and stores the
     /// SwarmStorage deal index of blocks this node has (ADR 0014) and announces it. Returns what
     /// `createDeal` needs.
@@ -320,6 +325,7 @@ impl Explorer {
         }))
     }
 
+    /// Info: (20261219 - Luphia)
     /// `GET /api/storage/quote?size=<bytes>`: price, copies, epochs and cost of a certificate's
     /// storage deal from the open SwarmStorage offers.
     pub(crate) fn quote(&self, r: &Tx<'_, RO>, query: &str) -> ApiResult {
@@ -362,6 +368,7 @@ impl Explorer {
         }))
     }
 
+    /// Info: (20261219 - Luphia)
     /// `GET /api/cert/<code>`: a certificate and its storage deal (as the contract reports them;
     /// the page checks the `Issued` event against the block hash itself).
     pub(crate) fn certificate(&self, r: &Tx<'_, RO>, code: &str) -> ApiResult {
@@ -402,7 +409,7 @@ impl Explorer {
     }
 }
 
-/// Deletes unpaid uploads (see the module notes). Runs every ten minutes.
+/// Info: (20261219 - Luphia) Deletes unpaid uploads (see the module notes). Runs every ten minutes.
 pub fn spawn_collector(ex: Arc<Explorer>) {
     std::thread::spawn(move || {
         loop {
@@ -414,6 +421,7 @@ pub fn spawn_collector(ex: Arc<Explorer>) {
     });
 }
 
+/// Info: (20261219 - Luphia)
 /// One collection pass: paid deal indexes leave the bookkeeping (their blocks are kept), unpaid
 /// ones expire after [`PAY_WITHIN`], and blocks no pending index lists are deleted after
 /// [`LOOSE_FOR`].
@@ -521,6 +529,7 @@ mod tests {
         (s, serde_json::from_slice(&b).unwrap_or(Value::Null))
     }
 
+    /// Info: (20261219 - Luphia)
     /// A dev chain with the Certificates contract, where the deal index `paid` counts as paid
     /// (its `codeOfDeal` entry is set).
     fn explorer(dir: &std::path::Path, paid: Option<Cid>) -> Explorer {
@@ -561,12 +570,12 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let (a, b, c) = (vec![1u8; 300_000], vec![2u8; 1000], b"{\"v\":1}".to_vec());
         let cids: Vec<Cid> = [&a, &b, &c].iter().map(|x| sha256_cid(RAW, x)).collect();
-        // The deal index the handler will build, so the test chain can mark it as paid.
+        // Info: (20261219 - Luphia) The deal index the handler will build, so the test chain can mark it as paid.
         let listed: Vec<(Cid, u64)> = vec![(cids[2], c.len() as u64), (cids[0], a.len() as u64)];
         let (paid_root, _, _) = borgchain_ipld::deal::deal_index(&listed, Some(cids[2]));
         let ex = explorer(d.path(), Some(paid_root));
 
-        // Uploads: CIDs of raw blocks; malformed bodies are refused.
+        // Info: (20261219 - Luphia) Uploads: CIDs of raw blocks; malformed bodies are refused.
         let (s, v) = post(&ex, "/api/upload", &body(&[&a, &b, &c]));
         assert_eq!(s, 200, "{v}");
         let got: Vec<String> = serde_json::from_value(v["cids"].clone()).unwrap();
@@ -577,23 +586,23 @@ mod tests {
         assert_eq!(post(&ex, "/api/upload", &body(&[&big])).0, 400);
         assert_eq!(post(&ex, "/api/nope", b"x").0, 405);
 
-        // Deal index over c (entry) and a: what createDeal needs.
+        // Info: (20261219 - Luphia) Deal index over c (entry) and a: what createDeal needs.
         let req = json!({ "entry": cids[2].to_string(), "blocks": [cids[2].to_string(), cids[0].to_string()] });
         let (s, v) = post(&ex, "/api/deal-index", req.to_string().as_bytes());
         assert_eq!(s, 200, "{v}");
         assert_eq!(v["root"], paid_root.to_string());
         assert_eq!(v["blocks"], 2);
         assert!(v["size"].as_u64().unwrap() > (a.len() + c.len()) as u64);
-        // A second, unpaid deal index over b.
+        // Info: (20261219 - Luphia) A second, unpaid deal index over b.
         let req2 = json!({ "entry": cids[1].to_string(), "blocks": [cids[1].to_string()] });
         let (s, v2) = post(&ex, "/api/deal-index", req2.to_string().as_bytes());
         assert_eq!(s, 200, "{v2}");
         let unpaid: Cid = v2["root"].as_str().unwrap().parse().unwrap();
-        // Blocks must be uploaded first, and the entry must be listed.
+        // Info: (20261219 - Luphia) Blocks must be uploaded first, and the entry must be listed.
         let missing = json!({ "entry": cids[1].to_string(), "blocks": [sha256_cid(RAW, b"never").to_string()] });
         assert_eq!(post(&ex, "/api/deal-index", missing.to_string().as_bytes()).0, 400);
 
-        // Quotes need open offers; unknown and malformed codes.
+        // Info: (20261219 - Luphia) Quotes need open offers; unknown and malformed codes.
         assert_eq!(get(&ex, "/api/storage/quote?size=1000").0, 503);
         assert_eq!(get(&ex, "/api/storage/quote?size=0").0, 400);
         assert_eq!(get(&ex, "/api/cert/0000-0000-0000-0001").0, 404);
@@ -601,7 +610,7 @@ mod tests {
         let (_, st) = get(&ex, "/api/status");
         assert_eq!(st["certificates"]["contract"], json!(CERTS));
 
-        // A block this node already had is never collected.
+        // Info: (20261219 - Luphia) A block this node already had is never collected.
         let pre = b"already here".to_vec();
         let pre_cid = sha256_cid(RAW, &pre);
         {
@@ -611,8 +620,8 @@ mod tests {
         }
         assert_eq!(post(&ex, "/api/upload", &body(&[&pre])).0, 200);
 
-        // Fresh uploads survive a pass; after the deadlines the unpaid deal is deleted, the paid
-        // one is kept.
+        // Info: (20261219 - Luphia) Fresh uploads survive a pass; after the deadlines the unpaid deal is deleted, the paid
+        // Info: (20261219 - Luphia) one is kept.
         assert_eq!(collect(&ex).unwrap(), 0);
         let has = |c: &Cid| ex.chain.store().reader().unwrap().ipld(c).unwrap().is_some();
         assert!(has(&cids[1]));
@@ -622,7 +631,7 @@ mod tests {
         assert!(has(&cids[0]) && has(&cids[2]) && has(&paid_root), "paid deal kept");
         assert!(has(&pre_cid), "pre-existing block kept");
 
-        // The bookkeeping is saved and reloaded.
+        // Info: (20261219 - Luphia) The bookkeeping is saved and reloaded.
         let st: Uploads =
             serde_json::from_slice(&std::fs::read(d.path().join("uploads.json")).unwrap()).unwrap();
         assert!(st.blocks.is_empty() && st.roots.is_empty(), "{st:?}");
@@ -639,7 +648,7 @@ mod tests {
             let messy = format!("{}-{} {}", &s[..4].to_lowercase(), &s[4..8], &s[8..]);
             assert_eq!(decode_code(&messy), Some(raw));
         }
-        // Same vector as verify.js.
+        // Info: (20261219 - Luphia) Same vector as verify.js.
         let v = [0x00, 0x19, 0x32, 0x4b, 0x64, 0x7d, 0x96, 0xaf, 0xc8, 0xe1];
         assert_eq!(encode_code(&v), "00CK4JV4FPBAZJ71");
         assert_eq!(decode_code("0000000000000000"), Some([0; 10]));

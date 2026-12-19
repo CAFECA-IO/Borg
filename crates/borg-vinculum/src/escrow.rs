@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Genome key escrow, the body side (CHAIN.md §4.5): split the genome key 2-of-3 (Shamir over
 //! GF(256), byte by byte), encrypt each share to its holder (ECIES: an ephemeral secp256k1 key,
 //! ECDH, SHA-256, ChaCha20-Poly1305), and put two released shares back together.
@@ -25,7 +26,7 @@ fn mul(mut a: u8, mut b: u8) -> u8 {
 }
 
 fn inv(a: u8) -> u8 {
-    // a^254 = a^-1 in GF(256)
+    // Info: (20261219 - Luphia) a^254 = a^-1 in GF(256)
     let mut r = 1u8;
     for _ in 0..254 {
         r = mul(r, a);
@@ -42,7 +43,7 @@ fn random<const N: usize>() -> Result<[u8; N], String> {
     Ok(b)
 }
 
-/// Three shares `(x, bytes)` with x = 1, 2, 3; any two recover the secret.
+/// Info: (20261219 - Luphia) Three shares `(x, bytes)` with x = 1, 2, 3; any two recover the secret.
 pub fn split(secret: &[u8; 32]) -> Result<Vec<(u8, [u8; 32])>, String> {
     let slope: [u8; 32] = random()?;
     Ok((1..=3u8)
@@ -56,12 +57,12 @@ pub fn split(secret: &[u8; 32]) -> Result<Vec<(u8, [u8; 32])>, String> {
         .collect())
 }
 
-/// The secret from two shares.
+/// Info: (20261219 - Luphia) The secret from two shares.
 pub fn combine(a: (u8, [u8; 32]), b: (u8, [u8; 32])) -> Result<[u8; 32], String> {
     if a.0 == b.0 || a.0 == 0 || b.0 == 0 {
         return Err("two distinct shares are needed".into());
     }
-    // f(0) = y_a·x_b/(x_a⊕x_b) ⊕ y_b·x_a/(x_a⊕x_b)
+    // Info: (20261219 - Luphia) f(0) = y_a·x_b/(x_a⊕x_b) ⊕ y_b·x_a/(x_a⊕x_b)
     let d = inv(a.0 ^ b.0);
     let (la, lb) = (mul(b.0, d), mul(a.0, d));
     let mut out = [0u8; 32];
@@ -75,7 +76,7 @@ fn kdf(shared: &[u8]) -> [u8; 32] {
     crate::chain::digest(&[b"borg-escrow".as_slice(), shared].concat())
 }
 
-/// Encrypts to a compressed secp256k1 key: `ephemeral public key (33) ‖ ciphertext`.
+/// Info: (20261219 - Luphia) Encrypts to a compressed secp256k1 key: `ephemeral public key (33) ‖ ciphertext`.
 pub fn seal_to(public: &[u8], plain: &[u8]) -> Result<Vec<u8>, String> {
     let pk = PublicKey::from_sec1_bytes(public).map_err(|_| "invalid public key")?;
     let eph = SecretKey::from_slice(&random::<32>()?).map_err(|e| e.to_string())?;
@@ -89,7 +90,7 @@ pub fn seal_to(public: &[u8], plain: &[u8]) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
-/// Decrypts what [`seal_to`] made for `key`.
+/// Info: (20261219 - Luphia) Decrypts what [`seal_to`] made for `key`.
 pub fn open_with(key: &SigningKey, sealed: &[u8]) -> Result<Vec<u8>, String> {
     if sealed.len() < 33 + 16 {
         return Err("sealed share too short".into());
@@ -102,7 +103,7 @@ pub fn open_with(key: &SigningKey, sealed: &[u8]) -> Result<Vec<u8>, String> {
         .map_err(|_| "cannot decrypt: not for this key".into())
 }
 
-/// Compressed public key of a signing key.
+/// Info: (20261219 - Luphia) Compressed public key of a signing key.
 pub fn public_key(key: &SigningKey) -> Vec<u8> {
     key.verifying_key()
         .to_encoded_point(true)
@@ -110,7 +111,7 @@ pub fn public_key(key: &SigningKey) -> Vec<u8> {
         .to_vec()
 }
 
-/// A share as sealed for a holder: `x ‖ 32 bytes`.
+/// Info: (20261219 - Luphia) A share as sealed for a holder: `x ‖ 32 bytes`.
 pub fn share_bytes(s: &(u8, [u8; 32])) -> Vec<u8> {
     [vec![s.0], s.1.to_vec()].concat()
 }

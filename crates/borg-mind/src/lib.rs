@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 認知循環的 Kernel 端：模型的行動格式與任務自檢。
 //!
 //! 完整的 8 階段認知循環、playbook 比對與 delegate 在 M4（`docs/design/PLAN.md` §6）；

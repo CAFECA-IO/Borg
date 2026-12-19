@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 驅力與主動議程（PLAN §5；主人決定 2026-11-14：第一版只開「維護」與「成長」，一天 1 nanite，預設開啟）。
 //!
 //! 心跳時、沒有進行中的任務才看議程，分兩層（PLAN §5「議程決定分兩層」）：
@@ -16,23 +17,23 @@ use crate::{Kernel, KernelError};
 use borg_events::{EventBody, Priority, TaskOutcome};
 use borg_mind::lessons::field;
 
-/// 主動任務的 `from` 前綴。
+/// Info: (20261219 - Luphia) 主動任務的 `from` 前綴。
 pub const DRIVE_FROM: &str = "drive:";
-/// 成長任務放待套用檔案的目錄（工作目錄內）。
+/// Info: (20261219 - Luphia) 成長任務放待套用檔案的目錄（工作目錄內）。
 pub const PROPOSED_DIR: &str = "PROPOSED";
-/// 剩下的磁碟空間低於這個值（MB）就發起清理。
+/// Info: (20261219 - Luphia) 剩下的磁碟空間低於這個值（MB）就發起清理。
 const DISK_LOW_MB: u64 = 1024;
-/// 同一頁的重新驗證，隔多久才再排一次。
+/// Info: (20261219 - Luphia) 同一頁的重新驗證，隔多久才再排一次。
 const RETRY_SECS: u64 = 7 * 86_400;
 
-/// 一次議程的結果。
+/// Info: (20261219 - Luphia) 一次議程的結果。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Agenda {
-    /// 沒有值得做的事。
+    /// Info: (20261219 - Luphia) 沒有值得做的事。
     Idle,
-    /// 今天的主動花費已達上限。
+    /// Info: (20261219 - Luphia) 今天的主動花費已達上限。
     OverBudget,
-    /// 發起了主動任務。
+    /// Info: (20261219 - Luphia) 發起了主動任務。
     Started { task: String, drive: String },
 }
 
@@ -53,14 +54,14 @@ fn set_field(md: &str, key: &str, value: &str) -> String {
 }
 
 impl Kernel {
-    /// 今天（UTC）主動任務的推論花費（micro-nanite；生存任務另計）。
+    /// Info: (20261219 - Luphia) 今天（UTC）主動任務的推論花費（micro-nanite；生存任務另計）。
     pub fn proactive_spent_today(&self, now: u64) -> u64 {
         self.drive_spent_today(now, |f| {
             f.starts_with(DRIVE_FROM) && f != crate::survival::SURVIVAL_FROM
         })
     }
 
-    /// 今天的主動額度：上一次財務反思判定要收緊時減半（PLAN §7.4「調整驅力權重」）。
+    /// Info: (20261219 - Luphia) 今天的主動額度：上一次財務反思判定要收緊時減半（PLAN §7.4「調整驅力權重」）。
     pub fn agenda_daily_now(&self) -> u64 {
         let tighten = self
             .log
@@ -79,7 +80,7 @@ impl Kernel {
         }
     }
 
-    /// 今天（UTC）`from` 符合條件的任務的推論花費。
+    /// Info: (20261219 - Luphia) 今天（UTC）`from` 符合條件的任務的推論花費。
     pub(crate) fn drive_spent_today(&self, now: u64, pick: impl Fn(&str) -> bool) -> u64 {
         let day = now - now % 86_400;
         let drive: std::collections::HashSet<&str> = self
@@ -107,7 +108,7 @@ impl Kernel {
             .sum()
     }
 
-    /// 心跳時（閒置才呼叫）：依驅力挑一件主動工作。
+    /// Info: (20261219 - Luphia) 心跳時（閒置才呼叫）：依驅力挑一件主動工作。
     pub fn agenda(&mut self, now: u64) -> Result<Agenda, KernelError> {
         if !self.cfg.agenda
             || self.standstill.is_some()
@@ -116,10 +117,10 @@ impl Kernel {
         {
             return Ok(Agenda::Idle);
         }
-        // 維護：不必思考的整理
+        // Info: (20261219 - Luphia) 維護：不必思考的整理
         let _ = self.memory_index();
         let _ = std::fs::remove_dir_all(self.cfg.state_dir.join("repro"));
-        // 生存驅力（PLAN §5.3）：權重最高，花費另計在 `survival_daily` 之內
+        // Info: (20261219 - Luphia) 生存驅力（PLAN §5.3）：權重最高，花費另計在 `survival_daily` 之內
         if let Some(request) = self.survival_candidate(now) {
             let used = self.drive_spent_today(now, |f| f == crate::survival::SURVIVAL_FROM);
             let left = self.cfg.survival_daily.saturating_sub(used);
@@ -149,7 +150,7 @@ impl Kernel {
             return Ok(Agenda::Idle);
         };
         let from = format!("{DRIVE_FROM}{drive}");
-        // 學習的練習：步數照題目，預算不超過議程剩下的
+        // Info: (20261219 - Luphia) 學習的練習：步數照題目，預算不超過議程剩下的
         let steps = self.practice_steps(&drive);
         let id =
             self.create_task_with_priority(now, &request, &from, steps, Some(left), Priority::Low)?;
@@ -164,7 +165,7 @@ impl Kernel {
         Ok(Agenda::Started { task: id, drive })
     }
 
-    /// 規則層：(驅力, 任務說明, 提案檔名)，依優先順序。
+    /// Info: (20261219 - Luphia) 規則層：(驅力, 任務說明, 提案檔名)，依優先順序。
     fn agenda_candidates(&self, now: u64) -> Vec<(String, String, Option<String>)> {
         let mut out = Vec::new();
         if self.cfg.drives.iter().any(|d| d == "maintenance") {
@@ -176,7 +177,7 @@ impl Kernel {
                     None,
                 ));
             }
-            // 7 天內已經處理過的頁不再排（避免查不到來源時每次心跳都重來）
+            // Info: (20261219 - Luphia) 7 天內已經處理過的頁不再排（避免查不到來源時每次心跳都重來）
             let recent: Vec<String> = self
                 .log
                 .events()
@@ -201,7 +202,7 @@ impl Kernel {
                 ));
             }
         }
-        // 冬眠（PLAN §7.4）：會花 nanite 的成長與學習暫停
+        // Info: (20261219 - Luphia) 冬眠（PLAN §7.4）：會花 nanite 的成長與學習暫停
         if self.hibernating() {
             return out;
         }
@@ -236,7 +237,7 @@ impl Kernel {
         out
     }
 
-    /// 過期或有爭議的 knowledge 頁。
+    /// Info: (20261219 - Luphia) 過期或有爭議的 knowledge 頁。
     fn knowledge_needing_check(&self) -> Vec<String> {
         let mut v = Vec::new();
         let mut stack = vec![self.cfg.genome_dir.join("knowledge")];
@@ -259,7 +260,7 @@ impl Kernel {
         v
     }
 
-    /// 主動任務結束：套用 `PROPOSED/` 的檔案（成功時）、更新提案狀態。
+    /// Info: (20261219 - Luphia) 主動任務結束：套用 `PROPOSED/` 的檔案（成功時）、更新提案狀態。
     pub(crate) fn finish_drive(
         &mut self,
         now: u64,
@@ -322,7 +323,7 @@ impl Kernel {
                 )?;
             }
         }
-        // 提案的狀態
+        // Info: (20261219 - Luphia) 提案的狀態
         for (name, md) in self.proposals() {
             if field(&md, "task") != Some(id) {
                 continue;

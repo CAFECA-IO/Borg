@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! M3 acceptance: seven validators (staked in the dev genesis) reach consensus over libp2p on
 //! localhost.
 //! Two of them are stopped; the remaining five (> 2/3) keep finalizing blocks. A follower that is
@@ -112,7 +113,7 @@ async fn seven_validators_survive_two_failures() {
         nodes.push(Node { chain, net, task, _dir: dir });
     }
 
-    // A non-validator follower that only trusts finality proofs.
+    // Info: (20261219 - Luphia) A non-validator follower that only trusts finality proofs.
     let fdir = tempfile::tempdir().unwrap();
     let fchain = Arc::new(Chain::open(fdir.path(), &g).unwrap());
     let (fnet, mut fevents) = start_net(fchain.clone(), boot.clone()).await;
@@ -139,7 +140,7 @@ async fn seven_validators_survive_two_failures() {
         nodes.iter().map(|n| head(n).0).collect::<Vec<_>>()
     );
 
-    // Stop two validators (2 of 7 < 1/3 of the weight).
+    // Info: (20261219 - Luphia) Stop two validators (2 of 7 < 1/3 of the weight).
     for n in nodes.drain(5..) {
         n.task.abort();
         n.net.shutdown().await;
@@ -148,7 +149,7 @@ async fn seven_validators_survive_two_failures() {
     let live: Vec<&Node> = nodes.iter().collect();
     wait_for(&live, start + 5, 120).await;
 
-    // Every live validator agrees on the blocks they all have.
+    // Info: (20261219 - Luphia) Every live validator agrees on the blocks they all have.
     let common = nodes.iter().map(|n| head(n).0).min().unwrap();
     let want =
         nodes[0].chain.store().reader().unwrap().header(common).unwrap().unwrap().hash_slow();
@@ -157,7 +158,7 @@ async fn seven_validators_survive_two_failures() {
         assert_eq!(got, want, "validators disagree at height {common}");
     }
 
-    // The follower catches up to a finalized block and agrees with the validators.
+    // Info: (20261219 - Luphia) The follower catches up to a finalized block and agrees with the validators.
     wait_for(&[&fnode], common, 60).await;
     let got = fnode.chain.store().reader().unwrap().header(common).unwrap().unwrap().hash_slow();
     assert_eq!(got, want, "follower disagrees at height {common}");

@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! shell 指令的解析（PLAN §10.3 第 1 步）：以 tree-sitter-bash 解析成語法樹，取出每個實際執行的指令
 //! （管線、`; && ||`、`$()`、反引號、子 shell、`eval`、`sh -c` 的參數）與每個重導向、`tee` 的目標。
 //!
@@ -7,11 +8,11 @@
 
 use tree_sitter::{Node, Parser};
 
-/// 解析出的一個實際執行的指令。
+/// Info: (20261219 - Luphia) 解析出的一個實際執行的指令。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Command {
     pub argv: Vec<String>,
-    /// 參數含執行時才展開的部分（變數、指令替換）；`argv` 中以 `$…` 原文表示。
+    /// Info: (20261219 - Luphia) 參數含執行時才展開的部分（變數、指令替換）；`argv` 中以 `$…` 原文表示。
     pub dynamic_args: bool,
 }
 
@@ -46,22 +47,22 @@ impl ShellPlan {
 }
 
 const SHELLS: &[&str] = &["sh", "bash", "dash", "zsh", "ksh", "ash", "busybox"];
-/// 把後面的參數當成另一個指令執行的包裝指令。
+/// Info: (20261219 - Luphia) 把後面的參數當成另一個指令執行的包裝指令。
 const WRAPPERS: &[&str] = &[
     "sudo", "env", "nice", "nohup", "exec", "command", "builtin", "time", "timeout", "stdbuf",
     "doas", "chroot", "setsid", "ionice", "unbuffer", "xargs", "watch",
 ];
-/// 遞迴深度上限（`eval` 與 `sh -c` 的巢狀）。
+/// Info: (20261219 - Luphia) 遞迴深度上限（`eval` 與 `sh -c` 的巢狀）。
 const MAX_DEPTH: usize = 8;
 
-/// 解析 shell 指令。
+/// Info: (20261219 - Luphia) 解析 shell 指令。
 pub fn parse(src: &str) -> ShellPlan {
     let mut plan = ShellPlan::default();
     parse_into(src, &mut plan, 0);
     plan
 }
 
-/// 直接以 argv 執行時也要展開包裝指令（`sudo rm …`、`sh -c "…"`）。
+/// Info: (20261219 - Luphia) 直接以 argv 執行時也要展開包裝指令（`sudo rm …`、`sh -c "…"`）。
 pub fn plan_argv(argv: &[String]) -> ShellPlan {
     let mut plan = ShellPlan::default();
     let mut w = Walker {
@@ -108,9 +109,9 @@ fn parse_into(src: &str, plan: &mut ShellPlan, depth: usize) {
 
 #[derive(Clone, Copy)]
 struct CmdCtx {
-    /// 這個指令的標準輸入來自管線的前一段。
+    /// Info: (20261219 - Luphia) 這個指令的標準輸入來自管線的前一段。
     stdin_piped: bool,
-    /// 有 heredoc 或 herestring 餵給標準輸入。
+    /// Info: (20261219 - Luphia) 有 heredoc 或 herestring 餵給標準輸入。
     heredoc: bool,
 }
 
@@ -170,7 +171,7 @@ impl Walker<'_> {
             ),
             "file_redirect" => self.redirect(n),
             "process_substitution" => {
-                // `<(…)` 的內容照樣解析；它當成另一個指令的腳本時由 command() 判為動態
+                // Info: (20261219 - Luphia) `<(…)` 的內容照樣解析；它當成另一個指令的腳本時由 command() 判為動態
                 self.visit_children(n);
             }
             _ => {
@@ -205,7 +206,7 @@ impl Walker<'_> {
             self.visit_children(dest);
             let (target, _) = self.word(dest);
             let write = op.contains('>');
-            // `>&2`、`2>&1` 這類描述子複製不是檔案
+            // Info: (20261219 - Luphia) `>&2`、`2>&1` 這類描述子複製不是檔案
             if op.contains('&') && target.chars().all(|c| c.is_ascii_digit() || c == '-') {
                 return;
             }
@@ -213,7 +214,7 @@ impl Walker<'_> {
         }
     }
 
-    /// 取得一個字的靜態值；含展開時回傳原文並標記為動態。
+    /// Info: (20261219 - Luphia) 取得一個字的靜態值；含展開時回傳原文並標記為動態。
     fn word(&self, n: Node) -> (String, bool) {
         match n.kind() {
             "word" | "number" => (unescape(self.text(n)), false),
@@ -267,7 +268,7 @@ impl Walker<'_> {
                     argv.push(s);
                 }
                 _ => {
-                    // 參數內的指令替換也要解析出來
+                    // Info: (20261219 - Luphia) 參數內的指令替換也要解析出來
                     self.visit(k, false);
                     if k.kind() == "process_substitution" {
                         script_from_procsub = true;
@@ -297,7 +298,7 @@ impl Walker<'_> {
         self.emit(argv, dynamic_args, ctx);
     }
 
-    /// 記錄一個指令，並展開 eval、sh -c 與包裝指令。
+    /// Info: (20261219 - Luphia) 記錄一個指令，並展開 eval、sh -c 與包裝指令。
     fn emit(&mut self, argv: Vec<String>, dynamic_args: bool, ctx: CmdCtx) {
         let base = basename(&argv[0]).to_owned();
         self.plan.commands.push(Command {
@@ -354,7 +355,7 @@ impl Walker<'_> {
         } else if WRAPPERS.contains(&base.as_str()) {
             if let Some(inner) = unwrap_wrapper(&base, rest) {
                 if !inner.is_empty() {
-                    // xargs 的參數來自標準輸入，一律視為動態
+                    // Info: (20261219 - Luphia) xargs 的參數來自標準輸入，一律視為動態
                     let dyn_inner = dynamic_args || base == "xargs";
                     self.emit(inner, dyn_inner, ctx);
                 }
@@ -371,7 +372,7 @@ fn is_shell(s: &str) -> bool {
     SHELLS.contains(&basename(s))
 }
 
-/// `sh -c SCRIPT`：回傳 `Some(Some(script))`；有 `-c` 但缺參數回傳 `Some(None)`；沒有 `-c` 回傳 `None`。
+/// Info: (20261219 - Luphia) `sh -c SCRIPT`：回傳 `Some(Some(script))`；有 `-c` 但缺參數回傳 `Some(None)`；沒有 `-c` 回傳 `None`。
 fn shell_script_arg(rest: &[String]) -> Option<Option<String>> {
     let mut i = 0;
     while i < rest.len() {
@@ -390,10 +391,10 @@ fn shell_script_arg(rest: &[String]) -> Option<Option<String>> {
     None
 }
 
-/// 取出包裝指令真正執行的指令。
+/// Info: (20261219 - Luphia) 取出包裝指令真正執行的指令。
 fn unwrap_wrapper(base: &str, rest: &[String]) -> Option<Vec<String>> {
     let mut i = 0;
-    // 帶一個值的選項
+    // Info: (20261219 - Luphia) 帶一個值的選項
     let takes_value: &[&str] = match base {
         "sudo" | "doas" => &["-u", "-g", "-C", "-D", "-h", "-p", "-r", "-t", "-U"],
         "env" => &["-u", "-C", "-S"],
@@ -425,10 +426,10 @@ fn unwrap_wrapper(base: &str, rest: &[String]) -> Option<Vec<String>> {
         break;
     }
     if base == "timeout" && i < rest.len() {
-        i += 1; // 時間長度
+        i += 1; // Info: (20261219 - Luphia) 時間長度
     }
     if base == "chroot" && i < rest.len() {
-        i += 1; // 新的根目錄
+        i += 1; // Info: (20261219 - Luphia) 新的根目錄
     }
     rest.get(i..).map(|s| s.to_vec())
 }
@@ -539,7 +540,7 @@ mod tests {
         ] {
             assert!(parse(s).is_dynamic(), "{s}");
         }
-        // 正常的腳本檔與讀 stdin 但不是管線的情況不算動態
+        // Info: (20261219 - Luphia) 正常的腳本檔與讀 stdin 但不是管線的情況不算動態
         assert!(!parse("bash build.sh").is_dynamic());
         assert!(!parse("echo hi | grep h").is_dynamic());
     }

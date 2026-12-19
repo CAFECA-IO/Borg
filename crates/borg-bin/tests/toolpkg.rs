@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 工具的發布、安裝與勘誤（M3，PLAN §4.1、§9.7.6）：drone A 把工具發布到 Vinculum 的公開套件倉庫，drone B
 //! 安裝（先自我測試）；A 撤回那個版本之後，B 的每日檢查把它停用，之後也不能再安裝那個版本。
 //!
@@ -33,7 +34,7 @@ fn a_tool_is_published_installed_and_withdrawn() {
         eprintln!("BORG_CHAIN_BIN not set; skipping");
         return;
     };
-    // 測試的工作目錄是 crates/borg-bin；相對路徑以倉庫根目錄為準。
+    // Info: (20261219 - Luphia) 測試的工作目錄是 crates/borg-bin；相對路徑以倉庫根目錄為準。
     let bin = {
         let p = PathBuf::from(&bin);
         if p.is_absolute() {
@@ -116,7 +117,7 @@ fn a_tool_is_published_installed_and_withdrawn() {
         .unwrap()
         .address_hex();
 
-    // A writes a tool into its genome and publishes it.
+    // Info: (20261219 - Luphia) A writes a tool into its genome and publishes it.
     let t = root_a.join("drone/tool/vat");
     std::fs::create_dir_all(t.join("tests")).unwrap();
     std::fs::write(
@@ -134,7 +135,7 @@ fn a_tool_is_published_installed_and_withdrawn() {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(t.join("run"), std::fs::Permissions::from_mode(0o755)).unwrap();
     }
-    // The Taiwan-usage check stops a publish with mainland terms unless forced.
+    // Info: (20261219 - Luphia) The Taiwan-usage check stops a publish with mainland terms unless forced.
     std::fs::write(t.join("NOTES.md"), "這個軟件會讀取視頻的信息。\n").unwrap();
     let e = toolpkg::publish(&root_a, &url, &key_a, "vat", false).unwrap_err();
     assert!(e.contains("Taiwan-usage"), "{e}");
@@ -143,7 +144,7 @@ fn a_tool_is_published_installed_and_withdrawn() {
     assert!(warnings.is_empty());
     assert_eq!(commit.len(), 64, "a SHA-256 commit id");
 
-    // B installs it: the self-test runs first, the origin is recorded.
+    // Info: (20261219 - Luphia) B installs it: the self-test runs first, the origin is recorded.
     let tested = std::cell::Cell::new(false);
     let (m, o) = toolpkg::install(&root_b, &url, &key_b, &addr_a, "vat", |d| {
         tested.set(true);
@@ -160,18 +161,18 @@ fn a_tool_is_published_installed_and_withdrawn() {
     assert_eq!(o.commit, commit);
     let installed = root_b.join("drone/tool/vat");
     assert!(installed.join("run").is_file() && installed.join(".origin").is_file());
-    // A failing self-test installs nothing.
+    // Info: (20261219 - Luphia) A failing self-test installs nothing.
     let e = toolpkg::install(&root_b, &url, &key_b, &addr_a, "vat", |_| {
         Err("broken".into())
     })
     .unwrap_err();
     assert!(e.contains("broken"));
-    // Nothing withdrawn yet.
+    // Info: (20261219 - Luphia) Nothing withdrawn yet.
     assert!(toolpkg::check_errata(&root_b, &url, &key_b)
         .unwrap()
         .is_empty());
 
-    // Only the publisher can withdraw; then B's daily check disables the tool.
+    // Info: (20261219 - Luphia) Only the publisher can withdraw; then B's daily check disables the tool.
     assert!(toolpkg::retract(&url, &key_b, "vat", &commit, "x").is_err());
     toolpkg::retract(
         &url,
@@ -199,7 +200,7 @@ fn a_tool_is_published_installed_and_withdrawn() {
     assert!(std::fs::read_to_string(disabled.join("DISABLED.md"))
         .unwrap()
         .contains("applied twice"));
-    // The withdrawn version cannot be installed again.
+    // Info: (20261219 - Luphia) The withdrawn version cannot be installed again.
     let e = toolpkg::install(&root_b, &url, &key_b, &addr_a, "vat", |_| Ok(())).unwrap_err();
     assert!(e.contains("withdrawn"), "{e}");
 }

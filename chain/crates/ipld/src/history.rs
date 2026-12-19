@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! History formats (ADR 0009): the epoch index (the envelopes of one epoch, in order) and state
 //! snapshots (the complete flat state at one block, chunked deterministically).
 //!
@@ -8,24 +9,24 @@ use crate::{Cid, DAG_CBOR, IpldError, sha256_cid};
 use serde::{Deserialize, Serialize};
 use serde_bytes::ByteBuf;
 
-/// Envelope CIDs per epoch-index group.
+/// Info: (20261219 - Luphia) Envelope CIDs per epoch-index group.
 pub const EPOCH_GROUP: usize = 1024;
 
-/// Snapshot chunks are cut once they pass this size (well under the 1 MiB block limit).
+/// Info: (20261219 - Luphia) Snapshot chunks are cut once they pass this size (well under the 1 MiB block limit).
 pub const SNAPSHOT_CHUNK_TARGET: usize = 512 * 1024;
 
-/// Root of an epoch index.
+/// Info: (20261219 - Luphia) Root of an epoch index.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EpochIndex {
-    /// Format version (1).
+    /// Info: (20261219 - Luphia) Format version (1).
     pub v: u8,
-    /// Epoch.
+    /// Info: (20261219 - Luphia) Epoch.
     pub epoch: u64,
-    /// Height of its first block.
+    /// Info: (20261219 - Luphia) Height of its first block.
     pub first: u64,
-    /// Number of blocks.
+    /// Info: (20261219 - Luphia) Number of blocks.
     pub count: u64,
-    /// Groups of up to [`EPOCH_GROUP`] envelope CIDs, in height order.
+    /// Info: (20261219 - Luphia) Groups of up to [`EPOCH_GROUP`] envelope CIDs, in height order.
     pub groups: Vec<Cid>,
 }
 
@@ -38,6 +39,7 @@ fn block<T: Serialize>(v: &T) -> (Cid, Vec<u8>) {
     (sha256_cid(DAG_CBOR, &bytes), bytes)
 }
 
+/// Info: (20261219 - Luphia)
 /// Builds the index of an epoch whose blocks start at `first` and have `envelopes` (in order).
 /// Returns the root CID and every block (root last).
 pub fn epoch_index(epoch: u64, first: u64, envelopes: &[Cid]) -> (Cid, Vec<(Cid, Vec<u8>)>) {
@@ -55,7 +57,7 @@ pub fn epoch_index(epoch: u64, first: u64, envelopes: &[Cid]) -> (Cid, Vec<(Cid,
 }
 
 impl EpochIndex {
-    /// Decodes an index root.
+    /// Info: (20261219 - Luphia) Decodes an index root.
     pub fn decode(bytes: &[u8]) -> Result<Self, IpldError> {
         let i: Self = serde_ipld_dagcbor::from_slice(bytes)
             .map_err(|_| IpldError::Malformed("epoch index"))?;
@@ -66,41 +68,41 @@ impl EpochIndex {
     }
 }
 
-/// Decodes an epoch-index group (a list of envelope CIDs).
+/// Info: (20261219 - Luphia) Decodes an epoch-index group (a list of envelope CIDs).
 pub fn decode_group(bytes: &[u8]) -> Result<Vec<Cid>, IpldError> {
     serde_ipld_dagcbor::from_slice(bytes).map_err(|_| IpldError::Malformed("epoch index group"))
 }
 
-/// Root of a state snapshot.
+/// Info: (20261219 - Luphia) Root of a state snapshot.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SnapshotRoot {
-    /// Format version (1).
+    /// Info: (20261219 - Luphia) Format version (1).
     pub v: u8,
-    /// Chain id.
+    /// Info: (20261219 - Luphia) Chain id.
     pub chain_id: u64,
-    /// Block whose post-state this is.
+    /// Info: (20261219 - Luphia) Block whose post-state this is.
     pub number: u64,
-    /// Its hash.
+    /// Info: (20261219 - Luphia) Its hash.
     pub hash: ByteBuf,
-    /// Its state root (the import must rebuild exactly this).
+    /// Info: (20261219 - Luphia) Its state root (the import must rebuild exactly this).
     pub state_root: ByteBuf,
-    /// Total difficulty up to that block (32 bytes, big-endian).
+    /// Info: (20261219 - Luphia) Total difficulty up to that block (32 bytes, big-endian).
     pub td: ByteBuf,
-    /// Its envelope.
+    /// Info: (20261219 - Luphia) Its envelope.
     pub envelope: Cid,
-    /// Account chunks, in address order.
+    /// Info: (20261219 - Luphia) Account chunks, in address order.
     pub accounts: Vec<Cid>,
-    /// Contract code chunks, in code-hash order.
+    /// Info: (20261219 - Luphia) Contract code chunks, in code-hash order.
     pub codes: Vec<Cid>,
 }
 
 impl SnapshotRoot {
-    /// dag-cbor block of this root.
+    /// Info: (20261219 - Luphia) dag-cbor block of this root.
     pub fn to_block(&self) -> (Cid, Vec<u8>) {
         block(self)
     }
 
-    /// Decodes a root.
+    /// Info: (20261219 - Luphia) Decodes a root.
     pub fn decode(bytes: &[u8]) -> Result<Self, IpldError> {
         let r: Self =
             serde_ipld_dagcbor::from_slice(bytes).map_err(|_| IpldError::Malformed("snapshot"))?;
@@ -111,35 +113,37 @@ impl SnapshotRoot {
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// One account entry of a snapshot chunk. An account with more storage than fits in one chunk
 /// continues in the next ones (`x` set, account fields repeated).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SnapAccount {
-    /// Address (20 bytes).
+    /// Info: (20261219 - Luphia) Address (20 bytes).
     pub a: ByteBuf,
-    /// Nonce.
+    /// Info: (20261219 - Luphia) Nonce.
     pub n: u64,
-    /// Balance (32 bytes, big-endian).
+    /// Info: (20261219 - Luphia) Balance (32 bytes, big-endian).
     pub b: ByteBuf,
-    /// Code hash (32 bytes).
+    /// Info: (20261219 - Luphia) Code hash (32 bytes).
     pub c: ByteBuf,
-    /// Storage slots and values (32 bytes each), in slot order.
+    /// Info: (20261219 - Luphia) Storage slots and values (32 bytes each), in slot order.
     pub s: Vec<(ByteBuf, ByteBuf)>,
-    /// Continuation of the previous entry's storage.
+    /// Info: (20261219 - Luphia) Continuation of the previous entry's storage.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub x: bool,
 }
 
-/// Decodes an account chunk.
+/// Info: (20261219 - Luphia) Decodes an account chunk.
 pub fn decode_accounts(bytes: &[u8]) -> Result<Vec<SnapAccount>, IpldError> {
     serde_ipld_dagcbor::from_slice(bytes).map_err(|_| IpldError::Malformed("snapshot chunk"))
 }
 
-/// Decodes a code chunk.
+/// Info: (20261219 - Luphia) Decodes a code chunk.
 pub fn decode_codes(bytes: &[u8]) -> Result<Vec<ByteBuf>, IpldError> {
     serde_ipld_dagcbor::from_slice(bytes).map_err(|_| IpldError::Malformed("code chunk"))
 }
 
+/// Info: (20261219 - Luphia)
 /// Cuts accounts and codes into snapshot chunks as they stream in (accounts in address order,
 /// codes in hash order). Deterministic: the same input gives the same chunks.
 #[derive(Debug, Default)]
@@ -148,9 +152,9 @@ pub struct SnapshotBuilder {
     size: usize,
     codes: Vec<ByteBuf>,
     code_size: usize,
-    /// Account chunk CIDs so far.
+    /// Info: (20261219 - Luphia) Account chunk CIDs so far.
     pub accounts: Vec<Cid>,
-    /// Code chunk CIDs so far.
+    /// Info: (20261219 - Luphia) Code chunk CIDs so far.
     pub code_chunks: Vec<Cid>,
 }
 
@@ -158,7 +162,7 @@ const ACCOUNT_OVERHEAD: usize = 20 + 8 + 32 + 32 + 16;
 const SLOT_SIZE: usize = 64 + 6;
 
 impl SnapshotBuilder {
-    /// Adds an account with its storage; returns finished chunks (CID, bytes).
+    /// Info: (20261219 - Luphia) Adds an account with its storage; returns finished chunks (CID, bytes).
     pub fn account(
         &mut self,
         address: [u8; 20],
@@ -194,7 +198,7 @@ impl SnapshotBuilder {
         out
     }
 
-    /// Adds a contract's code; returns finished chunks.
+    /// Info: (20261219 - Luphia) Adds a contract's code; returns finished chunks.
     pub fn code(&mut self, code: &[u8]) -> Vec<(Cid, Vec<u8>)> {
         let mut out = Vec::new();
         if self.code_size + code.len() + 8 > SNAPSHOT_CHUNK_TARGET && !self.codes.is_empty() {
@@ -225,7 +229,7 @@ impl SnapshotBuilder {
         Some(b)
     }
 
-    /// Flushes the last chunks; returns them.
+    /// Info: (20261219 - Luphia) Flushes the last chunks; returns them.
     pub fn finish(&mut self) -> Vec<(Cid, Vec<u8>)> {
         self.flush_accounts().into_iter().chain(self.flush_codes()).collect()
     }

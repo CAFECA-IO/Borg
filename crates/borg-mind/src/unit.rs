@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 訓練資料單元（PLAN §9.6.2）與前沿檢查的規則（§5.2；`docs/decisions/2026-11-18-m5-scope.md`）。
 //!
 //! - **格式**：`---` 之間是 TOML 的標頭（`type`、`kind`、`domain`、`verification`、前沿檢查紀錄…），本文是
@@ -17,14 +18,14 @@ pub const CORRECTION: &str = "correction";
 pub const LOCALE: &str = "locale";
 pub const STARTER: &str = "starter";
 
-/// 前沿門檻：信心低於這個值的回答算答不出（`Params`；PARAMS.md）。
+/// Info: (20261219 - Luphia) 前沿門檻：信心低於這個值的回答算答不出（`Params`；PARAMS.md）。
 pub const CONFIDENCE_MIN: f64 = 0.5;
 
 pub const CORRECT: &str = "correct";
 pub const WRONG: &str = "wrong";
 pub const UNABLE: &str = "unable";
 
-/// 單元的類型。
+/// Info: (20261219 - Luphia) 單元的類型。
 pub const TYPES: [&str; 8] = [
     "sft",
     "preference",
@@ -36,38 +37,38 @@ pub const TYPES: [&str; 8] = [
     "retrieval",
 ];
 
-/// 驗證。
+/// Info: (20261219 - Luphia) 驗證。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Verification {
-    /// 裁判種類：`test`、`compiler`、`simulator`、`source`、`expert`、`platform`…
+    /// Info: (20261219 - Luphia) 裁判種類：`test`、`compiler`、`simulator`、`source`、`expert`、`platform`…
     pub judge: String,
     pub result: String,
-    /// 證據雜湊（檢查的輸出、來源頁的內容）。
+    /// Info: (20261219 - Luphia) 證據雜湊（檢查的輸出、來源頁的內容）。
     #[serde(default)]
     pub evidence: String,
     #[serde(default)]
     pub at: u64,
 }
 
-/// 前沿檢查的一次詢問。
+/// Info: (20261219 - Luphia) 前沿檢查的一次詢問。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Attempt {
     pub locutus: String,
-    /// 鏈上登記的營運者地址（`claimFrontier` 的 `asked`）。
+    /// Info: (20261219 - Luphia) 鏈上登記的營運者地址（`claimFrontier` 的 `asked`）。
     #[serde(default)]
     pub operator: String,
-    /// `original`、`paraphrase-1`、`paraphrase-2`。
+    /// Info: (20261219 - Luphia) `original`、`paraphrase-1`、`paraphrase-2`。
     pub phrasing: String,
     pub answer: String,
     pub confidence: f64,
-    /// `correct`、`wrong`、`unable`。
+    /// Info: (20261219 - Luphia) `correct`、`wrong`、`unable`。
     pub verdict: String,
-    /// 判定方式與理由（檢查指令的結束碼，或審查模型的理由）。
+    /// Info: (20261219 - Luphia) 判定方式與理由（檢查指令的結束碼，或審查模型的理由）。
     #[serde(default)]
     pub why: String,
 }
 
-/// 單元的標頭。
+/// Info: (20261219 - Luphia) 單元的標頭。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Header {
     #[serde(default)]
@@ -88,7 +89,7 @@ pub struct Header {
     pub license: String,
     #[serde(default = "public")]
     pub classification: String,
-    /// 隱私掃描的版本與結果。
+    /// Info: (20261219 - Luphia) 隱私掃描的版本與結果。
     #[serde(default)]
     pub privacy: String,
     #[serde(default)]
@@ -99,18 +100,18 @@ pub struct Header {
     pub base_model: String,
     #[serde(default)]
     pub uses: Vec<String>,
-    /// `correction` 的錯誤登錄簿條目。
+    /// Info: (20261219 - Luphia) `correction` 的錯誤登錄簿條目。
     #[serde(default)]
     pub errata: String,
     #[serde(default)]
     pub verification: Verification,
-    /// 前沿檢查的回答（`base_answer`、`base_confidence` 與判定）。
+    /// Info: (20261219 - Luphia) 前沿檢查的回答（`base_answer`、`base_confidence` 與判定）。
     #[serde(default)]
     pub frontier: Vec<Attempt>,
-    /// 實際問到的 Collective Locutus 數（不足 2 個時降級，主人決定 2026-11-18）。
+    /// Info: (20261219 - Luphia) 實際問到的 Collective Locutus 數（不足 2 個時降級，主人決定 2026-11-18）。
     #[serde(default)]
     pub frontier_locutus: u32,
-    /// 前沿檢查的推論花費（micro-nanite；`claimFrontier` 申報補助用）。
+    /// Info: (20261219 - Luphia) 前沿檢查的推論花費（micro-nanite；`claimFrontier` 申報補助用）。
     #[serde(default)]
     pub frontier_cost: u64,
 }
@@ -119,13 +120,13 @@ fn public() -> String {
     "public".into()
 }
 
-/// 一個單元。
+/// Info: (20261219 - Luphia) 一個單元。
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Unit {
     pub header: Header,
     pub question: String,
     pub answer: String,
-    /// 判定回答用的檢查指令（`{answer_file}` 換成寫著回答的檔案）。
+    /// Info: (20261219 - Luphia) 判定回答用的檢查指令（`{answer_file}` 換成寫著回答的檔案）。
     pub check: Option<String>,
 }
 
@@ -151,6 +152,7 @@ impl Unit {
         s
     }
 
+    /// Info: (20261219 - Luphia)
     /// 內容雜湊：不含 `unit` 欄位與前沿檢查的結果（`kind`、`template`、`frontier`、問到的數量與花費、
     /// `errata`、`privacy`）。依鏈上指定的 Locutus 重做前沿檢查時，單元的編號（兩段式提交的承諾）不變。
     pub fn hash(&self) -> String {
@@ -168,7 +170,7 @@ impl Unit {
         sha256(self.render(&h).as_bytes()).to_hex()
     }
 
-    /// 填上 `unit` 後的檔案內容。
+    /// Info: (20261219 - Luphia) 填上 `unit` 後的檔案內容。
     pub fn to_markdown(&mut self) -> String {
         self.header.unit = self.hash();
         self.render(&self.header)
@@ -195,7 +197,7 @@ impl Unit {
     }
 }
 
-/// 不算訓練價值的理由。
+/// Info: (20261219 - Luphia) 不算訓練價值的理由。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Excluded {
     Computable,
@@ -221,7 +223,7 @@ fn any(t: &str, words: &[&str]) -> bool {
     words.iter().any(|w| t.contains(w))
 }
 
-/// 只有數字、運算子與空白的算式。
+/// Info: (20261219 - Luphia) 只有數字、運算子與空白的算式。
 fn pure_arithmetic(t: &str) -> bool {
     let core: String = t
         .chars()
@@ -234,7 +236,7 @@ fn pure_arithmetic(t: &str) -> bool {
             .all(|c| c.is_ascii_digit() || "+-*/×÷^%().".contains(c))
 }
 
-/// 訓練價值的排除規則。`disputed`：依據的 knowledge 頁標為有爭議。
+/// Info: (20261219 - Luphia) 訓練價值的排除規則。`disputed`：依據的 knowledge 頁標為有爭議。
 pub fn exclusions(u: &Unit, disputed: bool) -> Vec<Excluded> {
     let q = u.question.to_lowercase();
     let mut out = Vec::new();
@@ -318,7 +320,7 @@ pub fn exclusions(u: &Unit, disputed: bool) -> Vec<Excluded> {
     out
 }
 
-/// 模板鍵：數字、引號內的字串、英數識別字換成佔位符後的雜湊（前 16 個十六進位字元）。
+/// Info: (20261219 - Luphia) 模板鍵：數字、引號內的字串、英數識別字換成佔位符後的雜湊（前 16 個十六進位字元）。
 pub fn template_key(question: &str) -> String {
     let mut out = String::new();
     let mut chars = question.chars().peekable();
@@ -352,7 +354,7 @@ pub fn template_key(question: &str) -> String {
             {
                 chars.next();
             }
-            // 連續的識別字（`Vec::push`）算一個
+            // Info: (20261219 - Luphia) 連續的識別字（`Vec::push`）算一個
             if !out.ends_with("<W>") {
                 out.push_str("<W>");
             }
@@ -363,9 +365,9 @@ pub fn template_key(question: &str) -> String {
     sha256(out.as_bytes()).to_hex()[..16].to_owned()
 }
 
-/// 前沿判定：所有回答都沒答對才合格。回傳 `frontier`、`correction`，不合格時 None。
+/// Info: (20261219 - Luphia) 前沿判定：所有回答都沒答對才合格。回傳 `frontier`、`correction`，不合格時 None。
 pub fn frontier_kind(attempts: &[Attempt]) -> Option<&'static str> {
-    // 有答對的、或有沒判定出來的（無法比對）都不合格
+    // Info: (20261219 - Luphia) 有答對的、或有沒判定出來的（無法比對）都不合格
     if attempts.is_empty()
         || attempts
             .iter()
@@ -380,7 +382,7 @@ pub fn frontier_kind(attempts: &[Attempt]) -> Option<&'static str> {
     }
 }
 
-/// 標準問法：要求只輸出答案與信心。
+/// Info: (20261219 - Luphia) 標準問法：要求只輸出答案與信心。
 pub fn ask_prompt(question: &str) -> String {
     format!(
         "回答下面的問題。不知道或沒有把握就照實說，不要猜。只輸出一個 JSON 物件：\
@@ -388,7 +390,7 @@ pub fn ask_prompt(question: &str) -> String {
     )
 }
 
-/// 兩種改寫問法（由 Kernel 以固定規則產生，不另外呼叫模型，前沿檢查才能重現）。
+/// Info: (20261219 - Luphia) 兩種改寫問法（由 Kernel 以固定規則產生，不另外呼叫模型，前沿檢查才能重現）。
 pub fn paraphrases(question: &str) -> [String; 2] {
     let q = question.trim();
     [
@@ -397,7 +399,7 @@ pub fn paraphrases(question: &str) -> [String; 2] {
     ]
 }
 
-/// 解析 Collective 模型的回答：(答案, 信心)。不是 JSON 時整段當答案、信心 0.5。
+/// Info: (20261219 - Luphia) 解析 Collective 模型的回答：(答案, 信心)。不是 JSON 時整段當答案、信心 0.5。
 pub fn parse_answer(text: &str) -> (String, f64) {
     let t = text.trim();
     let v: Option<serde_json::Value> = serde_json::from_str(t).ok().or_else(|| {
@@ -416,7 +418,7 @@ pub fn parse_answer(text: &str) -> (String, f64) {
     }
 }
 
-/// 審查模型的比對說明（沒有檢查指令時）。
+/// Info: (20261219 - Luphia) 審查模型的比對說明（沒有檢查指令時）。
 pub fn grade_prompt(question: &str, verified: &str, answer: &str) -> String {
     format!(
         "比對一個回答與已驗證的正確答案。只看事實是否一致，措辭不同不算錯；回答說不知道或迴避算 unable。\
@@ -425,7 +427,7 @@ pub fn grade_prompt(question: &str, verified: &str, answer: &str) -> String {
     )
 }
 
-/// 解析比對結果；無法解析時 None（不能判定，不算前沿）。
+/// Info: (20261219 - Luphia) 解析比對結果；無法解析時 None（不能判定，不算前沿）。
 pub fn parse_grade(text: &str) -> Option<(String, String)> {
     let t = text.trim();
     let v: serde_json::Value = serde_json::from_str(t).ok().or_else(|| {
@@ -478,7 +480,7 @@ mod tests {
         let mut changed = back.clone();
         changed.answer.push('。');
         assert_ne!(changed.hash(), u.header.unit);
-        // 重做前沿檢查不改變編號
+        // Info: (20261219 - Luphia) 重做前沿檢查不改變編號
         let mut rechecked = back.clone();
         rechecked.header.frontier.clear();
         rechecked.header.kind = FRONTIER.into();
@@ -495,7 +497,7 @@ mod tests {
         assert!(has("今天的美元匯率是多少？", Excluded::Ephemeral));
         assert!(has("主人的帳戶餘額是多少？", Excluded::Private));
         assert!(exclusions(&unit("x"), true).contains(&Excluded::Disputed));
-        // 有訓練價值的
+        // Info: (20261219 - Luphia) 有訓練價值的
         assert!(exclusions(&unit("臺灣的統一發票對獎，特別獎要對中幾碼？"), false).is_empty());
         assert!(exclusions(
             &unit("Rust 的 borrow checker 為什麼拒絕這段程式：`let a = &mut v; v.push(1);`"),

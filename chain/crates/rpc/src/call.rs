@@ -1,4 +1,4 @@
-//! `eth_call` and `eth_estimateGas`.
+//! Info: (20261219 - Luphia) `eth_call` and `eth_estimateGas`.
 
 use crate::{RpcContext, RpcResult, err, internal};
 use alloy_eips::BlockId;
@@ -16,7 +16,7 @@ use revm::{
     database::WrapDatabaseRef,
 };
 
-/// EIP-7825 per-transaction gas cap.
+/// Info: (20261219 - Luphia) EIP-7825 per-transaction gas cap.
 const TX_GAS_CAP: u64 = 1 << 24;
 
 enum CallOutcome {
@@ -45,7 +45,7 @@ fn run(
     let cfg_chain = ctx.chain.config();
 
     let gas_price = req.gas_price.or(req.max_fee_per_gas);
-    // With no fee given, run with a zero base fee like geth does for calls.
+    // Info: (20261219 - Luphia) With no fee given, run with a zero base fee like geth does for calls.
     let base_fee =
         if gas_price.is_some() { header.base_fee_per_gas.unwrap_or_default() } else { 0 };
     let block = BlockInput {
@@ -106,7 +106,7 @@ fn gas_cap(ctx: &RpcContext) -> u64 {
     ctx.chain.config().gas_limit.min(TX_GAS_CAP)
 }
 
-/// `eth_call`.
+/// Info: (20261219 - Luphia) `eth_call`.
 pub(crate) fn eth_call(
     ctx: &RpcContext,
     req: TransactionRequest,
@@ -122,7 +122,7 @@ pub(crate) fn eth_call(
     }
 }
 
-/// `eth_estimateGas`: binary search for the lowest gas limit that succeeds.
+/// Info: (20261219 - Luphia) `eth_estimateGas`: binary search for the lowest gas limit that succeeds.
 pub(crate) fn estimate_gas(
     ctx: &RpcContext,
     req: TransactionRequest,
@@ -138,7 +138,7 @@ pub(crate) fn estimate_gas(
             return Err(err(-32000, format!("gas required exceeds allowance ({reason})")));
         }
     };
-    // Gas refunds and the 63/64 rule mean `used` may be too low; search [used, hi].
+    // Info: (20261219 - Luphia) Gas refunds and the 63/64 rule mean `used` may be too low; search [used, hi].
     let mut lo = used.saturating_sub(1).max(20_999);
     if matches!(run(ctx, &r, at, &req, used)?, CallOutcome::Success { .. }) {
         return Ok(used);

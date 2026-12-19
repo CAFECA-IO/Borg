@@ -25,7 +25,7 @@ fn block() -> BlockInput {
     }
 }
 
-/// A database with a funded caller and `code` deployed at `CONTRACT`.
+/// Info: (20261219 - Luphia) A database with a funded caller and `code` deployed at `CONTRACT`.
 fn db_with(code: Vec<u8>) -> InMemoryDB {
     let mut db = InMemoryDB::default();
     db.insert_account_info(
@@ -50,7 +50,7 @@ fn call(gas_limit: u64) -> TxEnv {
         .unwrap()
 }
 
-/// Runs `code` and returns the 32-byte word it returns.
+/// Info: (20261219 - Luphia) Runs `code` and returns the 32-byte word it returns.
 fn run_and_return_word(code: Vec<u8>) -> U256 {
     let out = transact(db_with(code), &block(), call(100_000)).unwrap();
     match out.result {
@@ -59,7 +59,7 @@ fn run_and_return_word(code: Vec<u8>) -> U256 {
     }
 }
 
-/// `<push value> ; MSTORE at 0 ; RETURN 32 bytes`
+/// Info: (20261219 - Luphia) `<push value> ; MSTORE at 0 ; RETURN 32 bytes`
 fn return_top(mut code: Vec<u8>) -> Vec<u8> {
     code.extend([opcode::PUSH0, opcode::MSTORE, 0x60, 0x20, opcode::PUSH0, opcode::RETURN]);
     code
@@ -67,10 +67,10 @@ fn return_top(mut code: Vec<u8>) -> Vec<u8> {
 
 #[test]
 fn clz_opcode_is_enabled() {
-    // CLZ(1) = 255 (EIP-7939)
+    // Info: (20261219 - Luphia) CLZ(1) = 255 (EIP-7939)
     let code = return_top(vec![0x60, 0x01, opcode::CLZ]);
     assert_eq!(run_and_return_word(code), U256::from(255));
-    // CLZ(0) = 256
+    // Info: (20261219 - Luphia) CLZ(0) = 256
     let code = return_top(vec![opcode::PUSH0, opcode::CLZ]);
     assert_eq!(run_and_return_word(code), U256::from(256));
 }
@@ -86,11 +86,11 @@ fn osaka_precompile_set() {
     let p = Precompiles::osaka();
     let p256 = address!("0000000000000000000000000000000000000100");
     assert!(p.contains(&p256), "EIP-7951 P256VERIFY must be active");
-    // EIP-2537 BLS12-381 precompiles (0x0b..=0x11) are needed for on-chain QC checks.
+    // Info: (20261219 - Luphia) EIP-2537 BLS12-381 precompiles (0x0b..=0x11) are needed for on-chain QC checks.
     for i in 0x0bu8..=0x11 {
         assert!(p.contains(&Address::with_last_byte(i)), "BLS precompile {i:#x} missing");
     }
-    // KZG point evaluation (0x0a) stays callable for EVM equivalence even without blob txs.
+    // Info: (20261219 - Luphia) KZG point evaluation (0x0a) stays callable for EVM equivalence even without blob txs.
     assert!(p.contains(&Address::with_last_byte(0x0a)));
 }
 

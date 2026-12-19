@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Phase B (ADR 0007 §4): the epoch's committee runs the same BFT engine as under PoS, but over
 //! the mined chain. A "proposal" names the next mined block after the last certified one, once
 //! enough blocks bury it; members vote only for a block on their own best chain. A committed
@@ -9,6 +10,7 @@ use borgchain_chain::Chain;
 use borgchain_consensus::{BlockInfo, BlsScheme, Proposal, Qc};
 use std::{sync::Arc, time::Duration};
 
+/// Info: (20261219 - Luphia)
 /// Blocks that must bury mined block `height` before it can be proposed: the checkpoint depth,
 /// or less in the last blocks before the terminal block (nothing is mined after it).
 pub fn required_depth(chain: &Chain, height: u64) -> u64 {
@@ -19,6 +21,7 @@ pub fn required_depth(chain: &Chain, height: u64) -> u64 {
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// The leader's checkpoint for the round: the canonical block after `qc`'s, once buried deep
 /// enough. Waits for it until `deadline_ms`.
 pub async fn propose(
@@ -49,13 +52,14 @@ pub async fn propose(
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// A member votes for a checkpoint only if it is the canonical block at its height on its own
 /// chain, extends the certified parent and is buried (half the required depth is enough, to
 /// allow for propagation).
 pub async fn validate(chain: &Arc<Chain>, p: &Proposal<BlsScheme>) -> Result<()> {
     ensure!(p.payload.is_empty(), "checkpoint proposals carry no payload");
     let height = p.block.height;
-    // The block may still be on its way to us.
+    // Info: (20261219 - Luphia) The block may still be on its way to us.
     let mut header = None;
     for _ in 0..30 {
         if let Some(h) = chain.store().reader()?.header(height)?

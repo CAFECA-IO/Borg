@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Vinculum client (CHAIN.md §4.5, C1.5): repositories, refs and objects on the Borg chain, and
 //! `git-remote-borg`, so people use ordinary git and drones keep their genome there.
 //!

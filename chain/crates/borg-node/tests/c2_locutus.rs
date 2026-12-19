@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Chain C2 part ③ (CHAIN.md §4.11): Locutus stake, `InferChannel` (maturation credit, vouchers,
 //! deferred redemption, closing) and fraud slashing by other Locutus.
 
@@ -28,7 +29,7 @@ fn net() -> Net {
     n
 }
 
-/// A public Locutus with a model, funded and (optionally) staked.
+/// Info: (20261219 - Luphia) A public Locutus with a model, funded and (optionally) staked.
 fn locutus(n: &Net, stake: bool) -> PrivateKeySigner {
     let op = fresh();
     n.exec(&platform(), op.address(), nanite(3000), vec![], false).unwrap();
@@ -68,6 +69,7 @@ fn key_of(k: &PrivateKeySigner) -> [u8; 32] {
     k.to_bytes().0
 }
 
+/// Info: (20261219 - Luphia)
 /// The maturation credit opens a channel during maturation; vouchers redeem only once the payer's
 /// floor is 0, once an epoch; closing returns the rest and the unused credit becomes available.
 #[test]
@@ -110,7 +112,7 @@ fn a_channel_runs_on_the_maturation_credit_and_redeems_after_the_floor() {
     assert!(redeem(nanite(30)));
     assert!(n.balance(op.address()) + nanite(1) > before + nanite(30));
     assert!(!redeem(nanite(40)), "once an epoch");
-    // A voucher from someone else is refused.
+    // Info: (20261219 - Luphia) A voucher from someone else is refused.
     let forged = sign_voucher(&key_of(&fresh()), n.chain_id, id, nanite(50)).unwrap();
     n.until_epoch(n.epoch() + 1);
     assert!(
@@ -122,7 +124,7 @@ fn a_channel_runs_on_the_maturation_credit_and_redeems_after_the_floor() {
         .unwrap()
     );
 
-    // Close: 70 of credit unused is burnt and available again; 30 stays owed.
+    // Info: (20261219 - Luphia) Close: 70 of credit unused is burnt and available again; 30 stays owed.
     assert!(n.proto(&d, I::requestCloseCall { id }, false).unwrap());
     assert!(!n.proto(&d, I::finishCloseCall { id }, false).unwrap(), "close delay");
     for _ in 0..5 {
@@ -133,7 +135,7 @@ fn a_channel_runs_on_the_maturation_credit_and_redeems_after_the_floor() {
     assert_eq!((c.available, c.owed), (nanite(114), nanite(30)));
     assert_eq!(n.call(I::channelIdCall { payer: a, operator: op.address() }), 0);
 
-    // The owner's own Locutus cannot be paid by its drone.
+    // Info: (20261219 - Luphia) The owner's own Locutus cannot be paid by its drone.
     let mine = owner.clone();
     n.exec(&platform(), mine.address(), nanite(3000), vec![], false).unwrap();
     assert!(
@@ -148,6 +150,7 @@ fn a_channel_runs_on_the_maturation_credit_and_redeems_after_the_floor() {
     assert!(!open(mine.address(), nanite(10)), "same owner");
 }
 
+/// Info: (20261219 - Luphia)
 /// A fraud report is judged by three other staked Locutus: a mismatch slashes half the stake
 /// (half to the reporter, half burnt) and records an incident; the second slashes the rest and
 /// delists. Unstaking waits for the unbonding period.
@@ -224,7 +227,7 @@ fn fraud_reports_slash_and_delist_and_unstaking_waits() {
     let l = n.call(I::locutusOfCall { operator: accused.address() });
     assert_eq!((l.stake, l.slashes, l.delisted, l.serves), (U256::ZERO, 2, true, false));
 
-    // Unstaking: no new channels meanwhile; withdrawal after the unbonding epochs.
+    // Info: (20261219 - Luphia) Unstaking: no new channels meanwhile; withdrawal after the unbonding epochs.
     let o = &ops[1];
     assert!(n.proto(o, I::unstakeLocutusCall {}, false).unwrap());
     assert!(!n.call(I::locutusOfCall { operator: o.address() }).serves);
@@ -236,6 +239,7 @@ fn fraud_reports_slash_and_delist_and_unstaking_waits() {
     assert!(n.balance(o.address()) + nanite(1) > b + nanite(1440));
 }
 
+/// Info: (20261219 - Luphia)
 /// Bootstrap Locutus (CHAIN.md §4.6): no stake needed, but income capped at
 /// `bootstrap.locutus_share` a day (the rest of a voucher redeems later); once public Locutus
 /// served at least half the network for `bootstrap.locutus_exit_days` epochs in a row, the
@@ -288,7 +292,7 @@ fn bootstrap_locutus_income_is_capped_and_they_retire() {
         n.proto(op, I::redeemCall { id, cumulative: amount, sig: sig.to_vec().into() }, false)
             .unwrap()
     };
-    // A 25-nanite voucher pays 10 today and the rest on later days.
+    // Info: (20261219 - Luphia) A 25-nanite voucher pays 10 today and the rest on later days.
     let before = n.balance(boot.address());
     assert!(redeem(&boot, &a, ch, nanite(25)));
     let got = n.balance(boot.address()) + nanite(1) - before;
@@ -296,7 +300,7 @@ fn bootstrap_locutus_income_is_capped_and_they_retire() {
     n.until_epoch(n.epoch() + 1);
     assert!(redeem(&boot, &a, ch, nanite(25)));
     assert!(!n.call(I::bootstrapLocutusCall {}).retired);
-    // Public Locutus carry the network for two epochs: the bootstrap ones retire.
+    // Info: (20261219 - Luphia) Public Locutus carry the network for two epochs: the bootstrap ones retire.
     assert!(open(&b, public.address()));
     let pc = n.call(I::channelIdCall { payer: b.address(), operator: public.address() });
     let mut paid = nanite(0);
@@ -309,6 +313,6 @@ fn bootstrap_locutus_income_is_capped_and_they_retire() {
     assert!(s.retired, "streak {}", s.halfStreak);
     assert!(!n.call(I::locutusOfCall { operator: boot.address() }).serves);
     assert!(!open(&b, boot.address()), "retired: no new channels");
-    // Vouchers already signed still redeem.
+    // Info: (20261219 - Luphia) Vouchers already signed still redeem.
     assert!(redeem(&boot, &a, ch, nanite(25)));
 }

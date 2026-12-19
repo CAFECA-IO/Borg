@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Prints every node's status (from its /health endpoint) and the last log lines; with --logs DIR
-# also saves the last hour of logs of each node into DIR/<name>.log.
+# Info: (20261219 - Luphia) Prints every node's status (from its /health endpoint) and the last log lines; with --logs DIR
+# Info: (20261219 - Luphia) also saves the last hour of logs of each node into DIR/<name>.log.
 #
-#   status.sh <hosts.txt> [ssh-key] [--logs DIR]
+# Info: (20261219 - Luphia)   status.sh <hosts.txt> [ssh-key] [--logs DIR]
 set -euo pipefail
 HOSTS=$1; shift
 KEY=""; LOGS=""

@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Local storage on libmdbx: flat state, path-based MPT, blocks, receipts, recent state history
 //! and (from M2) the IPFS blockstore.
 //!
@@ -15,7 +16,7 @@ pub use libmdbx::{RO, RW};
 pub use snapshot::build_snapshot;
 pub use state::{InitAccount, StateView, full_state_root};
 
-/// Blocks of state history kept for historical `eth_call` and friends.
+/// Info: (20261219 - Luphia) Blocks of state history kept for historical `eth_call` and friends.
 pub const HISTORY_BLOCKS: u64 = 128;
 
 #[cfg(test)]

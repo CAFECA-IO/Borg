@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Frontier check (CHAIN.md §4.2, §4.6; PLAN §5.2; M5 step 2).
 //!
 //! - **Collective model**: the platform names it (`setCollectiveModel`); a Locutus serves it when
@@ -26,12 +27,12 @@ fn model_key() -> U256 {
     slot("frontier.model", &[])
 }
 
-/// The Collective model's name (empty when not named).
+/// Info: (20261219 - Luphia) The Collective model's name (empty when not named).
 pub fn collective(st: &mut Store<'_>) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&st.get_bytes(model_key())?).into_owned())
 }
 
-/// Whether `me` must claim units with a frontier check.
+/// Info: (20261219 - Luphia) Whether `me` must claim units with a frontier check.
 pub(crate) fn required(st: &mut Store<'_>, me: Address) -> Result<bool, String> {
     if collective(st)?.is_empty() {
         return Ok(false);
@@ -45,7 +46,7 @@ pub(crate) fn required(st: &mut Store<'_>, me: Address) -> Result<bool, String> 
     Ok(age >= param_u64(st, "regen.maturation")?)
 }
 
-/// Public Locutus serving the Collective model.
+/// Info: (20261219 - Luphia) Public Locutus serving the Collective model.
 fn serving(st: &mut Store<'_>) -> Result<Vec<Address>, String> {
     let m = collective(st)?;
     if m.is_empty() {
@@ -65,6 +66,7 @@ fn serving(st: &mut Store<'_>) -> Result<Vec<Address>, String> {
     Ok(out)
 }
 
+/// Info: (20261219 - Luphia)
 /// The beacon for a promise made in epoch `e`: of `e − 2`, else the latest earlier one; zero
 /// when the chain has none.
 fn seed(st: &mut Store<'_>, e: u64) -> Result<B256, String> {
@@ -80,7 +82,7 @@ fn seed(st: &mut Store<'_>, e: u64) -> Result<B256, String> {
     }
 }
 
-/// The Locutus designated for a commitment (empty before the promise or without a model).
+/// Info: (20261219 - Luphia) The Locutus designated for a commitment (empty before the promise or without a model).
 pub fn designated(st: &mut Store<'_>, commitment: B256) -> Result<Vec<Address>, String> {
     let pk = |f: &[u8]| slot("vin.promise", &[commitment.as_slice(), f]);
     if st.get_u64(pk(b"at"))? == 0 {
@@ -154,7 +156,7 @@ pub fn write(st: &mut Store<'_>, me: Address, call: &Call) -> Result<Option<u64>
                     want.len()
                 ));
             }
-            // Template limits (PLAN §5.2)
+            // Info: (20261219 - Luphia) Template limits (PLAN §5.2)
             let e = crate::epoch(st)?;
             let mine =
                 slot("frontier.tpl.me", &[me.as_slice(), &e.to_be_bytes(), r.template.as_slice()]);
@@ -169,7 +171,7 @@ pub fn write(st: &mut Store<'_>, me: Address, call: &Call) -> Result<Option<u64>
             crate::vinculum::claim_unit(st, me, r.repo, r.unit, r.commit)?;
             st.set_u64(mine, 1)?;
             st.set_u64(all, n + 1)?;
-            // Subsidy for the query cost
+            // Info: (20261219 - Luphia) Subsidy for the query cost
             let used_k = slot("frontier.subsidy", &[me.as_slice(), &e.to_be_bytes()]);
             let used = st.get(used_k)?;
             let cap = param(st, "frontier.subsidy_cap")?;
@@ -204,9 +206,9 @@ pub(crate) fn default_param(st: &mut Store<'_>, name: &str) -> Result<Option<U25
     Ok(match name {
         "frontier.locutus" => Some(U256::from(2)),
         "unit.template_max" => Some(U256::from(1_000)),
-        // 2 nanite a day at the default regen fee (PARAMS.md)
+        // Info: (20261219 - Luphia) 2 nanite a day at the default regen fee (PARAMS.md)
         "frontier.subsidy_cap" => Some(param(st, "regen.fee")? / U256::from(24)),
-        // 10% of Collective-model fees go to the training fund
+        // Info: (20261219 - Luphia) 10% of Collective-model fees go to the training fund
         "collective.fee_bp" => Some(U256::from(1_000)),
         _ => None,
     })

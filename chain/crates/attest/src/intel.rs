@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Intel attestation collateral, evaluated exactly as `TeeCollateral` does on chain: CAs under
 //! the root, CRLs, TDX TCB info (v3) and the TD quoting enclave identity.
 
@@ -11,7 +12,7 @@ use serde_json::{Value, value::RawValue};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 
-/// Intel SGX Root CA public key.
+/// Info: (20261219 - Luphia) Intel SGX Root CA public key.
 pub const INTEL_ROOT: Point = (
     hex_literal(b"0ba9c4c0c0c86193a3fe23d6b02cda10a8bbd4e88e48b4458561a36e705525f5"),
     hex_literal(b"67918e2edc88e40d860bd0cc4ee26aacc988e505a953558c453f6b0904ae7394"),
@@ -34,9 +35,9 @@ const fn hex_literal(h: &[u8; 64]) -> [u8; 32] {
     out
 }
 
-/// TCB statuses (`TeeCollateral` numbering; larger is worse).
+/// Info: (20261219 - Luphia) TCB statuses (`TeeCollateral` numbering; larger is worse).
 pub mod status {
-    /// Not found in the collateral.
+    /// Info: (20261219 - Luphia) Not found in the collateral.
     pub const UNKNOWN: u8 = 0;
     #[allow(missing_docs)]
     pub const UP_TO_DATE: u8 = 1;
@@ -53,7 +54,7 @@ pub mod status {
     #[allow(missing_docs)]
     pub const REVOKED: u8 = 7;
 
-    /// Intel's name for a status.
+    /// Info: (20261219 - Luphia) Intel's name for a status.
     pub fn name(s: u8) -> &'static str {
         match s {
             1 => "UpToDate",
@@ -72,12 +73,12 @@ pub mod status {
     }
 }
 
-/// A certificate authority under the root.
+/// Info: (20261219 - Luphia) A certificate authority under the root.
 #[derive(Debug, Clone, Copy)]
 pub struct Ca {
-    /// Public key.
+    /// Info: (20261219 - Luphia) Public key.
     pub key: Point,
-    /// Unix seconds.
+    /// Info: (20261219 - Luphia) Unix seconds.
     pub not_after: u64,
 }
 
@@ -94,17 +95,17 @@ struct Module {
     mrsigner: Vec<u8>,
     attributes: [u8; 8],
     mask: [u8; 8],
-    levels: Vec<(u8, u8)>, // (isvsvn, status), descending
+    levels: Vec<(u8, u8)>, // Info: (20261219 - Luphia) (isvsvn, status), descending
 }
 
-/// TDX TCB info for one FMSPC.
+/// Info: (20261219 - Luphia) TDX TCB info for one FMSPC.
 #[derive(Debug, Clone)]
 pub struct TcbInfo {
-    /// `tcbEvaluationDataNumber`.
+    /// Info: (20261219 - Luphia) `tcbEvaluationDataNumber`.
     pub evaluation: u32,
-    /// Unix seconds.
+    /// Info: (20261219 - Luphia) Unix seconds.
     pub issue_date: u64,
-    /// Unix seconds.
+    /// Info: (20261219 - Luphia) Unix seconds.
     pub next_update: u64,
     seam_mrsigner: Vec<u8>,
     seam_attributes: [u8; 8],
@@ -113,14 +114,14 @@ pub struct TcbInfo {
     modules: HashMap<u8, Module>,
 }
 
-/// The TD quoting enclave identity.
+/// Info: (20261219 - Luphia) The TD quoting enclave identity.
 #[derive(Debug, Clone)]
 pub struct QeIdentity {
-    /// `tcbEvaluationDataNumber`.
+    /// Info: (20261219 - Luphia) `tcbEvaluationDataNumber`.
     pub evaluation: u32,
-    /// Unix seconds.
+    /// Info: (20261219 - Luphia) Unix seconds.
     pub issue_date: u64,
-    /// Unix seconds.
+    /// Info: (20261219 - Luphia) Unix seconds.
     pub next_update: u64,
     miscselect: [u8; 4],
     miscselect_mask: [u8; 4],
@@ -131,7 +132,7 @@ pub struct QeIdentity {
     levels: Vec<(u16, u8)>,
 }
 
-/// Collateral as accepted so far.
+/// Info: (20261219 - Luphia) Collateral as accepted so far.
 #[derive(Debug, Clone)]
 pub struct Collateral {
     root: Point,
@@ -161,7 +162,7 @@ fn uint(v: &Value) -> Result<u64, Error> {
     v.as_u64().ok_or(Error::Collateral("expected a number"))
 }
 
-/// An ISO 8601 date (`2026-10-13T08:53:03Z`) in Unix seconds.
+/// Info: (20261219 - Luphia) An ISO 8601 date (`2026-10-13T08:53:03Z`) in Unix seconds.
 pub fn date(v: &Value) -> Result<u64, Error> {
     let s = v.as_str().ok_or(Error::Collateral("expected a date"))?;
     let t = time::OffsetDateTime::parse(s, &time::format_description::well_known::Rfc3339)
@@ -186,12 +187,12 @@ fn st(v: &Value) -> Result<u8, Error> {
 }
 
 impl Collateral {
-    /// Empty collateral under the Intel SGX Root CA.
+    /// Info: (20261219 - Luphia) Empty collateral under the Intel SGX Root CA.
     pub fn intel() -> Self {
         Self::with_root(INTEL_ROOT)
     }
 
-    /// Empty collateral under `root` (simulated PKIs).
+    /// Info: (20261219 - Luphia) Empty collateral under `root` (simulated PKIs).
     pub fn with_root(root: Point) -> Self {
         Self {
             root,
@@ -203,12 +204,12 @@ impl Collateral {
         }
     }
 
-    /// The trust anchor.
+    /// Info: (20261219 - Luphia) The trust anchor.
     pub fn root(&self) -> Point {
         self.root
     }
 
-    /// A CA certificate signed by the root (as `addCa`).
+    /// Info: (20261219 - Luphia) A CA certificate signed by the root (as `addCa`).
     pub fn add_ca(&mut self, der: &[u8], now: u64) -> Result<B256, Error> {
         let c = Cert::parse(der)?;
         if !c.signed_by(&self.root) {
@@ -224,7 +225,7 @@ impl Collateral {
         Ok(c.subject)
     }
 
-    /// A CRL from the root or a known CA (as `setCrl`).
+    /// Info: (20261219 - Luphia) A CRL from the root or a known CA (as `setCrl`).
     pub fn add_crl(&mut self, der: &[u8]) -> Result<(), Error> {
         let l = Crl::parse(der)?;
         let key = self.cas.get(&l.issuer).map(|c| c.key).unwrap_or(self.root);
@@ -241,12 +242,12 @@ impl Collateral {
         Ok(())
     }
 
-    /// The CA with subject hash `subject`.
+    /// Info: (20261219 - Luphia) The CA with subject hash `subject`.
     pub fn ca(&self, subject: &B256) -> Option<Ca> {
         self.cas.get(subject).copied()
     }
 
-    /// Whether `serial` of `issuer` is revoked.
+    /// Info: (20261219 - Luphia) Whether `serial` of `issuer` is revoked.
     pub fn is_revoked(&self, issuer: &B256, serial: &B256) -> bool {
         self.revoked.contains(&(*issuer, *serial))
     }
@@ -264,7 +265,7 @@ impl Collateral {
         Err(Error::Signature("collateral"))
     }
 
-    /// TDX TCB info v3 (`{"tcbInfo":…,"signature":…}`); returns the FMSPC and the signer.
+    /// Info: (20261219 - Luphia) TDX TCB info v3 (`{"tcbInfo":…,"signature":…}`); returns the FMSPC and the signer.
     pub fn set_tcb_info(&mut self, json: &str, now: u64) -> Result<([u8; 6], B256), Error> {
         let doc: Signed<'_> = serde_json::from_str(json).map_err(|_| Error::Collateral("JSON"))?;
         let raw = doc.tcb_info.ok_or(Error::Collateral("tcbInfo"))?;
@@ -334,7 +335,7 @@ impl Collateral {
         Ok((fmspc, signer))
     }
 
-    /// The TD quoting enclave identity; returns the signer.
+    /// Info: (20261219 - Luphia) The TD quoting enclave identity; returns the signer.
     pub fn set_qe_identity(&mut self, json: &str, now: u64) -> Result<B256, Error> {
         let doc: Signed<'_> = serde_json::from_str(json).map_err(|_| Error::Collateral("JSON"))?;
         let raw = doc.enclave_identity.ok_or(Error::Collateral("enclaveIdentity"))?;
@@ -370,17 +371,17 @@ impl Collateral {
         Ok(signer)
     }
 
-    /// TCB info for `fmspc`.
+    /// Info: (20261219 - Luphia) TCB info for `fmspc`.
     pub fn tcb_info(&self, fmspc: &[u8; 6]) -> Option<&TcbInfo> {
         self.tcb.get(fmspc)
     }
 
-    /// The QE identity.
+    /// Info: (20261219 - Luphia) The QE identity.
     pub fn qe_identity(&self) -> Option<&QeIdentity> {
         self.qe.as_ref()
     }
 
-    /// TCB status of a TDX platform and the TCB info's `nextUpdate` (as `tdxStatus`).
+    /// Info: (20261219 - Luphia) TCB status of a TDX platform and the TCB info's `nextUpdate` (as `tdxStatus`).
     pub fn tdx_status(
         &self,
         fmspc: &[u8; 6],
@@ -427,7 +428,7 @@ impl Collateral {
         (status::UNKNOWN, next)
     }
 
-    /// Status of a TD quoting enclave (as `qeStatus`).
+    /// Info: (20261219 - Luphia) Status of a TD quoting enclave (as `qeStatus`).
     pub fn qe_status(
         &self,
         miscselect: &[u8; 4],
@@ -453,10 +454,10 @@ impl Collateral {
     }
 }
 
-/// The SGX extension of a PCK certificate (OID 1.2.840.113741.1.13.1).
+/// Info: (20261219 - Luphia) The SGX extension of a PCK certificate (OID 1.2.840.113741.1.13.1).
 #[derive(Debug, Clone, Default)]
 pub struct PckExtension {
-    /// Platform provisioning ID.
+    /// Info: (20261219 - Luphia) Platform provisioning ID.
     pub ppid: [u8; 16],
     #[allow(missing_docs)]
     pub cpusvn: [u8; 16],
@@ -466,16 +467,16 @@ pub struct PckExtension {
     pub pceid: [u8; 2],
     #[allow(missing_docs)]
     pub fmspc: [u8; 6],
-    /// SGX TCB component SVNs.
+    /// Info: (20261219 - Luphia) SGX TCB component SVNs.
     pub comp_svn: [u8; 16],
 }
 
-/// The SGX extension OID.
+/// Info: (20261219 - Luphia) The SGX extension OID.
 pub const SGX_OID: &str = "1.2.840.113741.1.13.1";
 const SGX_OID_DER: [u8; 9] = [0x2a, 0x86, 0x48, 0x86, 0xf8, 0x4d, 0x01, 0x0d, 0x01];
 
 impl PckExtension {
-    /// Parses the extension of `cert`.
+    /// Info: (20261219 - Luphia) Parses the extension of `cert`.
     pub fn of(cert: &Cert) -> Result<Self, Error> {
         let d = cert.extension(SGX_OID).ok_or(Error::Der("no SGX extension"))?;
         let mut x = Self::default();
@@ -555,7 +556,7 @@ impl PckExtension {
     }
 }
 
-/// sha256 helper.
+/// Info: (20261219 - Luphia) sha256 helper.
 pub(crate) fn sha256(parts: &[&[u8]]) -> [u8; 32] {
     let mut h = Sha256::new();
     for p in parts {

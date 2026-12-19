@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 條文的 `check` 運算式（PLAN §10.1）。
 //!
 //! 只允許：整數、字串（單或雙引號）、`true`／`false`、變數、比較（`== != < <= > >=`）、
@@ -196,7 +197,7 @@ pub fn parse(src: &str) -> Result<Expr, String> {
     Ok(e)
 }
 
-/// 求值的環境：動作與呼叫者提供的數值變數。
+/// Info: (20261219 - Luphia) 求值的環境：動作與呼叫者提供的數值變數。
 pub struct Env<'a> {
     pub action: Option<&'a Action>,
     pub vars: &'a HashMap<String, i128>,
@@ -313,12 +314,12 @@ pub fn eval(e: &Expr, env: &Env<'_>) -> Result<Value, String> {
     })
 }
 
-/// 求值為布林。
+/// Info: (20261219 - Luphia) 求值為布林。
 pub fn check(src: &str, env: &Env<'_>) -> Result<bool, String> {
     as_bool(eval(&parse(src)?, env)?)
 }
 
-/// `fs.allow` 的授權：運算式中出現的 `allow_read('…')`／`allow_write('…')`。
+/// Info: (20261219 - Luphia) `fs.allow` 的授權：運算式中出現的 `allow_read('…')`／`allow_write('…')`。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FsGrant {
     pub pattern: String,
@@ -382,7 +383,7 @@ mod tests {
             Ok(false)
         );
         assert_eq!(check("glob(host, '*.example.com')", &env), Ok(true));
-        // 動作沒有這個欄位、未知的變數、型別錯誤、語法錯誤：無法求值
+        // Info: (20261219 - Luphia) 動作沒有這個欄位、未知的變數、型別錯誤、語法錯誤：無法求值
         assert!(check("path == 'x'", &env).is_err());
         assert!(check("unknown_param > 1", &env).is_err());
         assert!(check("amount && true", &env).is_err());
@@ -423,7 +424,7 @@ mod attr_tests {
     use super::*;
     use borg_types::{Action, ActionClass};
 
-    /// PLAN §9.6.2 的主人指令範例：只能貢獻 sft、shell、vision、directive，wwtp 與 client-* 領域不得貢獻。
+    /// Info: (20261219 - Luphia) PLAN §9.6.2 的主人指令範例：只能貢獻 sft、shell、vision、directive，wwtp 與 client-* 領域不得貢獻。
     #[test]
     fn contribution_limits_read_action_attributes() {
         let e = parse("!(type == 'sft' || type == 'shell' || type == 'vision' || type == 'directive') || domain == 'wwtp' || starts_with(domain, 'client-')").unwrap();

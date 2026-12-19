@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.30;
 
-/// @title Parsing and signature helpers for TEE attestation (ADR 0013): P-256 (EIP-7951
+/// @title Info: (20261219 - Luphia) Parsing and signature helpers for TEE attestation (ADR 0013): P-256 (EIP-7951
 /// precompile), DER / X.509 / CRL, a small JSON reader, base64 and dates.
-/// @notice Written for Intel's attestation formats (DCAP quotes, PCK certificates, TCB info, QE
+/// @notice Info: (20261219 - Luphia) Written for Intel's attestation formats (DCAP quotes, PCK certificates, TCB info, QE
 /// identity, CRLs); they reject anything they do not understand rather than guess.
 
-/// P-256 ECDSA verification through the EIP-7951 precompile (0x100, Osaka).
+/// Info: (20261219 - Luphia) P-256 ECDSA verification through the EIP-7951 precompile (0x100, Osaka).
 library P256 {
     address internal constant PRECOMPILE = address(0x100);
 
@@ -15,14 +15,14 @@ library P256 {
         return ok && out.length == 32 && abi.decode(out, (uint256)) == 1;
     }
 
-    /// Verifies a raw 64-byte (r ‖ s) signature over sha256(message).
+    /// Info: (20261219 - Luphia) Verifies a raw 64-byte (r ‖ s) signature over sha256(message).
     function verifyRaw(bytes memory message, bytes memory sig64, bytes32 x, bytes32 y) internal view returns (bool) {
         if (sig64.length != 64) return false;
         return verify(sha256(message), Bytes.word(sig64, 0), Bytes.word(sig64, 32), x, y);
     }
 }
 
-/// Byte helpers.
+/// Info: (20261219 - Luphia) Byte helpers.
 library Bytes {
     error OutOfBounds();
 
@@ -34,7 +34,7 @@ library Bytes {
         }
     }
 
-    /// 32 bytes at `p` (zero-padded on the right past the end is not allowed).
+    /// Info: (20261219 - Luphia) 32 bytes at `p` (zero-padded on the right past the end is not allowed).
     function word(bytes memory b, uint256 p) internal pure returns (bytes32 w) {
         if (p + 32 > b.length) revert OutOfBounds();
         assembly ("memory-safe") {
@@ -42,7 +42,7 @@ library Bytes {
         }
     }
 
-    /// Little-endian unsigned integer of `n` bytes at `p`.
+    /// Info: (20261219 - Luphia) Little-endian unsigned integer of `n` bytes at `p`.
     function le(bytes memory b, uint256 p, uint256 n) internal pure returns (uint256 v) {
         if (p + n > b.length) revert OutOfBounds();
         for (uint256 i = 0; i < n; i++) {
@@ -50,7 +50,7 @@ library Bytes {
         }
     }
 
-    /// Big-endian unsigned integer of `n` (≤ 32) bytes at `p`.
+    /// Info: (20261219 - Luphia) Big-endian unsigned integer of `n` (≤ 32) bytes at `p`.
     function be(bytes memory b, uint256 p, uint256 n) internal pure returns (uint256 v) {
         if (p + n > b.length) revert OutOfBounds();
         for (uint256 i = 0; i < n; i++) {
@@ -82,11 +82,11 @@ library Bytes {
     }
 }
 
-/// Days and seconds since the Unix epoch.
+/// Info: (20261219 - Luphia) Days and seconds since the Unix epoch.
 library Dates {
     error BadDate();
 
-    /// Days from 1970-01-01 to a proleptic Gregorian date (Howard Hinnant's algorithm).
+    /// Info: (20261219 - Luphia) Days from 1970-01-01 to a proleptic Gregorian date (Howard Hinnant's algorithm).
     function daysFrom(uint256 y, uint256 m, uint256 d) internal pure returns (uint256) {
         if (m < 1 || m > 12 || d < 1 || d > 31 || y < 1970) revert BadDate();
         int256 yy = int256(y) - (m <= 2 ? int256(1) : int256(0));
@@ -116,7 +116,7 @@ library Dates {
         }
     }
 
-    /// "YYYY-MM-DDTHH:MM:SSZ" at `p`.
+    /// Info: (20261219 - Luphia) "YYYY-MM-DDTHH:MM:SSZ" at `p`.
     function iso(bytes memory b, uint256 p) internal pure returns (uint256) {
         return timestamp(
             digits(b, p, 4),
@@ -129,11 +129,11 @@ library Dates {
     }
 }
 
-/// Distinguished Encoding Rules: just enough to walk X.509 certificates and CRLs.
+/// Info: (20261219 - Luphia) Distinguished Encoding Rules: just enough to walk X.509 certificates and CRLs.
 library Der {
     error BadDer();
 
-    /// The element at `p`: its tag, where its content starts and its content length.
+    /// Info: (20261219 - Luphia) The element at `p`: its tag, where its content starts and its content length.
     function read(bytes memory d, uint256 p) internal pure returns (uint8 tag, uint256 start, uint256 len) {
         if (p + 2 > d.length) revert BadDer();
         tag = uint8(d[p]);
@@ -150,20 +150,20 @@ library Der {
         if (start + len > d.length) revert BadDer();
     }
 
-    /// The element after the one at `p`.
+    /// Info: (20261219 - Luphia) The element after the one at `p`.
     function next(bytes memory d, uint256 p) internal pure returns (uint256) {
         (, uint256 start, uint256 len) = read(d, p);
         return start + len;
     }
 
-    /// Content of the element at `p`, requiring tag `want`.
+    /// Info: (20261219 - Luphia) Content of the element at `p`, requiring tag `want`.
     function expect(bytes memory d, uint256 p, uint8 want) internal pure returns (uint256 start, uint256 len) {
         uint8 tag;
         (tag, start, len) = read(d, p);
         if (tag != want) revert BadDer();
     }
 
-    /// An INTEGER's value as up to 32 big-endian bytes (leading zero byte dropped).
+    /// Info: (20261219 - Luphia) An INTEGER's value as up to 32 big-endian bytes (leading zero byte dropped).
     function integer32(bytes memory d, uint256 p) internal pure returns (bytes32 v) {
         (uint256 s, uint256 n) = expect(d, p, 0x02);
         while (n > 0 && d[s] == 0) {
@@ -174,7 +174,7 @@ library Der {
         v = bytes32(Bytes.be(d, s, n));
     }
 
-    /// UTCTime or GeneralizedTime at `p`, in Unix seconds.
+    /// Info: (20261219 - Luphia) UTCTime or GeneralizedTime at `p`, in Unix seconds.
     function time(bytes memory d, uint256 p) internal pure returns (uint256) {
         (uint8 tag, uint256 s, uint256 n) = read(d, p);
         if (tag == 0x17 && n == 13) {
@@ -194,34 +194,35 @@ library Der {
         revert BadDer();
     }
 
-    /// An ECDSA-Sig-Value (SEQUENCE { r INTEGER, s INTEGER }) inside a BIT STRING at `p`.
+    /// Info: (20261219 - Luphia) An ECDSA-Sig-Value (SEQUENCE { r INTEGER, s INTEGER }) inside a BIT STRING at `p`.
     function ecdsaSig(bytes memory d, uint256 p) internal pure returns (bytes32 r, bytes32 s) {
         (uint256 bs,) = expect(d, p, 0x03);
-        if (d[bs] != 0) revert BadDer(); // no unused bits
+        if (d[bs] != 0) revert BadDer(); // Info: (20261219 - Luphia) no unused bits
         (uint256 seq,) = expect(d, bs + 1, 0x30);
         r = integer32(d, seq);
         s = integer32(d, next(d, seq));
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// An X.509 certificate with a P-256 key, signed with ECDSA-SHA256 (as all of Intel's
 /// attestation certificates are).
 library X509 {
     error BadCert();
 
     struct Cert {
-        uint256 tbsStart; // offset of the to-be-signed element (header included)
+        uint256 tbsStart; // Info: (20261219 - Luphia) offset of the to-be-signed element (header included)
         uint256 tbsLen;
         bytes32 serial;
-        bytes32 issuer; // keccak256 of the issuer Name element
-        bytes32 subject; // keccak256 of the subject Name element
+        bytes32 issuer; // Info: (20261219 - Luphia) keccak256 of the issuer Name element
+        bytes32 subject; // Info: (20261219 - Luphia) keccak256 of the subject Name element
         uint256 notBefore;
         uint256 notAfter;
         bytes32 keyX;
         bytes32 keyY;
         bytes32 sigR;
         bytes32 sigS;
-        uint256 extStart; // content of the extensions SEQUENCE (0 if none)
+        uint256 extStart; // Info: (20261219 - Luphia) content of the extensions SEQUENCE (0 if none)
         uint256 extLen;
     }
 
@@ -232,13 +233,13 @@ library X509 {
         c.tbsLen = tbs + tbsLen - cert;
         uint256 p = tbs;
         (uint8 tag,,) = Der.read(d, p);
-        if (tag == 0xa0) p = Der.next(d, p); // version
+        if (tag == 0xa0) p = Der.next(d, p); // Info: (20261219 - Luphia) version
         c.serial = Der.integer32(d, p);
-        p = Der.next(d, p); // serial
-        p = Der.next(d, p); // signature algorithm
+        p = Der.next(d, p); // Info: (20261219 - Luphia) serial
+        p = Der.next(d, p); // Info: (20261219 - Luphia) signature algorithm
         c.issuer = _element(d, p);
         p = Der.next(d, p);
-        (uint256 v,) = Der.expect(d, p, 0x30); // validity
+        (uint256 v,) = Der.expect(d, p, 0x30); // Info: (20261219 - Luphia) validity
         c.notBefore = Der.time(d, v);
         c.notAfter = Der.time(d, Der.next(d, v));
         p = Der.next(d, p);
@@ -268,12 +269,12 @@ library X509 {
         return Bytes.hash(d, p, s + n - p);
     }
 
-    /// Whether `c` (from `d`) is signed by the P-256 key (x, y).
+    /// Info: (20261219 - Luphia) Whether `c` (from `d`) is signed by the P-256 key (x, y).
     function signedBy(bytes memory d, Cert memory c, bytes32 x, bytes32 y) internal view returns (bool) {
         return P256.verify(Bytes.sha(d, c.tbsStart, c.tbsLen), c.sigR, c.sigS, x, y);
     }
 
-    /// The value (OCTET STRING content) of the extension whose OID content is `oid`, or (0, 0).
+    /// Info: (20261219 - Luphia) The value (OCTET STRING content) of the extension whose OID content is `oid`, or (0, 0).
     function extension(bytes memory d, Cert memory c, bytes memory oid) internal pure returns (uint256, uint256) {
         uint256 p = c.extStart;
         uint256 end = c.extStart + c.extLen;
@@ -283,7 +284,7 @@ library X509 {
             if (Bytes.eq(d, o, olen, oid)) {
                 uint256 q = o + olen;
                 (uint8 t,,) = Der.read(d, q);
-                if (t == 0x01) q = Der.next(d, q); // critical
+                if (t == 0x01) q = Der.next(d, q); // Info: (20261219 - Luphia) critical
                 return Der.expect(d, q, 0x04);
             }
             p = e + elen;
@@ -292,11 +293,11 @@ library X509 {
     }
 }
 
-/// The SGX extension of a PCK certificate (OID 1.2.840.113741.1.13.1).
+/// Info: (20261219 - Luphia) The SGX extension of a PCK certificate (OID 1.2.840.113741.1.13.1).
 library SgxExtension {
     error BadExtension();
 
-    /// DER content of OID 1.2.840.113741.1.13.1.
+    /// Info: (20261219 - Luphia) DER content of OID 1.2.840.113741.1.13.1.
     bytes internal constant OID = hex"2a864886f84d010d01";
 
     struct Pck {
@@ -317,7 +318,7 @@ library SgxExtension {
         while (p < seq + seqLen) {
             (uint256 e, uint256 elen) = Der.expect(d, p, 0x30);
             (uint256 o, uint256 olen) = Der.expect(d, e, 0x06);
-            // The component is the last arc under the SGX OID (its first 9 bytes).
+            // Info: (20261219 - Luphia) The component is the last arc under the SGX OID (its first 9 bytes).
             if (olen != 10 || !Bytes.eq(d, o, 9, OID)) {
                 p = e + elen;
                 continue;
@@ -372,7 +373,7 @@ library SgxExtension {
     }
 }
 
-/// A certificate revocation list signed with ECDSA-SHA256.
+/// Info: (20261219 - Luphia) A certificate revocation list signed with ECDSA-SHA256.
 library Crl {
     struct List {
         uint256 tbsStart;
@@ -393,8 +394,8 @@ library Crl {
         uint256 end = tbs + tbsLen;
         uint256 p = tbs;
         (uint8 tag,,) = Der.read(d, p);
-        if (tag == 0x02) p = Der.next(d, p); // version
-        p = Der.next(d, p); // signature algorithm
+        if (tag == 0x02) p = Der.next(d, p); // Info: (20261219 - Luphia) version
+        p = Der.next(d, p); // Info: (20261219 - Luphia) signature algorithm
         (, uint256 iss, uint256 il) = Der.read(d, p);
         l.issuer = Bytes.hash(d, p, iss + il - p);
         p = iss + il;
@@ -428,7 +429,7 @@ library Crl {
     }
 }
 
-/// Standard base64 (with padding, newlines skipped) as used by PEM.
+/// Info: (20261219 - Luphia) Standard base64 (with padding, newlines skipped) as used by PEM.
 library Base64 {
     error BadBase64();
 
@@ -462,14 +463,14 @@ library Base64 {
     }
 }
 
-/// PEM certificate chains (as carried in DCAP quotes).
+/// Info: (20261219 - Luphia) PEM certificate chains (as carried in DCAP quotes).
 library Pem {
     error BadPem();
 
     bytes internal constant BEGIN = "-----BEGIN CERTIFICATE-----";
     bytes internal constant END = "-----END CERTIFICATE-----";
 
-    /// The DER certificates of a PEM chain, in order.
+    /// Info: (20261219 - Luphia) The DER certificates of a PEM chain, in order.
     function certs(bytes memory pem) internal pure returns (bytes[] memory out) {
         uint256 n;
         for (uint256 p = 0; (p = _find(pem, BEGIN, p)) != type(uint256).max; p++) n++;
@@ -494,6 +495,7 @@ library Pem {
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// A small JSON reader for Intel's collateral documents: tokens in document order, each with its
 /// byte range; objects and arrays are followed by their members.
 library Json {
@@ -501,7 +503,7 @@ library Json {
 
     uint8 internal constant OBJECT = 1;
     uint8 internal constant ARRAY = 2;
-    uint8 internal constant STRING = 3; // range excludes the quotes
+    uint8 internal constant STRING = 3; // Info: (20261219 - Luphia) range excludes the quotes
     uint8 internal constant PRIMITIVE = 4;
 
     struct Token {
@@ -519,7 +521,7 @@ library Json {
         }
     }
 
-    // Upper bound on the number of tokens: one per value start character.
+    // Info: (20261219 - Luphia) Upper bound on the number of tokens: one per value start character.
     function _count(bytes memory j) private pure returns (uint256 n) {
         bool inStr;
         for (uint256 i = 0; i < j.length; i++) {
@@ -531,7 +533,7 @@ library Json {
                 inStr = true;
                 n++;
             } else if (c == "{" || c == "[") {
-                n += 2; // itself and a first primitive member
+                n += 2; // Info: (20261219 - Luphia) itself and a first primitive member
             } else if (c == ":" || c == ",") {
                 n++;
             }
@@ -594,20 +596,20 @@ library Json {
         return (p, n);
     }
 
-    /// The token after the subtree of token `i`.
+    /// Info: (20261219 - Luphia) The token after the subtree of token `i`.
     function skip(Token[] memory t, uint256 i) internal pure returns (uint256 k) {
         uint256 end = t[i].kind == STRING ? t[i].end + 1 : t[i].end;
         k = i + 1;
         while (k < t.length && t[k].start < end) k++;
     }
 
-    /// The value of member `key` of object token `obj`, or type(uint256).max.
+    /// Info: (20261219 - Luphia) The value of member `key` of object token `obj`, or type(uint256).max.
     function get(bytes memory j, Token[] memory t, uint256 obj, bytes memory key) internal pure returns (uint256) {
         if (t[obj].kind != OBJECT) revert BadJson();
         uint256 k = obj + 1;
         while (k < t.length && t[k].start < t[obj].end) {
             if (t[k].kind == STRING && Bytes.eq(j, t[k].start, t[k].end - t[k].start, key)) return k + 1;
-            k = skip(t, k + 1); // past the value
+            k = skip(t, k + 1); // Info: (20261219 - Luphia) past the value
         }
         return type(uint256).max;
     }
@@ -617,7 +619,7 @@ library Json {
         if (v == type(uint256).max) revert BadJson();
     }
 
-    /// Elements of array token `arr`.
+    /// Info: (20261219 - Luphia) Elements of array token `arr`.
     function items(Token[] memory t, uint256 arr) internal pure returns (uint256[] memory out) {
         if (t[arr].kind != ARRAY) revert BadJson();
         uint256 n;
@@ -636,7 +638,7 @@ library Json {
         }
     }
 
-    /// A hex string token's bytes.
+    /// Info: (20261219 - Luphia) A hex string token's bytes.
     function hexOf(bytes memory j, Token memory tok) internal pure returns (bytes memory out) {
         if (tok.kind != STRING || (tok.end - tok.start) % 2 != 0) revert BadJson();
         out = new bytes((tok.end - tok.start) / 2);

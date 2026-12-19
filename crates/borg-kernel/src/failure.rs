@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 失敗管線的重現與逐層替換（PLAN §9.7、§9.7.1 第 1、2 步）——工具這一層。
 //!
 //! 睡眠時，對上一次睡眠之後失敗結束的任務：找出結果是錯誤、而且呼叫了工具的步驟，在暫存目錄還原那一步
@@ -17,7 +18,7 @@ use borg_mind::ModelAction;
 use borg_types::Hash32;
 use std::path::{Path, PathBuf};
 
-/// 重跑時不裁決：需要裁決的動作不重跑。
+/// Info: (20261219 - Luphia) 重跑時不裁決：需要裁決的動作不重跑。
 struct NoJudge;
 
 impl Judge for NoJudge {
@@ -34,13 +35,13 @@ impl Judge for NoJudge {
     }
 }
 
-/// 一次重現的結果。
+/// Info: (20261219 - Luphia) 一次重現的結果。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Repro {
     pub task: String,
     pub step: u32,
     pub tool: String,
-    /// `environment`（重現不出來）、`tool`（上一版通過）、`other`（上一版也失敗或沒有上一版）。
+    /// Info: (20261219 - Luphia) `environment`（重現不出來）、`tool`（上一版通過）、`other`（上一版也失敗或沒有上一版）。
     pub layer: String,
 }
 
@@ -59,7 +60,7 @@ fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
 }
 
 impl Kernel {
-    /// 在 `dir` 還原任務 `id` 第 `n` 步之前的檢查點；沒有檢查點時 None。
+    /// Info: (20261219 - Luphia) 在 `dir` 還原任務 `id` 第 `n` 步之前的檢查點；沒有檢查點時 None。
     fn materialize(&self, id: &str, n: u32, dir: &Path) -> Result<Option<()>, KernelError> {
         let cp = self
             .log
@@ -89,6 +90,7 @@ impl Kernel {
         Ok(Some(()))
     }
 
+    /// Info: (20261219 - Luphia)
     /// 經管線在 `dir` 重跑一個指令；`genome` 換掉 `BORG_GENOME`（換工具版本用）。
     /// 回傳 Some(是否通過)；被禁止、需要裁決或無法執行時 None。
     #[allow(clippy::too_many_arguments)]
@@ -107,7 +109,7 @@ impl Kernel {
             .map(|(ok, _)| ok))
     }
 
-    /// 驗收清單的檢查指令（PLAN §6.1「驗收檢查」）：在任務工作目錄以 shell 執行，回傳（通過, 輸出）。
+    /// Info: (20261219 - Luphia) 驗收清單的檢查指令（PLAN §6.1「驗收檢查」）：在任務工作目錄以 shell 執行，回傳（通過, 輸出）。
     pub(crate) fn rerun_output(
         &mut self,
         now: u64,
@@ -185,7 +187,7 @@ impl Kernel {
         })
     }
 
-    /// 重現上一次睡眠之後失敗的任務中呼叫工具出錯的步驟，以換上一版的方式判斷是不是工具的錯。
+    /// Info: (20261219 - Luphia) 重現上一次睡眠之後失敗的任務中呼叫工具出錯的步驟，以換上一版的方式判斷是不是工具的錯。
     pub(crate) fn reproduce_failures(
         &mut self,
         now: u64,
@@ -243,7 +245,7 @@ impl Kernel {
                 let layer = if now_ok {
                     "environment"
                 } else {
-                    // 換上一版：暫存的基因組，tool/<名稱> 換成 .versions 裡較舊的版本
+                    // Info: (20261219 - Luphia) 換上一版：暫存的基因組，tool/<名稱> 換成 .versions 裡較舊的版本
                     let cur = tools.meta(&tool).map(|m| m.version).unwrap_or_default();
                     let vers = self.cfg.genome_dir.join("tool/.versions").join(&tool);
                     let mut olds: Vec<String> = std::fs::read_dir(&vers)
@@ -291,7 +293,7 @@ impl Kernel {
                     )?;
                 }
                 if layer == "tool" {
-                    // 上一版正確：退回上一版（修正閘門的紀錄）
+                    // Info: (20261219 - Luphia) 上一版正確：退回上一版（修正閘門的紀錄）
                     let before = tools.meta(&tool).map(|m| m.version).unwrap_or_default();
                     if let Ok(v) = tools.rollback(&tool) {
                         self.log.append(

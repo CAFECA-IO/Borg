@@ -4,7 +4,7 @@ pragma solidity 0.8.17;
 import {ERC20} from "solmate/src/tokens/ERC20.sol";
 import {SafeTransferLib} from "solmate/src/utils/SafeTransferLib.sol";
 
-/// @notice Wrapped nanite, WETH9-compatible (deposit, withdraw, receive).
+/// @notice Info: (20261219 - Luphia) Wrapped nanite, WETH9-compatible (deposit, withdraw, receive).
 contract WNANITE is ERC20("Wrapped nanite", "WNANITE", 18) {
     using SafeTransferLib for address;
 
@@ -27,7 +27,7 @@ contract WNANITE is ERC20("Wrapped nanite", "WNANITE", 18) {
     }
 }
 
-/// @notice Test token anyone can mint, for testnet pools only (no value).
+/// @notice Info: (20261219 - Luphia) Test token anyone can mint, for testnet pools only (no value).
 contract TestToken is ERC20 {
     constructor(string memory name_, string memory symbol_, uint8 decimals_) ERC20(name_, symbol_, decimals_) {}
 

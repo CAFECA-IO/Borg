@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 評估工具組（CHAIN-C0 §9；PLAN M0「模型選定」）：同一組任務在不同的 Locutus 端點或 GGUF 模型上各跑一次，
 //! 比較成功率、步數、行動格式錯誤率、繁體中文純度、延遲與 token。
 //!
@@ -36,7 +37,7 @@ pub struct SetupFile {
     pub path: String,
     #[serde(default)]
     pub content: String,
-    /// 二進位檔（例如 `look` 題的截圖）：base64；有值時取代 `content`。
+    /// Info: (20261219 - Luphia) 二進位檔（例如 `look` 題的截圖）：base64；有值時取代 `content`。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content_base64: Option<String>,
 }
@@ -55,7 +56,7 @@ impl SetupFile {
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Check {
-    /// `sh -c` 在任務工作目錄執行，結束碼 0 = 通過。
+    /// Info: (20261219 - Luphia) `sh -c` 在任務工作目錄執行，結束碼 0 = 通過。
     pub run: String,
 }
 
@@ -68,7 +69,7 @@ pub struct Task {
     #[serde(default)]
     pub setup: Vec<SetupFile>,
     pub check: Check,
-    /// 分類（報表分組用），例如 `shell`、`file`、`zh`。
+    /// Info: (20261219 - Luphia) 分類（報表分組用），例如 `shell`、`file`、`zh`。
     #[serde(default)]
     pub tags: Vec<String>,
 }
@@ -77,7 +78,7 @@ fn d_steps() -> u32 {
     12
 }
 
-/// 讀取目錄下所有 `*.toml` 任務（依檔名排序）。
+/// Info: (20261219 - Luphia) 讀取目錄下所有 `*.toml` 任務（依檔名排序）。
 pub fn load_tasks(dir: &Path) -> Result<Vec<Task>, String> {
     let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
         .map_err(|e| format!("{}: {e}", dir.display()))?
@@ -93,22 +94,23 @@ pub fn load_tasks(dir: &Path) -> Result<Vec<Task>, String> {
     Ok(out)
 }
 
-// ---------------------------------------------------------------- 繁體中文純度
+// Info: (20261219 - Luphia) ---------------------------------------------------------------- 繁體中文純度
 
-/// 文字中的 CJK 字數與簡體專用字數。
+/// Info: (20261219 - Luphia) 文字中的 CJK 字數與簡體專用字數。
 pub fn cjk_counts(text: &str) -> (usize, usize) {
     borg_memory::tw::cjk_counts(text)
 }
 
-// ---------------------------------------------------------------- 錄下每次回覆的 Locutus
+// Info: (20261219 - Luphia) ---------------------------------------------------------------- 錄下每次回覆的 Locutus
 
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct Recorded {
     pub replies: Vec<(String, u128)>,
-    /// 每個回覆對應的請求（OpenAI 格式的 messages），供匯出蒸餾資料。
+    /// Info: (20261219 - Luphia) 每個回覆對應的請求（OpenAI 格式的 messages），供匯出蒸餾資料。
     pub requests: Vec<serde_json::Value>,
 }
 
+/// Info: (20261219 - Luphia)
 /// 包住受測的 Locutus：錄下每個行動回覆（文字、毫秒）；裁決請求（`judge:` 模型）與 Kernel 另外問的
 /// 進度評估、完成審查、認知循環的階段（固定開頭的第一段是 `assess`、`review`、`stage-…`）不是行動，不計。
 pub struct Recorder {
@@ -151,9 +153,9 @@ impl Locutus for Recorder {
     }
 }
 
-// ---------------------------------------------------------------- 執行
+// Info: (20261219 - Luphia) ---------------------------------------------------------------- 執行
 
-/// 一個任務、一個受測對象的結果。
+/// Info: (20261219 - Luphia) 一個任務、一個受測對象的結果。
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct RunResult {
     pub task: String,
@@ -170,70 +172,70 @@ pub struct RunResult {
     pub tokens_out: u64,
     pub wall_ms: u128,
     pub check_output: String,
-    /// 其中裁決者與審查者（受測對象以外的 Locutus）的用量。
+    /// Info: (20261219 - Luphia) 其中裁決者與審查者（受測對象以外的 Locutus）的用量。
     #[serde(default)]
     pub judge_tokens_in: u64,
     #[serde(default)]
     pub judge_tokens_out: u64,
-    /// 宣告完成後被獨立審查退回的次數（有 `--judge` 時）。
+    /// Info: (20261219 - Luphia) 宣告完成後被獨立審查退回的次數（有 `--judge` 時）。
     #[serde(default)]
     pub review_rejections: usize,
-    /// 最後一步的結果（例如獨立審查退回的理由）。
+    /// Info: (20261219 - Luphia) 最後一步的結果（例如獨立審查退回的理由）。
     #[serde(default)]
     pub last_observation: String,
-    /// 這次執行的每一步：請求的 messages 與模型的回覆（不寫進 runs.json）。
+    /// Info: (20261219 - Luphia) 這次執行的每一步：請求的 messages 與模型的回覆（不寫進 runs.json）。
     #[serde(skip)]
     pub trace: Vec<(serde_json::Value, String)>,
-    /// 執行前問到的成功機率（`--feasibility`）。
+    /// Info: (20261219 - Luphia) 執行前問到的成功機率（`--feasibility`）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub feasibility: Option<f64>,
 }
 
-/// 產生受測 Locutus 的工廠（每個任務一個新的實例）。
+/// Info: (20261219 - Luphia) 產生受測 Locutus 的工廠（每個任務一個新的實例）。
 pub type Factory = Box<dyn Fn() -> Result<Box<dyn Locutus>, String>>;
 
-/// 完成前逐項核對（Kernel 預設開啟）；`--no-checklist` 關閉，用來比較開與關的差別。
+/// Info: (20261219 - Luphia) 完成前逐項核對（Kernel 預設開啟）；`--no-checklist` 關閉，用來比較開與關的差別。
 pub static CHECKLIST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
-/// 認知循環的 8 個階段（Kernel 預設開啟）；`--no-stages` 關閉，用來比較成本與通過率。
+/// Info: (20261219 - Luphia) 認知循環的 8 個階段（Kernel 預設開啟）；`--no-stages` 關閉，用來比較成本與通過率。
 pub static STAGES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
-/// 8 階段的變體（`--stages full|goal|noaccept|long`）與題目步數上限的覆寫（`--max-steps N`，0 = 照題目）。
+/// Info: (20261219 - Luphia) 8 階段的變體（`--stages full|goal|noaccept|long`）與題目步數上限的覆寫（`--max-steps N`，0 = 照題目）。
 pub static STAGE_VARIANT: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 pub static MAX_STEPS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
-/// 驗收檢查（Kernel 預設開啟，主人決定 2026-11-25）；`--no-acceptance-checks` 關閉，用來比較開與關。
+/// Info: (20261219 - Luphia) 驗收檢查（Kernel 預設開啟，主人決定 2026-11-25）；`--no-acceptance-checks` 關閉，用來比較開與關。
 pub static ACCEPTANCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
-/// 放入種子基因組（預設開啟）；`--no-seed` 關閉，用來比較知識頁的效果。
+/// Info: (20261219 - Luphia) 放入種子基因組（預設開啟）；`--no-seed` 關閉，用來比較知識頁的效果。
 pub static SEED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
 pub struct Subject {
     pub name: String,
     pub make: Factory,
-    /// 每次推論的逾時（弱 CPU 上的 GGUF 模型需要放寬）；`None` 用 Locutus 池的預設值。
+    /// Info: (20261219 - Luphia) 每次推論的逾時（弱 CPU 上的 GGUF 模型需要放寬）；`None` 用 Locutus 池的預設值。
     pub timeout: Option<Duration>,
-    /// 只做裁決的 Locutus（例如以較強的模型裁決受測模型需要裁決的動作）；`None` 時需要裁決的動作會延後。
+    /// Info: (20261219 - Luphia) 只做裁決的 Locutus（例如以較強的模型裁決受測模型需要裁決的動作）；`None` 時需要裁決的動作會延後。
     pub judge: Option<std::rc::Rc<Factory>>,
-    /// 只做 `look` 的視覺 Locutus（`--vision`，可以多個：第一個先問，「無法判斷」時改問下一個）。
+    /// Info: (20261219 - Luphia) 只做 `look` 的視覺 Locutus（`--vision`，可以多個：第一個先問，「無法判斷」時改問下一個）。
     pub vision: Vec<std::rc::Rc<Factory>>,
 }
 
-/// 執行世界：預設直接在工作目錄執行；`droned` 的沙箱由呼叫端提供。
+/// Info: (20261219 - Luphia) 執行世界：預設直接在工作目錄執行；`droned` 的沙箱由呼叫端提供。
 pub type ExecFactory = Box<dyn Fn() -> Box<dyn Executor>>;
 
 pub fn local_exec() -> ExecFactory {
     Box::new(|| Box::new(LocalExecutor))
 }
 
-/// 開好的評估環境：真正的 Kernel（種子基因組、模擬鏈、開發用平台指令）與受測對象的回覆紀錄。
+/// Info: (20261219 - Luphia) 開好的評估環境：真正的 Kernel（種子基因組、模擬鏈、開發用平台指令）與受測對象的回覆紀錄。
 pub struct Opened {
     pub kernel: Kernel,
     pub cfg: KernelConfig,
     pub log: Arc<Mutex<Recorded>>,
 }
 
-/// 在 `root` 建立乾淨的 drone 環境，以受測對象開一個 Kernel（`run_one` 與陪審評估共用）。
+/// Info: (20261219 - Luphia) 在 `root` 建立乾淨的 drone 環境，以受測對象開一個 Kernel（`run_one` 與陪審評估共用）。
 pub fn open_kernel(
     subject: &Subject,
     root: &Path,
@@ -261,7 +263,7 @@ pub fn open_kernel(
     for v in &subject.vision {
         pool.add_look(v()?);
     }
-    // 只有一個受測對象：一次逾時之後不冷卻，下一步照常再試（droned 則會等下一次心跳）
+    // Info: (20261219 - Luphia) 只有一個受測對象：一次逾時之後不冷卻，下一步照常再試（droned 則會等下一次心跳）
     pool.cooldown = Duration::ZERO;
     if let Some(t) = subject.timeout {
         pool.attempt_timeout = t;
@@ -269,7 +271,7 @@ pub fn open_kernel(
     }
     let mut kc = KernelConfig::new("drone-eval", root);
     kc.default_max_steps = max_steps;
-    // 與 droned init 相同的種子基因組（準則、失敗處理劇本、臺灣在地知識…）；--no-seed 時不放
+    // Info: (20261219 - Luphia) 與 droned init 相同的種子基因組（準則、失敗處理劇本、臺灣在地知識…）；--no-seed 時不放
     if SEED.load(std::sync::atomic::Ordering::Relaxed) {
         for (rel, text) in borg_bin::SEED {
             let p = kc.genome_dir.join(rel);
@@ -306,6 +308,7 @@ pub fn now() -> u64 {
         .unwrap_or(0)
 }
 
+/// Info: (20261219 - Luphia)
 /// 委託的可行性判斷（`--feasibility`）：把任務當成一件委託，以 Kernel 承接時的同一個問法問受測對象成功機率。
 /// 回覆看不懂時 `None`。
 pub fn ask_feasibility(task: &Task, subject: &Subject, genome: &Path) -> Option<f64> {
@@ -315,7 +318,7 @@ pub fn ask_feasibility(task: &Task, subject: &Subject, genome: &Path) -> Option<
             deliver: vec!["（見說明）".into()],
             checks: vec![task.check.run.clone()],
         },
-        // 題目放進工作目錄的檔案就是委託方提供的檔案（只看請求的話，模型以為檔案不存在）
+        // Info: (20261219 - Luphia) 題目放進工作目錄的檔案就是委託方提供的檔案（只看請求的話，模型以為檔案不存在）
         body: if task.setup.is_empty() {
             task.request.clone()
         } else {
@@ -351,10 +354,10 @@ pub fn ask_feasibility(task: &Task, subject: &Subject, genome: &Path) -> Option<
     borg_mind::commission::parse_feasibility(&r.text).map(|f| f.p)
 }
 
-/// 問可行性（`--feasibility`）；預設關閉。
+/// Info: (20261219 - Luphia) 問可行性（`--feasibility`）；預設關閉。
 pub static FEASIBILITY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// 在 `scratch` 下為一個任務建立乾淨環境並執行。
+/// Info: (20261219 - Luphia) 在 `scratch` 下為一個任務建立乾淨環境並執行。
 pub fn run_one(
     task: &Task,
     subject: &Subject,
@@ -406,7 +409,7 @@ pub fn run_one(
         Err(e) => format!("error: {e}"),
     };
     let st = k.task(&id).map_err(|e| e.to_string())?;
-    // 用量：全部推論（含裁決與審查）；另外分出受測對象以外的 Locutus（裁決者），成本要分別計價
+    // Info: (20261219 - Luphia) 用量：全部推論（含裁決與審查）；另外分出受測對象以外的 Locutus（裁決者），成本要分別計價
     let (mut tokens_in, mut tokens_out, mut judge_in, mut judge_out) = (0, 0, 0, 0);
     for e in k.log().events() {
         if e.task.as_deref() == Some(id.as_str()) {
@@ -494,7 +497,7 @@ pub(crate) fn sanitize(s: &str) -> String {
         .collect()
 }
 
-/// 每個受測對象的彙總。
+/// Info: (20261219 - Luphia) 每個受測對象的彙總。
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct Summary {
     pub subject: String,
@@ -503,15 +506,15 @@ pub struct Summary {
     pub success_rate: f64,
     pub avg_steps: f64,
     pub format_error_rate: f64,
-    /// 1 − 簡體專用字 ÷ CJK 字數；沒有中文時為 1。
+    /// Info: (20261219 - Luphia) 1 − 簡體專用字 ÷ CJK 字數；沒有中文時為 1。
     pub zh_tw_purity: f64,
     pub median_reply_ms: u128,
     pub tokens_in: u64,
     pub tokens_out: u64,
-    /// 獨立審查退回的總次數，以及其中最後通過檢查的執行數。
+    /// Info: (20261219 - Luphia) 獨立審查退回的總次數，以及其中最後通過檢查的執行數。
     pub review_rejections: usize,
     pub rescued_by_review: usize,
-    /// 可行性判斷（`--feasibility`）：問到的次數、平均機率、Brier 分數（越低越好；永遠猜 0.5 是 0.25）。
+    /// Info: (20261219 - Luphia) 可行性判斷（`--feasibility`）：問到的次數、平均機率、Brier 分數（越低越好；永遠猜 0.5 是 0.25）。
     #[serde(default)]
     pub feasibility_n: usize,
     #[serde(default)]
@@ -520,7 +523,7 @@ pub struct Summary {
     pub brier: f64,
 }
 
-/// 可行性的校準：(問到的次數, 平均機率, Brier 分數)。
+/// Info: (20261219 - Luphia) 可行性的校準：(問到的次數, 平均機率, Brier 分數)。
 pub fn calibration(runs: &[&RunResult]) -> (usize, f64, f64) {
     let ps: Vec<(f64, f64)> = runs
         .iter()
@@ -537,7 +540,7 @@ pub fn calibration(runs: &[&RunResult]) -> (usize, f64, f64) {
     )
 }
 
-/// 分箱的校準表：機率區間、次數、平均機率、實際通過率。
+/// Info: (20261219 - Luphia) 分箱的校準表：機率區間、次數、平均機率、實際通過率。
 pub fn calibration_bins(runs: &[&RunResult]) -> Vec<(String, usize, f64, f64)> {
     let edges = [0.0, 0.2, 0.4, 0.6, 0.8, 1.0001];
     let mut out = Vec::new();
@@ -604,7 +607,7 @@ pub fn summarize(subject: &str, runs: &[RunResult]) -> Summary {
     }
 }
 
-/// 先以一個很短的請求確認受測對象可用（例如 Ollama 沒有這個模型時回 404），避免整組任務都白跑。
+/// Info: (20261219 - Luphia) 先以一個很短的請求確認受測對象可用（例如 Ollama 沒有這個模型時回 404），避免整組任務都白跑。
 pub fn preflight(subject: &Subject) -> Result<(), String> {
     let mut l = (subject.make)()?;
     let req = LlmRequest {
@@ -620,7 +623,7 @@ pub fn preflight(subject: &Subject) -> Result<(), String> {
             )],
         )
         .map_err(|e| e.to_string())?,
-        // 與 Kernel 相同：思考模型在太小的額度內只會產生思考、沒有答案
+        // Info: (20261219 - Luphia) 與 Kernel 相同：思考模型在太小的額度內只會產生思考、沒有答案
         max_tokens: 1024,
         schema: None,
         idem_key: borg_types::sha256(b"borg-eval-preflight"),
@@ -632,6 +635,7 @@ pub fn preflight(subject: &Subject) -> Result<(), String> {
         .map_err(|e| format!("{}: {e}", subject.name))
 }
 
+/// Info: (20261219 - Luphia)
 /// 目前是第幾次重複（`run_suite` 設定）。經 Locutus 節點評估時，每次重複用不同的 drone 金鑰：
 /// 節點以「送出者＋冪等鍵」在 24 小時內回傳同一個回覆，同一把金鑰的重複執行不是獨立樣本。
 static REPEAT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
@@ -640,7 +644,7 @@ pub fn current_repeat() -> u32 {
     REPEAT.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// 跑完整組：每個受測對象 × 每個任務 × `repeat` 次。
+/// Info: (20261219 - Luphia) 跑完整組：每個受測對象 × 每個任務 × `repeat` 次。
 pub fn run_suite(
     tasks: &[Task],
     subjects: &[Subject],
@@ -667,6 +671,7 @@ pub fn run_suite(
     Ok((runs, sums))
 }
 
+/// Info: (20261219 - Luphia)
 /// 蒸餾資料（JSONL）：通過的執行中，每一步一行
 /// `{"subject","task","step","messages":[system, user, assistant]}`。回覆無法解析為行動格式的步驟不收。
 pub fn export_traces(runs: &[RunResult], out: &mut impl std::io::Write) -> std::io::Result<usize> {
@@ -688,7 +693,7 @@ pub fn export_traces(runs: &[RunResult], out: &mut impl std::io::Write) -> std::
     Ok(n)
 }
 
-/// 失敗執行的逐字紀錄：最後一步的請求（使用者訊息含整個任務經過）、模型最後的回覆與檢查輸出。
+/// Info: (20261219 - Luphia) 失敗執行的逐字紀錄：最後一步的請求（使用者訊息含整個任務經過）、模型最後的回覆與檢查輸出。
 pub fn failed_transcripts(runs: &[RunResult]) -> String {
     let mut m = String::from("# 失敗的執行\n");
     for r in runs.iter().filter(|r| !r.passed) {
@@ -722,7 +727,7 @@ pub fn failed_transcripts(runs: &[RunResult]) -> String {
     m
 }
 
-/// Markdown 報表。
+/// Info: (20261219 - Luphia) Markdown 報表。
 pub fn report_markdown(tasks: &[Task], runs: &[RunResult], sums: &[Summary]) -> String {
     let mut m = String::from("# Borg 評估報告\n\n");
     m.push_str("| 受測對象 | 通過 | 成功率 | 平均步數 | 格式錯誤率 | 繁中純度 | 回覆中位數 (ms) | 輸入 token | 輸出 token | 審查退回（之後通過） |\n|---|---|---|---|---|---|---|---|---|---|\n");
@@ -816,7 +821,7 @@ mod tests {
         assert_eq!(cjk_counts("這個問題請說明"), (7, 0));
         assert_eq!(cjk_counts("这个问题请说明"), (7, 6));
         assert_eq!(cjk_counts("hello"), (0, 0));
-        // 繁簡通用的字不算
+        // Info: (20261219 - Luphia) 繁簡通用的字不算
         assert_eq!(cjk_counts("皇后在公里外").1, 0);
     }
 

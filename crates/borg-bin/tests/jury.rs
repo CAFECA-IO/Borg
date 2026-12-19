@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! M6 第 2 段「陪審」的驗收（PLAN §9.6.4、§13 M6；`docs/decisions/2026-12-06-jury-duty.md`）：加速的開發鏈，
 //! 一期 8 秒、成熟期 1 期、再生費 1 nanite（只為了讓 drone 很快付滿 6 期、成為 good standing）。
 //!
@@ -37,7 +38,7 @@ impl Drop for Kill {
 
 const EPOCH_SLOTS: u64 = 8;
 
-/// 依標準檢查判斷的假模型：有任何「不通過」就 reject，否則 accept。
+/// Info: (20261219 - Luphia) 依標準檢查判斷的假模型：有任何「不通過」就 reject，否則 accept。
 struct Juror;
 
 impl Locutus for Juror {
@@ -107,7 +108,7 @@ fn view_bool(c: &RpcChain, sig: &str, a: &[u8; 20]) -> bool {
     out.get(31) == Some(&1)
 }
 
-/// 送出一個入門格式的單元（沒有 Collective 模型時以一般認領計分）。回傳單元編號。
+/// Info: (20261219 - Luphia) 送出一個入門格式的單元（沒有 Collective 模型時以一般認領計分）。回傳單元編號。
 fn submit_unit(
     root: &Path,
     url: &str,
@@ -140,7 +141,7 @@ struct Drone {
 }
 
 impl Drone {
-    /// 一輪值勤：同步、心跳（收案件）、跑完陪審任務、再同步（送出 attest）。
+    /// Info: (20261219 - Luphia) 一輪值勤：同步、心跳（收案件）、跑完陪審任務、再同步（送出 attest）。
     fn duty(&mut self, url: &str, now: u64) {
         for l in jury::sync(&self.root, url, &self.key).unwrap() {
             eprintln!("{}: {l}", &self.key[..4]);
@@ -258,7 +259,7 @@ fn jury_duty_on_an_accelerated_devnet() {
     };
     let chain_id = platform.chain_id();
 
-    // 信標委員會（1 人，由測試代簽）
+    // Info: (20261219 - Luphia) 信標委員會（1 人，由測試代簽）
     let deal: serde_json::Value = serde_json::from_slice(
         &Command::new(&bin)
             .args([
@@ -311,7 +312,7 @@ fn jury_duty_on_an_accelerated_devnet() {
         );
     };
 
-    // 四位陪審候選，主人各不相同（同一位主人互相迴避）
+    // Info: (20261219 - Luphia) 四位陪審候選，主人各不相同（同一位主人互相迴避）
     let mut drones: Vec<Drone> = (0..4)
         .map(|i| {
             let key = format!("{:02x}", 0xb1 + i).repeat(32);
@@ -345,7 +346,7 @@ fn jury_duty_on_an_accelerated_devnet() {
         })
         .collect();
 
-    // 付滿 6 期再生費 → good standing（連續 3 期沒有得分就不是，所以每期各交一個單元）；每期出信標
+    // Info: (20261219 - Luphia) 付滿 6 期再生費 → good standing（連續 3 期沒有得分就不是，所以每期各交一個單元）；每期出信標
     let t0 = Instant::now();
     let mut contributed = 0;
     loop {
@@ -389,7 +390,7 @@ fn jury_duty_on_an_accelerated_devnet() {
         std::thread::sleep(Duration::from_secs(2));
     }
 
-    // 貢獻者（成熟期中，不在候選池）：一個好單元、一個可以直接計算的垃圾單元
+    // Info: (20261219 - Luphia) 貢獻者（成熟期中，不在候選池）：一個好單元、一個可以直接計算的垃圾單元
     let ckey = "c7".repeat(32);
     bootstrap_devnet(&url, &ckey, "0x00000000000000000000000000000000000c0c0c").unwrap();
     let croot = dir.join("contributor");
@@ -411,7 +412,7 @@ fn jury_duty_on_an_accelerated_devnet() {
     );
     let contributor = connect(&url, &ckey).address_hex();
 
-    // 一位候選與貢獻者有進行中的往來：被抽中時迴避
+    // Info: (20261219 - Luphia) 一位候選與貢獻者有進行中的往來：被抽中時迴避
     let busy = 0usize;
     drones[busy]
         .kernel
@@ -424,7 +425,7 @@ fn jury_duty_on_an_accelerated_devnet() {
         )
         .unwrap();
 
-    // 平台以已知答案開兩個檢查題（抽樣審核）
+    // Info: (20261219 - Luphia) 平台以已知答案開兩個檢查題（抽樣審核）
     let salt = [9u8; 32];
     let answer = |o: u8| {
         let mut b = vec![o];
@@ -466,7 +467,7 @@ fn jury_duty_on_an_accelerated_devnet() {
         .map(|d| d.chain.life_of(&d.chain.address()).unwrap().balance)
         .collect();
 
-    // 值勤：直到兩個案件都有 3 票
+    // Info: (20261219 - Luphia) 值勤：直到兩個案件都有 3 票
     let mut now = 100;
     let t0 = Instant::now();
     loop {
@@ -502,7 +503,7 @@ fn jury_duty_on_an_accelerated_devnet() {
             .any(|(_, a, _)| a == "recused"));
         assert!(drones[busy].root.join("state/jury/recuse/sent").exists());
     }
-    // 結論公開在陪審自己的資料集倉庫
+    // Info: (20261219 - Luphia) 結論公開在陪審自己的資料集倉庫
     let voter = drones
         .iter()
         .find(|d| {
@@ -519,7 +520,7 @@ fn jury_duty_on_an_accelerated_devnet() {
     .unwrap();
     assert!(published.contains("verdict = \"accept\""), "{published}");
 
-    // 下一次同步決定案件；平台揭露答案後結案
+    // Info: (20261219 - Luphia) 下一次同步決定案件；平台揭露答案後結案
     for d in drones.iter_mut() {
         d.duty(&url, now + 10);
     }
@@ -567,7 +568,7 @@ fn jury_duty_on_an_accelerated_devnet() {
             (sat.len(), sat.len()),
             "drone {i}"
         );
-        // 押金退回：餘額只少了手續費與再生費
+        // Info: (20261219 - Luphia) 押金退回：餘額只少了手續費與再生費
         let after = d.chain.life_of(&d.chain.address()).unwrap().balance;
         assert!(
             after + 20 * NANITE > before[i],

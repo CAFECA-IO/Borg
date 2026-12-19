@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! libp2p 傳輸：`/borg/rpc/1.0`（PLAN §11）。
 //!
 //! - 節點金鑰就是帳戶金鑰（secp256k1），節點 ID 由它導出。Noise 在連線建立時就驗證了對方的節點 ID，
@@ -22,7 +23,7 @@ pub use libp2p::{Multiaddr as Addr, PeerId as NodeId};
 
 pub const PROTOCOL: &str = "/borg/rpc/1.0";
 
-/// 請求。參數以 JSON 文字傳送：`serde_json::Value` 經 CBOR 往返並不精確（例如 null 會變成空陣列）。
+/// Info: (20261219 - Luphia) 請求。參數以 JSON 文字傳送：`serde_json::Value` 經 CBOR 往返並不精確（例如 null 會變成空陣列）。
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct P2pRequest {
     pub method: String,
@@ -39,7 +40,7 @@ pub struct P2pResponse {
 
 type Behaviour = request_response::cbor::Behaviour<P2pRequest, P2pResponse>;
 
-/// 帳戶金鑰 → libp2p 金鑰。
+/// Info: (20261219 - Luphia) 帳戶金鑰 → libp2p 金鑰。
 pub fn keypair(key: &Key) -> Result<identity::Keypair, String> {
     let sk = identity::secp256k1::SecretKey::try_from_bytes(key.secret_bytes())
         .map_err(|e| e.to_string())?;
@@ -52,10 +53,10 @@ pub fn peer_id(key: &Key) -> Result<PeerId, String> {
     Ok(keypair(key)?.public().to_peer_id())
 }
 
-/// 節點 ID → 帳戶地址（只接受 secp256k1 金鑰的節點）。
+/// Info: (20261219 - Luphia) 節點 ID → 帳戶地址（只接受 secp256k1 金鑰的節點）。
 pub fn address_of_peer(peer: &PeerId) -> Option<String> {
     let bytes = peer.to_bytes();
-    // identity multihash：0x00、長度、protobuf 編碼的公鑰
+    // Info: (20261219 - Luphia) identity multihash：0x00、長度、protobuf 編碼的公鑰
     if bytes.len() < 2 || bytes[0] != 0x00 {
         return None;
     }
@@ -91,14 +92,14 @@ fn runtime() -> Result<tokio::runtime::Runtime, String> {
         .map_err(|e| e.to_string())
 }
 
-/// 執行中的 libp2p 服務。
+/// Info: (20261219 - Luphia) 執行中的 libp2p 服務。
 pub struct P2pServer {
     pub peer_id: PeerId,
-    /// 實際監聽的位址（含 `/p2p/<節點 ID>`）。
+    /// Info: (20261219 - Luphia) 實際監聽的位址（含 `/p2p/<節點 ID>`）。
     pub addrs: Vec<Multiaddr>,
 }
 
-/// 啟動 libp2p 服務（背景執行緒）。等到每個監聽位址都就緒才回傳。
+/// Info: (20261219 - Luphia) 啟動 libp2p 服務（背景執行緒）。等到每個監聽位址都就緒才回傳。
 pub fn serve(server: Arc<Server>, key: &Key, listen: &[Multiaddr]) -> Result<P2pServer, String> {
     let peer_id = peer_id(key)?;
     let kp = Key::from_bytes(&key.secret_bytes()).map_err(|e| e.to_string())?;
@@ -151,7 +152,7 @@ pub fn serve(server: Arc<Server>, key: &Key, listen: &[Multiaddr]) -> Result<P2p
                             }) => {
                                 let server = server.clone();
                                 let tx = done_tx.clone();
-                                // 方法可能長輪詢（borg_events wait），放到阻塞執行緒
+                                // Info: (20261219 - Luphia) 方法可能長輪詢（borg_events wait），放到阻塞執行緒
                                 tokio::task::spawn_blocking(move || {
                                     let r = match address_of_peer(&peer) {
                                         None => Err(err(ERR_AUTH, "peer is not identified by a secp256k1 key")),
@@ -183,7 +184,7 @@ pub fn serve(server: Arc<Server>, key: &Key, listen: &[Multiaddr]) -> Result<P2p
     Ok(P2pServer { peer_id, addrs })
 }
 
-/// 以節點 ID 直連呼叫（`addr` 必須含 `/p2p/<節點 ID>`）。
+/// Info: (20261219 - Luphia) 以節點 ID 直連呼叫（`addr` 必須含 `/p2p/<節點 ID>`）。
 pub fn call(
     key: &Key,
     addr: &Multiaddr,
@@ -247,7 +248,7 @@ mod tests {
         let k = Key::generate().unwrap();
         let id = peer_id(&k).unwrap();
         assert_eq!(address_of_peer(&id).as_deref(), Some(k.address().as_str()));
-        // 非 secp256k1 的節點不被接受
+        // Info: (20261219 - Luphia) 非 secp256k1 的節點不被接受
         let ed = identity::Keypair::generate_ed25519();
         assert_eq!(address_of_peer(&ed.public().to_peer_id()), None);
     }

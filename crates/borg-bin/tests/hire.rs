@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! M6 第 4 段「雇用」的驗收（PLAN §7.6「指定與雇用」、§13 M6；`docs/decisions/2026-12-06-hire.md`）：加速的開發鏈，
 //! 一期 8 秒、成熟期 1 期、再生費 1 nanite、陪審期限 60 塊。
 //!
@@ -38,7 +39,7 @@ impl Drop for Kill {
 
 const EPOCH_SLOTS: u64 = 8;
 
-/// 依提示內容回覆的假模型；營運者是登記的付費 Locutus，價格每百萬 token 1 nanite。
+/// Info: (20261219 - Luphia) 依提示內容回覆的假模型；營運者是登記的付費 Locutus，價格每百萬 token 1 nanite。
 struct Fake(String);
 
 impl Locutus for Fake {
@@ -143,7 +144,7 @@ struct Drone {
 }
 
 impl Drone {
-    /// 一輪：雇用與陪審同步、心跳、跑完所有任務。
+    /// Info: (20261219 - Luphia) 一輪：雇用與陪審同步、心跳、跑完所有任務。
     fn round(&mut self, url: &str, ops: &[(String, [u8; 20])], now: u64) {
         for _ in 0..2 {
             for l in hire::sync(&self.root, url, &self.key, ops, &self.hire)
@@ -313,7 +314,7 @@ fn hiring_on_an_accelerated_devnet() {
         );
     };
 
-    // 付費的 Locutus（雇用通道開給它）
+    // Info: (20261219 - Luphia) 付費的 Locutus（雇用通道開給它）
     let op_key = "07".repeat(32);
     let op = connect(&url, &op_key);
     {
@@ -355,7 +356,7 @@ fn hiring_on_an_accelerated_devnet() {
     let op_hex = op.address_hex();
     let ops = vec![("fake-lm".to_owned(), op.address())];
 
-    // 受雇的 drone（無主）、雇主、三位陪審候選
+    // Info: (20261219 - Luphia) 受雇的 drone（無主）、雇主、三位陪審候選
     let names = ["worker", "boss", "juror-1", "juror-2", "juror-3"];
     let mut drones: Vec<Drone> = names
         .iter()
@@ -378,7 +379,7 @@ fn hiring_on_an_accelerated_devnet() {
             cfg.checklist_before_done = false;
             cfg.assess_progress = false;
             let mut pool = Pool::new(Box::new(ApproxTokenizer));
-            // 自己的通道（本機記帳；只看它沒有被雇主的任務動到）
+            // Info: (20261219 - Luphia) 自己的通道（本機記帳；只看它沒有被雇主的任務動到）
             pool.add(
                 Box::new(Fake(op_hex.clone())),
                 Some(Channel::open("own", 1_000 * NANITE)),
@@ -412,7 +413,7 @@ fn hiring_on_an_accelerated_devnet() {
         0
     );
 
-    // 付滿 6 期再生費成為 good standing
+    // Info: (20261219 - Luphia) 付滿 6 期再生費成為 good standing
     let t0 = Instant::now();
     let mut contributed = 0;
     loop {
@@ -441,7 +442,7 @@ fn hiring_on_an_accelerated_devnet() {
         std::thread::sleep(Duration::from_secs(2));
     }
 
-    // ── 1. 邀約與接受 ──────────────────────────────────────────
+    // Info: (20261219 - Luphia) ── 1. 邀約與接受 ──────────────────────────────────────────
     {
         let mut p = connect(&url, DEV_PLATFORM_KEY);
         let r = borg_chain::Chain::submit(
@@ -501,7 +502,7 @@ fn hiring_on_an_accelerated_devnet() {
         .unwrap();
     assert!(ch != 0);
 
-    // ── 2. 雇主交辦：推論費從雇用通道付 ────────────────────────────
+    // Info: (20261219 - Luphia) ── 2. 雇主交辦：推論費從雇用通道付 ────────────────────────────
     let before = drones[0].hire.lock().unwrap()["fake-lm"].remaining();
     let task = drones[0]
         .kernel
@@ -525,7 +526,7 @@ fn hiring_on_an_accelerated_devnet() {
     );
     let e_task = platform.life_of(&platform.address()).unwrap().epoch;
 
-    // ── 3. 每日工作報告、爭議與陪審 ────────────────────────────────
+    // Info: (20261219 - Luphia) ── 3. 每日工作報告、爭議與陪審 ────────────────────────────────
     protocol(
         boss,
         "disputeHireDay(uint64)",
@@ -578,7 +579,7 @@ fn hiring_on_an_accelerated_devnet() {
         .filter(|d| d.events().iter().any(|e| e.contains("verdict 100%")))
         .count();
     assert_eq!(voted, 3);
-    // 陪審解密了那一天的工作報告
+    // Info: (20261219 - Luphia) 陪審解密了那一天的工作報告
     for d in drones
         .iter()
         .skip(2)
@@ -592,7 +593,7 @@ fn hiring_on_an_accelerated_devnet() {
         assert!(r.contains("幫雇主整理資料") && r.contains("success"), "{r}");
     }
 
-    // ── 4. 雇主結束雇用 ────────────────────────────────────────
+    // Info: (20261219 - Luphia) ── 4. 雇主結束雇用 ────────────────────────────────────────
     protocol(boss, "endHire(uint64)", &[eth::Abi::uint(1)], "end");
     let t0 = Instant::now();
     loop {

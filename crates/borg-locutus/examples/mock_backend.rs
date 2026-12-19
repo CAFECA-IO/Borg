@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 假的後端：不需要 GPU 的 OpenAI／Anthropic 相容伺服器，回固定的內容。給平台測試自己的集線器用
 //! （節點映像的 `mock` 預設檔，`deploy/locutus/`）；不是推論引擎。
 //!
@@ -98,7 +99,7 @@ fn sse_head(c: &mut TcpStream) -> std::io::Result<()> {
     c.write_all(b"HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n")
 }
 
-/// 把文字切成幾個字一段。
+/// Info: (20261219 - Luphia) 把文字切成幾個字一段。
 fn pieces(text: &str) -> Vec<String> {
     let chars: Vec<char> = text.chars().collect();
     chars.chunks(4).map(|c| c.iter().collect()).collect()

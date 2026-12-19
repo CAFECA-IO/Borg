@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! ADR 0014 acceptance: on a dev PoS chain (7 genesis validators on 3 nodes, 6-block epochs),
 //! validators offer user storage; a user's node hosts a borgchain-vault file, the user pays a deal of
 //! 3 copies, the 3 assigned validators' nodes fetch it, deal audits are certified as passed, a
@@ -40,7 +41,7 @@ fn genesis() -> Genesis {
     g.config.epoch_slots = EPOCH;
     g.config.committee_size = 16;
     g.config.history_recent_epochs = Some(1);
-    // Validator owners pay for their `setPeer` transactions.
+    // Info: (20261219 - Luphia) Validator owners pay for their `setPeer` transactions.
     for i in 0..7 {
         g.alloc.insert(
             owner(i).address(),
@@ -139,7 +140,7 @@ fn submit(nodes: &[Node], tx: &TxEnvelope) {
     }
 }
 
-/// A node syncing with finality proofs (no validator keys), with the storage service.
+/// Info: (20261219 - Luphia) A node syncing with finality proofs (no validator keys), with the storage service.
 async fn follower(g: &Genesis, boot: Vec<Multiaddr>) -> Node {
     let dir = tempfile::tempdir().unwrap();
     let chain = Arc::new(Chain::open(dir.path(), g).unwrap());
@@ -214,7 +215,7 @@ async fn a_user_file_is_kept_audited_paid_and_read_back() {
     let head = |n: &Node| n.chain.head().unwrap().number;
     wait_until("block 1", 60, || nodes.iter().all(|n| head(n) >= 1)).await;
 
-    // Owners publish their validators' peers and offer 1 GiB each at 1 gwei per GiB per epoch.
+    // Info: (20261219 - Luphia) Owners publish their validators' peers and offer 1 GiB each at 1 gwei per GiB per epoch.
     for (n, ids) in key_sets.iter().enumerate() {
         for i in ids {
             let id = i + 1;
@@ -237,7 +238,7 @@ async fn a_user_file_is_kept_audited_paid_and_read_back() {
     })
     .await;
 
-    // The user's node (no validators) hosts a sealed file.
+    // Info: (20261219 - Luphia) The user's node (no validators) hosts a sealed file.
     let user_node = follower(&g, boot.clone()).await;
     let data: Vec<u8> = (0..700_000u32).map(|i| (i * 7 + i / 13) as u8).collect();
     let (sk, pk) = borgchain_vault::SecretKey::derive(b"user vault key");
@@ -263,7 +264,7 @@ async fn a_user_file_is_kept_audited_paid_and_read_back() {
     blocks.extend(index_blocks);
     user_node.storage.host(root, &blocks).unwrap();
 
-    // The user pays 3 copies for 30 epochs.
+    // Info: (20261219 - Luphia) The user pays 3 copies for 30 epochs.
     let user = funded();
     let price = 1_000_000_000u128;
     let per_epoch = (U256::from(price) * U256::from(idx.size.div_ceil(1 << 20)) + U256::from(1023))
@@ -277,7 +278,7 @@ async fn a_user_file_is_kept_audited_paid_and_read_back() {
         price,
     };
     let value = per_epoch * U256::from(3 * 30);
-    // createDeal draws and assigns 3 copies: more gas than `call_tx` gives.
+    // Info: (20261219 - Luphia) createDeal draws and assigns 3 copies: more gas than `call_tx` gives.
     let mut t = TxEip1559 {
         chain_id: 1337,
         nonce: 0,
@@ -301,7 +302,7 @@ async fn a_user_file_is_kept_audited_paid_and_read_back() {
     eprintln!("deal 0: copies at {:?} from epoch {}", slots.providers, d.startEpoch);
     assert_eq!(slots.providers.len(), 3);
 
-    // The nodes of the assigned validators fetch every block.
+    // Info: (20261219 - Luphia) The nodes of the assigned validators fetch every block.
     let node_of = |id: u32| key_sets.iter().position(|ids| ids.contains(&(id - 1))).unwrap();
     let holders: Vec<usize> = slots.providers.iter().map(|p| node_of(*p)).collect();
     wait_until("providers fetched the deal", 120, || {
@@ -312,7 +313,7 @@ async fn a_user_file_is_kept_audited_paid_and_read_back() {
     })
     .await;
 
-    // Deal audits are drawn from the next epoch on and certified as passed.
+    // Info: (20261219 - Luphia) Deal audits are drawn from the next epoch on and certified as passed.
     let mut found = None;
     wait_until("a certified deal audit", 180, || {
         let cur = c0.rules().epoch_of(head(&nodes[0]) + 1);
@@ -334,7 +335,7 @@ async fn a_user_file_is_kept_audited_paid_and_read_back() {
         "no honest provider failed a deal audit"
     );
 
-    // Anyone pays copy 0 for its finished epochs; the validator's owner is credited.
+    // Info: (20261219 - Luphia) Anyone pays copy 0 for its finished epochs; the validator's owner is credited.
     let claim = ISwarmStorage::claimCall { id: U256::ZERO, slot: U256::ZERO }.abi_encode();
     submit(&nodes, &call_tx(&user, 1, SWARM, U256::ZERO, claim));
     let payee = owner(slots.providers[0] - 1).address();
@@ -343,7 +344,7 @@ async fn a_user_file_is_kept_audited_paid_and_read_back() {
     })
     .await;
 
-    // Another validator node reads the file back through its storage service.
+    // Info: (20261219 - Luphia) Another validator node reads the file back through its storage service.
     let reader = (0..3).find(|n| !holders.contains(n)).unwrap_or(0);
     let s = nodes[reader].storage.clone();
     let env = s.fetch(&[to_ipld(&sealed.envelope.cid)], Some(0), None).await.unwrap();

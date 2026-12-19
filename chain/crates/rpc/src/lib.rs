@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! `eth_*` JSON-RPC subset for wallets (MetaMask) and tooling (Foundry, viem, ethers).
 //!
 //! State queries accept `latest`/`pending`/`safe`/`finalized` (all served from the head until
@@ -20,44 +21,50 @@ use jsonrpsee::{
 };
 use std::{net::SocketAddr, sync::Arc};
 
-/// Suggested priority fee: 0.01 gwei.
+/// Info: (20261219 - Luphia) Suggested priority fee: 0.01 gwei.
 pub const DEFAULT_PRIORITY_FEE: u128 = 10_000_000;
 
-/// Maximum block range for `eth_getLogs`.
+/// Info: (20261219 - Luphia) Maximum block range for `eth_getLogs`.
 pub const MAX_LOG_RANGE: u64 = 10_000;
 
-/// Shared state for RPC handlers.
+/// Info: (20261219 - Luphia) Shared state for RPC handlers.
 #[derive(Debug)]
 pub struct RpcContext {
-    /// The chain.
+    /// Info: (20261219 - Luphia) The chain.
     pub chain: Arc<Chain>,
-    /// The transaction pool.
+    /// Info: (20261219 - Luphia) The transaction pool.
     pub pool: Arc<TxPool>,
-    /// Reported by `web3_clientVersion`.
+    /// Info: (20261219 - Luphia) Reported by `web3_clientVersion`.
     pub client_version: String,
+    /// Info: (20261219 - Luphia)
     /// When set (on non-producing nodes), `eth_sendRawTransaction` hands transactions to this
     /// forwarder instead of the local pool.
     pub forwarder: Option<Arc<dyn TxForwarder>>,
+    /// Info: (20261219 - Luphia)
     /// Block hosting for SwarmStorage deals (ADR 0014): `borgchain_hostBlocks` / `borgchain_getBlocks`.
     /// `None`: the methods answer with an error (the node was started without `--rpc-storage`).
     pub host: Option<Arc<dyn BlockHost>>,
+    /// Info: (20261219 - Luphia)
     /// Submits signed actions of accounts without nanite (`borgchain_relay`, ADR 0011 / 0013): the
     /// node pays the gas and the action pays it a fee. `None`: relaying is off.
     pub relay: Option<Arc<dyn CallRelay>>,
 }
 
-/// Sends calls on behalf of others from the node's relay account (`borgchain_relay`).
+/// Info: (20261219 - Luphia) Sends calls on behalf of others from the node's relay account (`borgchain_relay`).
 pub trait CallRelay: Send + Sync + std::fmt::Debug + 'static {
+    /// Info: (20261219 - Luphia)
     /// Checks that `data` to `to` is a call this relay accepts (a known action paying at least
     /// its minimum fee) and would succeed, then sends it; returns the transaction hash.
     fn relay(&self, to: Address, data: Vec<u8>) -> Result<B256, String>;
 }
 
-/// Stores and fetches IPFS blocks for a user's SwarmStorage deals (ADR 0014).
+/// Info: (20261219 - Luphia) Stores and fetches IPFS blocks for a user's SwarmStorage deals (ADR 0014).
 pub trait BlockHost: Send + Sync + std::fmt::Debug + 'static {
+    /// Info: (20261219 - Luphia)
     /// Stores `blocks` (each checked against its CID) and announces deal index `root` to storage
     /// providers.
     fn host(&self, root: String, blocks: Vec<(String, Vec<u8>)>) -> Result<(), String>;
+    /// Info: (20261219 - Luphia)
     /// Reads blocks, fetching missing ones from the network: from deal `deal`'s providers and the
     /// announced source of `root` first.
     fn fetch(
@@ -66,16 +73,17 @@ pub trait BlockHost: Send + Sync + std::fmt::Debug + 'static {
         deal: Option<u64>,
         root: Option<String>,
     ) -> Result<Vec<Vec<u8>>, String>;
-    /// Verifier encryption keys (hex) announced by validators `ids` (ADR 0011), in order.
+    /// Info: (20261219 - Luphia) Verifier encryption keys (hex) announced by validators `ids` (ADR 0011), in order.
     fn verifier_keys(&self, ids: Vec<u32>) -> Vec<Option<String>>;
+    /// Info: (20261219 - Luphia)
     /// Accepts the requester's re-encryption of a disputed job's files for the verifier panel
     /// (envelope CIDs and the requester's signature) and gossips it.
     fn share_dispute(&self, job: u64, envelopes: [String; 3], sig: Vec<u8>) -> Result<(), String>;
 }
 
-/// Forwards raw transactions to the block producer.
+/// Info: (20261219 - Luphia) Forwards raw transactions to the block producer.
 pub trait TxForwarder: Send + Sync + std::fmt::Debug + 'static {
-    /// Forwards and returns the transaction hash or the producer's rejection.
+    /// Info: (20261219 - Luphia) Forwards and returns the transaction hash or the producer's rejection.
     fn forward(&self, raw: Vec<u8>) -> Result<B256, String>;
 }
 
@@ -89,7 +97,7 @@ pub(crate) fn internal(e: impl std::fmt::Display) -> ErrorObjectOwned {
     err(-32000, e.to_string())
 }
 
-/// Latest-state view used for transaction-pool admission.
+/// Info: (20261219 - Luphia) Latest-state view used for transaction-pool admission.
 #[derive(Debug)]
 pub struct HeadState<'a, 'e>(pub &'a Tx<'e, RO>);
 
@@ -98,7 +106,7 @@ impl AccountState for HeadState<'_, '_> {
         self.0.account(addr).ok().flatten().map(|a| (a.nonce, a.balance)).unwrap_or_default()
     }
 
-    // Borg patch: the installed protocol's pre-EVM rules against the head state.
+    // Info: (20261219 - Luphia) Borg patch: the installed protocol's pre-EVM rules against the head state.
     fn resolve_sender(&self, signer: &Address) -> Address {
         let Some(h) = borgchain_exec::hooks::installed() else {
             return *signer;
@@ -145,7 +153,7 @@ impl AccountState for HeadState<'_, '_> {
 }
 
 impl RpcContext {
-    /// Resolves a block id to a number, `None` meaning "latest".
+    /// Info: (20261219 - Luphia) Resolves a block id to a number, `None` meaning "latest".
     pub(crate) fn resolve(&self, r: &Tx<'_, RO>, id: Option<BlockId>) -> RpcResult<Option<u64>> {
         let head = r.head().map_err(internal)?.unwrap_or(0);
         let n = match id {
@@ -197,7 +205,7 @@ fn block_number_param(tag: BlockNumberOrTag, head: u64) -> u64 {
     }
 }
 
-/// Builds the RPC module.
+/// Info: (20261219 - Luphia) Builds the RPC module.
 pub fn module(ctx: RpcContext) -> RpcModule<RpcContext> {
     let mut m = RpcModule::new(ctx);
     macro_rules! method {
@@ -447,6 +455,7 @@ pub fn module(ctx: RpcContext) -> RpcModule<RpcContext> {
     m
 }
 
+/// Info: (20261219 - Luphia)
 /// EIP-1186 proof of `addr` and its `keys` in the latest state of `r` (the head block's
 /// `stateRoot`). Proofs of older states are not available: the tries keep only the latest nodes.
 pub fn get_proof(
@@ -479,7 +488,7 @@ pub fn get_proof(
     })
 }
 
-/// Starts the HTTP JSON-RPC server (with permissive CORS for browser wallets).
+/// Info: (20261219 - Luphia) Starts the HTTP JSON-RPC server (with permissive CORS for browser wallets).
 pub async fn start(
     addr: SocketAddr,
     ctx: RpcContext,
@@ -494,6 +503,7 @@ pub async fn start(
     Ok((local, handle))
 }
 
+/// Info: (20261219 - Luphia)
 /// Parses `[value, block?]`: the block parameter may be omitted (clients such as ethers and
 /// MetaMask leave it out of `eth_estimateGas`; geth treats a missing tag as `latest`).
 fn with_block<T: serde::de::DeserializeOwned>(p: &Params<'_>) -> RpcResult<(T, Option<BlockId>)> {

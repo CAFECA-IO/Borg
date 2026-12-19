@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.30;
 
-/// @title Agent runtime images and their expected measurements (ADR 0013 §6.3).
-/// @notice Open registration, no review (decision 7): anyone registers an image (its source by
+/// @title Info: (20261219 - Luphia) Agent runtime images and their expected measurements (ADR 0013 §6.3).
+/// @notice Info: (20261219 - Luphia) Open registration, no review (decision 7): anyone registers an image (its source by
 /// CID and how to build it) and the measurements a reproducible build yields on given hardware;
 /// others who rebuilt it and got the same measurement say so, and wallets show how many did.
 /// A lease names an image; an enclave is accepted only if its measurement is registered for it.
 contract ImageRegistry {
+    /// Info: (20261219 - Luphia)
     /// Measurement kinds: TDX (keccak256 of MRTD ‖ RTMR0 ‖ RTMR1 ‖ RTMR2), SEV-SNP
     /// (keccak256 of MEASUREMENT), TPM (keccak256 of abi.encode(uint32 PCR mask, bytes32[] PCR
     /// values) over the SHA-256 bank).
@@ -18,14 +19,14 @@ contract ImageRegistry {
         address registrant;
         uint64 registeredAt;
         string name;
-        bytes source; // CID of the source tree
-        string build; // how to build it reproducibly
+        bytes source; // Info: (20261219 - Luphia) CID of the source tree
+        string build; // Info: (20261219 - Luphia) how to build it reproducibly
     }
 
     struct Measurement {
         uint8 kind;
-        uint32 reproductions; // registrants other than the image's who reproduced it
-        string platform; // hardware and firmware it applies to
+        uint32 reproductions; // Info: (20261219 - Luphia) registrants other than the image's who reproduced it
+        string platform; // Info: (20261219 - Luphia) hardware and firmware it applies to
     }
 
     Image[] internal images;
@@ -54,7 +55,7 @@ contract ImageRegistry {
         emit ImageRegistered(id, msg.sender, name, source);
     }
 
-    /// The image's registrant adds a measurement (raw bytes, hashed here) for some hardware.
+    /// Info: (20261219 - Luphia) The image's registrant adds a measurement (raw bytes, hashed here) for some hardware.
     function addMeasurement(uint64 id, uint8 kind, bytes calldata raw, string calldata platform)
         external
         returns (bytes32 m)
@@ -69,7 +70,7 @@ contract ImageRegistry {
         emit MeasurementAdded(id, m, kind, platform);
     }
 
-    /// The caller rebuilt image `id` and got measurement `m`.
+    /// Info: (20261219 - Luphia) The caller rebuilt image `id` and got measurement `m`.
     function reproduce(uint64 id, bytes32 m) external {
         Image storage img = _image(id);
         Measurement storage me = measurements[id][m];
@@ -79,7 +80,7 @@ contract ImageRegistry {
         emit Reproduced(id, m, msg.sender);
     }
 
-    /// Whether image `id` lists measurement hash `m` of `kind`.
+    /// Info: (20261219 - Luphia) Whether image `id` lists measurement hash `m` of `kind`.
     function allows(uint64 id, uint8 kind, bytes32 m) external view returns (bool) {
         return id != 0 && id <= images.length && measurements[id][m].kind == kind;
     }

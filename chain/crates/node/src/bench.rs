@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Block execution benchmarks.
 //!
 //! * `transfers`: a block filled with 21,000-gas transfers (the throughput target: 30M gas / 6 s).
@@ -18,31 +19,41 @@ use borgchain_chain::Chain;
 use borgchain_primitives::Genesis;
 use std::time::Instant;
 
+// Info: (20261219 - Luphia)
 /// Which benchmark to run.
 #[derive(Debug, Clone, Copy, clap::ValueEnum)]
 pub enum Kind {
+    // Info: (20261219 - Luphia)
     /// Plain transfers.
     Transfers,
+    // Info: (20261219 - Luphia)
     /// BN254 pairing precompile (0x08).
     Pairing,
+    // Info: (20261219 - Luphia)
     /// BLS12-381 pairing precompile (0x0f, EIP-2537).
     BlsPairing,
+    // Info: (20261219 - Luphia)
     /// Execution benchmarks (transfers and both pairings).
     All,
+    // Info: (20261219 - Luphia)
     /// Consensus vote verification for a full committee (BLS12-381): per-vote checks against
     /// one aggregate check, to size the per-round cost on small hardware.
     Votes,
 }
 
+// Info: (20261219 - Luphia)
 /// Benchmark options.
 #[derive(Debug, clap::Args)]
 pub struct BenchArgs {
+    // Info: (20261219 - Luphia)
     /// Which benchmark.
     #[arg(value_enum, default_value_t = Kind::All)]
     pub kind: Kind,
+    // Info: (20261219 - Luphia)
     /// Blocks per benchmark (the first is reported separately as a warm-up).
     #[arg(long, default_value_t = 4)]
     pub blocks: u64,
+    // Info: (20261219 - Luphia)
     /// Committee seats for `votes` (mainnet: 512).
     #[arg(long, default_value_t = 512)]
     pub seats: usize,
@@ -55,6 +66,7 @@ const DEV_KEYS: [&str; 3] = [
     "5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a",
 ];
 
+// Info: (20261219 - Luphia)
 /// BN254 pairing input: `(G1, G2)` followed by `(-G1, G2)`, which pairs to one.
 /// Encoded per EIP-197 (G2 coordinates imaginary part first).
 pub fn bn254_pair_input(pairs: usize) -> Bytes {
@@ -81,6 +93,7 @@ pub fn bn254_pair_input(pairs: usize) -> Bytes {
     out.into()
 }
 
+// Info: (20261219 - Luphia)
 /// BLS12-381 pairing input (EIP-2537 encoding): `(G1, G2)` then `(-G1, G2)`, which pairs to one.
 pub fn bls_pair_input(pairs: usize) -> Bytes {
     const G1: &str = concat!(
@@ -113,7 +126,7 @@ fn pairing_block(
     precompile: u8,
     input: fn(usize) -> Bytes,
 ) -> Vec<(TxEnvelope, Address)> {
-    // One transaction near the EIP-7825 cap plus one using most of the rest of the block.
+    // Info: (20261219 - Luphia) One transaction near the EIP-7825 cap plus one using most of the rest of the block.
     let mut out = Vec::new();
     for (k, pairs, gas) in [(0usize, 440usize, 16_700_000u64), (1, 340, 13_250_000)] {
         let tx =
@@ -149,8 +162,10 @@ fn sign(
 
 struct Report {
     name: &'static str,
+    // Info: (20261219 - Luphia)
     /// Producer: execute + commit.
     ms: Vec<f64>,
+    // Info: (20261219 - Luphia)
     /// Validator: recover senders + re-execute + verify header + commit.
     import_ms: Vec<f64>,
     gas: Vec<u64>,
@@ -222,6 +237,7 @@ fn run_one(
     Ok(report)
 }
 
+// Info: (20261219 - Luphia)
 /// Runs the requested benchmarks and prints a summary.
 /// Vote-verification costs for a committee of `seats`.
 pub fn votes(seats: usize) {
@@ -329,6 +345,7 @@ mod tests {
     use super::*;
     use revm::precompile::{PrecompileSpecId, Precompiles};
 
+    // Info: (20261219 - Luphia)
     /// The pairing vectors are valid: e(G1, G2) * e(-G1, G2) == 1, so the precompile does the
     /// full computation instead of failing fast on a bad point.
     #[test]

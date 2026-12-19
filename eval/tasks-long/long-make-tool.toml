@@ -19,7 +19,7 @@ content = '''
 '''
 
 [check]
-# 工具已存入、有測試，並且對沒看過的輸入也正確；out.txt 是用它轉出的結果
+# Info: (20261219 - Luphia) 工具已存入、有測試，並且對沒看過的輸入也正確；out.txt 是用它轉出的結果
 run = '''
 T="$BORG_GENOME/tool/roc-date"
 test -f "$T/TOOL.md" && ls "$T"/tests/*.sh >/dev/null 2>&1 \

@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! A simulated Intel attestation PKI and TDX platform, for tests and development chains.
 //!
 //! It mirrors Intel's structure (root CA → PCK platform CA → PCK certificates with the SGX
@@ -21,19 +22,19 @@ use rcgen::{
     RevokedCertParams, SerialNumber, date_time_ymd,
 };
 
-/// Simulated FMSPC.
+/// Info: (20261219 - Luphia) Simulated FMSPC.
 pub const FMSPC: [u8; 6] = [0x00, 0x90, 0x6e, 0xd5, 0x00, 0x00];
-/// The simulated platform's SGX component SVNs and PCE SVN.
+/// Info: (20261219 - Luphia) The simulated platform's SGX component SVNs and PCE SVN.
 pub const COMP_SVN: [u8; 16] = [3; 16];
 #[allow(missing_docs)]
 pub const PCESVN: u16 = 13;
-/// TEE_TCB_SVN of simulated TDs: module SVN 5, major version 1, TDX components from index 2.
+/// Info: (20261219 - Luphia) TEE_TCB_SVN of simulated TDs: module SVN 5, major version 1, TDX components from index 2.
 pub const TEE_TCB_SVN: [u8; 16] = [5, 1, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-/// Simulated QE identity.
+/// Info: (20261219 - Luphia) Simulated QE identity.
 pub const QE_ISVPRODID: u16 = 2;
 #[allow(missing_docs)]
 pub const QE_ISVSVN: u16 = 4;
-/// Collateral dates (Unix seconds): issued 2026-01-01, next update 2049-01-01.
+/// Info: (20261219 - Luphia) Collateral dates (Unix seconds): issued 2026-01-01, next update 2049-01-01.
 pub const ISSUED: &str = "2026-01-01T00:00:00Z";
 #[allow(missing_docs)]
 pub const NEXT_UPDATE: &str = "2049-01-01T00:00:00Z";
@@ -54,7 +55,7 @@ fn keypair(k: &SigningKey) -> KeyPair {
     KeyPair::try_from(der.as_bytes()).expect("key pair")
 }
 
-/// The public point of a signing key.
+/// Info: (20261219 - Luphia) The public point of a signing key.
 pub fn point(k: &SigningKey) -> Point {
     let p = k.verifying_key().to_encoded_point(false);
     (<[u8; 32]>::from(*p.x().unwrap()), <[u8; 32]>::from(*p.y().unwrap()))
@@ -89,7 +90,7 @@ fn params(cn: &str, serial: u64, ca: Option<u8>) -> CertificateParams {
     p
 }
 
-// ------------------------------------------------------------------ DER for the SGX extension
+// Info: (20261219 - Luphia) ------------------------------------------------------------------ DER for the SGX extension
 
 fn der(tag: u8, content: &[u8]) -> Vec<u8> {
     let mut out = vec![tag];
@@ -143,7 +144,7 @@ fn pair(o: Vec<u8>, v: Vec<u8>) -> Vec<u8> {
     der(0x30, &[o, v].concat())
 }
 
-/// The SGX extension of a PCK certificate.
+/// Info: (20261219 - Luphia) The SGX extension of a PCK certificate.
 pub fn sgx_extension(
     ppid: &[u8; 16],
     comp_svn: &[u8; 16],
@@ -167,9 +168,9 @@ pub fn sgx_extension(
     der(0x30, &items)
 }
 
-// ------------------------------------------------------------------ the PKI
+// Info: (20261219 - Luphia) ------------------------------------------------------------------ the PKI
 
-/// A simulated Intel-style attestation PKI.
+/// Info: (20261219 - Luphia) A simulated Intel-style attestation PKI.
 pub struct SimIntel {
     seed: Vec<u8>,
     root_key: SigningKey,
@@ -187,21 +188,21 @@ impl std::fmt::Debug for SimIntel {
     }
 }
 
-/// Collateral to submit to `TeeCollateral` (or a [`Collateral`](crate::Collateral)).
+/// Info: (20261219 - Luphia) Collateral to submit to `TeeCollateral` (or a [`Collateral`](crate::Collateral)).
 #[derive(Debug, Clone)]
 pub struct SimCollateral {
-    /// CA certificates: PCK platform CA, TCB signing.
+    /// Info: (20261219 - Luphia) CA certificates: PCK platform CA, TCB signing.
     pub cas: Vec<Vec<u8>>,
-    /// CRLs: root CA's, PCK platform CA's.
+    /// Info: (20261219 - Luphia) CRLs: root CA's, PCK platform CA's.
     pub crls: Vec<Vec<u8>>,
-    /// TDX TCB info JSON.
+    /// Info: (20261219 - Luphia) TDX TCB info JSON.
     pub tcb_info: String,
-    /// TD_QE identity JSON.
+    /// Info: (20261219 - Luphia) TD_QE identity JSON.
     pub qe_identity: String,
 }
 
 impl SimIntel {
-    /// The PKI generated from `seed` (same seed, same keys).
+    /// Info: (20261219 - Luphia) The PKI generated from `seed` (same seed, same keys).
     pub fn new(seed: &[u8]) -> Self {
         let root_key = key(seed, "root");
         let root_kp = keypair(&root_key);
@@ -228,17 +229,17 @@ impl SimIntel {
         }
     }
 
-    /// The development PKI every dev chain trusts (`borgchain genesis make-dev`).
+    /// Info: (20261219 - Luphia) The development PKI every dev chain trusts (`borgchain genesis make-dev`).
     pub fn dev() -> Self {
         Self::new(b"borgchain-dev")
     }
 
-    /// The root public key.
+    /// Info: (20261219 - Luphia) The root public key.
     pub fn root_point(&self) -> Point {
         point(&self.root_key)
     }
 
-    /// Root certificate (DER).
+    /// Info: (20261219 - Luphia) Root certificate (DER).
     pub fn root_der(&self) -> Vec<u8> {
         self.root.der().to_vec()
     }
@@ -248,6 +249,7 @@ impl SimIntel {
         format!("{{\"{field}\":{body},\"signature\":\"{}\"}}", hex::encode(sig.to_bytes()))
     }
 
+    /// Info: (20261219 - Luphia)
     /// TDX TCB info v3 for the simulated platform, with evaluation number `evaluation`.
     /// `up_to_date`: whether the simulated platform's TCB is the latest level.
     pub fn tcb_info(&self, evaluation: u32, up_to_date: bool) -> String {
@@ -289,12 +291,12 @@ impl SimIntel {
         self.sign_json("tcbInfo", &body)
     }
 
-    /// The simulated quoting enclave's MRSIGNER.
+    /// Info: (20261219 - Luphia) The simulated quoting enclave's MRSIGNER.
     pub fn qe_mrsigner() -> [u8; 32] {
         sha256(&[b"borgchain simulated quoting enclave"])
     }
 
-    /// TD_QE identity, with evaluation number `evaluation`.
+    /// Info: (20261219 - Luphia) TD_QE identity, with evaluation number `evaluation`.
     pub fn qe_identity(&self, evaluation: u32) -> String {
         let body = format!(
             "{{\"id\":\"TD_QE\",\"version\":2,\"issueDate\":\"{ISSUED}\",\"nextUpdate\":\"{NEXT_UPDATE}\",\"tcbEvaluationDataNumber\":{evaluation},\"miscselect\":\"00000000\",\"miscselectMask\":\"FFFFFFFF\",\"attributes\":\"11000000000000000000000000000000\",\"attributesMask\":\"FBFFFFFFFFFFFFFF0000000000000000\",\"mrsigner\":\"{}\",\"isvprodid\":{QE_ISVPRODID},\"tcbLevels\":[{{\"tcb\":{{\"isvsvn\":{QE_ISVSVN}}},\"tcbDate\":\"{ISSUED}\",\"tcbStatus\":\"UpToDate\"}}]}}",
@@ -303,6 +305,7 @@ impl SimIntel {
         self.sign_json("enclaveIdentity", &body)
     }
 
+    /// Info: (20261219 - Luphia)
     /// A CRL from the root (`platform = false`) or the PCK platform CA, revoking `serials`,
     /// issued at `this_update` (days after 2026-01-01).
     pub fn crl(&self, platform: bool, serials: &[u64], this_update: u32) -> Vec<u8> {
@@ -331,7 +334,7 @@ impl SimIntel {
         l.expect("CRL").der().to_vec()
     }
 
-    /// Everything a chain needs to verify simulated quotes.
+    /// Info: (20261219 - Luphia) Everything a chain needs to verify simulated quotes.
     pub fn collateral(&self) -> SimCollateral {
         SimCollateral {
             cas: vec![self.platform_ca.der().to_vec(), self.tcb.der().to_vec()],
@@ -341,7 +344,7 @@ impl SimIntel {
         }
     }
 
-    /// A simulated TDX machine; `id` selects its keys and PPID.
+    /// Info: (20261219 - Luphia) A simulated TDX machine; `id` selects its keys and PPID.
     pub fn platform(&self, id: u64) -> SimPlatform {
         let label = format!("platform/{id}");
         let pck_key = key(&self.seed, &format!("{label}/pck"));
@@ -365,11 +368,11 @@ impl SimIntel {
     }
 }
 
-/// A simulated TDX machine.
+/// Info: (20261219 - Luphia) A simulated TDX machine.
 pub struct SimPlatform {
-    /// Platform provisioning ID (the machine ID is its keccak256).
+    /// Info: (20261219 - Luphia) Platform provisioning ID (the machine ID is its keccak256).
     pub ppid: [u8; 16],
-    /// PCK certificate serial number.
+    /// Info: (20261219 - Luphia) PCK certificate serial number.
     pub serial: u64,
     pck_key: SigningKey,
     ak_key: SigningKey,
@@ -383,25 +386,25 @@ impl std::fmt::Debug for SimPlatform {
 }
 
 impl SimPlatform {
-    /// keccak256(PPID).
+    /// Info: (20261219 - Luphia) keccak256(PPID).
     pub fn machine_id(&self) -> alloy_primitives::B256 {
         alloy_primitives::keccak256(self.ppid)
     }
 
-    /// A TD report for this platform with the given measurements and REPORT_DATA.
+    /// Info: (20261219 - Luphia) A TD report for this platform with the given measurements and REPORT_DATA.
     pub fn td_report(mr_td: [u8; 48], rtmr: [[u8; 48]; 4], report_data: [u8; 64]) -> TdReport {
         TdReport { tee_tcb_svn: TEE_TCB_SVN, mr_td, rtmr, report_data, ..Default::default() }
     }
 
-    /// A quote over `report`.
+    /// Info: (20261219 - Luphia) A quote over `report`.
     pub fn quote(&self, report: &TdReport) -> Vec<u8> {
         let mut q = Vec::new();
         q.extend_from_slice(&4u16.to_le_bytes());
         q.extend_from_slice(&2u16.to_le_bytes());
         q.extend_from_slice(&0x81u32.to_le_bytes());
         q.extend_from_slice(&[0u8; 4]);
-        q.extend_from_slice(&[0u8; 16]); // QE vendor ID
-        q.extend_from_slice(&[0u8; 20]); // user data
+        q.extend_from_slice(&[0u8; 16]); // Info: (20261219 - Luphia) QE vendor ID
+        q.extend_from_slice(&[0u8; 20]); // Info: (20261219 - Luphia) user data
         debug_assert_eq!(q.len(), HEADER);
         q.extend_from_slice(&report.encode());
         debug_assert_eq!(q.len(), HEADER + BODY);

@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! drone 端：經 `/borg/locutus/1` 使用登記的 Locutus（實作 `borg_llm::pool::Locutus`）。
 //!
 //! 每個回覆都檢查：簽署者是 `LocutusRegistry` 上的營運者地址、回覆對應這個請求、模型 sha256 相符（有登記時）。
@@ -15,16 +16,16 @@ pub struct P2pLocutus {
     id: String,
     kind: Route,
     addr: Multiaddr,
-    /// 登記的營運者地址：回覆必須由它簽署。
+    /// Info: (20261219 - Luphia) 登記的營運者地址：回覆必須由它簽署。
     operator: String,
     key: Key,
     price: Price,
     model_sha256: Option<String>,
-    /// 送出的模型 id（登記的名稱）；沒有就用 Kernel 請求中的名稱。
+    /// Info: (20261219 - Luphia) 送出的模型 id（登記的名稱）；沒有就用 Kernel 請求中的名稱。
     model: Option<String>,
-    /// 登記為視覺 Locutus。
+    /// Info: (20261219 - Luphia) 登記為視覺 Locutus。
     vision: bool,
-    /// 付費通道上最新的憑證，隨下一個請求送出。
+    /// Info: (20261219 - Luphia) 付費通道上最新的憑證，隨下一個請求送出。
     voucher: Option<borg_llm::Voucher>,
 }
 
@@ -51,19 +52,19 @@ impl P2pLocutus {
         })
     }
 
-    /// 登記為視覺 Locutus（`LocutusRegistry` 的 `vision`）。
+    /// Info: (20261219 - Luphia) 登記為視覺 Locutus（`LocutusRegistry` 的 `vision`）。
     pub fn with_vision(mut self, v: bool) -> P2pLocutus {
         self.vision = v;
         self
     }
 
-    /// 以登記的模型 id 送出（和 `HttpLocutus` 一樣，由 Locutus 端的設定決定模型）。
+    /// Info: (20261219 - Luphia) 以登記的模型 id 送出（和 `HttpLocutus` 一樣，由 Locutus 端的設定決定模型）。
     pub fn with_model(mut self, model: impl Into<String>) -> P2pLocutus {
         self.model = Some(model.into());
         self
     }
 
-    /// 要求回覆的模型 sha256 等於這個值（`ModelRegistry` 登記的版本）。
+    /// Info: (20261219 - Luphia) 要求回覆的模型 sha256 等於這個值（`ModelRegistry` 登記的版本）。
     pub fn with_model_sha256(mut self, sha: impl Into<String>) -> P2pLocutus {
         self.model_sha256 = Some(sha.into());
         self

@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Protocol hooks (Borg patch; see `PATCHES.md` at the repository's `chain/` root).
 //!
 //! A chain built on this code can install one [`ProtocolHooks`] implementation at start-up. It
@@ -25,110 +26,116 @@ use revm::{
 };
 use std::sync::OnceLock;
 
+/// Info: (20261219 - Luphia)
 /// Access to account state for protocol code, over either the EVM journal (inside a call, where
 /// changes revert with the call) or the block's state (outside the EVM).
 pub trait StateAccess {
-    /// Storage slot of `address`.
+    /// Info: (20261219 - Luphia) Storage slot of `address`.
     fn storage(&mut self, address: Address, slot: U256) -> Result<U256, String>;
-    /// Writes a storage slot of `address`.
+    /// Info: (20261219 - Luphia) Writes a storage slot of `address`.
     fn set_storage(&mut self, address: Address, slot: U256, value: U256) -> Result<(), String>;
-    /// Balance of `address`.
+    /// Info: (20261219 - Luphia) Balance of `address`.
     fn balance(&mut self, address: Address) -> Result<U256, String>;
+    /// Info: (20261219 - Luphia)
     /// Moves `amount` from `from` to `to`; `to = None` burns it. Fails without effect when the
     /// balance is short.
     fn transfer(&mut self, from: Address, to: Option<Address>, amount: U256) -> Result<(), String>;
+    /// Info: (20261219 - Luphia)
     /// Creates `amount` in `to` (the protocol's issuance: settlement, the maturation credit).
     /// The start-of-block state and calls support it.
     fn mint(&mut self, _to: Address, _amount: U256) -> Result<(), String> {
         Err("minting is not available here".into())
     }
-    /// Emits a log (ignored outside the EVM).
+    /// Info: (20261219 - Luphia) Emits a log (ignored outside the EVM).
     fn log(&mut self, _log: Log) {}
 }
 
-/// A transaction as the protocol sees it before execution.
+/// Info: (20261219 - Luphia) A transaction as the protocol sees it before execution.
 #[derive(Debug, Clone)]
 pub struct TxInfo<'a> {
-    /// Transaction hash.
+    /// Info: (20261219 - Luphia) Transaction hash.
     pub hash: B256,
+    /// Info: (20261219 - Luphia)
     /// The account the transaction acts for: the recovered signer, or the account a rotated key
     /// signs for ([`ProtocolHooks::resolve_sender`]).
     pub sender: Address,
-    /// The key that signed it (equals `sender` unless the account's key was rotated).
+    /// Info: (20261219 - Luphia) The key that signed it (equals `sender` unless the account's key was rotated).
     pub signer: Address,
-    /// Recipient (`None` for contract creation).
+    /// Info: (20261219 - Luphia) Recipient (`None` for contract creation).
     pub to: Option<Address>,
-    /// Value sent.
+    /// Info: (20261219 - Luphia) Value sent.
     pub value: U256,
-    /// Calldata.
+    /// Info: (20261219 - Luphia) Calldata.
     pub input: &'a [u8],
-    /// Gas limit.
+    /// Info: (20261219 - Luphia) Gas limit.
     pub gas_limit: u64,
-    /// Fee cap per gas.
+    /// Info: (20261219 - Luphia) Fee cap per gas.
     pub max_fee_per_gas: u128,
-    /// Chain id.
+    /// Info: (20261219 - Luphia) Chain id.
     pub chain_id: u64,
-    /// Sender nonce.
+    /// Info: (20261219 - Luphia) Sender nonce.
     pub nonce: u64,
 }
 
 impl TxInfo<'_> {
-    /// Most the transaction can take from the sender's balance.
+    /// Info: (20261219 - Luphia) Most the transaction can take from the sender's balance.
     pub fn max_cost(&self) -> U256 {
         U256::from(self.gas_limit) * U256::from(self.max_fee_per_gas) + self.value
     }
 }
 
-/// How the protocol classified a transaction.
+/// Info: (20261219 - Luphia) How the protocol classified a transaction.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct TxClass {
+    /// Info: (20261219 - Luphia)
     /// Runs without a gas price (system-transaction quota). Only set for transactions whose fee
     /// cap is zero.
     pub free: bool,
 }
 
-/// A call to the protocol precompile.
+/// Info: (20261219 - Luphia) A call to the protocol precompile.
 #[derive(Debug, Clone)]
 pub struct CallInfo<'a> {
-    /// Immediate caller.
+    /// Info: (20261219 - Luphia) Immediate caller.
     pub caller: Address,
-    /// Value sent with the call.
+    /// Info: (20261219 - Luphia) Value sent with the call.
     pub value: U256,
-    /// Calldata.
+    /// Info: (20261219 - Luphia) Calldata.
     pub input: &'a [u8],
-    /// `STATICCALL` context: no state changes allowed.
+    /// Info: (20261219 - Luphia) `STATICCALL` context: no state changes allowed.
     pub is_static: bool,
-    /// Chain id.
+    /// Info: (20261219 - Luphia) Chain id.
     pub chain_id: u64,
-    /// Gas available.
+    /// Info: (20261219 - Luphia) Gas available.
     pub gas_limit: u64,
 }
 
-/// Result of a precompile call.
+/// Info: (20261219 - Luphia) Result of a precompile call.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CallResult {
-    /// Success with return data and gas used.
+    /// Info: (20261219 - Luphia) Success with return data and gas used.
     Ok {
-        /// Return data.
+        /// Info: (20261219 - Luphia) Return data.
         output: Bytes,
-        /// Gas used.
+        /// Info: (20261219 - Luphia) Gas used.
         gas: u64,
     },
-    /// Revert (state changes undone) with revert data and gas used.
+    /// Info: (20261219 - Luphia) Revert (state changes undone) with revert data and gas used.
     Revert {
-        /// Revert data.
+        /// Info: (20261219 - Luphia) Revert data.
         output: Bytes,
-        /// Gas used.
+        /// Info: (20261219 - Luphia) Gas used.
         gas: u64,
     },
 }
 
-/// The protocol a chain installs.
+/// Info: (20261219 - Luphia) The protocol a chain installs.
 pub trait ProtocolHooks: Send + Sync + std::fmt::Debug {
-    /// Address of the protocol precompile.
+    /// Info: (20261219 - Luphia) Address of the protocol precompile.
     fn address(&self) -> Address;
-    /// Runs a call to the precompile.
+    /// Info: (20261219 - Luphia) Runs a call to the precompile.
     fn call(&self, state: &mut dyn StateAccess, call: &CallInfo<'_>) -> CallResult;
+    /// Info: (20261219 - Luphia)
     /// The account a transaction signed by `signer` acts for (key rotation: a new key keeps the
     /// account's address). Default: the signer itself.
     fn resolve_sender(
@@ -138,10 +145,11 @@ pub trait ProtocolHooks: Send + Sync + std::fmt::Debug {
     ) -> Result<Address, String> {
         Ok(signer)
     }
+    /// Info: (20261219 - Luphia)
     /// Validates a transaction before the EVM (pool admission and block building). An error
     /// rejects the transaction.
     fn validate_tx(&self, state: &mut dyn StateAccess, tx: &TxInfo<'_>) -> Result<TxClass, String>;
-    /// Called after an included transaction executed (`success` is the receipt status).
+    /// Info: (20261219 - Luphia) Called after an included transaction executed (`success` is the receipt status).
     fn after_tx(
         &self,
         state: &mut dyn StateAccess,
@@ -149,7 +157,7 @@ pub trait ProtocolHooks: Send + Sync + std::fmt::Debug {
         class: TxClass,
         success: bool,
     ) -> Result<(), String>;
-    /// Called at the start of every block after the system calls, before transactions.
+    /// Info: (20261219 - Luphia) Called at the start of every block after the system calls, before transactions.
     fn begin_block(
         &self,
         state: &mut dyn StateAccess,
@@ -160,30 +168,30 @@ pub trait ProtocolHooks: Send + Sync + std::fmt::Debug {
     ) -> Result<(), String>;
 }
 
-/// Who produces a block and how much room it has (Vinculum inclusion guarantee).
+/// Info: (20261219 - Luphia) Who produces a block and how much room it has (Vinculum inclusion guarantee).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct BlockInfo {
-    /// Fee recipient: the producer.
+    /// Info: (20261219 - Luphia) Fee recipient: the producer.
     pub beneficiary: Address,
-    /// Block gas limit.
+    /// Info: (20261219 - Luphia) Block gas limit.
     pub gas_limit: u64,
-    /// Base fee per gas.
+    /// Info: (20261219 - Luphia) Base fee per gas.
     pub base_fee: u64,
 }
 
 static HOOKS: OnceLock<&'static dyn ProtocolHooks> = OnceLock::new();
 
-/// Installs the protocol hooks. Returns `false` when hooks were already installed.
+/// Info: (20261219 - Luphia) Installs the protocol hooks. Returns `false` when hooks were already installed.
 pub fn install(hooks: &'static dyn ProtocolHooks) -> bool {
     HOOKS.set(hooks).is_ok()
 }
 
-/// The installed hooks, if any.
+/// Info: (20261219 - Luphia) The installed hooks, if any.
 pub fn installed() -> Option<&'static dyn ProtocolHooks> {
     HOOKS.get().copied()
 }
 
-/// Precompiles of every EVM this chain builds: Ethereum's, plus the protocol's when installed.
+/// Info: (20261219 - Luphia) Precompiles of every EVM this chain builds: Ethereum's, plus the protocol's when installed.
 #[derive(Debug, Clone)]
 pub struct BorgPrecompiles {
     inner: EthPrecompiles,
@@ -197,7 +205,7 @@ impl Default for BorgPrecompiles {
 }
 
 impl BorgPrecompiles {
-    /// Precompiles for [`crate::SPEC`].
+    /// Info: (20261219 - Luphia) Precompiles for [`crate::SPEC`].
     pub fn new() -> Self {
         let inner = EthPrecompiles::new(crate::SPEC);
         let mut s = Self { inner, warm: AddressSet::default() };
@@ -239,7 +247,7 @@ where
         };
         let input = inputs.input.as_bytes(context).to_vec();
         let reservoir = inputs.reservoir;
-        // DELEGATECALL and CALLCODE would run the protocol on behalf of someone else's caller.
+        // Info: (20261219 - Luphia) DELEGATECALL and CALLCODE would run the protocol on behalf of someone else's caller.
         if !matches!(inputs.scheme, CallScheme::Call | CallScheme::StaticCall) {
             let out = PrecompileOutput::revert(0, Bytes::from_static(b"call scheme"), reservoir);
             return Ok(Some(revm::handler::precompile_output_to_interpreter_result(
@@ -274,7 +282,7 @@ where
     }
 }
 
-/// [`StateAccess`] over the EVM journal: changes are part of the call frame.
+/// Info: (20261219 - Luphia) [`StateAccess`] over the EVM journal: changes are part of the call frame.
 struct JournalAccess<'a, CTX>(&'a mut CTX);
 
 impl<CTX: ContextTr> StateAccess for JournalAccess<'_, CTX> {
@@ -318,15 +326,15 @@ impl<CTX: ContextTr> StateAccess for JournalAccess<'_, CTX> {
     }
 }
 
-/// Read-only [`StateAccess`] from two closures (used by the pool against the head state).
+/// Info: (20261219 - Luphia) Read-only [`StateAccess`] from two closures (used by the pool against the head state).
 pub struct ReadOnly<S, B>
 where
     S: FnMut(Address, U256) -> Result<U256, String>,
     B: FnMut(Address) -> Result<U256, String>,
 {
-    /// Storage reader.
+    /// Info: (20261219 - Luphia) Storage reader.
     pub storage: S,
-    /// Balance reader.
+    /// Info: (20261219 - Luphia) Balance reader.
     pub balance: B,
 }
 

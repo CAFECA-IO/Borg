@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Minimal wallet for operators (no MetaMask needed on a server): create an account key, check
 //! balances, send nanite, stake a validator key and publish a validator's history peer, through
 //! any node's JSON-RPC.
@@ -19,117 +20,153 @@ use std::{
     time::Duration,
 };
 
+// Info: (20261219 - Luphia)
 /// Wallet commands.
 #[derive(Debug, clap::Subcommand)]
 pub enum WalletCmd {
+    // Info: (20261219 - Luphia)
     /// Create a new account key file (0600; refuses to overwrite).
     New {
+        // Info: (20261219 - Luphia)
         /// Output file: a Web3 Secret Storage v3 keystore (the geth / MetaMask format) encrypted
         /// with a password (asked on the terminal, or `BORGCHAIN_PASSWORD_FILE`).
         #[arg(long)]
         out: PathBuf,
+        // Info: (20261219 - Luphia)
         /// Write the key unencrypted instead (test machines only).
         #[arg(long)]
         plain: bool,
     },
+    // Info: (20261219 - Luphia)
     /// Encrypt an existing plain account file into a new v3 keystore (the plain file is left in
     /// place: delete it once the new one works).
     Encrypt {
+        // Info: (20261219 - Luphia)
         /// Plain account file.
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// Output keystore.
         #[arg(long)]
         out: PathBuf,
     },
+    // Info: (20261219 - Luphia)
     /// Print an account's address and balance.
     Balance {
+        // Info: (20261219 - Luphia)
         /// Account key file (or use --address).
         #[arg(long)]
         wallet: Option<PathBuf>,
+        // Info: (20261219 - Luphia)
         /// Address.
         #[arg(long)]
         address: Option<Address>,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = "http://127.0.0.1:8545")]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// Send nanite (and optionally call data).
     Send {
+        // Info: (20261219 - Luphia)
         /// Account key file.
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// Recipient.
         #[arg(long)]
         to: Address,
+        // Info: (20261219 - Luphia)
         /// Amount in nanite (decimals allowed).
         #[arg(long, default_value = "0")]
         value: String,
+        // Info: (20261219 - Luphia)
         /// Call data (hex).
         #[arg(long)]
         data: Option<Bytes>,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = "http://127.0.0.1:8545")]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// Register a validator key with a stake (at least 64 nanite) paid by this account, which
     /// becomes the validator's owner.
     Stake {
+        // Info: (20261219 - Luphia)
         /// Account key file (owner; pays the stake).
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// BLS validator key file.
         #[arg(long)]
         key: PathBuf,
+        // Info: (20261219 - Luphia)
         /// Stake in nanite.
         #[arg(long)]
         amount: String,
+        // Info: (20261219 - Luphia)
         /// Receives rewards and tips (defaults to the owner).
         #[arg(long)]
         fee_recipient: Option<Address>,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = "http://127.0.0.1:8545")]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// Publish the node a validator serves history from (ADR 0009); send from the owner.
     SetPeer {
+        // Info: (20261219 - Luphia)
         /// Owner account key file.
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// BLS validator key file (its id is looked up on chain).
         #[arg(long)]
         key: PathBuf,
+        // Info: (20261219 - Luphia)
         /// The node's identity key (`<datadir>/node.key`).
         #[arg(long)]
         node_key: PathBuf,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = "http://127.0.0.1:8545")]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// Deploy the evidence certificates contract (ADR 0016) from this account and print its
     /// address; then run the explorer node with `--certificates <address>`.
     DeployCertificates {
+        // Info: (20261219 - Luphia)
         /// Account key file (pays the gas).
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = "http://127.0.0.1:8545")]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// Register this account as a storage provider without stake (ADR 0012), serving history
     /// from the node key's peer id. Needs a little nanite for gas; with `--signed` it only prints a
     /// signed registration that anyone can submit for you (`wallet send --to <to> --data <data>`).
     /// Then run the node with `--storage-account <address>`.
     StorageRegister {
+        // Info: (20261219 - Luphia)
         /// Account key file (receives the storage rewards).
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// The node's identity key (`<datadir>/node.key`).
         #[arg(long)]
         node_key: PathBuf,
+        // Info: (20261219 - Luphia)
         /// Print a signed registration for a relayer instead of sending it.
         #[arg(long)]
         signed: bool,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = "http://127.0.0.1:8545")]
         rpc: String,
@@ -143,6 +180,7 @@ struct WalletFile {
     private_key: String,
 }
 
+// Info: (20261219 - Luphia)
 /// Loads an account key file (v3 keystore or plain).
 pub fn load_wallet(path: &Path) -> Result<PrivateKeySigner> {
     let v: Value = serde_json::from_str(
@@ -184,6 +222,7 @@ fn write_wallet(out: &Path, s: &PrivateKeySigner, encrypt: bool) -> Result<()> {
     crate::keys::write_secret(out, &serde_json::to_string_pretty(&json)?)
 }
 
+// Info: (20261219 - Luphia)
 /// Parses a decimal nanite amount into wei.
 pub fn parse_nanite(s: &str) -> Result<U256> {
     let (int, frac) = s.split_once('.').unwrap_or((s, ""));
@@ -195,6 +234,7 @@ pub fn parse_nanite(s: &str) -> Result<U256> {
     Ok(int * U256::from(WEI_PER_NANITE) + U256::from_str_radix(&frac, 10)?)
 }
 
+// Info: (20261219 - Luphia)
 /// Formats wei as nanite.
 pub fn format_nanite(wei: U256) -> String {
     let w = U256::from(WEI_PER_NANITE);
@@ -202,6 +242,7 @@ pub fn format_nanite(wei: U256) -> String {
     if frac.is_empty() { format!("{}", wei / w) } else { format!("{}.{frac}", wei / w) }
 }
 
+// Info: (20261219 - Luphia)
 /// A plain HTTP/1.1 request (`http://` only); returns the status and the body (Content-Length
 /// or read to close; chunked bodies are de-chunked).
 pub fn http(
@@ -255,6 +296,7 @@ pub fn http(
     Ok((status, data))
 }
 
+// Info: (20261219 - Luphia)
 /// One JSON-RPC call over plain HTTP (`http://host:port[/path]`).
 pub fn rpc(url: &str, method: &str, params: Value) -> Result<Value> {
     let rest = url.strip_prefix("http://").context("only http:// endpoints are supported")?;
@@ -272,7 +314,7 @@ pub fn rpc(url: &str, method: &str, params: Value) -> Result<Value> {
     let mut resp = String::new();
     s.read_to_string(&mut resp)?;
     let json_body = resp.split_once("\r\n\r\n").map(|(_, b)| b).context("bad HTTP response")?;
-    // Chunked responses: take the JSON object between the first '{' and the last '}'.
+    // Info: (20261219 - Luphia) Chunked responses: take the JSON object between the first '{' and the last '}'.
     let start = json_body.find('{').context("no JSON in response")?;
     let end = json_body.rfind('}').context("no JSON in response")?;
     let v: Value = serde_json::from_str(&json_body[start..=end])?;
@@ -287,9 +329,11 @@ fn quantity(v: &Value) -> Result<U256> {
     Ok(U256::from_str_radix(s.trim_start_matches("0x"), 16)?)
 }
 
+// Info: (20261219 - Luphia)
 /// Largest gas limit a transaction may have (EIP-7825).
 pub const TX_GAS_CAP: u64 = 1 << 24;
 
+// Info: (20261219 - Luphia)
 /// Delegates `signer`'s account to `delegate` (EIP-7702) and calls the account itself with
 /// `data` in the same transaction; waits for its receipt.
 pub fn send_delegated(
@@ -307,7 +351,7 @@ pub fn send_delegated(
         quantity(&rpc(rpc_url, "eth_getTransactionCount", json!([from, "pending"]))?)?.to::<u64>();
     let gas_price = quantity(&rpc(rpc_url, "eth_gasPrice", json!([]))?)?.to::<u128>();
     let tip = 1_000_000u128;
-    // The sender is the authority: its authorization takes the nonce after the transaction's.
+    // Info: (20261219 - Luphia) The sender is the authority: its authorization takes the nonce after the transaction's.
     let auth =
         Authorization { chain_id: U256::from(chain_id), address: delegate, nonce: nonce + 1 };
     let sig = signer.sign_hash_sync(&auth.signature_hash())?;
@@ -332,6 +376,7 @@ pub fn send_delegated(
     wait_receipt(rpc_url, hash)
 }
 
+// Info: (20261219 - Luphia)
 /// Signs and sends a transaction; waits for its receipt. Returns the hash.
 pub fn send_tx(
     rpc_url: &str,
@@ -343,6 +388,7 @@ pub fn send_tx(
     send_kind(rpc_url, signer, TxKind::Call(to), value, data)
 }
 
+// Info: (20261219 - Luphia)
 /// Signs and sends a call (checked with `eth_estimateGas` first) without waiting for it to be
 /// included; returns its hash.
 pub fn send_tx_nowait(
@@ -356,6 +402,7 @@ pub fn send_tx_nowait(
     Ok(serde_json::from_value(rpc(rpc_url, "eth_sendRawTransaction", json!([raw]))?)?)
 }
 
+// Info: (20261219 - Luphia)
 /// Deploys `initcode`; returns the new contract's address.
 pub fn deploy(rpc_url: &str, signer: &PrivateKeySigner, initcode: Bytes) -> Result<Address> {
     let hash = send_kind(rpc_url, signer, TxKind::Create, U256::ZERO, initcode)?;
@@ -377,6 +424,7 @@ fn send_kind(
     wait_receipt(rpc_url, hash)
 }
 
+// Info: (20261219 - Luphia)
 /// Waits (up to 6 minutes) for a transaction to be included; fails if it reverted.
 pub fn wait_receipt(rpc_url: &str, hash: B256) -> Result<B256> {
     for _ in 0..180 {
@@ -395,6 +443,7 @@ pub fn wait_receipt(rpc_url: &str, hash: B256) -> Result<B256> {
     bail!("transaction {hash} not included after 6 minutes (still pending)")
 }
 
+// Info: (20261219 - Luphia)
 /// A signed EIP-1559 transaction (gas from `eth_estimateGas`, so a call that would revert is
 /// refused here), hex-encoded.
 fn sign_call(
@@ -420,7 +469,7 @@ fn sign_call(
     let mut tx = TxEip1559 {
         chain_id,
         nonce,
-        // At most the per-transaction cap (EIP-7825).
+        // Info: (20261219 - Luphia) At most the per-transaction cap (EIP-7825).
         gas_limit: (gas + gas / 5).min(TX_GAS_CAP.max(gas)),
         max_fee_per_gas: gas_price * 2 + tip,
         max_priority_fee_per_gas: tip,
@@ -434,6 +483,7 @@ fn sign_call(
     Ok(hex::encode_prefixed(env.encoded_2718()))
 }
 
+// Info: (20261219 - Luphia)
 /// The chain's current epoch (ConsensusRegistry).
 pub fn current_epoch(url: &str) -> Result<u64> {
     let data = borgchain_system::abi::IConsensusRegistry::currentEpochCall {}.abi_encode();
@@ -445,6 +495,7 @@ pub fn current_epoch(url: &str) -> Result<u64> {
     Ok(quantity(&out)?.to::<u64>())
 }
 
+// Info: (20261219 - Luphia)
 /// Runs a wallet command.
 pub fn run(cmd: WalletCmd) -> Result<()> {
     match cmd {

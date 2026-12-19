@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Vinculum, the chain's version control (CHAIN.md §4.5; C1.5).
 //!
 //! Objects live in IPFS (git SHA-256 objects, `git-remote-borg`); the protocol keeps what consensus
@@ -23,23 +24,23 @@ use crate::{G_PER_WORD, G_WRITE, KIND_DRONE, log, platform, words};
 use alloy_primitives::{Address, B256, U256, keccak256};
 use alloy_sol_types::SolCall;
 
-/// Repository kinds.
+/// Info: (20261219 - Luphia) Repository kinds.
 pub const REPO_GENOME: u8 = 1;
-/// Tools, knowledge packs, exercise sets, model error registers.
+/// Info: (20261219 - Luphia) Tools, knowledge packs, exercise sets, model error registers.
 pub const REPO_PACKAGE: u8 = 2;
-/// Training data.
+/// Info: (20261219 - Luphia) Training data.
 pub const REPO_DATASET: u8 = 3;
-/// Model weights.
+/// Info: (20261219 - Luphia) Model weights.
 pub const REPO_MODEL: u8 = 4;
-/// Source code.
+/// Info: (20261219 - Luphia) Source code.
 pub const REPO_CODE: u8 = 5;
 
-/// Most refs in one `setRefs`.
+/// Info: (20261219 - Luphia) Most refs in one `setRefs`.
 pub const MAX_REFS: usize = 256;
-/// Most new commits recorded by one `setRefs`.
+/// Info: (20261219 - Luphia) Most new commits recorded by one `setRefs`.
 pub const MAX_COMMITS: usize = 4096;
 
-/// Repository id.
+/// Info: (20261219 - Luphia) Repository id.
 pub fn repo_id(owner: Address, name: &str) -> B256 {
     let mut b = Vec::with_capacity(20 + name.len());
     b.extend_from_slice(owner.as_slice());
@@ -47,7 +48,7 @@ pub fn repo_id(owner: Address, name: &str) -> B256 {
     keccak256(&b)
 }
 
-/// The two-phase commitment of `unit` by `contributor`.
+/// Info: (20261219 - Luphia) The two-phase commitment of `unit` by `contributor`.
 pub fn commitment(unit: B256, contributor: Address) -> B256 {
     let mut b = [0u8; 52];
     b[..32].copy_from_slice(unit.as_slice());
@@ -55,7 +56,7 @@ pub fn commitment(unit: B256, contributor: Address) -> B256 {
     keccak256(b)
 }
 
-/// Packs refs for `setRefs`.
+/// Info: (20261219 - Luphia) Packs refs for `setRefs`.
 pub fn pack_refs(refs: &[(&str, B256)]) -> Vec<u8> {
     let mut out = Vec::new();
     for (name, oid) in refs {
@@ -114,7 +115,7 @@ fn can_write(st: &mut Store<'_>, id: &B256, who: Address) -> Result<bool, String
         || !st.get(slot("vin.maint", &[id.as_slice(), who.as_slice()]))?.is_zero())
 }
 
-/// Views; `None` when the call is not a Vinculum view.
+/// Info: (20261219 - Luphia) Views; `None` when the call is not a Vinculum view.
 pub fn view(st: &mut Store<'_>, call: &Call) -> Result<Option<Vec<u8>>, String> {
     Ok(Some(match call {
         Call::repo(c) => {
@@ -177,7 +178,7 @@ pub fn view(st: &mut Store<'_>, call: &Call) -> Result<Option<Vec<u8>>, String> 
     }))
 }
 
-/// State-changing calls; `None` when the call is not a Vinculum call. Returns the gas used.
+/// Info: (20261219 - Luphia) State-changing calls; `None` when the call is not a Vinculum call. Returns the gas used.
 pub fn write(st: &mut Store<'_>, me: Address, call: &Call) -> Result<Option<u64>, String> {
     Ok(Some(match call {
         Call::createRepo(r) => {
@@ -335,14 +336,14 @@ pub fn write(st: &mut Store<'_>, me: Address, call: &Call) -> Result<Option<u64>
             let b = block(st)?;
             st.set_u64(at, b.max(1))?;
             st.set_addr(slot("vin.promise", &[r.commitment.as_slice(), b"by"]), me)?;
-            // the epoch picks the beacon that designates the frontier-check Locutus
+            // Info: (20261219 - Luphia) the epoch picks the beacon that designates the frontier-check Locutus
             let e = crate::epoch(st)?;
             st.set_u64(slot("vin.promise", &[r.commitment.as_slice(), b"epoch"]), e)?;
             G_WRITE * 2
         }
         Call::claim(r) => {
-            // With a Collective model named, scored units go through the frontier check
-            // (`claimFrontier`); plain claims remain for maturing drones' starter units.
+            // Info: (20261219 - Luphia) With a Collective model named, scored units go through the frontier check
+            // Info: (20261219 - Luphia) (`claimFrontier`); plain claims remain for maturing drones' starter units.
             if crate::frontier::required(st, me)? {
                 return Err("units need a frontier check: use claimFrontier".into());
             }
@@ -360,6 +361,7 @@ pub fn write(st: &mut Store<'_>, me: Address, call: &Call) -> Result<Option<u64>
     }))
 }
 
+/// Info: (20261219 - Luphia)
 /// Claims a unit for `me` (two-phase commit) and scores it in the current epoch. Returns the
 /// block of the promise.
 pub(crate) fn claim_unit(
@@ -390,8 +392,8 @@ pub(crate) fn claim_unit(
         let by = st.get_addr(us(b"by"))?;
         return Err(format!("unit already claimed by {by} with an earlier promise"));
     }
-    // Score (CHAIN.md §4.6): a unit is 1 point (2 half-points) in the epoch it is claimed;
-    // a claim with an earlier promise takes the point from the one it displaces.
+    // Info: (20261219 - Luphia) Score (CHAIN.md §4.6): a unit is 1 point (2 half-points) in the epoch it is claimed;
+    // Info: (20261219 - Luphia) a claim with an earlier promise takes the point from the one it displaces.
     let now = crate::epoch(st)?;
     if prev != 0 {
         let by = st.get_addr(us(b"by"))?;
@@ -408,7 +410,7 @@ pub(crate) fn claim_unit(
     Ok(promised)
 }
 
-/// Calls a drone may send within its daily free quota (CHAIN.md §4.3: contribution submissions).
+/// Info: (20261219 - Luphia) Calls a drone may send within its daily free quota (CHAIN.md §4.3: contribution submissions).
 pub fn free_for_drones(selector: [u8; 4]) -> bool {
     [
         I::createRepoCall::SELECTOR,

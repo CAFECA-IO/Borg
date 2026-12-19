@@ -1,24 +1,25 @@
+//! Info: (20261219 - Luphia)
 //! Deal index (ADR 0014): the blocks a SwarmStorage deal pays to keep, in order, grouped like the
 //! epoch index. The root also names the application entry point (e.g. a borgchain-vault envelope).
 
 use crate::{Cid, DAG_CBOR, IpldError, sha256_cid};
 use serde::{Deserialize, Serialize};
 
-/// Block CIDs per deal-index group.
+/// Info: (20261219 - Luphia) Block CIDs per deal-index group.
 pub const DEAL_GROUP: usize = 1024;
 
-/// Root of a deal index.
+/// Info: (20261219 - Luphia) Root of a deal index.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DealIndex {
-    /// Format version (1).
+    /// Info: (20261219 - Luphia) Format version (1).
     pub v: u8,
-    /// Total bytes of the listed blocks.
+    /// Info: (20261219 - Luphia) Total bytes of the listed blocks.
     pub size: u64,
-    /// Number of listed blocks.
+    /// Info: (20261219 - Luphia) Number of listed blocks.
     pub count: u64,
-    /// Groups of up to [`DEAL_GROUP`] block CIDs.
+    /// Info: (20261219 - Luphia) Groups of up to [`DEAL_GROUP`] block CIDs.
     pub groups: Vec<Cid>,
-    /// Application entry point (one of the listed blocks), if any.
+    /// Info: (20261219 - Luphia) Application entry point (one of the listed blocks), if any.
     pub root: Option<Cid>,
 }
 
@@ -27,6 +28,7 @@ fn block<T: Serialize>(v: &T) -> (Cid, Vec<u8>) {
     (sha256_cid(DAG_CBOR, &bytes), bytes)
 }
 
+/// Info: (20261219 - Luphia)
 /// Builds the index of `blocks` (CID and size of each) with entry point `root`. Returns the root
 /// CID, the index itself and its blocks (groups, then the root).
 pub fn deal_index(
@@ -49,7 +51,7 @@ pub fn deal_index(
 }
 
 impl DealIndex {
-    /// Decodes an index root.
+    /// Info: (20261219 - Luphia) Decodes an index root.
     pub fn decode(bytes: &[u8]) -> Result<Self, IpldError> {
         let i: Self = serde_ipld_dagcbor::from_slice(bytes)
             .map_err(|_| IpldError::Malformed("deal index"))?;
@@ -59,7 +61,7 @@ impl DealIndex {
         Ok(i)
     }
 
-    /// Group and position of block `index`.
+    /// Info: (20261219 - Luphia) Group and position of block `index`.
     pub fn locate(&self, index: u64) -> Option<(Cid, usize)> {
         if index >= self.count {
             return None;
@@ -68,7 +70,7 @@ impl DealIndex {
         Some((self.groups[g], (index % DEAL_GROUP as u64) as usize))
     }
 
-    /// Every index block (groups and the root) besides the listed blocks: what a provider keeps.
+    /// Info: (20261219 - Luphia) Every index block (groups and the root) besides the listed blocks: what a provider keeps.
     pub fn index_blocks(&self, root: Cid) -> Vec<Cid> {
         let mut v = self.groups.clone();
         v.push(root);
@@ -76,7 +78,7 @@ impl DealIndex {
     }
 }
 
-/// Decodes a deal-index group.
+/// Info: (20261219 - Luphia) Decodes a deal-index group.
 pub fn decode_group(bytes: &[u8]) -> Result<Vec<Cid>, IpldError> {
     serde_ipld_dagcbor::from_slice(bytes).map_err(|_| IpldError::Malformed("deal index group"))
 }

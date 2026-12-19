@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Mined blocks: fork choice by total difficulty, bounded reorganisations and sealing (ADR 0007
 //! §1–§2).
 //!
@@ -13,42 +14,42 @@ use alloy_primitives::{B64, B256, U256};
 use borgchain_ipld::Cid;
 use borgchain_primitives::params::MAX_REORG_DEPTH;
 
-/// How far ahead of the local clock a mined block's timestamp may be.
+/// Info: (20261219 - Luphia) How far ahead of the local clock a mined block's timestamp may be.
 pub const MAX_FUTURE_SECONDS: u64 = 15;
 
-/// A mined block not on the canonical chain.
+/// Info: (20261219 - Luphia) A mined block not on the canonical chain.
 #[derive(Debug, Clone)]
 pub struct SideBlock {
-    /// Header.
+    /// Info: (20261219 - Luphia) Header.
     pub header: Header,
-    /// Transactions.
+    /// Info: (20261219 - Luphia) Transactions.
     pub transactions: Vec<TxEnvelope>,
-    /// Envelope CID it was announced under, if known.
+    /// Info: (20261219 - Luphia) Envelope CID it was announced under, if known.
     pub root: Option<Cid>,
-    /// Total difficulty up to and including this block.
+    /// Info: (20261219 - Luphia) Total difficulty up to and including this block.
     pub td: U256,
-    /// Certificates its envelope carries (phase B checkpoint QC, audit certificates).
+    /// Info: (20261219 - Luphia) Certificates its envelope carries (phase B checkpoint QC, audit certificates).
     pub cert: crate::Certs,
 }
 
-/// What importing a mined block did.
+/// Info: (20261219 - Luphia) What importing a mined block did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MinedOutcome {
-    /// Already known (canonical or side).
+    /// Info: (20261219 - Luphia) Already known (canonical or side).
     Known,
-    /// Extended the canonical chain.
+    /// Info: (20261219 - Luphia) Extended the canonical chain.
     Extended,
-    /// Stored on a side branch with less total difficulty than the head.
+    /// Info: (20261219 - Luphia) Stored on a side branch with less total difficulty than the head.
     Side,
-    /// Its branch became canonical: `depth` blocks were undone.
+    /// Info: (20261219 - Luphia) Its branch became canonical: `depth` blocks were undone.
     Reorged {
-        /// Canonical blocks replaced.
+        /// Info: (20261219 - Luphia) Canonical blocks replaced.
         depth: u64,
     },
 }
 
 impl Chain {
-    /// Where block `hash` is: `Some((header, td, canonical))`.
+    /// Info: (20261219 - Luphia) Where block `hash` is: `Some((header, td, canonical))`.
     fn locate(&self, hash: &B256) -> Result<Option<(Header, U256, bool)>> {
         {
             let r = self.store.reader()?;
@@ -61,7 +62,7 @@ impl Chain {
         Ok(self.side.lock().get(hash).map(|b| (b.header.clone(), b.td, false)))
     }
 
-    /// Hash of the block at `height` on the branch ending at `tip` (canonical or side).
+    /// Info: (20261219 - Luphia) Hash of the block at `height` on the branch ending at `tip` (canonical or side).
     fn ancestor_hash(&self, tip: &B256, height: u64) -> Result<B256> {
         let mut cur = *tip;
         loop {
@@ -86,6 +87,7 @@ impl Chain {
         }
     }
 
+    /// Info: (20261219 - Luphia)
     /// Header checks a mined block must pass before it is kept anywhere: parent link, time,
     /// difficulty, seal, and not past the switch to PoS.
     fn check_mined_header(&self, header: &Header, parent: &Header) -> Result<()> {
@@ -117,6 +119,7 @@ impl Chain {
         self.check_seal(header, &seed)
     }
 
+    /// Info: (20261219 - Luphia)
     /// Imports a mined block from the network or from this node's miner. Its parent must be
     /// known. The block extends the canonical chain, waits on a side branch, or triggers a
     /// reorganisation when its branch has more total difficulty (ties keep the current head).
@@ -129,7 +132,7 @@ impl Chain {
         self.import_mined_with_cert(header, transactions, root, crate::Certs::default())
     }
 
-    /// [`Chain::import_mined`] for a block whose envelope carries a checkpoint QC (phase B).
+    /// Info: (20261219 - Luphia) [`Chain::import_mined`] for a block whose envelope carries a checkpoint QC (phase B).
     pub fn import_mined_with_cert(
         &self,
         header: &Header,
@@ -167,7 +170,7 @@ impl Chain {
         }
         let head = self.head()?;
         if header.parent_hash == head.hash_slow() {
-            // Full verification (seal first, then execution).
+            // Info: (20261219 - Luphia) Full verification (seal first, then execution).
             if header.difficulty.is_zero() {
                 return Err(ChainError::InvalidBlock("not a mined block".into()));
             }
@@ -179,7 +182,7 @@ impl Chain {
         self.side
             .lock()
             .insert(hash, SideBlock { header: header.clone(), transactions, root, td, cert });
-        // More work wins; equal work goes to the lower hash, so every node picks the same tip.
+        // Info: (20261219 - Luphia) More work wins; equal work goes to the lower hash, so every node picks the same tip.
         let head_td = self.head_total_difficulty()?;
         if td < head_td || (td == head_td && hash >= head.hash_slow()) {
             return Ok(MinedOutcome::Side);
@@ -193,9 +196,9 @@ impl Chain {
         }
     }
 
-    /// Makes the side branch ending at `tip` canonical.
+    /// Info: (20261219 - Luphia) Makes the side branch ending at `tip` canonical.
     fn reorg_to(&self, tip: &B256) -> Result<u64> {
-        // The branch, newest first, down to its fork point on the canonical chain.
+        // Info: (20261219 - Luphia) The branch, newest first, down to its fork point on the canonical chain.
         let mut branch: Vec<SideBlock> = Vec::new();
         let mut cur = *tip;
         let fork = loop {
@@ -246,7 +249,7 @@ impl Chain {
                     number = b.header.number,
                     "heavier branch has an invalid block: {e}"
                 );
-                // Forget the invalid block and its descendants; restore the old branch.
+                // Info: (20261219 - Luphia) Forget the invalid block and its descendants; restore the old branch.
                 {
                     let mut side = self.side.lock();
                     for d in &branch[i..] {
@@ -262,7 +265,7 @@ impl Chain {
             }
             self.side.lock().remove(&b.header.hash_slow());
         }
-        // The replaced blocks stay available as a side branch.
+        // Info: (20261219 - Luphia) The replaced blocks stay available as a side branch.
         let mut side = self.side.lock();
         for o in undone {
             side.insert(o.header.hash_slow(), o);
@@ -270,7 +273,7 @@ impl Chain {
         Ok(depth)
     }
 
-    /// Undoes canonical blocks down to `number`. Returns them oldest first, as side blocks.
+    /// Info: (20261219 - Luphia) Undoes canonical blocks down to `number`. Returns them oldest first, as side blocks.
     fn unwind_to(&self, number: u64) -> Result<Vec<SideBlock>> {
         self.pending.lock().clear();
         let mut undone = Vec::new();
@@ -310,11 +313,12 @@ impl Chain {
         Ok(undone)
     }
 
-    /// Latest block final by stake (phase B checkpoint): (number, hash).
+    /// Info: (20261219 - Luphia) Latest block final by stake (phase B checkpoint): (number, hash).
     pub fn finalized(&self) -> Result<Option<(u64, B256)>> {
         Ok(self.store.reader()?.finalized()?)
     }
 
+    /// Info: (20261219 - Luphia)
     /// Records block `hash` at `height` as final (a certified checkpoint, ADR 0007 §4). If it is
     /// on a side branch, that branch becomes canonical whatever its total difficulty: stake
     /// finality overrides work. Fork choice never goes below it again. Returns whether anything
@@ -344,6 +348,7 @@ impl Chain {
         Ok(true)
     }
 
+    /// Info: (20261219 - Luphia)
     /// Builds (without committing) the next mined block on the head for a miner to seal. In
     /// phase B it may carry the latest checkpoint QC (`cert`), which pays its signers.
     pub fn build_template(
@@ -363,12 +368,12 @@ impl Chain {
         Ok(built)
     }
 
-    /// The RandomBORG key for a mined block after `parent`.
+    /// Info: (20261219 - Luphia) The RandomBORG key for a mined block after `parent`.
     pub fn seal_key(&self, parent: &B256, number: u64) -> Result<B256> {
         Ok(borgchain_pow::key_for(&self.ancestor_hash(parent, borgchain_pow::seed_height(number))?))
     }
 
-    /// Seals a template with `nonce` and imports it. Returns the sealed header.
+    /// Info: (20261219 - Luphia) Seals a template with `nonce` and imports it. Returns the sealed header.
     pub fn seal_and_import(
         &self,
         template: &BuiltBlock,
@@ -385,7 +390,7 @@ impl Chain {
         Ok((header, outcome))
     }
 
-    /// Whether a mined block is known (canonical or side).
+    /// Info: (20261219 - Luphia) Whether a mined block is known (canonical or side).
     pub fn knows(&self, hash: &B256) -> Result<bool> {
         Ok(self.locate(hash)?.is_some())
     }

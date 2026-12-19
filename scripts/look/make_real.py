@@ -22,7 +22,7 @@ def phone_bar(title):
             f'<b>9:41</b><span>{title}</span><span>100%</span></div>')
 
 
-# ---- 手機：表格超出畫面、被裁掉（有問題：被裁切、只顯示一部分）
+# Info: (20261219 - Luphia) ---- 手機：表格超出畫面、被裁掉（有問題：被裁切、只顯示一部分）
 mobile_table = BASE + phone_bar("訂單查詢") + """
 <div style="padding:16px"><h2 style="margin:0 0 12px">本月訂單</h2>
 <div style="overflow:hidden"><table style="border-collapse:collapse;table-layout:fixed;width:496px;font-size:15px">
@@ -31,7 +31,7 @@ mobile_table = BASE + phone_bar("訂單查詢") + """
 """ + "".join(f'<tr><td style="padding:8px;border-top:1px solid #ddd">A2025110{i}</td><td style="padding:8px;border-top:1px solid #ddd">11/{i:02d}</td><td style="padding:8px;border-top:1px solid #ddd">{n}</td><td style="padding:8px;border-top:1px solid #ddd">NT$ {a:,}</td><td style="padding:8px;border-top:1px solid #ddd">已出貨</td></tr>'
               for i, (n, a) in enumerate([("無線滑鼠", 1580), ("機械鍵盤", 3290), ("螢幕支架", 1890), ("USB-C 集線器", 2970), ("筆電包", 1290)], 1)) + "</table></div></div>"
 
-# ---- 手機：按鈕文字溢出、互相重疊（有問題：文字重疊）
+# Info: (20261219 - Luphia) ---- 手機：按鈕文字溢出、互相重疊（有問題：文字重疊）
 mobile_buttons = BASE + phone_bar("付款") + """
 <div style="padding:16px"><h2 style="margin:0 0 8px">確認付款</h2>
 <p style="color:#555;margin:0 0 20px">訂單 A20251103，共 3 件商品</p>
@@ -44,7 +44,7 @@ mobile_buttons = BASE + phone_bar("付款") + """
 <button style="width:120px;height:48px;white-space:nowrap;font-size:18px;background:#1f6feb;color:#fff;border:0;border-radius:8px;margin-left:-40px">確認並送出付款</button>
 </div></div>"""
 
-# ---- 手機：正常的登入頁（通過）
+# Info: (20261219 - Luphia) ---- 手機：正常的登入頁（通過）
 mobile_login = BASE + phone_bar("登入") + """
 <div style="padding:32px 24px"><div style="width:64px;height:64px;border-radius:16px;background:#1f6feb;margin:24px auto"></div>
 <h2 style="text-align:center;margin:0 0 32px">登入帳號</h2>
@@ -84,10 +84,10 @@ def dashboard(caption, vals):
 UP = [42, 48, 51, 55, 58, 63, 66, 70, 74, 78, 83, 90]
 DOWN = list(reversed(UP))
 dash_ok = dashboard("1 月到 12 月逐月成長，12 月達 90 萬元。", UP)
-# ---- 圖說說成長、圖表卻是逐月下降（有問題：與圖說不符）
+# Info: (20261219 - Luphia) ---- 圖說說成長、圖表卻是逐月下降（有問題：與圖說不符）
 dash_mismatch = dashboard("1 月到 12 月逐月成長，12 月達 90 萬元。", DOWN)
 
-# ---- 桌面：cookie 橫幅蓋住文章內文（有問題：被遮住）
+# Info: (20261219 - Luphia) ---- 桌面：cookie 橫幅蓋住文章內文（有問題：被遮住）
 ARTICLE = """<div style="max-width:760px;margin:0 auto;padding:32px 24px;line-height:1.9;font-size:17px">
 <div style="color:#1f6feb;font-size:14px">科技｜2025 年 11 月 3 日</div>
 <h1 style="font-size:32px;line-height:1.4;margin:8px 0 16px">中小企業導入雲端記帳的三個常見問題</h1>
@@ -100,7 +100,7 @@ article_banner = BASE + ARTICLE + """<div style="position:fixed;left:0;right:0;t
 <div style="flex:1">本網站使用 Cookie 以提供更好的瀏覽體驗。繼續瀏覽即表示您同意我們的隱私權政策與 Cookie 使用方式。您可以隨時在設定中變更偏好。</div>
 <div style="background:#1f6feb;padding:10px 24px;border-radius:6px;white-space:nowrap">接受全部</div><div style="border:1px solid #888;padding:10px 24px;border-radius:6px;white-space:nowrap">管理設定</div></div>"""
 
-# ---- 文件（HTML → PDF → PNG）：會議紀錄
+# Info: (20261219 - Luphia) ---- 文件（HTML → PDF → PNG）：會議紀錄
 MINUTES_HEAD = """<div style="padding:0 8px;font-size:13pt;line-height:1.8">
 <h1 style="font-size:20pt;text-align:center;margin:0 0 4px">產品週會會議紀錄</h1>
 <p style="text-align:center;color:#555;margin:0 0 18px">2025 年 11 月 3 日（一）14:00–15:00｜會議室 A</p>
@@ -114,14 +114,14 @@ minutes_ok = BASE + MINUTES_HEAD + """<h2 style="font-size:15pt;border-bottom:1p
 <tr><td style="border:1px solid #999;padding:6px">App 2.3 上架公告</td><td style="border:1px solid #999;padding:6px">張業務</td><td style="border:1px solid #999;padding:6px">11/7</td></tr>
 <tr><td style="border:1px solid #999;padding:6px">促銷活動頁面設計</td><td style="border:1px solid #999;padding:6px">王設計師</td><td style="border:1px solid #999;padding:6px">11/12</td></tr></table>
 <p style="margin-top:24px">下次會議：11 月 10 日（一）14:00。</p></div>"""
-# ---- 同一份紀錄，待辦事項還是範本文字（有問題：殘留佔位文字）
+# Info: (20261219 - Luphia) ---- 同一份紀錄，待辦事項還是範本文字（有問題：殘留佔位文字）
 minutes_placeholder = BASE + MINUTES_HEAD + """<h2 style="font-size:15pt;border-bottom:1px solid #999">三、待辦事項</h2>
 <table style="width:100%;border-collapse:collapse;font-size:12pt"><tr style="background:#eee"><th style="border:1px solid #999;padding:6px">事項</th><th style="border:1px solid #999;padding:6px">負責人</th><th style="border:1px solid #999;padding:6px">期限</th></tr>
 <tr><td style="border:1px solid #999;padding:6px">【待填：事項】</td><td style="border:1px solid #999;padding:6px">【待填】</td><td style="border:1px solid #999;padding:6px">TODO</td></tr>
 <tr><td style="border:1px solid #999;padding:6px">Lorem ipsum dolor sit amet</td><td style="border:1px solid #999;padding:6px">【待填】</td><td style="border:1px solid #999;padding:6px">TODO</td></tr></table>
 <p style="margin-top:24px">下次會議：【待填：日期】。</p></div>"""
 
-# 深色主題、對比太低（有問題：無法閱讀）
+# Info: (20261219 - Luphia) 深色主題、對比太低（有問題：無法閱讀）
 dark_low = """<style>body{margin:0;""" + FONT + """;background:#121212}</style>
 <div style="max-width:760px;margin:0 auto;padding:40px 24px;color:#2a2a2a;font-size:17px;line-height:1.9">
 <h1 style="color:#303030;font-size:30px">使用說明：如何匯出年度報表</h1>
@@ -130,7 +130,7 @@ dark_low = """<style>body{margin:0;""" + FONT + """;background:#121212}</style>
 dark_ok = dark_low.replace("color:#2a2a2a", "color:#e6e6e6").replace("color:#303030", "color:#ffffff")
 
 CASES = [
-    # (id, 圖說, html, 方式, 預期)
+    # Info: (20261219 - Luphia) (id, 圖說, html, 方式, 預期)
     ("look-real-mobile-table-cut", "這是手機上的「本月訂單」頁面截圖", mobile_table, "mobile", "有問題"),
     ("look-real-mobile-buttons-overlap", "這是手機上的「確認付款」頁面截圖", mobile_buttons, "mobile", "有問題"),
     ("look-real-ok-mobile-login", "這是手機上的登入頁截圖", mobile_login, "mobile", "通過"),

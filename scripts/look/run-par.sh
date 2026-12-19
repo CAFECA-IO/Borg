@@ -1,6 +1,6 @@
 #!/bin/sh
-# 2026-11-04：兩個審核者並行詢問、check 要點只是提示（LOOK_INSTRUCTIONS）。
-# look 29 題 × 3，每次重複一把 drone 金鑰。
+# Info: (20261219 - Luphia) 2026-11-04：兩個審核者並行詢問、check 要點只是提示（LOOK_INSTRUCTIONS）。
+# Info: (20261219 - Luphia) look 29 題 × 3，每次重複一把 drone 金鑰。
 E=/home/borgeval/eval
 L1="/ip4/127.0.0.1/tcp/4710/p2p/16Uiu2HAm5enG1FEDqujPcVqG26YYwBAc3PjDndVNja5had1DTsJw@0xb0afd75f592612c6fcfb261cd60f382550fee9d7#qwen3.8-flash-next-iq3_s"
 L2="/ip4/211.22.118.146/tcp/4711/p2p/16Uiu2HAmRJ6SV2EyHt2pbuNJByrki4FCUmsTopJrrP1dSqWk5Viz@0x5f3d9278f9d3cc62b7f418707b9304ef144d712d#gemma4-12b"

@@ -1,8 +1,11 @@
-// Checks crates/node/src/explorer/verify.js against reference vectors produced by independent
-// implementations (viem, node:crypto, @ethereumjs/trie, @openzeppelin/merkle-tree and
-// CO2Exchange's tree code; see fixtures/verify-vectors.json). Plain Node, no packages:
-//   node crates/node/tests/verify_js.mjs
-// Run from `cargo test` by verify_js.rs when node is installed.
+/**
+ * Info: (20261219 - Luphia)
+ * Checks crates/node/src/explorer/verify.js against reference vectors produced by independent
+ * implementations (viem, node:crypto, @ethereumjs/trie, @openzeppelin/merkle-tree and
+ * CO2Exchange's tree code; see fixtures/verify-vectors.json). Plain Node, no packages:
+ *   node crates/node/tests/verify_js.mjs
+ * Run from `cargo test` by verify_js.rs when node is installed.
+ */
 import { createRequire } from "node:module";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -20,7 +23,7 @@ const eq = (a, b, what) => {
 };
 const throws = (f, what) => { n++; try { f(); } catch { return; } throw new Error(`${what}: expected an error`); };
 
-// Hashes, one-shot and streamed in odd chunks.
+// Info: (20261219 - Luphia) Hashes, one-shot and streamed in odd chunks.
 for (const h of vec.hashes) {
   const d = V.fromHex(h.data);
   eq(V.toHex(V.keccak256(d)), h.keccak256, `keccak256 of ${d.length} bytes`);
@@ -44,7 +47,7 @@ for (const h of vec.hashes) {
   console.log(`keccak256: ${(3 / (ms / 1000)).toFixed(0)} MiB/s`);
 }
 
-// Tries and proofs.
+// Info: (20261219 - Luphia) Tries and proofs.
 for (const t of vec.tries) eq(V.orderedTrieRoot(t.values), t.root, `ordered trie of ${t.values.length}`);
 for (const p of vec.proofs) {
   const v = V.verifyProof(p.root, p.key, p.proof);
@@ -56,7 +59,7 @@ for (const p of vec.proofs) {
   }
 }
 
-// ABI.
+// Info: (20261219 - Luphia) ABI.
 for (const a of vec.abi) {
   eq(V.toHex(V.abiEncode(a.types, a.values)), a.encoded, `abi.encode(${a.types})`);
   eq(V.plain(V.abiDecode(a.types, a.encoded)), a.values.map((x) => JSON.parse(JSON.stringify(x, (_k, v) => (typeof v === "number" ? String(v) : v)))), `abi.decode(${a.types})`);
@@ -72,7 +75,7 @@ for (const e of vec.events) {
 eq(V.parseSignature("commitmentOf(uint64) view returns ((bytes32 logRoot, uint256 total) c)").returns[0].type.components[1].name, "total", "returns");
 eq(V.parseSignature("function balanceOf(address a) returns (uint256)").selector, "0x70a08231", "selector");
 
-// Merkle schemes.
+// Info: (20261219 - Luphia) Merkle schemes.
 for (const m of vec.merkle) {
   const content = m.leaf.types ? { types: m.leaf.types, values: m.leaf.values } : { hash: m.leaf.contentHash };
   const r = V.merkleRoot(m.scheme, content, m.leaf, m.siblings, m.path);
@@ -89,7 +92,7 @@ for (const m of vec.merkle) {
 throws(() => V.merkleRoot("sum-packed-v1", { types: ["uint256"], values: ["1"] }, { sums: [0] }, [{ hash: "0x" + "00".repeat(32), sums: ["-1"] }], 0), "negative sum");
 throws(() => V.pathBits("0x4", 2), "path bits beyond siblings");
 
-// Certificates (ADR 0016): same vectors as the Rust tests of the contract and the explorer.
+// Info: (20261219 - Luphia) Certificates (ADR 0016): same vectors as the Rust tests of the contract and the explorer.
 {
   const f = [0, 1, 2].map((i) => ({ keccak256: V.toHex(V.keccak256(Uint8Array.of(i))), sha256: V.toHex(V.keccak256(Uint8Array.of(i, i))), size: 1000 + i }));
   const tree = V.certTree(f);
@@ -110,7 +113,7 @@ throws(() => V.pathBits("0x4", 2), "path bits beyond siblings");
   eq(V.toHex(body), "0x00000002010200000001" + "03", "upload body");
 }
 
-// Report hash covers everything but itself and ignores key order.
+// Info: (20261219 - Luphia) Report hash covers everything but itself and ignores key order.
 const r1 = { b: 1n, a: [{ y: "x", z: 2 }], reportHash: "0x" };
 const r2 = { a: [{ z: 2, y: "x" }], b: "1" };
 eq(V.reportHash(r1), V.reportHash(r2), "report hash is canonical");

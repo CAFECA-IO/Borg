@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Miner: seals blocks with RandomBORG on the local head until PoS starts (ADR 0007 §1).
 //!
 //! Each round builds a template from the pool on the current head, then searches nonces on
@@ -19,15 +20,20 @@ use std::{
     time::{Duration, Instant},
 };
 
+// Info: (20261219 - Luphia)
 /// Miner options.
 #[derive(Debug, Clone)]
 pub struct MinerConfig {
+    // Info: (20261219 - Luphia)
     /// Receives block rewards and tips.
     pub beneficiary: Address,
+    // Info: (20261219 - Luphia)
     /// Search threads.
     pub threads: usize,
+    // Info: (20261219 - Luphia)
     /// RandomX mode (fast: 2 GiB dataset, much faster hashing).
     pub mode: Mode,
+    // Info: (20261219 - Luphia)
     /// Header extra data (at most 32 bytes).
     pub extra_data: Bytes,
 }
@@ -39,10 +45,12 @@ fn now_secs() -> u64 {
         .unwrap_or(0)
 }
 
+// Info: (20261219 - Luphia)
 /// Latest checkpoint QC known to this node (epoch, encoded certificate), put into mined blocks in
 /// phase B so its signers get paid.
 pub type CertSlot = Arc<parking_lot::Mutex<Option<(u64, Vec<u8>)>>>;
 
+// Info: (20261219 - Luphia)
 /// Mines until PoS starts or the task is aborted. Publishes every block it finds.
 pub async fn run(
     chain: Arc<Chain>,
@@ -65,7 +73,7 @@ pub async fn run(
         };
         let (c, beneficiary, extra) = (chain.clone(), cfg.beneficiary, cfg.extra_data.clone());
         let timestamp = now_secs().max(head.timestamp + 1);
-        // Phase B: carry the latest checkpoint QC of this block's epoch (it pays the signers).
+        // Info: (20261219 - Luphia) Phase B: carry the latest checkpoint QC of this block's epoch (it pays the signers).
         let number = head.number + 1;
         let block_cert = match cert.lock().clone() {
             Some((epoch, bytes))
@@ -94,7 +102,7 @@ pub async fn run(
                 continue;
             }
         };
-        // transactions that can never execute leave the pool (see validator::propose)
+        // Info: (20261219 - Luphia) transactions that can never execute leave the pool (see validator::propose)
         let invalid: Vec<_> = template.rejected.iter().filter(|r| r.2).map(|r| r.0).collect();
         if !invalid.is_empty() {
             pool.remove(&invalid);
@@ -142,7 +150,7 @@ pub async fn run(
         }
         drop(tx);
         let Some(nonce) = rx.recv().await else {
-            // Stale template (new head or timeout): start over.
+            // Info: (20261219 - Luphia) Stale template (new head or timeout): start over.
             chain.drop_pending(&template.hash);
             continue;
         };
@@ -170,7 +178,7 @@ pub async fn run(
                     }
                 }
             }
-            // The template's parent was reorganised away while the nonce was being found.
+            // Info: (20261219 - Luphia) The template's parent was reorganised away while the nonce was being found.
             Err(borgchain_chain::ChainError::UnknownParent(p)) => {
                 tracing::debug!(parent = %p, "sealed block is stale (parent reorganised away)")
             }
@@ -179,30 +187,38 @@ pub async fn run(
     }
 }
 
+// Info: (20261219 - Luphia)
 /// Mining options (CLI).
 #[derive(Debug, Clone, clap::Args)]
 pub struct MiningArgs {
+    // Info: (20261219 - Luphia)
     /// Mine while the chain is in its mining phase (before PoS starts).
     #[arg(long)]
     pub mine: bool,
+    // Info: (20261219 - Luphia)
     /// Address that receives mining rewards (required with --mine).
     #[arg(long)]
     pub beneficiary: Option<Address>,
+    // Info: (20261219 - Luphia)
     /// Mining threads.
     #[arg(long, default_value_t = 1)]
     pub mining_threads: usize,
+    // Info: (20261219 - Luphia)
     /// Use RandomX fast mode (2 GiB dataset per key; much faster hashing).
     #[arg(long)]
     pub randomx_fast: bool,
+    // Info: (20261219 - Luphia)
     /// Extra data in mined blocks (at most 32 bytes).
     #[arg(long, default_value = "")]
     pub extra_data: String,
+    // Info: (20261219 - Luphia)
     /// Gas limit this node's blocks vote for (each block moves it by less than 1/1024).
     #[arg(long)]
     pub gas_target: Option<u64>,
 }
 
 impl MiningArgs {
+    // Info: (20261219 - Luphia)
     /// The miner configuration, if mining.
     pub fn config(&self) -> Result<Option<MinerConfig>> {
         if !self.mine {

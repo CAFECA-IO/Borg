@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Chain C2 part ③ (CHAIN.md §4.12): devices, drone caps and unlocking, hosts of ownerless
 //! drones (share, removal notice, downtime), and hiring by the day.
 
@@ -30,7 +31,7 @@ fn net() -> Net {
 }
 
 fn device(n: &Net, manager: &PrivateKeySigner) -> PrivateKeySigner {
-    // A new device has no nanite: registering is a free system transaction.
+    // Info: (20261219 - Luphia) A new device has no nanite: registering is a free system transaction.
     let dev = fresh();
     let null = keccak256(manager.address());
     let credential = n.credential(dev.address(), manager.address(), null);
@@ -44,7 +45,7 @@ fn device(n: &Net, manager: &PrivateKeySigner) -> PrivateKeySigner {
     dev
 }
 
-/// Registers a drone (owner zero = ownerless) on `dev`, funded; activation optional.
+/// Info: (20261219 - Luphia) Registers a drone (owner zero = ownerless) on `dev`, funded; activation optional.
 fn drone_on(n: &Net, dev: &PrivateKeySigner, owner: Address, activate: bool) -> PrivateKeySigner {
     let d = fresh();
     let null = if owner.is_zero() { keccak256(d.address()) } else { keccak256(owner) };
@@ -68,7 +69,7 @@ fn device_caps_unlock_and_hosts_of_ownerless_drones() {
     let info = n.call(I::deviceOfCall { device: dev.address() });
     assert_eq!((info.owner, info.cap, info.active), (manager.address(), 2, 0));
 
-    // Cap 2: the third active drone waits for an unlock.
+    // Info: (20261219 - Luphia) Cap 2: the third active drone waits for an unlock.
     let a = drone_on(&n, &dev, Address::ZERO, true);
     let _b = drone_on(&n, &dev, fresh().address(), true);
     let c = drone_on(&n, &dev, fresh().address(), false);
@@ -78,7 +79,7 @@ fn device_caps_unlock_and_hosts_of_ownerless_drones() {
         "too early"
     );
     let e = n.epoch();
-    n.until_epoch(e + 3); // unlock_days = maturation 1 + decay 2
+    n.until_epoch(e + 3); // Info: (20261219 - Luphia) unlock_days = maturation 1 + decay 2
     for d in [&a, &_b] {
         assert!(n.proto(d, I::anchorCall { head: B256::ZERO, events: 0 }, true).unwrap());
     }
@@ -86,7 +87,7 @@ fn device_caps_unlock_and_hosts_of_ownerless_drones() {
     assert_eq!(n.call(I::deviceOfCall { device: dev.address() }).cap, 3);
     assert!(n.proto(&c, I::activateCall {}, true).unwrap());
 
-    // The ownerless drone's host is the device's manager, with 10% that can only go down.
+    // Info: (20261219 - Luphia) The ownerless drone's host is the device's manager, with 10% that can only go down.
     let h = n.call(I::hostingOfCall { drone: a.address() });
     assert_eq!((h.device, h.host, h.share), (dev.address(), manager.address(), 10));
     assert!(
@@ -96,7 +97,7 @@ fn device_caps_unlock_and_hosts_of_ownerless_drones() {
         n.proto(&manager, I::setHostShareCall { drone: a.address(), percent: 5 }, false).unwrap()
     );
 
-    // A commission paid to it: 2% burnt, 5% of the rest to the host.
+    // Info: (20261219 - Luphia) A commission paid to it: 2% burnt, 5% of the rest to the host.
     let client = human();
     assert!(
         n.proto(
@@ -122,7 +123,7 @@ fn device_caps_unlock_and_hosts_of_ownerless_drones() {
     assert_eq!(n.balance(manager.address()) - hb, host_part);
     assert_eq!(n.balance(a.address()) - ab, rest - host_part);
 
-    // Downtime: no anchor for 5 blocks and no notice → recorded; the device stops unlocking.
+    // Info: (20261219 - Luphia) Downtime: no anchor for 5 blocks and no notice → recorded; the device stops unlocking.
     for _ in 0..6 {
         n.block();
     }
@@ -130,7 +131,7 @@ fn device_caps_unlock_and_hosts_of_ownerless_drones() {
     assert!(n.proto(&stranger, I::reportDowntimeCall { drone: a.address() }, false).unwrap());
     let info = n.call(I::deviceOfCall { device: dev.address() });
     assert!(info.noUnlockUntil >= n.epoch() + 89);
-    // With a notice given and due, stopping it is regular.
+    // Info: (20261219 - Luphia) With a notice given and due, stopping it is regular.
     assert!(n.proto(&manager, I::notifyRemovalCall { drone: a.address() }, false).unwrap());
     let due = n.call(I::hostingOfCall { drone: a.address() }).removalEpoch;
     n.until_epoch_started(due);
@@ -178,7 +179,7 @@ fn hiring_by_the_day_pays_daily_funds_inference_and_refunds_on_end() {
     assert!(!n.proto(&d, I::acceptHireCall { id: 2 }, false).unwrap(), "one hire at a time");
     assert!(n.proto(&employer, I::withdrawOfferCall { id: 2 }, false).unwrap());
 
-    // The inference budget funds a channel whose refund goes to the employer.
+    // Info: (20261219 - Luphia) The inference budget funds a channel whose refund goes to the employer.
     let op = fresh();
     n.exec(&platform(), op.address(), nanite(2000), vec![], false).unwrap();
     assert!(
@@ -206,8 +207,8 @@ fn hiring_by_the_day_pays_daily_funds_inference_and_refunds_on_end() {
         )
         .unwrap()
     );
-    // The hire channel sits beside the drone's own channel to the same Locutus (v0.45) and
-    // further budget tops it up.
+    // Info: (20261219 - Luphia) The hire channel sits beside the drone's own channel to the same Locutus (v0.45) and
+    // Info: (20261219 - Luphia) further budget tops it up.
     let ch = n.call(I::hireChannelIdCall { drone: d.address(), operator: op.address() });
     assert!(ch != 0);
     assert_eq!(n.call(I::channelIdCall { payer: d.address(), operator: op.address() }), 0);
@@ -228,7 +229,7 @@ fn hiring_by_the_day_pays_daily_funds_inference_and_refunds_on_end() {
     assert_eq!(n.call(I::channelOfCall { id: ch }).locked, nanite(17));
     assert_eq!(n.call(I::hireChannelIdCall { drone: d.address(), operator: op.address() }), ch);
 
-    // Two days paid (2% burnt each), then the employer ends it with a day's notice.
+    // Info: (20261219 - Luphia) Two days paid (2% burnt each), then the employer ends it with a day's notice.
     let e = n.epoch();
     n.until_epoch(e + 2);
     let h = n.call(I::hireOfCall { id: 1 });
@@ -239,11 +240,11 @@ fn hiring_by_the_day_pays_daily_funds_inference_and_refunds_on_end() {
     let h = n.call(I::hireOfCall { id: 1 });
     assert_eq!(h.status, 3, "ended");
     assert!(h.paid < 5);
-    // Unpaid days and the unused budget (3) return to the employer.
+    // Info: (20261219 - Luphia) Unpaid days and the unused budget (3) return to the employer.
     let back = n.balance(employer.address()) + nanite(1) - eb;
     let expected = nanite(10) * U256::from(5 - h.paid) + nanite(3);
     assert!(back >= expected && back <= expected + nanite(1), "refund {back}");
-    // Closing the channel refunds the employer, not the drone.
+    // Info: (20261219 - Luphia) Closing the channel refunds the employer, not the drone.
     assert!(n.proto(&d, I::requestCloseCall { id: ch }, false).unwrap());
     n.block();
     n.block();

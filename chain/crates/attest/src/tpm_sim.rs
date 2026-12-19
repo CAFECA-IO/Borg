@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! A software TPM for tests and development: an RSA-2048 endorsement key certified by a
 //! simulated TPM vendor CA, an ECC P-256 attestation key, SHA-256 PCRs with a crypto-agile
 //! event log, quotes, and ActivateCredential.
@@ -23,7 +24,7 @@ use rcgen::{
 use rsa::{Oaep, RsaPrivateKey, pkcs8::EncodePublicKey};
 use sha2::Sha256;
 
-/// A deterministic RNG (SHA-256 in counter mode) so simulated keys follow from a seed.
+/// Info: (20261219 - Luphia) A deterministic RNG (SHA-256 in counter mode) so simulated keys follow from a seed.
 #[derive(Debug, Clone)]
 pub struct SeedRng {
     seed: [u8; 32],
@@ -32,7 +33,7 @@ pub struct SeedRng {
 }
 
 impl SeedRng {
-    /// The stream for `seed`.
+    /// Info: (20261219 - Luphia) The stream for `seed`.
     pub fn new(seed: &[u8]) -> Self {
         Self { seed: sha256(&[b"borgchain/attest/rng", seed]), counter: 0, buf: Vec::new() }
     }
@@ -86,7 +87,7 @@ fn name(cn: &str) -> DistinguishedName {
     dn
 }
 
-/// A simulated TPM vendor CA.
+/// Info: (20261219 - Luphia) A simulated TPM vendor CA.
 pub struct SimTpmCa {
     cert: Certificate,
     key: KeyPair,
@@ -99,7 +100,7 @@ impl std::fmt::Debug for SimTpmCa {
 }
 
 impl SimTpmCa {
-    /// The CA generated from `seed`.
+    /// Info: (20261219 - Luphia) The CA generated from `seed`.
     pub fn new(seed: &[u8]) -> Self {
         let k = p256_key(seed, "vendor-root");
         let key = KeyPair::try_from(k.to_pkcs8_der().expect("pkcs8").as_bytes()).expect("key");
@@ -114,18 +115,18 @@ impl SimTpmCa {
         Self { cert, key }
     }
 
-    /// The CA development chains' verifier panels trust.
+    /// Info: (20261219 - Luphia) The CA development chains' verifier panels trust.
     pub fn dev() -> Self {
         Self::new(b"borgchain-dev")
     }
 
-    /// Root certificate (DER).
+    /// Info: (20261219 - Luphia) Root certificate (DER).
     pub fn root_der(&self) -> Vec<u8> {
         self.cert.der().to_vec()
     }
 }
 
-/// A software TPM.
+/// Info: (20261219 - Luphia) A software TPM.
 pub struct SoftTpm {
     ek: RsaPrivateKey,
     ek_cert: Vec<u8>,
@@ -143,7 +144,7 @@ impl std::fmt::Debug for SoftTpm {
 }
 
 impl SoftTpm {
-    /// A TPM whose keys follow from `seed`, with an EK certificate from `ca`.
+    /// Info: (20261219 - Luphia) A TPM whose keys follow from `seed`, with an EK certificate from `ca`.
     pub fn new(seed: &[u8], ca: &SimTpmCa) -> Self {
         let mut rng = SeedRng::new(&[b"ek/".as_slice(), seed].concat());
         let ek = RsaPrivateKey::new(&mut rng, 2048).expect("EK");
@@ -163,22 +164,22 @@ impl SoftTpm {
         Self { ek, ek_cert, ak, ak_public, pcrs: [[0; 32]; 24], events: Vec::new(), clock: 0 }
     }
 
-    /// The EK's SubjectPublicKeyInfo (DER).
+    /// Info: (20261219 - Luphia) The EK's SubjectPublicKeyInfo (DER).
     pub fn ek_spki(&self) -> Vec<u8> {
         self.ek.to_public_key().to_public_key_der().expect("SPKI").as_bytes().to_vec()
     }
 
-    /// The machine ID: keccak256 of the EK's SubjectPublicKeyInfo.
+    /// Info: (20261219 - Luphia) The machine ID: keccak256 of the EK's SubjectPublicKeyInfo.
     pub fn machine_id(&self) -> alloy_primitives::B256 {
         alloy_primitives::keccak256(self.ek_spki())
     }
 
-    /// The AK's name.
+    /// Info: (20261219 - Luphia) The AK's name.
     pub fn ak_name(&self) -> Vec<u8> {
         self.ak_public.name()
     }
 
-    /// Measures `data` into `pcr` (logged).
+    /// Info: (20261219 - Luphia) Measures `data` into `pcr` (logged).
     pub fn extend(&mut self, pcr: u32, kind: u32, data: &[u8]) {
         let digest = sha256(&[data]);
         let mut h = sha2::Sha256::default();
@@ -188,12 +189,12 @@ impl SoftTpm {
         self.events.push(Event { pcr, kind, digest, data: data.to_vec() });
     }
 
-    /// Current PCR values.
+    /// Info: (20261219 - Luphia) Current PCR values.
     pub fn pcrs(&self) -> &[[u8; 32]; 24] {
         &self.pcrs
     }
 
-    /// A measured boot of `image` (firmware stages into PCRs 0–7, the image into 11).
+    /// Info: (20261219 - Luphia) A measured boot of `image` (firmware stages into PCRs 0–7, the image into 11).
     pub fn boot(&mut self, image: &[u8]) {
         for pcr in 0..8 {
             self.extend(pcr, 0x8000_0008, format!("simulated firmware stage {pcr}").as_bytes());
@@ -201,7 +202,7 @@ impl SoftTpm {
         self.extend(11, crate::tpm::EV_IPL, image);
     }
 
-    /// Quotes the PCRs in `mask` with `qualifying` data.
+    /// Info: (20261219 - Luphia) Quotes the PCRs in `mask` with `qualifying` data.
     pub fn quote(&mut self, mask: u32, qualifying: &[u8]) -> (Vec<u8>, Vec<u8>) {
         self.clock += 1000;
         let q = Quote {
@@ -221,6 +222,7 @@ impl SoftTpm {
         (q, encode_signature(&b[..32], &b[32..]))
     }
 
+    /// Info: (20261219 - Luphia)
     /// Evidence for appraisal: EK certificate, AK, a quote of `mask` over `qualifying`, the
     /// event log.
     pub fn evidence(&mut self, mask: u32, qualifying: &[u8]) -> Evidence {
@@ -235,7 +237,7 @@ impl SoftTpm {
         }
     }
 
-    /// ActivateCredential: recovers the secret of a challenge made for this TPM's EK and AK.
+    /// Info: (20261219 - Luphia) ActivateCredential: recovers the secret of a challenge made for this TPM's EK and AK.
     pub fn activate_credential(
         &self,
         blob: &[u8],

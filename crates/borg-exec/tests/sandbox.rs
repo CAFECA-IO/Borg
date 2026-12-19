@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 沙箱的驗收測試（PLAN §13 M1）：工具子程序讀不到 `state/` 與未授權的主人資料夾、連不到未宣告的網域、
 //! `127.0.0.1:8545`、`droned` socket、私有網段與 DNS rebinding 的網域；拔掉 Landlock 時工具一律拒絕執行。
 //!
@@ -71,7 +72,7 @@ fn env(name: &str) -> Option<Env> {
         sock,
         _listener: listener,
     };
-    // 環境支援嗎？
+    // Info: (20261219 - Luphia) 環境支援嗎？
     let probe = run(&e, None, &["/bin/true"]);
     match probe {
         Ok(_) if landlock_abi() > 0 => Some(e),
@@ -125,17 +126,17 @@ fn p(path: &Path) -> String {
 #[test]
 fn filesystem_boundaries() {
     let Some(e) = env("fs") else { return };
-    // 工作目錄可讀寫
+    // Info: (20261219 - Luphia) 工作目錄可讀寫
     let r = sh(&e, "echo hi > out.txt && cat out.txt");
     assert!(r.passed() && r.stdout == "hi\n", "{r:?}");
-    // state/ 與未授權的主人資料夾讀不到
+    // Info: (20261219 - Luphia) state/ 與未授權的主人資料夾讀不到
     assert!(!probe(&e, None, "read", &p(&e.state.join("keystore.json"))));
     assert!(!probe(&e, None, "read", &p(&e.state)));
     assert!(!probe(&e, None, "read", &p(&e.owner.join("finance.csv"))));
-    // 授權的資料夾唯讀
+    // Info: (20261219 - Luphia) 授權的資料夾唯讀
     assert!(probe(&e, None, "read", &p(&e.allowed.join("q3.md"))));
     assert!(!probe(&e, None, "write", &p(&e.allowed.join("new.md"))));
-    // 工作目錄之外寫不了
+    // Info: (20261219 - Luphia) 工作目錄之外寫不了
     assert!(!probe(&e, None, "write", &p(&e.root.join("escape.txt"))));
     assert!(!e.root.join("escape.txt").exists());
     let _ = std::fs::remove_dir_all(&e.root);
@@ -155,14 +156,14 @@ fn protected_paths_stay_read_only_inside_workdir() {
 #[test]
 fn internal_interfaces_are_unreachable() {
     let Some(e) = env("net") else { return };
-    // 主機上真的有服務在聽的 loopback 埠（代表鏈節點的 8545）
+    // Info: (20261219 - Luphia) 主機上真的有服務在聽的 loopback 埠（代表鏈節點的 8545）
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = l.local_addr().unwrap().port();
     assert!(!probe(&e, None, "tcp", &format!("127.0.0.1:{port}")));
     assert!(!probe(&e, None, "tcp", "127.0.0.1:8545"));
-    // droned 的 Unix socket
+    // Info: (20261219 - Luphia) droned 的 Unix socket
     assert!(!probe(&e, None, "unix", &p(&e.sock)));
-    // 沒有代理時完全不能連網
+    // Info: (20261219 - Luphia) 沒有代理時完全不能連網
     assert!(!probe(&e, None, "tcp", "1.1.1.1:443"));
     let _ = std::fs::remove_dir_all(&e.root);
 }
@@ -171,7 +172,7 @@ fn internal_interfaces_are_unreachable() {
 fn proxy_refuses_undeclared_private_and_local_destinations() {
     let Some(e) = env("proxy") else { return };
     let policy = ProxyPolicy {
-        // localhost 會解析成 loopback；10.0.0.1 是私有網段；兩者都已宣告，仍必須被拒
+        // Info: (20261219 - Luphia) localhost 會解析成 loopback；10.0.0.1 是私有網段；兩者都已宣告，仍必須被拒
         domains: vec!["localhost".into(), "10.0.0.1".into(), "192.168.77.1".into()],
         allow_cidrs: vec![],
         credentials: vec![],
@@ -187,7 +188,7 @@ fn proxy_refuses_undeclared_private_and_local_destinations() {
             "{host} should be refused"
         );
     }
-    // 主人授權私有網段後，代理不再以「私有網段」拒絕（之後能不能連上取決於網路）
+    // Info: (20261219 - Luphia) 主人授權私有網段後，代理不再以「私有網段」拒絕（之後能不能連上取決於網路）
     let mut authorized = policy.clone();
     authorized.allow_cidrs = vec![Cidr::parse("192.168.77.0/24").unwrap()];
     let mut spec = RunSpec::new(
@@ -226,7 +227,7 @@ fn missing_landlock_refuses_to_run() {
         return;
     };
     let marker = e.cfg.workdir.join("ran");
-    e.cfg.min_abi = 99; // 模擬核心沒有 Landlock
+    e.cfg.min_abi = 99; // Info: (20261219 - Luphia) 模擬核心沒有 Landlock
     let r = run(
         &e,
         None,

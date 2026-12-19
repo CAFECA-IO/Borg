@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! TEE leasing (ADR 0013): Intel's real collateral accepted under the Intel root; simulated
 //! TDX quotes verified on chain exactly as `nanite-attest` verifies them; a lease from machine
 //! registration through activation, hourly checkpoints, rollback refusal, migration,
@@ -17,9 +18,9 @@ use borgchain_attest::{
 };
 
 const FIX: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../attest/fixtures/intel/");
-/// 2026-10-15: inside the fixtures' validity.
+/// Info: (20261219 - Luphia) 2026-10-15: inside the fixtures' validity.
 const NOW: u64 = 1_792_022_400;
-/// 2027-01-01.
+/// Info: (20261219 - Luphia) 2027-01-01.
 const LATER: u64 = 1_798_761_600;
 
 fn nanite(n: u64) -> U256 {
@@ -69,7 +70,7 @@ fn intel_collateral_is_accepted_on_chain() {
     for crl in ["pck-crl-platform.der", "pck-crl-processor.der"] {
         run(&mut evm, crl, ITeeCollateral::setCrlCall { der: fixture(crl) }.abi_encode());
     }
-    // The signer is named by its subject hash, as nanite-attest reports it.
+    // Info: (20261219 - Luphia) The signer is named by its subject hash, as nanite-attest reports it.
     let mut c = Collateral::intel();
     let signer = c.add_ca(&fixture("tcb-signing.der"), NOW).unwrap();
     run(
@@ -96,7 +97,7 @@ fn intel_collateral_is_accepted_on_chain() {
     assert_eq!(info.info.evaluation, 20);
     assert_eq!(info.levels.len(), 6);
     assert_eq!(evm.view(COLLATERAL, ITeeCollateral::qeIdentityCall {}).isvprodid, 2);
-    // Replaying an older (equal) document is refused; so is a tampered one.
+    // Info: (20261219 - Luphia) Replaying an older (equal) document is refused; so is a tampered one.
     assert!(!evm.try_call(
         anyone,
         COLLATERAL,
@@ -116,7 +117,7 @@ fn intel_collateral_is_accepted_on_chain() {
 
 use alloy_sol_types::SolCall;
 
-/// A dev chain with the simulated collateral submitted, and actors.
+/// Info: (20261219 - Luphia) A dev chain with the simulated collateral submitted, and actors.
 struct Tee {
     evm: Evm,
     sim: SimIntel,
@@ -178,7 +179,7 @@ fn tee() -> Tee {
         },
     );
     col.set_qe_identity(&c.qe_identity, LATER).unwrap();
-    // The runtime image and its TDX measurement.
+    // Info: (20261219 - Luphia) The runtime image and its TDX measurement.
     let image = evm.call(
         renter,
         IMAGES,
@@ -362,7 +363,7 @@ fn simulated_quote_verifies_on_chain_as_off_chain() {
         off.report.measurement()
     );
     let mut bad = q.to_vec();
-    bad[tdx::HEADER + 136] ^= 1; // MRTD
+    bad[tdx::HEADER + 136] ^= 1; // Info: (20261219 - Luphia) MRTD
     assert!(!t.evm.try_call(
         relayer,
         TDX,
@@ -377,7 +378,7 @@ fn a_lease_runs_checkpoints_and_pays_by_the_hour() {
     let m1 = t.sim.platform(1);
     let operator = t.operator;
     let machine = t.register(operator, &m1);
-    // One machine, one operator.
+    // Info: (20261219 - Luphia) One machine, one operator.
     let other = Address::repeat_byte(0x09);
     t.evm.fund(other, nanite(10));
     let binding = t.evm.view(LEASES, IEnclaveLease::machineBindingCall { operator: other });
@@ -398,7 +399,7 @@ fn a_lease_runs_checkpoints_and_pays_by_the_hour() {
 
     let id = t.lease(machine, nanite(10));
     let enclave = PrivateKeySigner::random();
-    // A quote bound to another key, or for another agent package, does not activate it.
+    // Info: (20261219 - Luphia) A quote bound to another key, or for another agent package, does not activate it.
     let enc = B256::repeat_byte(0xee);
     let wrong = t.evm.view(
         LEASES,
@@ -417,7 +418,7 @@ fn a_lease_runs_checkpoints_and_pays_by_the_hour() {
     let relayer_after = t.evm.view(LEASES, IEnclaveLease::balanceOfCall { account: t.relayer });
     assert_eq!(relayer_after - relayer_before, nanite(1) / U256::from(100));
 
-    // Within the hour: recorded, not paid. After an hour: one hour paid, 20% into the bond.
+    // Info: (20261219 - Luphia) Within the hour: recorded, not paid. After an hour: one hour paid, 20% into the bond.
     assert!(t.checkpoint(id, &enclave, 1, B256::repeat_byte(1)));
     assert_eq!(t.lease_view(id).hoursPaid, 0);
     t.evm.timestamp += 3600;
@@ -432,16 +433,16 @@ fn a_lease_runs_checkpoints_and_pays_by_the_hour() {
         nanite(1) / U256::from(5)
     );
 
-    // Rollback: an older or equal version is refused; another key's checkpoint too.
+    // Info: (20261219 - Luphia) Rollback: an older or equal version is refused; another key's checkpoint too.
     assert!(!t.checkpoint(id, &enclave, 2, B256::repeat_byte(3)));
     assert!(!t.checkpoint(id, &enclave, 1, B256::repeat_byte(3)));
     assert!(!t.checkpoint(id, &PrivateKeySigner::random(), 3, B256::repeat_byte(3)));
 
-    // The renter ends it; the rest of the escrow comes back.
+    // Info: (20261219 - Luphia) The renter ends it; the rest of the escrow comes back.
     let renter = t.renter;
     assert!(t.evm.try_call(renter, LEASES, U256::ZERO, IEnclaveLease::terminateCall { id }));
     let back = t.evm.view(LEASES, IEnclaveLease::balanceOfCall { account: renter });
-    // 10 nanite - 1 hour - 3 relay fees (activation, two checkpoints).
+    // Info: (20261219 - Luphia) 10 nanite - 1 hour - 3 relay fees (activation, two checkpoints).
     assert_eq!(back, nanite(10) - nanite(1) - nanite(3) / U256::from(100));
     assert_eq!(t.evm.view(LEASES, IEnclaveLease::activeSignerCall { id }), Address::ZERO);
 }
@@ -460,20 +461,20 @@ fn migration_replaces_the_enclave_and_keeps_the_version() {
     assert!(t.activate(id, &m1, &old));
     assert!(t.checkpoint(id, &old, 5, B256::repeat_byte(5)));
     let renter = t.renter;
-    // Not while the operator is healthy…
+    // Info: (20261219 - Luphia) Not while the operator is healthy…
     assert!(!t.evm.try_call(renter, LEASES, U256::ZERO, IEnclaveLease::migrateCall { id, to: b }));
-    // …but after two hours of silence.
+    // Info: (20261219 - Luphia) …but after two hours of silence.
     t.evm.timestamp += 2 * 3600;
     assert!(t.evm.try_call(renter, LEASES, U256::ZERO, IEnclaveLease::migrateCall { id, to: b }));
     assert!(!t.checkpoint(id, &old, 6, B256::repeat_byte(6)));
-    // The old machine's quote cannot activate it on the new one.
+    // Info: (20261219 - Luphia) The old machine's quote cannot activate it on the new one.
     let new = PrivateKeySigner::random();
     assert!(!t.activate(id, &m1, &new));
     assert!(t.activate(id, &m2, &new));
-    // The version carries over: the new enclave cannot go back.
+    // Info: (20261219 - Luphia) The version carries over: the new enclave cannot go back.
     assert!(!t.checkpoint(id, &new, 5, B256::repeat_byte(7)));
     assert!(t.checkpoint(id, &new, 6, B256::repeat_byte(7)));
-    // The old key stays dead.
+    // Info: (20261219 - Luphia) The old key stays dead.
     assert!(!t.checkpoint(id, &old, 7, B256::repeat_byte(8)));
 }
 
@@ -488,12 +489,12 @@ fn equivocation_slashes_the_whole_bond_and_blacklists_the_machine() {
     let enclave = PrivateKeySigner::random();
     assert!(t.activate(id, &m1, &enclave));
     assert!(t.checkpoint(id, &enclave, 1, B256::repeat_byte(1)));
-    // Two states for version 2 (one could be an intermediate checkpoint, never on chain).
+    // Info: (20261219 - Luphia) Two states for version 2 (one could be an intermediate checkpoint, never on chain).
     let a = t.signed(id, &enclave, 2, B256::repeat_byte(2));
     let b = t.signed(id, &enclave, 2, B256::repeat_byte(3));
     let reporter = Address::repeat_byte(0x55);
     t.evm.fund(reporter, nanite(1));
-    // The same state twice is no evidence.
+    // Info: (20261219 - Luphia) The same state twice is no evidence.
     assert!(!t.evm.try_call(
         reporter,
         LEASES,
@@ -511,7 +512,7 @@ fn equivocation_slashes_the_whole_bond_and_blacklists_the_machine() {
     assert_eq!(t.evm.view(LEASES, IEnclaveLease::operatorsCall { operator }).bond, U256::ZERO);
     assert!(t.evm.view(LEASES, IEnclaveLease::blacklistedCall { machineId: m1.machine_id() }));
     assert_eq!(t.lease_view(id).state, 4);
-    // The machine cannot come back, under any operator.
+    // Info: (20261219 - Luphia) The machine cannot come back, under any operator.
     let binding = t.evm.view(LEASES, IEnclaveLease::machineBindingCall { operator });
     let q = t.quote(&m1, binding, B256::ZERO);
     assert!(!t.evm.try_call(
@@ -539,10 +540,10 @@ fn a_platform_falling_out_of_date_degrades_its_lease() {
     let enclave = PrivateKeySigner::random();
     assert!(t.activate(id, &m1, &enclave));
     let relayer = t.relayer;
-    // Still up to date: nothing changes.
+    // Info: (20261219 - Luphia) Still up to date: nothing changes.
     t.evm.call(relayer, LEASES, U256::ZERO, IEnclaveLease::recheckCall { id });
     assert!(!t.lease_view(id).degraded);
-    // Intel publishes a newer TCB level.
+    // Info: (20261219 - Luphia) Intel publishes a newer TCB level.
     let newer = t.sim.tcb_info(2, false);
     let (_, signer) = t.col.set_tcb_info(&newer, LATER).unwrap();
     t.evm.call(
@@ -555,7 +556,7 @@ fn a_platform_falling_out_of_date_degrades_its_lease() {
     assert_eq!(st, 5);
     assert!(t.lease_view(id).degraded);
     assert_eq!(t.evm.view(LEASES, IEnclaveLease::activeSignerCall { id }), Address::ZERO);
-    // No more payment; the renter may move at once.
+    // Info: (20261219 - Luphia) No more payment; the renter may move at once.
     t.evm.timestamp += 3600;
     assert!(t.checkpoint(id, &enclave, 1, B256::repeat_byte(1)));
     assert_eq!(t.lease_view(id).hoursPaid, 0);
@@ -586,10 +587,10 @@ fn t2_machines_are_verified_by_the_panel() {
     assert!(!t.evm.view(LEASES, IEnclaveLease::machineCall { m }).verified);
     let pending = t.evm.view(LEASES, IEnclaveLease::pendingAttestationsCall {});
     assert_eq!(pending.len(), 1);
-    // The panel appraises the evidence off chain…
+    // Info: (20261219 - Luphia) The panel appraises the evidence off chain…
     let a = tpm::appraise(&ev, &[ca.root_der()], LATER).unwrap();
     assert_eq!(a.qualifying_data, binding.as_slice());
-    // …and the node records its certified result.
+    // Info: (20261219 - Luphia) …and the node records its certified result.
     t.evm
         .system(LEASES, IEnclaveLease::assignAttestationsCall { epoch: 3, members: vec![0, 1, 2] });
     assert!(t.evm.system(
@@ -605,7 +606,7 @@ fn t2_machines_are_verified_by_the_panel() {
         U256::ZERO,
         IEnclaveLease::setOfferCall { m, pricePerHour: nanite(1).to::<u128>(), available: true },
     );
-    // The image registers the T2 measurement.
+    // Info: (20261219 - Luphia) The image registers the T2 measurement.
     let image = t.image;
     let renter = t.renter;
     t.evm.call(
@@ -631,7 +632,7 @@ fn t2_machines_are_verified_by_the_panel() {
         IEnclaveLease::enclaveBindingCall { id, signer: enclave.address(), encKey: enc },
     );
     let ev = soft.evidence(tpm::DEFAULT_PCRS, tpm::activation_data(b, AGENT).as_slice());
-    // Only the renter or the operator queues a T2 activation.
+    // Info: (20261219 - Luphia) Only the renter or the operator queues a T2 activation.
     assert!(!t.evm.try_call(
         t.relayer,
         LEASES,
@@ -658,13 +659,13 @@ fn t2_machines_are_verified_by_the_panel() {
     let r = t.evm.view(LEASES, IEnclaveLease::requestCountCall {});
     t.evm
         .system(LEASES, IEnclaveLease::assignAttestationsCall { epoch: 4, members: vec![0, 1, 2] });
-    // A result naming another machine is a rejection.
+    // Info: (20261219 - Luphia) A result naming another machine is a rejection.
     assert!(t.evm.system(
         LEASES,
         IEnclaveLease::recordAttestationCall { r, ok: true, machineId: B256::repeat_byte(1) },
     ));
     assert_eq!(t.lease_view(id).state, 1);
-    // Retry.
+    // Info: (20261219 - Luphia) Retry.
     t.evm.call(
         operator,
         LEASES,
@@ -687,7 +688,7 @@ fn t2_machines_are_verified_by_the_panel() {
         },
     ));
     assert_eq!(t.evm.view(LEASES, IEnclaveLease::activeSignerCall { id }), enclave.address());
-    // Outsiders cannot record results.
+    // Info: (20261219 - Luphia) Outsiders cannot record results.
     assert!(!t.evm.try_call(
         renter,
         LEASES,
@@ -706,7 +707,7 @@ fn the_limited_wallet_lets_the_enclave_spend_within_limits() {
     let enclave = PrivateKeySigner::random();
     assert!(t.activate(id, &m1, &enclave));
 
-    // An account delegated to the wallet (EIP-7702 designator).
+    // Info: (20261219 - Luphia) An account delegated to the wallet (EIP-7702 designator).
     let owner = Address::repeat_byte(0x0a);
     let mut code = vec![0xef, 0x01, 0x00];
     code.extend_from_slice(WALLET.as_slice());
@@ -761,16 +762,16 @@ fn the_limited_wallet_lets_the_enclave_spend_within_limits() {
     };
     assert!(signed(&mut t, vec![pay(shop, 2)], &enclave));
     assert_eq!(t.evm.balance(shop), nanite(2));
-    // Over the per-transaction limit, over the daily limit, to an unlisted target, by another key.
+    // Info: (20261219 - Luphia) Over the per-transaction limit, over the daily limit, to an unlisted target, by another key.
     assert!(!signed(&mut t, vec![pay(shop, 3)], &enclave));
     assert!(!signed(&mut t, vec![pay(shop, 1), pay(shop, 1)], &enclave));
     assert!(!signed(&mut t, vec![pay(elsewhere, 1)], &enclave));
     assert!(!signed(&mut t, vec![pay(shop, 1)], &PrivateKeySigner::random()));
     assert!(signed(&mut t, vec![pay(shop, 1)], &enclave));
-    // A new day.
+    // Info: (20261219 - Luphia) A new day.
     t.evm.timestamp += 86_400;
     assert!(signed(&mut t, vec![pay(shop, 1)], &enclave));
-    // The owner is not limited; and when it revokes, the enclave is out.
+    // Info: (20261219 - Luphia) The owner is not limited; and when it revokes, the enclave is out.
     t.evm.call(
         owner,
         owner,
@@ -779,7 +780,7 @@ fn the_limited_wallet_lets_the_enclave_spend_within_limits() {
     );
     t.evm.call(owner, owner, U256::ZERO, ILimitedWallet::revokeCall {});
     assert!(!signed(&mut t, vec![pay(shop, 1)], &enclave));
-    // Configured again: a lease that ends takes the key with it.
+    // Info: (20261219 - Luphia) Configured again: a lease that ends takes the key with it.
     t.evm.call(
         owner,
         owner,

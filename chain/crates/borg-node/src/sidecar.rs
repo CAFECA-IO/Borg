@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! The validator's Borg extension (C1.5): inclusion receipts and beacon shares, plugged into
 //! BorgChain's validator loop through `borgchain::validator::Extension`.
 //!
@@ -26,10 +27,10 @@ use borgchain_exec::hooks::{CallInfo, CallResult, ProtocolHooks, ReadOnly};
 use std::collections::HashSet;
 use std::sync::Mutex;
 
-/// A beacon committee member's share: `(1-based index, secret share)`.
+/// Info: (20261219 - Luphia) A beacon committee member's share: `(1-based index, secret share)`.
 pub type BeaconShare = (u8, [u8; 32]);
 
-/// The extension of one validator node.
+/// Info: (20261219 - Luphia) The extension of one validator node.
 pub struct Sidecar {
     signer: PrivateKeySigner,
     secret: [u8; 32],
@@ -41,13 +42,13 @@ pub struct Sidecar {
 
 #[derive(Default)]
 struct SideState {
-    /// epochs whose share this node already sent
+    /// Info: (20261219 - Luphia) epochs whose share this node already sent
     shares_sent: HashSet<u64>,
-    /// genome repositories with a recovery request (from `RecoveryRequested` logs)
+    /// Info: (20261219 - Luphia) genome repositories with a recovery request (from `RecoveryRequested` logs)
     recoveries: HashSet<B256>,
-    /// next block whose logs to read
+    /// Info: (20261219 - Luphia) next block whose logs to read
     scanned: Option<u64>,
-    /// next nonce this node will use (covers transactions still in the pool)
+    /// Info: (20261219 - Luphia) next nonce this node will use (covers transactions still in the pool)
     next_nonce: u64,
 }
 
@@ -57,7 +58,7 @@ impl std::fmt::Debug for Sidecar {
     }
 }
 
-/// Runs a protocol view against the head state.
+/// Info: (20261219 - Luphia) Runs a protocol view against the head state.
 pub fn view(chain: &Chain, calldata: &[u8]) -> Result<Vec<u8>, String> {
     let r = chain.store().reader().map_err(|e| e.to_string())?;
     let mut st = ReadOnly {
@@ -83,6 +84,7 @@ pub fn view(chain: &Chain, calldata: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 impl Sidecar {
+    /// Info: (20261219 - Luphia)
     /// `key`: the validator's account key (signs receipts and pays for its transactions). The
     /// window and the validator set are read from the protocol on every tick.
     pub fn new(
@@ -105,7 +107,7 @@ impl Sidecar {
         self.signer.address()
     }
 
-    /// Receipts held for transaction `h` (tests, metrics).
+    /// Info: (20261219 - Luphia) Receipts held for transaction `h` (tests, metrics).
     pub fn receipts(&self, h: &B256) -> usize {
         self.book.lock().map(|b| b.receipts(h)).unwrap_or(0)
     }
@@ -122,7 +124,7 @@ impl Sidecar {
             .unwrap_or_default()
     }
 
-    /// A signed protocol call, nonce after this node's earlier ones.
+    /// Info: (20261219 - Luphia) A signed protocol call, nonce after this node's earlier ones.
     fn tx(&self, chain: &Chain, data: Vec<u8>) -> Option<Vec<u8>> {
         let r = chain.store().reader().ok()?;
         let on_chain = r.account(&self.address()).ok()?.map(|a| a.nonce).unwrap_or(0);
@@ -146,7 +148,7 @@ impl Sidecar {
         Some(env.encoded_2718())
     }
 
-    /// This node's beacon share for the current epoch, when it is due.
+    /// Info: (20261219 - Luphia) This node's beacon share for the current epoch, when it is due.
     fn beacon_share(&self, chain: &Chain) -> Option<Vec<u8>> {
         let (index, share) = self.beacon?;
         let e = view(chain, &I::epochCall {}.abi_encode())
@@ -174,6 +176,7 @@ impl Sidecar {
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// ECIES as `borg_vinculum::escrow` does it: ECDH on secp256k1, key = SHA-256("borg-escrow" ‖ x),
 /// ChaCha20-Poly1305 with a zero nonce; `ephemeral public key (33) ‖ ciphertext`.
 pub mod ecies {
@@ -203,6 +206,7 @@ pub mod ecies {
         c.decrypt((&[0u8; 12]).into(), &sealed[33..]).map_err(|_| "not sealed for this key".into())
     }
 
+    /// Info: (20261219 - Luphia)
     /// `ephemeral`: a fresh secret per message (the caller derives it so that the same share for the
     /// same requester always gives the same ciphertext).
     pub fn seal(public: &[u8], plain: &[u8], ephemeral: &[u8; 32]) -> Result<Vec<u8>, String> {
@@ -225,6 +229,7 @@ impl Sidecar {
             .map(|v| v.saturating_to())
     }
 
+    /// Info: (20261219 - Luphia)
     /// Reads `RecoveryRequested` logs of the blocks not yet scanned (at most 1,000 per tick; on
     /// start, back to twice the recovery delay).
     fn scan_recoveries(&self, chain: &Chain, head: u64) {
@@ -249,6 +254,7 @@ impl Sidecar {
         st.scanned = Some(to + 1);
     }
 
+    /// Info: (20261219 - Luphia)
     /// Releases this node's escrow shares for recoveries whose delay is over (CHAIN.md §4.5): the
     /// share sealed for this validator's key is opened and sealed again for the requester's key.
     fn releases(&self, chain: &Chain, head: u64) -> Vec<Vec<u8>> {
@@ -358,7 +364,7 @@ impl borgchain::validator::Extension for Sidecar {
         };
         let mut out: Vec<Vec<u8>> = reports.into_iter().filter_map(|c| self.tx(chain, c)).collect();
         out.extend(self.beacon_share(chain));
-        // Escrow holders (validators): release shares once a recovery's delay is over.
+        // Info: (20261219 - Luphia) Escrow holders (validators): release shares once a recovery's delay is over.
         self.scan_recoveries(chain, head);
         out.extend(self.releases(chain, head));
         out

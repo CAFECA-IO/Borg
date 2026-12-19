@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Minimal Ethereum encoding for the body: Solidity ABI for the protocol precompile
 //! (`docs/design/CHAIN-C0.md` §5), RLP and EIP-1559 signing. Kept by hand so the Kernel workspace
 //! stays small; `chain/crates/borg-node/tests` and `tests/devnet.rs` check it against the chain.
@@ -9,7 +10,7 @@ pub fn keccak(data: &[u8]) -> [u8; 32] {
     Keccak256::digest(data).into()
 }
 
-/// 20-byte address.
+/// Info: (20261219 - Luphia) 20-byte address.
 pub type Addr = [u8; 20];
 
 pub fn parse_addr(s: &str) -> Result<Addr, String> {
@@ -29,19 +30,19 @@ pub fn address_of(key: &SigningKey) -> Addr {
     h[12..].try_into().expect("20 bytes")
 }
 
-/// Function selector of a Solidity signature such as `anchor(bytes32,uint64)`.
+/// Info: (20261219 - Luphia) Function selector of a Solidity signature such as `anchor(bytes32,uint64)`.
 pub fn selector(sig: &str) -> [u8; 4] {
     keccak(sig.as_bytes())[..4].try_into().expect("4 bytes")
 }
 
-/// ABI value.
+/// Info: (20261219 - Luphia) ABI value.
 #[derive(Clone, Debug)]
 pub enum Abi {
-    /// Any static 32-byte word (uint, address, bool, bytes32).
+    /// Info: (20261219 - Luphia) Any static 32-byte word (uint, address, bool, bytes32).
     Word([u8; 32]),
-    /// `bytes` or `string`.
+    /// Info: (20261219 - Luphia) `bytes` or `string`.
     Bytes(Vec<u8>),
-    /// A dynamic array of static words (`address[]`, `bytes32[]`, `uint256[]`).
+    /// Info: (20261219 - Luphia) A dynamic array of static words (`address[]`, `bytes32[]`, `uint256[]`).
     Words(Vec<[u8; 32]>),
 }
 
@@ -72,7 +73,7 @@ impl Abi {
     }
 }
 
-/// `selector(sig) ‖ abi.encode(args)`.
+/// Info: (20261219 - Luphia) `selector(sig) ‖ abi.encode(args)`.
 pub fn call(sig: &str, args: &[Abi]) -> Vec<u8> {
     let mut out = selector(sig).to_vec();
     let mut tail: Vec<u8> = Vec::new();
@@ -101,7 +102,7 @@ pub fn call(sig: &str, args: &[Abi]) -> Vec<u8> {
     out
 }
 
-/// Reads ABI-encoded return data.
+/// Info: (20261219 - Luphia) Reads ABI-encoded return data.
 pub struct Ret<'a>(pub &'a [u8]);
 
 impl Ret<'_> {
@@ -137,7 +138,7 @@ impl Ret<'_> {
             .ok_or("bad length")?
             .to_vec())
     }
-    /// A dynamic array of addresses.
+    /// Info: (20261219 - Luphia) A dynamic array of addresses.
     pub fn addrs(&self, i: usize) -> Result<Vec<Addr>, String> {
         let off = usize::try_from(self.u128(i)?).map_err(|e| e.to_string())?;
         let len_w = self.0.get(off..off + 32).ok_or("bad offset")?;
@@ -157,7 +158,7 @@ impl Ret<'_> {
     }
 }
 
-/// Decodes a Solidity `Error(string)` revert payload.
+/// Info: (20261219 - Luphia) Decodes a Solidity `Error(string)` revert payload.
 pub fn revert_reason(data: &[u8]) -> Option<String> {
     if data.len() >= 4 && data[..4] == selector("Error(string)") {
         Ret(&data[4..]).string(0).ok()
@@ -166,7 +167,7 @@ pub fn revert_reason(data: &[u8]) -> Option<String> {
     }
 }
 
-// ---------------------------------------------------------------- RLP
+// Info: (20261219 - Luphia) ---------------------------------------------------------------- RLP
 
 fn rlp_len(out: &mut Vec<u8>, len: usize, short: u8) {
     if len < 56 {
@@ -201,7 +202,7 @@ pub fn rlp_list(items: &[u8]) -> Vec<u8> {
     out
 }
 
-/// An EIP-1559 transaction.
+/// Info: (20261219 - Luphia) An EIP-1559 transaction.
 #[derive(Clone, Debug)]
 pub struct Tx1559 {
     pub chain_id: u64,
@@ -225,11 +226,11 @@ impl Tx1559 {
         rlp_bytes(&mut f, &self.to);
         rlp_uint(&mut f, self.value);
         rlp_bytes(&mut f, &self.data);
-        f.push(0xc0); // empty access list
+        f.push(0xc0); // Info: (20261219 - Luphia) empty access list
         f
     }
 
-    /// Signed EIP-2718 bytes and the transaction hash.
+    /// Info: (20261219 - Luphia) Signed EIP-2718 bytes and the transaction hash.
     pub fn sign(&self, key: &SigningKey) -> Result<(Vec<u8>, [u8; 32]), String> {
         let mut unsigned = vec![0x02];
         unsigned.extend(rlp_list(&self.fields()));
@@ -271,7 +272,7 @@ mod tests {
             ],
         );
         let body = &data[4..];
-        // head: word, offset (96), uint; tail: length 2, two addresses
+        // Info: (20261219 - Luphia) head: word, offset (96), uint; tail: length 2, two addresses
         assert_eq!(Ret(body).u64(1).unwrap(), 96);
         assert_eq!(Ret(body).u64(2).unwrap(), 7);
         assert_eq!(Ret(body).addrs(1).unwrap(), vec![a, b]);
@@ -284,7 +285,7 @@ mod tests {
             hex::encode(selector("transfer(address,uint256)")),
             "a9059cbb"
         );
-        // abi.encodeWithSignature("f(string,uint256)", "hi", 1)
+        // Info: (20261219 - Luphia) abi.encodeWithSignature("f(string,uint256)", "hi", 1)
         let c = call("f(string,uint256)", &[Abi::str("hi"), Abi::uint(1)]);
         let body = &c[4..];
         assert_eq!(body.len(), 32 * 4);
@@ -308,7 +309,7 @@ mod tests {
 
     #[test]
     fn signed_tx_recovers_to_sender() {
-        // Hardhat #0.
+        // Info: (20261219 - Luphia) Hardhat #0.
         let key = SigningKey::from_slice(
             &hex::decode("ac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80")
                 .unwrap(),

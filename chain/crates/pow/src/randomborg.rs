@@ -1,41 +1,42 @@
-//! RandomBORG hashing with cached light-mode VMs per key.
+//! Info: (20261219 - Luphia) RandomBORG hashing with cached light-mode VMs per key.
 
 use alloy_primitives::B256;
 use parking_lot::Mutex;
 use randomx_rs::{RandomXCache, RandomXDataset, RandomXFlag, RandomXVM};
 use std::sync::Arc;
 
-/// Why hashing failed.
+/// Info: (20261219 - Luphia) Why hashing failed.
 #[derive(Debug, thiserror::Error)]
 pub enum PowError {
-    /// RandomX could not allocate or initialise.
+    /// Info: (20261219 - Luphia) RandomX could not allocate or initialise.
     #[error("randomx: {0}")]
     RandomX(String),
 }
 
-/// Light (256 MiB cache, verification) or fast (2 GiB dataset, mining).
+/// Info: (20261219 - Luphia) Light (256 MiB cache, verification) or fast (2 GiB dataset, mining).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
-    /// Cache only: slower hashes, small memory. Every node verifies this way.
+    /// Info: (20261219 - Luphia) Cache only: slower hashes, small memory. Every node verifies this way.
     Light,
-    /// Full dataset: ~8x faster hashes, 2 GiB of memory. For miners.
+    /// Info: (20261219 - Luphia) Full dataset: ~8x faster hashes, 2 GiB of memory. For miners.
     Fast,
 }
 
+/// Info: (20261219 - Luphia)
 /// A VM bound to one key. RandomX VMs hold raw pointers: they may move between threads but must
 /// never be used by two at once, which taking them out of the pool guarantees.
 struct Vm(RandomXVM);
 
-/// The key's cache (light mode) or dataset (fast mode), shared read-only by all its VMs.
+/// Info: (20261219 - Luphia) The key's cache (light mode) or dataset (fast mode), shared read-only by all its VMs.
 struct Shared {
     cache: Option<RandomXCache>,
     dataset: Option<RandomXDataset>,
 }
 
-// SAFETY (the only unsafe code in BorgChain): RandomX VMs, caches and datasets are plain heap
-// allocations with no thread affinity. Caches and datasets are read-only once initialised, and
-// RandomX supports many VMs over one cache or dataset on different threads. Each VM is used by
-// one thread at a time: it is owned by whoever took it from the pool.
+// Info: (20261219 - Luphia) SAFETY (the only unsafe code in BorgChain): RandomX VMs, caches and datasets are plain heap
+// Info: (20261219 - Luphia) allocations with no thread affinity. Caches and datasets are read-only once initialised, and
+// Info: (20261219 - Luphia) RandomX supports many VMs over one cache or dataset on different threads. Each VM is used by
+// Info: (20261219 - Luphia) one thread at a time: it is owned by whoever took it from the pool.
 #[allow(unsafe_code)]
 unsafe impl Send for Vm {}
 #[allow(unsafe_code)]
@@ -43,6 +44,7 @@ unsafe impl Send for Shared {}
 #[allow(unsafe_code)]
 unsafe impl Sync for Shared {}
 
+/// Info: (20261219 - Luphia)
 /// Everything for one key: the shared cache (or dataset) and idle VMs over it, so several threads
 /// can hash at once (each VM only adds a 2 MiB scratchpad).
 struct Slot {
@@ -51,9 +53,10 @@ struct Slot {
     idle: Mutex<Vec<Vm>>,
 }
 
-/// Idle VMs kept per key.
+/// Info: (20261219 - Luphia) Idle VMs kept per key.
 const MAX_IDLE_VMS: usize = 16;
 
+/// Info: (20261219 - Luphia)
 /// Computes RandomBORG hashes, keeping VMs for the two most recent keys (a key change happens
 /// every 2,048 blocks; reorgs across one need the previous key).
 pub struct Hasher {
@@ -69,7 +72,7 @@ impl std::fmt::Debug for Hasher {
 }
 
 impl Hasher {
-    /// A hasher in `mode` with the CPU's recommended RandomX flags (JIT, AES where available).
+    /// Info: (20261219 - Luphia) A hasher in `mode` with the CPU's recommended RandomX flags (JIT, AES where available).
     pub fn new(mode: Mode) -> Self {
         let mut flags = RandomXFlag::get_recommended_flags();
         if mode == Mode::Fast {
@@ -78,7 +81,7 @@ impl Hasher {
         Self { mode, flags, slots: Mutex::new(Vec::new()) }
     }
 
-    /// Mode.
+    /// Info: (20261219 - Luphia) Mode.
     pub fn mode(&self) -> Mode {
         self.mode
     }
@@ -107,7 +110,7 @@ impl Hasher {
         Ok(slot)
     }
 
-    /// Runs `f` on a VM for `key` taken from the pool (created if none is idle).
+    /// Info: (20261219 - Luphia) Runs `f` on a VM for `key` taken from the pool (created if none is idle).
     fn with_vm<T>(
         &self,
         key: &B256,
@@ -133,12 +136,12 @@ impl Hasher {
         out
     }
 
-    /// RandomBORG(`key`, `input`).
+    /// Info: (20261219 - Luphia) RandomBORG(`key`, `input`).
     pub fn hash(&self, key: &B256, input: &[u8]) -> Result<B256, PowError> {
         self.with_vm(key, |vm| vm.calculate_hash(input)).map(|h| B256::from_slice(&h))
     }
 
-    /// Hashes `inputs` in one go (lets RandomX pipeline them; used by miners).
+    /// Info: (20261219 - Luphia) Hashes `inputs` in one go (lets RandomX pipeline them; used by miners).
     pub fn hash_batch(&self, key: &B256, inputs: &[&[u8]]) -> Result<Vec<B256>, PowError> {
         let out = self.with_vm(key, |vm| vm.calculate_hash_set(inputs))?;
         Ok(out.iter().map(|h| B256::from_slice(h)).collect())

@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! State snapshots (ADR 0009): the flat state of one block as a deterministic IPLD DAG, and the
 //! reverse (rebuilding state and tries from one), plus pruning of old block data.
 
@@ -21,6 +22,7 @@ use std::collections::BTreeSet;
 
 const META_SNAPSHOTS: &[u8] = b"snapshots";
 
+/// Info: (20261219 - Luphia)
 /// Builds the snapshot of the state in `tx` (which must be the post-state of `header`), passing
 /// every IPFS block to `emit` as it is produced. Returns the root CID.
 pub fn build_snapshot<K: TransactionKind>(
@@ -93,6 +95,7 @@ pub fn build_snapshot<K: TransactionKind>(
 }
 
 impl Tx<'_, RW> {
+    /// Info: (20261219 - Luphia)
     /// Deletes all state (flat, tries, history) but keeps blocks, so a snapshot can be imported
     /// into a datadir that only holds genesis.
     pub fn reset_state(&self) -> Result<()> {
@@ -110,6 +113,7 @@ impl Tx<'_, RW> {
         Ok(())
     }
 
+    /// Info: (20261219 - Luphia)
     /// Applies one account chunk of a snapshot (entries in order; continuations add storage).
     /// Returns the state root after it.
     pub fn apply_snapshot_accounts(&self, chunk: &[u8]) -> Result<B256> {
@@ -152,7 +156,7 @@ impl Tx<'_, RW> {
         self.apply_changes(&changes)
     }
 
-    /// Stores the codes of one code chunk.
+    /// Info: (20261219 - Luphia) Stores the codes of one code chunk.
     pub fn apply_snapshot_codes(&self, chunk: &[u8]) -> Result<()> {
         for code in decode_codes(chunk).map_err(|_| StoreError::Corrupt("code chunk"))? {
             let c = Bytecode::new_raw(code.into_vec().into());
@@ -161,6 +165,7 @@ impl Tx<'_, RW> {
         Ok(())
     }
 
+    /// Info: (20261219 - Luphia)
     /// Records the checkpoint block after a snapshot import: the block itself (as the head, with
     /// its total difficulty) and its envelope. Older blocks are unknown except for headers added
     /// with [`Tx::put_header_only`]; state history starts here.
@@ -178,7 +183,7 @@ impl Tx<'_, RW> {
         Ok(())
     }
 
-    /// Stores an ancestor header without its body (backfill after a checkpoint import).
+    /// Info: (20261219 - Luphia) Stores an ancestor header without its body (backfill after a checkpoint import).
     pub fn put_header_only(&self, header: &Header, envelope: &Cid) -> Result<()> {
         use alloy_rlp::Encodable;
         let n = num_key(header.number);
@@ -189,6 +194,7 @@ impl Tx<'_, RW> {
         self.put_raw(t::ENVELOPES, &n, &envelope.to_bytes())
     }
 
+    /// Info: (20261219 - Luphia)
     /// Drops the bodies of block `number` (transactions, senders, receipts, the transaction index
     /// and the body chunks in the blockstore). Its header and envelope stay. Returns whether
     /// anything was removed.
@@ -218,7 +224,7 @@ impl Tx<'_, RW> {
         Ok(true)
     }
 
-    /// Records the snapshot roots this node keeps (newest last).
+    /// Info: (20261219 - Luphia) Records the snapshot roots this node keeps (newest last).
     pub fn set_snapshot_roots(&self, roots: &[Cid]) -> Result<()> {
         let mut v = Vec::new();
         for r in roots {
@@ -229,13 +235,14 @@ impl Tx<'_, RW> {
         self.put_raw(t::META, META_SNAPSHOTS, &v)
     }
 
-    /// Deletes an IPFS block.
+    /// Info: (20261219 - Luphia) Deletes an IPFS block.
     pub fn del_ipld(&self, cid: &Cid) -> Result<()> {
         self.del_raw(t::IPLD, &cid.to_bytes())
     }
 }
 
 impl<K: TransactionKind> Tx<'_, K> {
+    /// Info: (20261219 - Luphia)
     /// First block whose state history and body this node has (0 unless it started from a
     /// snapshot).
     pub fn base(&self) -> Result<u64> {
@@ -245,7 +252,7 @@ impl<K: TransactionKind> Tx<'_, K> {
             .unwrap_or(0))
     }
 
-    /// Snapshot roots this node keeps (newest last).
+    /// Info: (20261219 - Luphia) Snapshot roots this node keeps (newest last).
     pub fn snapshot_roots(&self) -> Result<Vec<Cid>> {
         let v = self.get_raw(t::META, META_SNAPSHOTS)?.unwrap_or_default();
         let mut out = Vec::new();
@@ -261,7 +268,7 @@ impl<K: TransactionKind> Tx<'_, K> {
         Ok(out)
     }
 
-    /// Whether block `number`'s body is stored (not pruned, not before the base).
+    /// Info: (20261219 - Luphia) Whether block `number`'s body is stored (not pruned, not before the base).
     pub fn has_body(&self, number: u64) -> Result<bool> {
         Ok(self.get_raw(t::BODIES, &num_key(number))?.is_some())
     }

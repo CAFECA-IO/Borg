@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Borg protocol modules (CHAIN.md §4; C1 scope in `docs/design/CHAIN-C0.md`).
 //!
 //! Installed into BorgChain through the Borg patch in `borgchain_exec::hooks`:
@@ -37,40 +38,41 @@ use borgchain_exec::hooks::{
 };
 use store::{Field, GenesisState, Store, slot};
 
-/// Address of the protocol precompile and its storage.
+/// Info: (20261219 - Luphia) Address of the protocol precompile and its storage.
 pub const PROTOCOL: Address = address!("0x000000000000000000000000000000000000b046");
 
-/// One nanite in wei (18 decimals). One micro-nanite (the body's unit) is 10^12 wei.
+/// Info: (20261219 - Luphia) One nanite in wei (18 decimals). One micro-nanite (the body's unit) is 10^12 wei.
 pub const NANITE: u128 = 1_000_000_000_000_000_000;
 
-/// Marker of the idempotency-key suffix: calldata ends with `BORGIDEM ‖ key (32 bytes)`.
+/// Info: (20261219 - Luphia) Marker of the idempotency-key suffix: calldata ends with `BORGIDEM ‖ key (32 bytes)`.
 pub const IDEM_MAGIC: &[u8; 8] = b"BORGIDEM";
 
-/// Account kinds.
+/// Info: (20261219 - Luphia) Account kinds.
 pub const KIND_DRONE: u8 = 1;
-/// Human account (owners are registered as human accounts).
+/// Info: (20261219 - Luphia) Human account (owners are registered as human accounts).
 pub const KIND_HUMAN: u8 = 2;
 
-/// Registered, not yet activated.
+/// Info: (20261219 - Luphia) Registered, not yet activated.
 pub const STATUS_REGISTERED: u8 = 1;
-/// Activated: heartbeat, maturation, regen fee.
+/// Info: (20261219 - Luphia) Activated: heartbeat, maturation, regen fee.
 pub const STATUS_ACTIVE: u8 = 2;
-/// Dead (final).
+/// Info: (20261219 - Luphia) Dead (final).
 pub const STATUS_DEAD: u8 = 3;
-/// Frozen by the platform.
+/// Info: (20261219 - Luphia) Frozen by the platform.
 pub const STATUS_FROZEN: u8 = 4;
 
-/// Directive kinds.
+/// Info: (20261219 - Luphia) Directive kinds.
 pub const DIRECTIVE_PLATFORM: u8 = 0;
-/// Owner directive (per drone).
+/// Info: (20261219 - Luphia) Owner directive (per drone).
 pub const DIRECTIVE_OWNER: u8 = 1;
 
-/// Longest directive text.
+/// Info: (20261219 - Luphia) Longest directive text.
 pub const MAX_DIRECTIVE_BYTES: usize = 64 * 1024;
 
-/// Largest gas limit of a free system transaction.
+/// Info: (20261219 - Luphia) Largest gas limit of a free system transaction.
 pub const FREE_GAS_MAX: u64 = 1_000_000;
 
+/// Info: (20261219 - Luphia)
 /// Parameters the platform may set. Unset values follow their default, several of which are
 /// multiples of `regen.fee` (PARAMS.md).
 pub const PARAMS: &[&str] = &[
@@ -125,23 +127,23 @@ pub const PARAMS: &[&str] = &[
     "locutus.audit",
 ];
 
-// Gas of precompile calls (provisional schedule, C0 §5.4).
+// Info: (20261219 - Luphia) Gas of precompile calls (provisional schedule, C0 §5.4).
 const G_VIEW: u64 = 2_000;
 pub(crate) const G_WRITE: u64 = 25_000;
 const G_REGISTER: u64 = 60_000;
 pub(crate) const G_PER_WORD: u64 = 5_000;
 
-/// The Borg protocol.
+/// Info: (20261219 - Luphia) The Borg protocol.
 #[derive(Debug, Default)]
 pub struct BorgProtocol;
 
-/// Installs the protocol into this process's BorgChain (once; later calls are no-ops).
+/// Info: (20261219 - Luphia) Installs the protocol into this process's BorgChain (once; later calls are no-ops).
 pub fn install() {
     static P: BorgProtocol = BorgProtocol;
     borgchain_exec::hooks::install(&P);
 }
 
-/// The idempotency key carried by calldata, if any.
+/// Info: (20261219 - Luphia) The idempotency key carried by calldata, if any.
 pub fn idem_key(input: &[u8]) -> Option<B256> {
     let n = input.len();
     (n >= 40 && &input[n - 40..n - 32] == IDEM_MAGIC).then(|| B256::from_slice(&input[n - 32..]))
@@ -151,7 +153,7 @@ fn strip_idem(input: &[u8]) -> &[u8] {
     if idem_key(input).is_some() { &input[..input.len() - 40] } else { input }
 }
 
-/// Digest an issuer signs to vouch that `owner` (identified by `nullifier`) owns `drone`.
+/// Info: (20261219 - Luphia) Digest an issuer signs to vouch that `owner` (identified by `nullifier`) owns `drone`.
 pub fn credential_digest(chain_id: u64, drone: Address, owner: Address, nullifier: B256) -> B256 {
     let mut b = Vec::with_capacity(21 + 32 + 20 + 20 + 32);
     b.extend_from_slice(b"borg-owner-credential");
@@ -162,6 +164,7 @@ pub fn credential_digest(chain_id: u64, drone: Address, owner: Address, nullifie
     keccak256(&b)
 }
 
+/// Info: (20261219 - Luphia)
 /// Version 2 of the credential digest (pairing, 2026-12-11): the credential expires after block
 /// `expires_block`. `claimOwner` takes only this version; `register` and `reassignOwner` take it
 /// as 73 bytes, the signature followed by `expires_block` (8 bytes, big-endian).
@@ -182,6 +185,7 @@ pub fn credential_digest_v2(
     keccak256(&b)
 }
 
+/// Info: (20261219 - Luphia)
 /// Signs a version-2 credential: 65 bytes, as `claimOwner` takes it (append `expires_block` as 8
 /// big-endian bytes for `register`).
 pub fn sign_credential_v2(
@@ -196,7 +200,7 @@ pub fn sign_credential_v2(
     Ok(sign_digest(issuer_key, d)?.to_vec())
 }
 
-/// Signs a credential (development issuer, tests and tooling): 65 bytes `r ‖ s ‖ v` (v = 27/28).
+/// Info: (20261219 - Luphia) Signs a credential (development issuer, tests and tooling): 65 bytes `r ‖ s ‖ v` (v = 27/28).
 pub fn sign_credential(
     issuer_key: &[u8; 32],
     chain_id: u64,
@@ -212,7 +216,7 @@ pub fn sign_credential(
     Ok(out)
 }
 
-/// Signs a 32-byte digest (65 bytes, `v` = 27 or 28).
+/// Info: (20261219 - Luphia) Signs a 32-byte digest (65 bytes, `v` = 27 or 28).
 pub fn sign_digest(key: &[u8; 32], digest: B256) -> Result<[u8; 65], String> {
     let key = k256::ecdsa::SigningKey::from_bytes(key.into()).map_err(|e| e.to_string())?;
     let (sig, rec) = key.sign_prehash_recoverable(digest.as_slice()).map_err(|e| e.to_string())?;
@@ -222,7 +226,7 @@ pub fn sign_digest(key: &[u8; 32], digest: B256) -> Result<[u8; 65], String> {
     Ok(out)
 }
 
-/// Address of a secp256k1 secret key.
+/// Info: (20261219 - Luphia) Address of a secp256k1 secret key.
 pub fn address_of(secret: &[u8; 32]) -> Result<Address, String> {
     let key = k256::ecdsa::SigningKey::from_bytes(secret.into()).map_err(|e| e.to_string())?;
     let p = key.verifying_key().to_encoded_point(false);
@@ -240,13 +244,13 @@ fn u(v: u128) -> U256 {
     U256::from(v)
 }
 
-// ---------------------------------------------------------------- params
+// Info: (20261219 - Luphia) ---------------------------------------------------------------- params
 
 fn param_slots(name: &str) -> (U256, U256) {
     (slot("param.set", &[name.as_bytes()]), slot("param", &[name.as_bytes()]))
 }
 
-/// Current value of a parameter (set value or linked default).
+/// Info: (20261219 - Luphia) Current value of a parameter (set value or linked default).
 pub fn param(st: &mut Store<'_>, name: &str) -> Result<U256, String> {
     let (set, val) = param_slots(name);
     if !st.get(set)?.is_zero() {
@@ -263,16 +267,16 @@ pub fn param(st: &mut Store<'_>, name: &str) -> Result<U256, String> {
         "tx.idem_ttl" => U256::from(30),
         "commission.free_below" | "jury.bond" => fee(st)?,
         "locutus.stake" => fee(st)? * U256::from(30),
-        // a bootstrap Locutus redeems at most 50 regeneration fees a day (CHAIN.md §4.6)
+        // Info: (20261219 - Luphia) a bootstrap Locutus redeems at most 50 regeneration fees a day (CHAIN.md §4.6)
         "bootstrap.locutus_share" => fee(st)? * U256::from(50),
-        // the bootstrap Locutus retire after public ones served half the network this many epochs
+        // Info: (20261219 - Luphia) the bootstrap Locutus retire after public ones served half the network this many epochs
         "bootstrap.locutus_exit_days" => U256::from(14),
         "locutus.free" => U256::ZERO,
         "vinculum.inclusion_blocks" => U256::from(20),
-        // 48 hours of 6-second slots (CHAIN.md §4.3)
+        // Info: (20261219 - Luphia) 48 hours of 6-second slots (CHAIN.md §4.3)
         "escrow.delay" | "recovery.delay" => U256::from(28_800),
         "owner.new_drones_per_day" => U256::from(5),
-        // epochs (days): a verification is valid for a year; owners of a removed issuer have 30 days
+        // Info: (20261219 - Luphia) epochs (days): a verification is valid for a year; owners of a removed issuer have 30 days
         "owner.credential_ttl" => U256::from(365),
         "owner.issuer_grace" => U256::from(30),
         other => match economy::default_param(st, other)?
@@ -305,7 +309,7 @@ fn set_param(st: &mut Store<'_>, name: &str, value: U256) -> Result<(), String> 
     st.set(val, value)
 }
 
-// ---------------------------------------------------------------- roles, epoch
+// Info: (20261219 - Luphia) ---------------------------------------------------------------- roles, epoch
 
 pub(crate) fn platform(st: &mut Store<'_>) -> Result<Address, String> {
     st.get_addr(slot("role", &[b"platform"]))
@@ -319,7 +323,7 @@ pub(crate) fn epoch(st: &mut Store<'_>) -> Result<u64, String> {
     st.get_u64(slot("epoch", &[]))
 }
 
-// ---------------------------------------------------------------- owners
+// Info: (20261219 - Luphia) ---------------------------------------------------------------- owners
 
 fn owner_address(st: &mut Store<'_>, id: u64) -> Result<Address, String> {
     if id == 0 {
@@ -328,7 +332,7 @@ fn owner_address(st: &mut Store<'_>, id: u64) -> Result<Address, String> {
     st.get_addr(slot("owner.addr", &[&id.to_be_bytes()]))
 }
 
-/// The drone's current owner (zero when ownerless or the owner id is banned).
+/// Info: (20261219 - Luphia) The drone's current owner (zero when ownerless or the owner id is banned).
 pub(crate) fn owner_of(st: &mut Store<'_>, drone: Address) -> Result<Address, String> {
     let id = st.acct_u64(drone, Field::OwnerId)?;
     if id != 0 && owner_banned(st, id)? {
@@ -337,6 +341,7 @@ pub(crate) fn owner_of(st: &mut Store<'_>, drone: Address) -> Result<Address, St
     owner_address(st, id)
 }
 
+/// Info: (20261219 - Luphia)
 /// Banned, directly or through the id that replaced it (re-verification after an issuer was removed
 /// carries the ban over, CHAIN.md §4.3).
 pub(crate) fn owner_banned(st: &mut Store<'_>, id: u64) -> Result<bool, String> {
@@ -354,7 +359,7 @@ pub(crate) fn owner_banned(st: &mut Store<'_>, id: u64) -> Result<bool, String> 
     Ok(false)
 }
 
-/// Whether `a` is an accepted issuer now.
+/// Info: (20261219 - Luphia) Whether `a` is an accepted issuer now.
 fn issuer_ok(st: &mut Store<'_>, a: Address) -> Result<bool, String> {
     Ok((a == issuer(st)? && !a.is_zero())
         || st.get_u64(slot("owner.issuerOk", &[a.as_slice()]))? != 0)
@@ -362,12 +367,13 @@ fn issuer_ok(st: &mut Store<'_>, a: Address) -> Result<bool, String> {
 
 pub const OWNER_VALID: u8 = 1;
 pub const OWNER_EXPIRED: u8 = 2;
-/// The issuer was removed; the owner must re-verify with another issuer within the grace period.
+/// Info: (20261219 - Luphia) The issuer was removed; the owner must re-verify with another issuer within the grace period.
 pub const OWNER_GRACE: u8 = 3;
 pub const OWNER_BANNED: u8 = 4;
-/// Re-verified under a new id (`replacedBy`).
+/// Info: (20261219 - Luphia) Re-verified under a new id (`replacedBy`).
 pub const OWNER_REPLACED: u8 = 5;
 
+/// Info: (20261219 - Luphia)
 /// (status, epoch the verification lapses, replacing id) of owner `id` (CHAIN.md §4.3 OwnerRegistry):
 /// a verification lasts `owner.credential_ttl` epochs and is renewed by any new credential; when its
 /// issuer is removed it lapses `owner.issuer_grace` epochs later at the latest. An expired owner
@@ -398,7 +404,7 @@ pub fn owner_status(st: &mut Store<'_>, id: u64) -> Result<(u8, u64, u64), Strin
     Ok((status, expires, replaced))
 }
 
-/// Records which issuer verified owner `id` and when (OwnerRegistry, CHAIN.md §4.3).
+/// Info: (20261219 - Luphia) Records which issuer verified owner `id` and when (OwnerRegistry, CHAIN.md §4.3).
 pub(crate) fn note_issuer(st: &mut Store<'_>, id: u64, issuer: Address) -> Result<(), String> {
     if id == 0 {
         return Ok(());
@@ -408,7 +414,7 @@ pub(crate) fn note_issuer(st: &mut Store<'_>, id: u64, issuer: Address) -> Resul
     st.set_u64(slot("owner.verified", &[&id.to_be_bytes()]), e + 1)
 }
 
-/// `owner.new_drones_per_day` new drones per owner and epoch.
+/// Info: (20261219 - Luphia) `owner.new_drones_per_day` new drones per owner and epoch.
 fn count_new_drone(st: &mut Store<'_>, id: u64) -> Result<(), String> {
     if id == 0 {
         return Ok(());
@@ -422,7 +428,7 @@ fn count_new_drone(st: &mut Store<'_>, id: u64) -> Result<(), String> {
     st.set_u64(k, n + 1)
 }
 
-/// Owner id for a credential, registering the owner on first use.
+/// Info: (20261219 - Luphia) Owner id for a credential, registering the owner on first use.
 pub(crate) fn bind_owner(
     st: &mut Store<'_>,
     owner: Address,
@@ -442,8 +448,8 @@ pub(crate) fn bind_owner(
     }
     let old = st.get_u64(by_addr)?;
     if old != 0 {
-        // Re-verification with another issuer after the old one was removed: a new id replaces the
-        // old one; the ban and the drones (which keep the old id) follow.
+        // Info: (20261219 - Luphia) Re-verification with another issuer after the old one was removed: a new id replaces the
+        // Info: (20261219 - Luphia) old one; the ban and the drones (which keep the old id) follow.
         let iss = st.get_addr(slot("owner.issuer", &[&old.to_be_bytes()]))?;
         let removed = st.get_u64(slot("owner.issuerRemoved", &[iss.as_slice()]))? != 0;
         if !removed || issuer_ok(st, iss)? {
@@ -477,7 +483,7 @@ pub(crate) fn check_credential(
     credential: &[u8],
 ) -> Result<Address, String> {
     let (credential, digest) = if credential.len() == 65 + 8 {
-        // Version 2: the signature, then the expiry block.
+        // Info: (20261219 - Luphia) Version 2: the signature, then the expiry block.
         let exp = u64::from_be_bytes(credential[65..].try_into().expect("8 bytes"));
         if st.get_u64(slot("block", &[]))? > exp {
             return Err("owner credential expired".into());
@@ -494,9 +500,9 @@ pub(crate) fn check_credential(
     }
 }
 
-// ---------------------------------------------------------------- accounts
+// Info: (20261219 - Luphia) ---------------------------------------------------------------- accounts
 
-/// Effective controller: only the drone's current owner can control it.
+/// Info: (20261219 - Luphia) Effective controller: only the drone's current owner can control it.
 pub(crate) fn controller(st: &mut Store<'_>, drone: Address) -> Result<Address, String> {
     let c = st.get_addr(store::acct(drone, Field::Controller))?;
     let owner = owner_of(st, drone)?;
@@ -506,7 +512,7 @@ pub(crate) fn controller(st: &mut Store<'_>, drone: Address) -> Result<Address, 
 const FUND_IN: &str = "fund.in";
 const FUND_OUT: &str = "fund.out";
 
-/// Adds to a drone's cumulative owner funding or withdrawals (`fundingOf`).
+/// Info: (20261219 - Luphia) Adds to a drone's cumulative owner funding or withdrawals (`fundingOf`).
 fn add_funding(
     st: &mut Store<'_>,
     which: &str,
@@ -518,7 +524,7 @@ fn add_funding(
     st.set(k, cur + amount)
 }
 
-/// Transfer floor of `a` at the current epoch (CHAIN.md §4.8).
+/// Info: (20261219 - Luphia) Transfer floor of `a` at the current epoch (CHAIN.md §4.8).
 pub fn floor(st: &mut Store<'_>, a: Address) -> Result<U256, String> {
     if st.acct_u64(a, Field::Kind)? != KIND_DRONE as u64
         || st.acct_u64(a, Field::Status)? != STATUS_ACTIVE as u64
@@ -544,7 +550,7 @@ fn min_nonzero(a: U256, b: U256) -> U256 {
     }
 }
 
-/// (per transaction, per epoch, spent this epoch); zero limit = none.
+/// Info: (20261219 - Luphia) (per transaction, per epoch, spent this epoch); zero limit = none.
 fn limits(st: &mut Store<'_>, a: Address) -> Result<(U256, U256, U256), String> {
     let per_tx = min_nonzero(st.acct(a, Field::LimitTxPlatform)?, st.acct(a, Field::LimitTxOwner)?);
     let daily =
@@ -557,6 +563,7 @@ fn limits(st: &mut Store<'_>, a: Address) -> Result<(U256, U256, U256), String> 
     Ok((per_tx, daily, spent))
 }
 
+/// Info: (20261219 - Luphia)
 /// Moves `amount` from `a` into the protocol (bonds, deposits, rewards locked in a call), under
 /// the same rules as a transfer: a drone's debt, floor and spending limits.
 pub(crate) fn spend(st: &mut Store<'_>, a: Address, amount: U256) -> Result<(), String> {
@@ -577,22 +584,22 @@ pub(crate) fn spend(st: &mut Store<'_>, a: Address, amount: U256) -> Result<(), 
     st.state().transfer(a, Some(PROTOCOL), amount).map_err(|e| format!("insufficient balance: {e}"))
 }
 
-/// Burns `amount` held by the protocol at the start of the next block (calls cannot burn).
+/// Info: (20261219 - Luphia) Burns `amount` held by the protocol at the start of the next block (calls cannot burn).
 pub(crate) fn burn_from_protocol(st: &mut Store<'_>, amount: U256) -> Result<(), String> {
     let k = slot("burn.pending", &[]);
     let v = st.get(k)?;
     st.set(k, v + amount)
 }
 
-/// Rules a drone's own spending must satisfy.
+/// Info: (20261219 - Luphia) Rules a drone's own spending must satisfy.
 fn check_spend(st: &mut Store<'_>, a: Address, value: U256, max_cost: U256) -> Result<(), String> {
     if !value.is_zero() && !st.acct(a, Field::Debt)?.is_zero() {
         return Err("account is in debt: spending is refused".into());
     }
     let floor = floor(st, a)?;
     let balance = st.state().balance(a)?;
-    // The floor limits what leaves the account; a transaction that cannot spend anything (a
-    // free system transaction) is not a transfer.
+    // Info: (20261219 - Luphia) The floor limits what leaves the account; a transaction that cannot spend anything (a
+    // Info: (20261219 - Luphia) free system transaction) is not a transfer.
     if !floor.is_zero() && !max_cost.is_zero() && balance.saturating_sub(max_cost) < floor {
         return Err(format!(
             "transfer floor: the balance must stay at least {floor} wei (has {balance}, spends up to {max_cost})"
@@ -608,7 +615,7 @@ fn check_spend(st: &mut Store<'_>, a: Address, value: U256, max_cost: U256) -> R
     Ok(())
 }
 
-// ---------------------------------------------------------------- directives
+// Info: (20261219 - Luphia) ---------------------------------------------------------------- directives
 
 fn dir_slots(kind: u8, drone: Address) -> (U256, U256, U256, U256) {
     let k = [&[kind][..], drone.as_slice()];
@@ -620,7 +627,7 @@ pub(crate) fn has_platform_directive(st: &mut Store<'_>) -> Result<bool, String>
     Ok(st.get_u64(v)? != 0)
 }
 
-// ---------------------------------------------------------------- regen
+// Info: (20261219 - Luphia) ---------------------------------------------------------------- regen
 
 pub(crate) fn burn(st: &mut Store<'_>, a: Address, amount: U256) -> Result<(), String> {
     if amount.is_zero() {
@@ -632,7 +639,7 @@ pub(crate) fn burn(st: &mut Store<'_>, a: Address, amount: U256) -> Result<(), S
     st.set(k, b + amount)
 }
 
-// ---------------------------------------------------------------- precompile
+// Info: (20261219 - Luphia) ---------------------------------------------------------------- precompile
 
 fn revert(msg: impl Into<String>, gas: u64) -> CallResult {
     let output = alloy_sol_types::Revert::from(msg.into()).abi_encode().into();
@@ -825,7 +832,7 @@ impl BorgProtocol {
         }))
     }
 
-    /// State-changing calls. `Err` reverts the call.
+    /// Info: (20261219 - Luphia) State-changing calls. `Err` reverts the call.
     fn write(&self, st: &mut Store<'_>, c: &CallInfo<'_>, call: Call) -> Result<u64, String> {
         let me = c.caller;
         let is_drone = |st: &mut Store<'_>| -> Result<bool, String> {
@@ -957,10 +964,10 @@ impl BorgProtocol {
                 add_funding(st, FUND_OUT, d, r.amount)?;
                 Ok(G_WRITE * 2)
             }
-            // Funding through a call (2026-12-10, owner's decision on contract-account owners):
-            // `fundingOf` counts plain transfers by the transaction's sender, which a contract
-            // wallet is not; `fund(drone)` carries the value and counts it when the immediate
-            // caller is the drone's owner or the platform. Anyone may fund; only those count.
+            // Info: (20261219 - Luphia) Funding through a call (2026-12-10, owner's decision on contract-account owners):
+            // Info: (20261219 - Luphia) `fundingOf` counts plain transfers by the transaction's sender, which a contract
+            // Info: (20261219 - Luphia) wallet is not; `fund(drone)` carries the value and counts it when the immediate
+            // Info: (20261219 - Luphia) caller is the drone's owner or the platform. Anyone may fund; only those count.
             Call::fund(r) => {
                 let d = r.drone;
                 if st.acct_u64(d, Field::Kind)? != KIND_DRONE as u64 {
@@ -981,7 +988,7 @@ impl BorgProtocol {
                     return Err("only the platform keeps the issuer list (bootstrap phase)".into());
                 }
                 st.set_u64(slot("owner.issuerOk", &[r.issuer.as_slice()]), r.on as u64)?;
-                // Owners it verified enter the grace period from now (cleared when re-listed)
+                // Info: (20261219 - Luphia) Owners it verified enter the grace period from now (cleared when re-listed)
                 let mark = if r.on { 0 } else { epoch(st)? + 1 };
                 st.set_u64(slot("owner.issuerRemoved", &[r.issuer.as_slice()]), mark)?;
                 Ok(G_WRITE)
@@ -1023,7 +1030,7 @@ impl BorgProtocol {
                     if r.newOwner.is_zero() { 0 } else { bind_owner(st, r.newOwner, r.nullifier)? };
                 note_issuer(st, id, iss)?;
                 st.set_acct_u64(r.drone, Field::OwnerId, id)?;
-                // The previous owner's control ends now.
+                // Info: (20261219 - Luphia) The previous owner's control ends now.
                 st.set_addr(store::acct(r.drone, Field::Controller), Address::ZERO)?;
                 st.set_acct(r.drone, Field::LimitTxOwner, U256::ZERO)?;
                 st.set_acct(r.drone, Field::LimitDayOwner, U256::ZERO)?;
@@ -1095,7 +1102,7 @@ impl BorgProtocol {
                 Ok(G_WRITE)
             }
             Call::registerLocutus(r) => {
-                // Anyone registers; paid channels need a stake (C2, `locutus::serves`).
+                // Info: (20261219 - Luphia) Anyone registers; paid channels need a stake (C2, `locutus::serves`).
                 let op = me.as_slice();
                 let idx = slot("loc.index", &[op]);
                 if st.get_u64(idx)? == 0 {
@@ -1176,8 +1183,8 @@ impl ProtocolHooks for BorgProtocol {
         };
         let mut st = Store::new(state);
         let base = G_VIEW + G_PER_WORD / 8 * words(input.len());
-        // Only `fund` takes value (a contract-account owner's funding, 2026-12-10). Checked before
-        // the views too: a view sent with value used to keep the value in the protocol's account.
+        // Info: (20261219 - Luphia) Only `fund` takes value (a contract-account owner's funding, 2026-12-10). Checked before
+        // Info: (20261219 - Luphia) the views too: a view sent with value used to keep the value in the protocol's account.
         if !c.value.is_zero() && !matches!(call, Call::fund(_)) {
             return revert("the protocol does not accept value", base.min(c.gas_limit));
         }
@@ -1221,7 +1228,7 @@ impl ProtocolHooks for BorgProtocol {
         let selector: Option<[u8; 4]> = calldata.get(..4).and_then(|s| s.try_into().ok());
         let to_protocol = tx.to == Some(PROTOCOL);
         let is_anchor = to_protocol && selector == Some(I::anchorCall::SELECTOR);
-        // A repeated idempotency key is answered first: the transaction already ran.
+        // Info: (20261219 - Luphia) A repeated idempotency key is answered first: the transaction already ran.
         if let Some(key) = idem_key(tx.input) {
             let k = [sender.as_slice(), key.as_slice()];
             let h = st.get_b256(slot("idem", &k))?;
@@ -1242,7 +1249,7 @@ impl ProtocolHooks for BorgProtocol {
             }
             check_spend(&mut st, sender, tx.value, tx.max_cost())?;
         }
-        // System-transaction quota (CHAIN.md §4.3): zero-fee register, activate and anchor.
+        // Info: (20261219 - Luphia) System-transaction quota (CHAIN.md §4.3): zero-fee register, activate and anchor.
         let free_call = match selector {
             Some(s) if s == I::registerCall::SELECTOR => kind == 0,
             Some(s) if s == I::registerDeviceCall::SELECTOR => kind == 0,
@@ -1250,14 +1257,14 @@ impl ProtocolHooks for BorgProtocol {
                 kind == KIND_DRONE as u64
             }
             Some(s) if vinculum::free_for_drones(s) => kind == KIND_DRONE as u64,
-            // Opening an inference channel: a drone below its transfer floor (every maturing
-            // drone) cannot pay gas, yet must be able to lock maturation credit on its first day.
+            // Info: (20261219 - Luphia) Opening an inference channel: a drone below its transfer floor (every maturing
+            // Info: (20261219 - Luphia) drone) cannot pay gas, yet must be able to lock maturation credit on its first day.
             Some(s) if s == I::openChannelCall::SELECTOR => kind == KIND_DRONE as u64,
-            // Recusing from a jury case costs nothing (CHAIN.md §4.10); nor does publishing the
-            // node id that deliveries are encrypted to (§4.1).
+            // Info: (20261219 - Luphia) Recusing from a jury case costs nothing (CHAIN.md §4.10); nor does publishing the
+            // Info: (20261219 - Luphia) node id that deliveries are encrypted to (§4.1).
             Some(s) if s == I::setNodeIdCall::SELECTOR => kind == KIND_DRONE as u64,
             Some(s) if s == I::recuseCall::SELECTOR => kind == KIND_DRONE as u64,
-            // An ownerless drone binding the owner it paired with (2026-12-11).
+            // Info: (20261219 - Luphia) An ownerless drone binding the owner it paired with (2026-12-11).
             Some(s) if s == I::claimOwnerCall::SELECTOR => kind == KIND_DRONE as u64,
             _ => false,
         };
@@ -1306,7 +1313,7 @@ impl ProtocolHooks for BorgProtocol {
         if class.free {
             per_epoch(&mut st, Field::FreeEpoch, Field::FreeCount, U256::from(1))?;
         }
-        // Owner funding and withdrawals by plain transfers (CHAIN.md §4.8, `fundingOf`).
+        // Info: (20261219 - Luphia) Owner funding and withdrawals by plain transfers (CHAIN.md §4.8, `fundingOf`).
         if let (true, false, Some(to)) = (success, tx.value.is_zero(), tx.to) {
             let is_drone = |st: &mut Store<'_>, a: Address| -> Result<bool, String> {
                 Ok(st.acct_u64(a, Field::Kind)? == KIND_DRONE as u64)
@@ -1347,7 +1354,7 @@ impl ProtocolHooks for BorgProtocol {
             st.set_u64(slot("epoch", &[]), e)?;
             st.set_u64(slot("epoch.slots", &[]), epoch_slots)?;
         }
-        // Burns collected inside calls (forfeited bonds, commission fees) happen here.
+        // Info: (20261219 - Luphia) Burns collected inside calls (forfeited bonds, commission fees) happen here.
         let pk = slot("burn.pending", &[]);
         let pending = st.get(pk)?;
         if !pending.is_zero() {
@@ -1362,7 +1369,7 @@ impl ProtocolHooks for BorgProtocol {
     }
 }
 
-/// Initial protocol storage for the genesis `alloc` of [`PROTOCOL`].
+/// Info: (20261219 - Luphia) Initial protocol storage for the genesis `alloc` of [`PROTOCOL`].
 pub fn genesis_storage(
     platform: Address,
     issuer: Address,
@@ -1371,6 +1378,7 @@ pub fn genesis_storage(
     genesis_storage_with(platform, issuer, params, &[])
 }
 
+/// Info: (20261219 - Luphia)
 /// [`genesis_storage`] with the bootstrap validators of the inclusion guarantee (C1.5) already set,
 /// as `setValidators` would.
 pub fn genesis_storage_with(
@@ -1395,14 +1403,14 @@ pub fn genesis_storage_with(
     Ok(g.storage)
 }
 
-/// ABI-encoded calldata with an idempotency-key suffix.
+/// Info: (20261219 - Luphia) ABI-encoded calldata with an idempotency-key suffix.
 pub fn with_idem(mut calldata: Vec<u8>, key: B256) -> Vec<u8> {
     calldata.extend_from_slice(IDEM_MAGIC);
     calldata.extend_from_slice(key.as_slice());
     calldata
 }
 
-/// Encodes a value as its ABI word sequence (re-exported for tests and tools).
+/// Info: (20261219 - Luphia) Encodes a value as its ABI word sequence (re-exported for tests and tools).
 pub fn abi_encode<T: SolValue>(v: &T) -> Vec<u8> {
     v.abi_encode()
 }

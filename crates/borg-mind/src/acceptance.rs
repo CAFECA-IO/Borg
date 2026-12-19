@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 驗收檢查（PLAN §6.1「驗收檢查」，v0.59；`docs/decisions/2026-11-23-acceptance-checks.md`）：理解目的時
 //! 每項驗收條件附驗證方法，在動手前寫好；清單由 Kernel 保管（`Stage` 事件 `acceptance`），宣告完成前由
 //! Kernel 執行。
@@ -15,40 +16,40 @@ pub const COMMAND: &str = "command";
 pub const LOOK: &str = "look";
 pub const REVIEW: &str = "review";
 
-/// 修改驗收清單時，理由至少幾個字元。
+/// Info: (20261219 - Luphia) 修改驗收清單時，理由至少幾個字元。
 pub const MIN_REASON: usize = 8;
-/// 清單最多幾項。
+/// Info: (20261219 - Luphia) 清單最多幾項。
 pub const MAX_ITEMS: usize = 10;
 
-/// 一項驗收條件與它的驗證方法。
+/// Info: (20261219 - Luphia) 一項驗收條件與它的驗證方法。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Item {
     pub item: String,
     #[serde(default)]
     pub verify: String,
-    /// `command`：檢查指令；`look`：判讀要點。
+    /// Info: (20261219 - Luphia) `command`：檢查指令；`look`：判讀要點。
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub check: String,
-    /// `look`：工作目錄內的截圖檔。
+    /// Info: (20261219 - Luphia) `look`：工作目錄內的截圖檔。
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub shot: String,
-    /// `review`：為什麼不能機器驗證。
+    /// Info: (20261219 - Luphia) `review`：為什麼不能機器驗證。
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub why: String,
 }
 
-/// 一次修改。
+/// Info: (20261219 - Luphia) 一次修改。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Revision {
     pub step: u32,
     pub reason: String,
 }
 
-/// Kernel 保管的驗收清單（`Stage` 事件 `acceptance` 的內容）。
+/// Info: (20261219 - Luphia) Kernel 保管的驗收清單（`Stage` 事件 `acceptance` 的內容）。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Record {
     pub items: Vec<Item>,
-    /// 每項最近一次的結果：空字串（未驗）、`pass`、`fail`。
+    /// Info: (20261219 - Luphia) 每項最近一次的結果：空字串（未驗）、`pass`、`fail`。
     #[serde(default)]
     pub status: Vec<String>,
     #[serde(default)]
@@ -73,12 +74,12 @@ impl Record {
         serde_json::from_str(s).ok()
     }
 
-    /// 有 Kernel 能執行的檢查（`command` 或 `look`）。
+    /// Info: (20261219 - Luphia) 有 Kernel 能執行的檢查（`command` 或 `look`）。
     pub fn gated(&self) -> bool {
         gated(&self.items)
     }
 
-    /// 放進上下文的驗收清單（每項的驗證方法與最近的結果）。
+    /// Info: (20261219 - Luphia) 放進上下文的驗收清單（每項的驗證方法與最近的結果）。
     pub fn render(&self) -> String {
         let mut t = String::from(
             "驗收清單（Kernel 保管；宣告完成時 Kernel 先執行這些檢查，有一項不過就退回）：",
@@ -112,7 +113,7 @@ pub fn gated(items: &[Item]) -> bool {
         .any(|i| i.verify == COMMAND || i.verify == LOOK)
 }
 
-/// 從模型的 JSON 取出驗收清單：每項可以是字串（舊格式，沒有驗證方法）或物件。
+/// Info: (20261219 - Luphia) 從模型的 JSON 取出驗收清單：每項可以是字串（舊格式，沒有驗證方法）或物件。
 pub fn from_value(v: &Value) -> Vec<Item> {
     let Some(a) = v.as_array() else {
         return vec![];
@@ -140,7 +141,7 @@ pub fn from_value(v: &Value) -> Vec<Item> {
         .collect()
 }
 
-/// 恆真或沒有檢查任何東西的指令。
+/// Info: (20261219 - Luphia) 恆真或沒有檢查任何東西的指令。
 pub fn trivial(check: &str) -> bool {
     let c = check.trim().trim_end_matches(';').trim();
     if c.is_empty() || matches!(c, "true" | ":" | "exit 0" | "/bin/true" | "/usr/bin/true") {
@@ -158,7 +159,7 @@ pub fn trivial(check: &str) -> bool {
     (first == "echo" || first == "printf") && !c.contains(['|', '&', ';', '>'])
 }
 
-/// 沒有截圖工具時，`look` 項目降級為 `review`（交付摘要註明「畫面未檢查」）。
+/// Info: (20261219 - Luphia) 沒有截圖工具時，`look` 項目降級為 `review`（交付摘要註明「畫面未檢查」）。
 pub fn degrade(items: Vec<Item>, screenshot: bool) -> Vec<Item> {
     if screenshot {
         return items;
@@ -182,7 +183,7 @@ pub fn degrade(items: Vec<Item>, screenshot: bool) -> Vec<Item> {
         .collect()
 }
 
-/// 不合規則的地方（空的表示可以用）。沒有截圖工具時先以 [`degrade`] 把 `look` 改成 `review`。
+/// Info: (20261219 - Luphia) 不合規則的地方（空的表示可以用）。沒有截圖工具時先以 [`degrade`] 把 `look` 改成 `review`。
 pub fn problems(items: &[Item]) -> Vec<String> {
     let mut out = Vec::new();
     if items.is_empty() {
@@ -219,7 +220,7 @@ pub fn problems(items: &[Item]) -> Vec<String> {
     out
 }
 
-/// 規則不過的項目改為 `review`（第二次仍不合規則時，Kernel 照用其餘的檢查）。
+/// Info: (20261219 - Luphia) 規則不過的項目改為 `review`（第二次仍不合規則時，Kernel 照用其餘的檢查）。
 pub fn salvage(items: Vec<Item>) -> Vec<Item> {
     items
         .into_iter()
@@ -272,7 +273,7 @@ mod tests {
         let p = problems(&items);
         assert_eq!(p, vec!["第 4 項沒有驗證方法（verify）".to_string()]);
         assert!(problems(&items[..3]).is_empty());
-        // 恆真的檢查、只有 review
+        // Info: (20261219 - Luphia) 恆真的檢查、只有 review
         for c in ["true", "echo ok", "exit 0;", "node t.js || true", ""] {
             assert!(trivial(c), "{c}");
         }
@@ -288,12 +289,12 @@ mod tests {
         assert!(problems(&only_review)
             .iter()
             .any(|x| x.contains("至少一項")));
-        // 沒有截圖工具：look 降級
+        // Info: (20261219 - Luphia) 沒有截圖工具：look 降級
         let d = degrade(items[..3].to_vec(), false);
         assert_eq!(d[1].verify, REVIEW);
         assert!(d[1].why.contains("畫面未檢查"));
         assert!(gated(&d));
-        // 不合規則的改為 review
+        // Info: (20261219 - Luphia) 不合規則的改為 review
         let s = salvage(vec![Item {
             item: "x".into(),
             verify: COMMAND.into(),

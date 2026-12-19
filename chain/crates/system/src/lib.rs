@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! BorgChain system contracts: compiled artifacts, genesis deployment, ABI bindings, the pre-block
 //! epoch hooks and committee sampling (ADR 0006).
 

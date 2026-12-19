@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! History sharding and audit draws (ADR 0009). Pure functions of chain data, so every node
 //! computes the same assignments, tasks and panels.
 
@@ -6,6 +7,7 @@ use borgchain_primitives::params::{
     AUDIT_PANEL, AUDIT_TASKS, HISTORY_REPLICATION, STORAGE_REPLICATION,
 };
 
+/// Info: (20261219 - Luphia)
 /// The providers that keep epoch `index_cid`'s data: [`HISTORY_REPLICATION`] validators and, in
 /// addition, [`STORAGE_REPLICATION`] storage providers without stake (ADR 0012), each chosen by
 /// rendezvous hashing (the ids with the smallest `keccak(cid ‖ id)`). Validators come first.
@@ -27,29 +29,30 @@ fn draw(seed: &B256, tag: &[u8], epoch: u64, i: u32) -> u64 {
     u64::from_be_bytes(h[..8].try_into().expect("8 bytes"))
 }
 
+/// Info: (20261219 - Luphia)
 /// Draw `i` of kind `tag` in `epoch`, reduced to `0..n` (`n > 0`). Used for deal audits
 /// (ADR 0014): which deal, which copy, which block.
 pub fn draw_index(seed: &B256, tag: &[u8], epoch: u64, i: u32, n: u64) -> u64 {
     draw(seed, tag, epoch, i) % n
 }
 
-/// One audit task: provider `provider` must serve data of block `height` (in epoch `target`).
+/// Info: (20261219 - Luphia) One audit task: provider `provider` must serve data of block `height` (in epoch `target`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AuditTask {
-    /// Validator id.
+    /// Info: (20261219 - Luphia) Validator id.
     pub provider: u32,
-    /// Epoch sampled.
+    /// Info: (20261219 - Luphia) Epoch sampled.
     pub target: u64,
-    /// Block sampled.
+    /// Info: (20261219 - Luphia) Block sampled.
     pub height: u64,
 }
 
-/// Target epochs for the audits of `epoch`, one per task (epochs `0..=last_old`).
+/// Info: (20261219 - Luphia) Target epochs for the audits of `epoch`, one per task (epochs `0..=last_old`).
 pub fn draw_targets(seed: &B256, epoch: u64, last_old: u64) -> Vec<u64> {
     (0..AUDIT_TASKS).map(|i| draw(seed, b"audit/target", epoch, i) % (last_old + 1)).collect()
 }
 
-/// The provider and block of task `i`, given its target's assignees and block range.
+/// Info: (20261219 - Luphia) The provider and block of task `i`, given its target's assignees and block range.
 pub fn draw_task(
     seed: &B256,
     epoch: u64,
@@ -68,7 +71,7 @@ pub fn draw_task(
     Some(AuditTask { provider, target, height })
 }
 
-/// The audit panel of `epoch`: up to [`AUDIT_PANEL`] distinct committee members, in draw order.
+/// Info: (20261219 - Luphia) The audit panel of `epoch`: up to [`AUDIT_PANEL`] distinct committee members, in draw order.
 pub fn draw_panel(seed: &B256, epoch: u64, members: &[u32]) -> Vec<u32> {
     let mut scored: Vec<(u64, u32)> =
         members.iter().map(|id| (draw(seed, b"audit/panel", epoch, *id), *id)).collect();
@@ -87,8 +90,8 @@ mod tests {
         assert_eq!(a.len(), 16);
         assert_eq!(a, assignees(b"cid-1", &vals, &[]));
         assert_ne!(a, assignees(b"cid-2", &vals, &[]));
-        // Rendezvous: removing a non-assignee changes nothing; removing an assignee replaces
-        // only that one.
+        // Info: (20261219 - Luphia) Rendezvous: removing a non-assignee changes nothing; removing an assignee replaces
+        // Info: (20261219 - Luphia) only that one.
         let outsider = *vals.iter().find(|v| !a.contains(v)).unwrap();
         let fewer: Vec<u32> = vals.iter().copied().filter(|v| *v != outsider).collect();
         assert_eq!(assignees(b"cid-1", &fewer, &[]), a);
@@ -96,7 +99,7 @@ mod tests {
         let fewer: Vec<u32> = vals.iter().copied().filter(|v| *v != gone).collect();
         let b = assignees(b"cid-1", &fewer, &[]);
         assert_eq!(b.iter().filter(|x| a.contains(x)).count(), 15);
-        // Small sets: everyone keeps everything.
+        // Info: (20261219 - Luphia) Small sets: everyone keeps everything.
         assert_eq!(assignees(b"x", &[3, 1, 2], &[]).len(), 3);
     }
 
@@ -110,7 +113,7 @@ mod tests {
         assert_eq!(both.len(), 32);
         assert_eq!(&both[..16], &only_vals[..], "the same 16 validators");
         assert!(both[16..].iter().all(|id| *id >= base));
-        // Any number of registrations never removes a validator copy.
+        // Info: (20261219 - Luphia) Any number of registrations never removes a validator copy.
         let many: Vec<u32> = (0..100_000).map(|i| base + i).collect();
         assert_eq!(&assignees(b"cid-1", &vals, &many)[..16], &only_vals[..]);
     }

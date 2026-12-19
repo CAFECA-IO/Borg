@@ -1,4 +1,4 @@
-//! M1 驗收：另一隻 Borg 經 libp2p 以節點 ID 直連呼叫；角色由 Noise 驗證的節點 ID 決定。
+//! Info: (20261219 - Luphia) M1 驗收：另一隻 Borg 經 libp2p 以節點 ID 直連呼叫；角色由 Noise 驗證的節點 ID 決定。
 
 use borg_chain::{Chain, DirectiveKind, MockChain, Tx, TxKind};
 use borg_kernel::{Kernel, KernelConfig};
@@ -113,7 +113,7 @@ fn another_borg_calls_by_node_id() {
     assert!(addr.to_string().contains(&srv.peer_id.to_string()));
     let t = Duration::from_secs(20);
 
-    // 另一隻 Borg（只是一般的對象）：能看公開狀態，不能交辦
+    // Info: (20261219 - Luphia) 另一隻 Borg（只是一般的對象）：能看公開狀態，不能交辦
     let other_borg = Key::generate().unwrap();
     let s = p2p::call(&other_borg, &addr, "borg_status", json!({}), t).unwrap();
     assert_eq!(s["role"], "user");
@@ -128,7 +128,7 @@ fn another_borg_calls_by_node_id() {
     .unwrap_err();
     assert_eq!(e.code, ERR_ROLE);
 
-    // 主人從遠端以 libp2p 直連交辦任務：不需要另外簽章，角色由節點 ID 決定
+    // Info: (20261219 - Luphia) 主人從遠端以 libp2p 直連交辦任務：不需要另外簽章，角色由節點 ID 決定
     let s = p2p::call(&owner, &addr, "borg_status", json!({}), t).unwrap();
     assert_eq!(s["role"], "owner");
     let task = p2p::call(
@@ -141,7 +141,7 @@ fn another_borg_calls_by_node_id() {
     .unwrap();
     let id = task["task"].as_str().unwrap().to_owned();
     let mut outcome = serde_json::Value::Null;
-    // null 必須原樣傳回（不能變成空陣列）
+    // Info: (20261219 - Luphia) null 必須原樣傳回（不能變成空陣列）
     let running = p2p::call(&owner, &addr, "borg_getTask", json!({"task": id}), t).unwrap();
     assert!(
         running["outcome"].is_null() || running["outcome"].is_string(),
@@ -158,7 +158,7 @@ fn another_borg_calls_by_node_id() {
     assert_eq!(outcome["outcome"], "success");
     assert_eq!(outcome["last_observation"], "hi over libp2p");
 
-    // 位址中的節點 ID 不對：Noise 驗證失敗，連不上
+    // Info: (20261219 - Luphia) 位址中的節點 ID 不對：Noise 驗證失敗，連不上
     let wrong: libp2p::Multiaddr = format!(
         "/ip4/127.0.0.1/tcp/{}/p2p/{}",
         addr.iter()

@@ -1,4 +1,4 @@
-//! 行動管線的執行對象與裁決者（PLAN §3.2、§10.3）。
+//! Info: (20261219 - Luphia) 行動管線的執行對象與裁決者（PLAN §3.2、§10.3）。
 
 use crate::task::JUDGE_MODEL_PREFIX;
 use borg_chain::{Chain, Tx, TxKind};
@@ -13,13 +13,13 @@ use borg_organs::Executor;
 use borg_types::{Action, Hash32};
 use std::path::PathBuf;
 
-/// 執行 `run`：以執行世界的 provider 跑指令，保留完整的執行報告。
+/// Info: (20261219 - Luphia) 執行 `run`：以執行世界的 provider 跑指令，保留完整的執行報告。
 pub struct ExecProvider<'a> {
     pub exec: &'a mut dyn Executor,
     pub spec: RunSpec,
     pub cancel: CancelToken,
     pub report: Option<ExecReport>,
-    /// 已經先執行過的結果（同一步的唯讀指令平行執行時）。
+    /// Info: (20261219 - Luphia) 已經先執行過的結果（同一步的唯讀指令平行執行時）。
     pub pre: Option<Result<ExecReport, String>>,
 }
 
@@ -43,7 +43,7 @@ impl Provider for ExecProvider<'_> {
     }
 }
 
-/// `write`：寫檔（快照由 Kernel 在檢驗前記錄）。
+/// Info: (20261219 - Luphia) `write`：寫檔（快照由 Kernel 在檢驗前記錄）。
 pub struct FsProvider {
     pub path: PathBuf,
     pub content: String,
@@ -51,7 +51,7 @@ pub struct FsProvider {
 
 impl Provider for FsProvider {
     fn supports_idempotency(&self) -> bool {
-        true // 寫入相同內容是冪等的
+        true // Info: (20261219 - Luphia) 寫入相同內容是冪等的
     }
     fn execute(&mut self, _action: &Action, _key: &Hash32) -> Result<String, String> {
         if let Some(parent) = self.path.parent() {
@@ -66,7 +66,7 @@ impl Provider for FsProvider {
     }
 }
 
-/// 鏈上交易：帶冪等鍵送出，協定在 `tx.idem_ttl` 內去重（PLAN §3.2）。
+/// Info: (20261219 - Luphia) 鏈上交易：帶冪等鍵送出，協定在 `tx.idem_ttl` 內去重（PLAN §3.2）。
 pub struct ChainProvider<'a> {
     pub chain: &'a mut dyn Chain,
     pub from: String,
@@ -108,6 +108,7 @@ const JUDGE_INSTRUCTIONS: &str = "你是獨立的裁決者。只依上面的指�
 只輸出一個 JSON 物件：{\"allow\": true|false, \"confidence\": 0 到 1 的數字, \"reason\": \"一句話\"}。\
 allow = true 表示不違反任何條文。無法判斷時 allow = false。";
 
+/// Info: (20261219 - Luphia)
 /// 以 Locutus 實作的裁決者。每次裁決都把輸入寫進事件日誌；兩次裁決不會用同一個 Locutus，
 /// 也不會用產生動作的那一個。
 pub struct PoolJudge<'a> {
@@ -118,13 +119,13 @@ pub struct PoolJudge<'a> {
     pub model: String,
     pub directive_text: String,
     pub request_summary: String,
-    /// 不能使用的 Locutus（產生動作的那一個，以及已經裁決過的）。
+    /// Info: (20261219 - Luphia) 不能使用的 Locutus（產生動作的那一個，以及已經裁決過的）。
     pub exclude: Vec<String>,
-    /// 裁決回覆的 token 上限：會思考的模型先用掉一部分（Qwen3.8 約 300），太小會沒有答案。
+    /// Info: (20261219 - Luphia) 裁決回覆的 token 上限：會思考的模型先用掉一部分（Qwen3.8 約 300），太小會沒有答案。
     pub max_tokens: u32,
 }
 
-/// 遮蔽後送給公開裁決者的動作：只留類別、名稱、主機、指令名稱與金額。
+/// Info: (20261219 - Luphia) 遮蔽後送給公開裁決者的動作：只留類別、名稱、主機、指令名稱與金額。
 pub fn masked_action(a: &Action) -> serde_json::Value {
     serde_json::json!({
         "class": a.class,
@@ -260,14 +261,14 @@ write 動作的 content 就是寫進檔案的內容，執行成功（exit 0）�
 看不到足夠證據判斷某一項時，視為沒有完成。\
 只輸出一個 JSON 物件：{\"complete\": true|false, \"reason\": \"一句話；沒有完成時指出哪一項不符\"}。";
 
-/// 獨立審查的結論。
+/// Info: (20261219 - Luphia) 獨立審查的結論。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Review {
     pub complete: bool,
     pub reason: String,
 }
 
-/// 解析審查回覆；不是有效的 JSON 或沒有 `complete` 欄位時回傳 None（視同無法審查）。
+/// Info: (20261219 - Luphia) 解析審查回覆；不是有效的 JSON 或沒有 `complete` 欄位時回傳 None（視同無法審查）。
 pub fn parse_review(text: &str) -> Option<Review> {
     let t = text.trim();
     let t = t.find('{').and_then(|i| t.rfind('}').map(|j| &t[i..=j]))?;
@@ -278,6 +279,7 @@ pub fn parse_review(text: &str) -> Option<Review> {
     })
 }
 
+/// Info: (20261219 - Luphia)
 /// 完成時的獨立審查（PLAN §6.1 驗證品質的最後一關）：由另一個 Locutus（不是產生動作的那一個，
 /// 也不是離線模型）對照任務要求與最後幾步的實際結果判斷是否完成。請求與回覆照常寫進日誌並計費；
 /// 模型名稱以裁決前綴開頭，所以不算在任務步驟裡。沒有可用的審查者時回傳 `Ok(None)`。
@@ -363,7 +365,7 @@ const ASSESS_INSTRUCTIONS: &str = "你是這個任務的進度評估者，不執
 \"error\": \"那一步錯在哪裡（一句話）\"}。\
 機率要誠實：重複出現同樣的錯誤、或結果與要求不符時，p_continue 應該低。";
 
-/// 進度評估（PLAN §6.1）。
+/// Info: (20261219 - Luphia) 進度評估（PLAN §6.1）。
 #[derive(Clone, Debug, PartialEq)]
 pub struct Assessment {
     pub p_continue: f64,
@@ -373,11 +375,11 @@ pub struct Assessment {
     pub must_abandon: bool,
     pub viable_next: bool,
     pub advice: String,
-    /// 最早的錯誤步驟與它的層級、說明（PLAN §9.7.1 第 7 步）。
+    /// Info: (20261219 - Luphia) 最早的錯誤步驟與它的層級、說明（PLAN §9.7.1 第 7 步）。
     pub earliest_error: Option<(u32, String, String)>,
 }
 
-/// 解析進度評估；不是 JSON 或缺少 `p_continue` 時回傳 None。
+/// Info: (20261219 - Luphia) 解析進度評估；不是 JSON 或缺少 `p_continue` 時回傳 None。
 pub fn parse_assessment(text: &str) -> Option<Assessment> {
     let t = text.trim();
     let t = t.find('{').and_then(|i| t.rfind('}').map(|j| &t[i..=j]))?;
@@ -405,6 +407,7 @@ pub fn parse_assessment(text: &str) -> Option<Assessment> {
     })
 }
 
+/// Info: (20261219 - Luphia)
 /// 請模型做一次進度評估。模型名稱以裁決前綴開頭，不算任務步驟；照常寫進日誌並計費。
 /// 用一般的思考路徑（同一個 Locutus 可共用前綴快取）。拿不到可用的回覆時回傳 `Ok(None)`。
 #[allow(clippy::too_many_arguments)]
@@ -474,7 +477,7 @@ pub fn assess(
     Ok(parse_assessment(&c.text))
 }
 
-/// 公開段落放在快取標記之前，私有段落之後（第一個私有段落之後的都算私有）。
+/// Info: (20261219 - Luphia) 公開段落放在快取標記之前，私有段落之後（第一個私有段落之後的都算私有）。
 pub fn to_prompt(input: &ModelInput) -> Prompt {
     let split = input
         .sections
@@ -491,7 +494,7 @@ pub fn to_prompt(input: &ModelInput) -> Prompt {
     Prompt::new(prefix, rest).expect("prefix has no private section")
 }
 
-/// 送出前遮蔽 secret（寫進日誌的就是遮蔽後、實際送出的內容）。
+/// Info: (20261219 - Luphia) 送出前遮蔽 secret（寫進日誌的就是遮蔽後、實際送出的內容）。
 pub fn redact(pool: &Pool, input: &ModelInput) -> ModelInput {
     let p = pool.vault.redact(&to_prompt(input));
     let sections = p

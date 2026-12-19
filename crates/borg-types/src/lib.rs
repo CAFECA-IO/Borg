@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 各 crate 共用的型別：雜湊、動作與動作類別表。
 //!
 //! 設計見 `docs/design/PLAN.md` §3.1（行動格式）、§10.3（動作類別表）。
@@ -6,12 +7,12 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fmt;
 
-/// 32 位元組的 SHA-256 雜湊，以小寫十六進位序列化。
+/// Info: (20261219 - Luphia) 32 位元組的 SHA-256 雜湊，以小寫十六進位序列化。
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct Hash32(pub [u8; 32]);
 
 impl Hash32 {
-    /// 全零的雜湊，用作事件日誌第一筆的前一個雜湊。
+    /// Info: (20261219 - Luphia) 全零的雜湊，用作事件日誌第一筆的前一個雜湊。
     pub const ZERO: Hash32 = Hash32([0u8; 32]);
 
     pub fn to_hex(&self) -> String {
@@ -50,7 +51,7 @@ impl<'de> Deserialize<'de> for Hash32 {
     }
 }
 
-/// 計算多段資料串接後的 SHA-256。每段前面加上 8 位元組的長度，避免不同切法得到相同的雜湊。
+/// Info: (20261219 - Luphia) 計算多段資料串接後的 SHA-256。每段前面加上 8 位元組的長度，避免不同切法得到相同的雜湊。
 pub fn sha256_parts(parts: &[&[u8]]) -> Hash32 {
     let mut h = Sha256::new();
     for p in parts {
@@ -63,41 +64,41 @@ pub fn sha256_parts(parts: &[&[u8]]) -> Hash32 {
     Hash32(arr)
 }
 
-/// 單段資料的 SHA-256。
+/// Info: (20261219 - Luphia) 單段資料的 SHA-256。
 pub fn sha256(data: &[u8]) -> Hash32 {
     sha256_parts(&[data])
 }
 
-/// 動作類別（PLAN §10.3 的動作類別表）。每個動作都屬於其中一類，決定規則都不符合時的預設。
+/// Info: (20261219 - Luphia) 動作類別（PLAN §10.3 的動作類別表）。每個動作都屬於其中一類，決定規則都不符合時的預設。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ActionClass {
-    /// 工作目錄內讀取、`recall`、`look`
+    /// Info: (20261219 - Luphia) 工作目錄內讀取、`recall`、`look`
     ReadWorkdir,
-    /// 工作目錄內寫入（自動快照）
+    /// Info: (20261219 - Luphia) 工作目錄內寫入（自動快照）
     WriteWorkdir,
-    /// 工作目錄外寫入、安裝套件、改系統設定（自動快照）
+    /// Info: (20261219 - Luphia) 工作目錄外寫入、安裝套件、改系統設定（自動快照）
     WriteOutside,
-    /// 刪除沒有快照的資料
+    /// Info: (20261219 - Luphia) 刪除沒有快照的資料
     DeleteUnsnapshotted,
-    /// 對外送出資料（網路請求本文、Hive 訊息、對外部人員發訊息）
+    /// Info: (20261219 - Luphia) 對外送出資料（網路請求本文、Hive 訊息、對外部人員發訊息）
     SendOut,
-    /// Vinculum 公開提交、委託交付
+    /// Info: (20261219 - Luphia) Vinculum 公開提交、委託交付
     PublicCommit,
-    /// nanite 轉出（超過平台指令的門檻時）
+    /// Info: (20261219 - Luphia) nanite 轉出（超過平台指令的門檻時）
     Transfer,
-    /// 部署或對外開放服務（`net.listen`）
+    /// Info: (20261219 - Luphia) 部署或對外開放服務（`net.listen`）
     Listen,
-    /// `ext.write`（第二期）
+    /// Info: (20261219 - Luphia) `ext.write`（第二期）
     ExtWrite,
 }
 
-/// 動作類別的兩個屬性與預設效果。
+/// Info: (20261219 - Luphia) 動作類別的兩個屬性與預設效果。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClassTraits {
     pub reversible: bool,
     pub crosses_boundary: bool,
-    /// 規則都不符合時是否預設交給裁決者。
+    /// Info: (20261219 - Luphia) 規則都不符合時是否預設交給裁決者。
     pub default_judge: bool,
 }
 
@@ -114,7 +115,7 @@ impl ActionClass {
         ActionClass::ExtWrite,
     ];
 
-    /// PLAN §10.3 的表。
+    /// Info: (20261219 - Luphia) PLAN §10.3 的表。
     pub fn traits(self) -> ClassTraits {
         use ActionClass::*;
         let (reversible, crosses_boundary, default_judge) = match self {
@@ -135,35 +136,35 @@ impl ActionClass {
         }
     }
 
-    /// 不可逆且跨越邊界：高風險類別，裁決需要兩個獨立的公開 Locutus（LOCUTUS §7）。
+    /// Info: (20261219 - Luphia) 不可逆且跨越邊界：高風險類別，裁決需要兩個獨立的公開 Locutus（LOCUTUS §7）。
     pub fn is_high_risk(self) -> bool {
         let t = self.traits();
         !t.reversible && t.crosses_boundary
     }
 }
 
-/// 交給行動管線的具體動作。`detail` 依類別而定（指令、路徑、網址、金額……），用於指令的比對與冪等鍵。
+/// Info: (20261219 - Luphia) 交給行動管線的具體動作。`detail` 依類別而定（指令、路徑、網址、金額……），用於指令的比對與冪等鍵。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Action {
     pub class: ActionClass,
-    /// 動作名稱，例如 `sys.exec`、`fs.write`、`net.request`、`chain.transfer`（指令的 `applies_to` 以它比對）。
+    /// Info: (20261219 - Luphia) 動作名稱，例如 `sys.exec`、`fs.write`、`net.request`、`chain.transfer`（指令的 `applies_to` 以它比對）。
     pub name: String,
-    /// `run` 的 argv（已由 shell 語法樹解析出實際執行的指令）。
+    /// Info: (20261219 - Luphia) `run` 的 argv（已由 shell 語法樹解析出實際執行的指令）。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub argv: Vec<String>,
-    /// 檔案路徑（寫入、刪除）。
+    /// Info: (20261219 - Luphia) 檔案路徑（寫入、刪除）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
-    /// 網路主機（對外請求、開放服務）。
+    /// Info: (20261219 - Luphia) 網路主機（對外請求、開放服務）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
-    /// 轉出金額（micro-nanite）。
+    /// Info: (20261219 - Luphia) 轉出金額（micro-nanite）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub amount: Option<u64>,
-    /// 其他內容的雜湊（例如請求本文、提交內容），不放原文。
+    /// Info: (20261219 - Luphia) 其他內容的雜湊（例如請求本文、提交內容），不放原文。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub payload_hash: Option<Hash32>,
-    /// 其他欄位（例如 `data.contribute` 的 `type`、`domain`、`kind`），條文的 `check` 以同名變數讀取。
+    /// Info: (20261219 - Luphia) 其他欄位（例如 `data.contribute` 的 `type`、`domain`、`kind`），條文的 `check` 以同名變數讀取。
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub attrs: std::collections::BTreeMap<String, String>,
 }
@@ -216,17 +217,17 @@ impl Action {
         self
     }
 
-    /// 正規化後的雜湊：欄位以固定順序序列化，同樣的動作得到同樣的雜湊（冪等鍵與重複偵測用）。
+    /// Info: (20261219 - Luphia) 正規化後的雜湊：欄位以固定順序序列化，同樣的動作得到同樣的雜湊（冪等鍵與重複偵測用）。
     pub fn normalized_hash(&self) -> Hash32 {
         let json = serde_json::to_vec(self).expect("Action serializes");
         sha256(&json)
     }
 }
 
-/// micro-nanite：1 nanite = 1,000,000 micro-nanite。金額一律用整數，避免浮點誤差。
+/// Info: (20261219 - Luphia) micro-nanite：1 nanite = 1,000,000 micro-nanite。金額一律用整數，避免浮點誤差。
 pub type MicroNanite = u64;
 
-/// 1 nanite 的 micro-nanite 數。
+/// Info: (20261219 - Luphia) 1 nanite 的 micro-nanite 數。
 pub const NANITE: MicroNanite = 1_000_000;
 
 #[cfg(test)]

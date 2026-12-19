@@ -1,4 +1,4 @@
-//! Store records -> JSON-RPC response objects.
+//! Info: (20261219 - Luphia) Store records -> JSON-RPC response objects.
 
 use crate::{RpcResult, err, internal};
 use alloy_consensus::{ReceiptEnvelope, Transaction as _, TxEnvelope, transaction::Recovered};
@@ -27,7 +27,7 @@ fn rpc_tx(block: &StoredBlock, hash: B256, i: usize) -> Transaction {
     }
 }
 
-/// `eth_getBlockBy*` response.
+/// Info: (20261219 - Luphia) `eth_getBlockBy*` response.
 pub(crate) fn block_json(r: &Tx<'_, RO>, number: u64, full: bool) -> RpcResult<Option<Value>> {
     let Some(block) = r.block(number).map_err(internal)? else { return Ok(None) };
     let hash = block.header.hash_slow();
@@ -50,8 +50,8 @@ pub(crate) fn block_json(r: &Tx<'_, RO>, number: u64, full: bool) -> RpcResult<O
     let rpc: Block<Transaction, RpcHeader> =
         Block { header, uncles: vec![], transactions, withdrawals: Some(Default::default()) };
     let mut v = to_json(rpc)?;
-    // BorgChain extension: the block's IPFS root (its envelope), so any IPFS client can fetch
-    // the block and follow `parent` links from there.
+    // Info: (20261219 - Luphia) BorgChain extension: the block's IPFS root (its envelope), so any IPFS client can fetch
+    // Info: (20261219 - Luphia) the block and follow `parent` links from there.
     if let (Some(obj), Some(root)) = (v.as_object_mut(), r.envelope_root(number).map_err(internal)?)
     {
         obj.insert("ipfsRoot".into(), Value::String(root.to_string()));
@@ -59,7 +59,7 @@ pub(crate) fn block_json(r: &Tx<'_, RO>, number: u64, full: bool) -> RpcResult<O
     Ok(Some(v))
 }
 
-/// A mined transaction by hash.
+/// Info: (20261219 - Luphia) A mined transaction by hash.
 pub(crate) fn mined_tx_json(r: &Tx<'_, RO>, hash: &B256) -> RpcResult<Option<Value>> {
     let Some((n, i)) = r.tx_location(hash).map_err(internal)? else { return Ok(None) };
     let block = r.block(n).map_err(internal)?.ok_or_else(|| internal("indexed block missing"))?;
@@ -67,7 +67,7 @@ pub(crate) fn mined_tx_json(r: &Tx<'_, RO>, hash: &B256) -> RpcResult<Option<Val
     to_json(rpc_tx(&block, bh, i as usize)).map(Some)
 }
 
-/// A pooled (not yet mined) transaction.
+/// Info: (20261219 - Luphia) A pooled (not yet mined) transaction.
 pub(crate) fn pending_tx_json(tx: &TxEnvelope, sender: Address) -> Value {
     let t = Transaction {
         inner: Recovered::new_unchecked(tx.clone(), sender),
@@ -151,7 +151,7 @@ fn receipts_of(r: &Tx<'_, RO>, block: &StoredBlock) -> RpcResult<Vec<Transaction
     Ok(out)
 }
 
-/// `eth_getTransactionReceipt`.
+/// Info: (20261219 - Luphia) `eth_getTransactionReceipt`.
 pub(crate) fn receipt_json(r: &Tx<'_, RO>, hash: &B256) -> RpcResult<Option<Value>> {
     let Some((n, i)) = r.tx_location(hash).map_err(internal)? else { return Ok(None) };
     let block = r.block(n).map_err(internal)?.ok_or_else(|| internal("indexed block missing"))?;
@@ -159,13 +159,13 @@ pub(crate) fn receipt_json(r: &Tx<'_, RO>, hash: &B256) -> RpcResult<Option<Valu
     to_json(all.swap_remove(i as usize)).map(Some)
 }
 
-/// `eth_getBlockReceipts`.
+/// Info: (20261219 - Luphia) `eth_getBlockReceipts`.
 pub(crate) fn block_receipts_json(r: &Tx<'_, RO>, n: u64) -> RpcResult<Option<Vec<Value>>> {
     let Some(block) = r.block(n).map_err(internal)? else { return Ok(None) };
     receipts_of(r, &block)?.into_iter().map(to_json).collect::<RpcResult<Vec<_>>>().map(Some)
 }
 
-/// `eth_getLogs`.
+/// Info: (20261219 - Luphia) `eth_getLogs`.
 pub(crate) fn logs(r: &Tx<'_, RO>, filter: &Filter) -> RpcResult<Vec<Value>> {
     let head = r.head().map_err(internal)?.unwrap_or(0);
     let (from, to) = if let Some(h) = filter.get_block_hash() {

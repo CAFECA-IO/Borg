@@ -12,7 +12,7 @@ ExecStart=/opt/borgchain/borgchain validator $BORGCHAIN_ARGS
 Restart=always
 RestartSec=5
 LimitNOFILE=65536
-# Keep a crash from filling the disk with core dumps.
+# Info: (20261219 - Luphia) Keep a crash from filling the disk with core dumps.
 LimitCORE=0
 
 [Install]

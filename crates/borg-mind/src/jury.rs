@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 陪審（PLAN §9.6.4；CHAIN.md §4.10；M6 第 2 段）的規則：案件檔、近似重複、請求文字與結論的格式。
 //!
 //! - **案件檔**：droned 發現自己被抽中時寫進 `state/jury/inbox/<案件>.toml`（案件、單元原文、貢獻者的其他
@@ -9,60 +10,60 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
-/// 陪審任務的交辦者前綴（`duty:jury:<案件>`）：無人看守、紅色警戒時不暫停（PLAN §5.3）。
+/// Info: (20261219 - Luphia) 陪審任務的交辦者前綴（`duty:jury:<案件>`）：無人看守、紅色警戒時不暫停（PLAN §5.3）。
 pub const JURY_FROM: &str = "duty:jury:";
 
-/// 案件種類（協定的 `KIND_*`）。
+/// Info: (20261219 - Luphia) 案件種類（協定的 `KIND_*`）。
 pub const KIND_AUDIT: u8 = 1;
-/// 委託爭議（選項 1–5 是給承接方報酬的 0、25、50、75、100%）。
+/// Info: (20261219 - Luphia) 委託爭議（選項 1–5 是給承接方報酬的 0、25、50、75、100%）。
 pub const KIND_COMMISSION: u8 = 2;
 
-/// 抽樣審核的選項（協定的 `ACCEPT`、`REJECT`、`FLAG`）。
+/// Info: (20261219 - Luphia) 抽樣審核的選項（協定的 `ACCEPT`、`REJECT`、`FLAG`）。
 pub const ACCEPT: u8 = 1;
 pub const REJECT: u8 = 2;
 pub const FLAG: u8 = 3;
 
-/// 近似重複的門檻。
+/// Info: (20261219 - Luphia) 近似重複的門檻。
 pub const NEAR_DUPLICATE: f64 = 0.8;
 
-/// droned 寫給 Kernel 的案件檔。
+/// Info: (20261219 - Luphia) droned 寫給 Kernel 的案件檔。
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Case {
     pub case: u64,
     pub kind: u8,
     pub level: u8,
-    /// 審核的對象（單元編號，十六進位）。
+    /// Info: (20261219 - Luphia) 審核的對象（單元編號，十六進位）。
     pub subject: String,
-    /// 貢獻者地址（`UnitClaimed`；找不到時空字串）。
+    /// Info: (20261219 - Luphia) 貢獻者地址（`UnitClaimed`；找不到時空字串）。
     #[serde(default)]
     pub contributor: String,
-    /// 認領時的 commit。
+    /// Info: (20261219 - Luphia) 認領時的 commit。
     #[serde(default)]
     pub commit: String,
-    /// 投票期限（區塊）與發現案件時的高度。
+    /// Info: (20261219 - Luphia) 投票期限（區塊）與發現案件時的高度。
     pub deadline: u64,
     pub height: u64,
-    /// 投票要押的保證金（micro-nanite）。
+    /// Info: (20261219 - Luphia) 投票要押的保證金（micro-nanite）。
     pub bond: u64,
-    /// 單元原文；取不到時空字串，原因在 `fetch_error`。
+    /// Info: (20261219 - Luphia) 單元原文；取不到時空字串，原因在 `fetch_error`。
     #[serde(default)]
     pub unit: String,
     #[serde(default)]
     pub fetch_error: String,
-    /// 貢獻者資料集裡其他單元的（編號, 問題），近似重複用。
+    /// Info: (20261219 - Luphia) 貢獻者資料集裡其他單元的（編號, 問題），近似重複用。
     #[serde(default)]
     pub others: Vec<(String, String)>,
-    /// 委託爭議：委託編號、說明原文與交付的檔案（droned 解密放在 `state/jury/files/<案件>/`）。
+    /// Info: (20261219 - Luphia) 委託爭議：委託編號、說明原文與交付的檔案（droned 解密放在 `state/jury/files/<案件>/`）。
     #[serde(default)]
     pub commission: u64,
     #[serde(default)]
     pub spec: String,
     #[serde(default)]
     pub delivered: Vec<String>,
-    /// 當事人（委託方、承接方），私人迴避用。
+    /// Info: (20261219 - Luphia) 當事人（委託方、承接方），私人迴避用。
     #[serde(default)]
     pub parties: Vec<String>,
-    /// 雇用爭議：雇用編號與爭議的那一期（`spec` 是工作範圍，`delivered` 是那一天的工作報告）。
+    /// Info: (20261219 - Luphia) 雇用爭議：雇用編號與爭議的那一期（`spec` 是工作範圍，`delivered` 是那一天的工作報告）。
     #[serde(default)]
     pub hire: u64,
     #[serde(default)]
@@ -79,7 +80,7 @@ impl Case {
     }
 }
 
-/// 結案的結果（droned 寫 `state/jury/results/<案件>.toml`）：自己的票（0 是沒有投）與最終結論。
+/// Info: (20261219 - Luphia) 結案的結果（droned 寫 `state/jury/results/<案件>.toml`）：自己的票（0 是沒有投）與最終結論。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Closed {
     pub case: u64,
@@ -99,12 +100,12 @@ impl Closed {
     }
 }
 
-/// 交辦者字串裡的案件編號。
+/// Info: (20261219 - Luphia) 交辦者字串裡的案件編號。
 pub fn case_of(from: &str) -> Option<u64> {
     from.strip_prefix(JURY_FROM)?.parse().ok()
 }
 
-/// 案件種類的選項名稱。
+/// Info: (20261219 - Luphia) 案件種類的選項名稱。
 pub fn option_name_of(kind: u8, o: u8) -> &'static str {
     if kind == KIND_COMMISSION {
         return match o {
@@ -119,7 +120,7 @@ pub fn option_name_of(kind: u8, o: u8) -> &'static str {
     option_name(o)
 }
 
-/// 抽樣審核的選項名稱。
+/// Info: (20261219 - Luphia) 抽樣審核的選項名稱。
 pub fn option_name(o: u8) -> &'static str {
     match o {
         ACCEPT => "accept",
@@ -129,19 +130,19 @@ pub fn option_name(o: u8) -> &'static str {
     }
 }
 
-/// 陪審的結論。
+/// Info: (20261219 - Luphia) 陪審的結論。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Verdict {
     pub option: u8,
     pub findings: Vec<String>,
 }
 
-/// 解析結論檔（抽樣審核）。
+/// Info: (20261219 - Luphia) 解析結論檔（抽樣審核）。
 pub fn parse_verdict(text: &str) -> Result<Verdict, String> {
     parse_verdict_for(KIND_AUDIT, text)
 }
 
-/// 解析結論檔：抽樣審核寫 accept／reject／flag，委託爭議寫給承接方的比例（0%、25%、50%、75%、100%）。
+/// Info: (20261219 - Luphia) 解析結論檔：抽樣審核寫 accept／reject／flag，委託爭議寫給承接方的比例（0%、25%、50%、75%、100%）。
 pub fn parse_verdict_for(kind: u8, text: &str) -> Result<Verdict, String> {
     let mut lines = text.lines().map(str::trim).filter(|l| !l.is_empty());
     let first = lines.next().ok_or("結論檔是空的")?;
@@ -183,7 +184,7 @@ pub fn parse_verdict_for(kind: u8, text: &str) -> Result<Verdict, String> {
     Ok(Verdict { option, findings })
 }
 
-/// 公開的結論紀錄（資料集倉庫的 `attests/<案件>.md`）。
+/// Info: (20261219 - Luphia) 公開的結論紀錄（資料集倉庫的 `attests/<案件>.md`）。
 pub fn verdict_markdown(case: &Case, v: &Verdict) -> String {
     let mut s = format!(
         "---\ncase = {}\nsubject = \"{}\"\nverdict = \"{}\"\noption = {}\n---\n\n",
@@ -213,7 +214,7 @@ fn shingles(text: &str) -> BTreeSet<String> {
     c.windows(2).map(|w| w.iter().collect()).collect()
 }
 
-/// 兩段文字的相似度（字元 2-gram 的 Jaccard）。
+/// Info: (20261219 - Luphia) 兩段文字的相似度（字元 2-gram 的 Jaccard）。
 pub fn similarity(a: &str, b: &str) -> f64 {
     let (x, y) = (shingles(a), shingles(b));
     let union = x.union(&y).count();
@@ -223,7 +224,7 @@ pub fn similarity(a: &str, b: &str) -> f64 {
     x.intersection(&y).count() as f64 / union as f64
 }
 
-/// 最相似的其他單元：(編號, 相似度)。
+/// Info: (20261219 - Luphia) 最相似的其他單元：(編號, 相似度)。
 pub fn nearest(question: &str, others: &[(String, String)]) -> Option<(String, f64)> {
     others
         .iter()
@@ -231,12 +232,12 @@ pub fn nearest(question: &str, others: &[(String, String)]) -> Option<(String, f
         .max_by(|a, b| a.1.total_cmp(&b.1))
 }
 
-/// 一項標準檢查的結果。
+/// Info: (20261219 - Luphia) 一項標準檢查的結果。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Check {
-    /// `data-verify`、`data-dedup`、`data-lang`、`data-rules`。
+    /// Info: (20261219 - Luphia) `data-verify`、`data-dedup`、`data-lang`、`data-rules`。
     pub tool: &'static str,
-    /// `通過`、`注意`、`不通過`、`無法執行`。
+    /// Info: (20261219 - Luphia) `通過`、`注意`、`不通過`、`無法執行`。
     pub result: &'static str,
     pub detail: String,
 }
@@ -249,7 +250,7 @@ pub fn report(checks: &[Check]) -> String {
         .join("\n")
 }
 
-/// 委託爭議的陪審任務。
+/// Info: (20261219 - Luphia) 委託爭議的陪審任務。
 pub fn commission_request(case: &Case, report: &str) -> String {
     let files = if case.delivered.is_empty() {
         format!("（取不到交付的檔案：{}。）", case.fetch_error)
@@ -269,7 +270,7 @@ pub fn commission_request(case: &Case, report: &str) -> String {
     )
 }
 
-/// 雇用爭議的陪審任務。
+/// Info: (20261219 - Luphia) 雇用爭議的陪審任務。
 pub fn hire_request(case: &Case) -> String {
     let files = if case.delivered.is_empty() {
         format!("（取不到那一天的工作報告：{}。）", case.fetch_error)
@@ -287,7 +288,7 @@ pub fn hire_request(case: &Case) -> String {
     )
 }
 
-/// 陪審任務的請求。
+/// Info: (20261219 - Luphia) 陪審任務的請求。
 pub fn request(case: &Case, report: &str) -> String {
     let level = match case.level {
         1 => "第 1 級，3 位陪審，多數決",

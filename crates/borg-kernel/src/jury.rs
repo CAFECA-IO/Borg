@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 陪審在 Kernel 的部分（PLAN §9.6.4；CHAIN.md §4.10；規則在 `borg_mind::jury`；M6 第 2 段）。
 //!
 //! - **案件**：droned 發現自己被抽中、還沒投票時，把案件寫進 `state/jury/inbox/<案件>.toml`（含單元原文與
@@ -56,7 +57,7 @@ impl Kernel {
         Ok(())
     }
 
-    /// 心跳時收下 droned 放進 inbox 的案件與結案結果。
+    /// Info: (20261219 - Luphia) 心跳時收下 droned 放進 inbox 的案件與結案結果。
     pub(crate) fn take_jury_cases(&mut self, now: u64) -> Result<(), KernelError> {
         let inbox = self.jury_dir("inbox");
         let mut files: Vec<_> = std::fs::read_dir(&inbox)
@@ -104,7 +105,7 @@ impl Kernel {
             }
             self.jury_log(now, Some(&id), case.case, "assigned", id.clone(), None)?;
         }
-        // 結案：自己的票與最終結論
+        // Info: (20261219 - Luphia) 結案：自己的票與最終結論
         let results = self.jury_dir("results");
         let mut done: Vec<_> = std::fs::read_dir(&results)
             .into_iter()
@@ -135,7 +136,7 @@ impl Kernel {
         Ok(())
     }
 
-    /// 委託爭議：交付的檔案放進工作目錄 `delivered/`、重跑說明的驗收指令，再開陪審任務。
+    /// Info: (20261219 - Luphia) 委託爭議：交付的檔案放進工作目錄 `delivered/`、重跑說明的驗收指令，再開陪審任務。
     fn open_commission_case(
         &mut self,
         now: u64,
@@ -219,7 +220,7 @@ impl Kernel {
         self.jury_log(now, Some(&id), case.case, "assigned", id.clone(), None)
     }
 
-    /// 要迴避的原因；不必迴避時 None。
+    /// Info: (20261219 - Luphia) 要迴避的原因；不必迴避時 None。
     fn jury_recusal(&self, case: &Case) -> Option<String> {
         let commission =
             case.kind == jm::KIND_COMMISSION && (case.commission != 0 || case.hire != 0);
@@ -247,7 +248,7 @@ impl Kernel {
         busy.then(|| "與當事人有進行中的往來（私人迴避）".into())
     }
 
-    /// 標準檢查（PLAN §9.6.4 的標準工具；確定性，不呼叫模型）。
+    /// Info: (20261219 - Luphia) 標準檢查（PLAN §9.6.4 的標準工具；確定性，不呼叫模型）。
     fn jury_checks(&mut self, now: u64, case: &Case) -> Result<Vec<Check>, KernelError> {
         let mut out = Vec::new();
         if case.unit.is_empty() {
@@ -269,7 +270,7 @@ impl Kernel {
                 return Ok(out);
             }
         };
-        // data-rules
+        // Info: (20261219 - Luphia) data-rules
         let mut rules = Vec::new();
         let h = u.hash();
         if !case.subject.eq_ignore_ascii_case(&h) {
@@ -302,7 +303,7 @@ impl Kernel {
                 rules.join("；")
             },
         });
-        // data-verify
+        // Info: (20261219 - Luphia) data-verify
         let label = format!("jury-{}", case.case);
         let dir = self.jury_dir("verify").join(case.case.to_string());
         match u.check.clone() {
@@ -359,7 +360,7 @@ impl Kernel {
                 ),
             }),
         }
-        // data-dedup
+        // Info: (20261219 - Luphia) data-dedup
         let others: Vec<(String, String)> = case
             .others
             .iter()
@@ -389,7 +390,7 @@ impl Kernel {
                 detail: "貢獻者沒有其他單元可以比對".into(),
             },
         });
-        // data-lang
+        // Info: (20261219 - Luphia) data-lang
         let mut lang = Vec::new();
         let mut lang_fail = false;
         if !["zh-TW", "en"].contains(&u.header.lang.as_str()) {
@@ -437,7 +438,7 @@ impl Kernel {
         Ok(out)
     }
 
-    /// `tool verdict <檔案>`：收下陪審任務的結論。回傳給模型的說明。
+    /// Info: (20261219 - Luphia) `tool verdict <檔案>`：收下陪審任務的結論。回傳給模型的說明。
     pub(crate) fn jury_verdict(
         &mut self,
         now: u64,
@@ -499,7 +500,7 @@ impl Kernel {
     }
 }
 
-/// 複製目錄（只有一般檔案與子目錄）。
+/// Info: (20261219 - Luphia) 複製目錄（只有一般檔案與子目錄）。
 fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(to)?;
     for e in std::fs::read_dir(from)?.flatten() {

@@ -8,7 +8,7 @@ fn dev_genesis() -> Genesis {
     Genesis::from_json(include_str!("../../../genesis/dev.json")).unwrap()
 }
 
-/// Well-known development key #0 (funded in genesis/dev.json).
+/// Info: (20261219 - Luphia) Well-known development key #0 (funded in genesis/dev.json).
 fn dev_key() -> PrivateKeySigner {
     "ac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80".parse().unwrap()
 }
@@ -62,10 +62,11 @@ fn produce_then_import_is_deterministic() {
 
     let key = dev_key();
     let cid = g.config.chain_id;
-    // Contract that stores CALLVALUE in slot 0 and returns: 34 60 00 55 00
+    // Info: (20261219 - Luphia) Contract that stores CALLVALUE in slot 0 and returns: 34 60 00 55 00
     let deploy_code = Bytes::from_static(&[
-        0x60, 0x05, 0x60, 0x0c, 0x60, 0x00, 0x39, 0x60, 0x05, 0x60, 0x00, 0xf3, // initcode
-        0x34, 0x60, 0x00, 0x55, 0x00, // runtime
+        0x60, 0x05, 0x60, 0x0c, 0x60, 0x00, 0x39, 0x60, 0x05, 0x60, 0x00,
+        0xf3, // Info: (20261219 - Luphia) initcode
+        0x34, 0x60, 0x00, 0x55, 0x00, // Info: (20261219 - Luphia) runtime
     ]);
     let contract = key.address().create(1);
     let blocks = vec![
@@ -126,7 +127,7 @@ fn import_rejects_tampered_block() {
         follower.import_block(&bad, vec![t.clone()]),
         Err(ChainError::InvalidBlock(_))
     ));
-    // Nothing was written; the genuine block still imports.
+    // Info: (20261219 - Luphia) Nothing was written; the genuine block still imports.
     assert_eq!(follower.head().unwrap().number, 0);
     follower.import_block(&built.header, vec![t]).unwrap();
 }
@@ -162,16 +163,16 @@ fn blocks_are_published_to_the_blockstore_and_linked() {
     let genesis_root = r.envelope_root(0).unwrap().unwrap();
     assert_eq!(built.bundle.envelope.parent, Some(genesis_root));
     assert_eq!(r.envelope_root(1).unwrap(), Some(built.bundle.root));
-    // The block can be rebuilt purely from the blockstore.
+    // Info: (20261219 - Luphia) The block can be rebuilt purely from the blockstore.
     let env =
         borgchain_ipld::Envelope::decode(&r.ipld(&built.bundle.root).unwrap().unwrap()).unwrap();
     let decoded = borgchain_ipld::decode_block(env, |c| r.ipld(c).unwrap()).unwrap();
     assert_eq!(decoded.header, built.header);
     assert_eq!(decoded.transactions, vec![t.clone()]);
-    // Both nodes derive the same genesis envelope.
+    // Info: (20261219 - Luphia) Both nodes derive the same genesis envelope.
     assert_eq!(follower.store().reader().unwrap().envelope_root(0).unwrap(), Some(genesis_root));
 
-    // A wrong announced root is rejected and nothing is written.
+    // Info: (20261219 - Luphia) A wrong announced root is rejected and nothing is written.
     let wrong = borgchain_ipld::sha256_cid(borgchain_ipld::DAG_CBOR, b"nope");
     assert!(follower.import_block_with_root(&built.header, vec![t.clone()], Some(wrong)).is_err());
     assert_eq!(follower.head().unwrap().number, 0);
@@ -190,7 +191,7 @@ fn pending_blocks_execute_on_pending_parents() {
     let bob = Address::repeat_byte(0xb0);
     let head = a.head().unwrap().hash_slow();
 
-    // Two blocks built before either is final; the second spends state the first created.
+    // Info: (20261219 - Luphia) Two blocks built before either is final; the second spends state the first created.
     let t0 = tx(&key, cid, 0, TxKind::Call(bob), Bytes::new(), 21_000);
     let t1 = tx(&key, cid, 1, TxKind::Call(bob), Bytes::new(), 21_000);
     let qc0 = vec![0xaa; 10];
@@ -224,14 +225,14 @@ fn pending_blocks_execute_on_pending_parents() {
     assert_eq!(b2.header.parent_hash, b1.hash);
     assert_eq!(b2.bundle.envelope.parent, Some(b1.bundle.root));
     assert_eq!(b2.header.parent_beacon_block_root, Some(keccak256(&qc1)));
-    // Nothing is final yet.
+    // Info: (20261219 - Luphia) Nothing is final yet.
     assert_eq!(a.head().unwrap().number, 0);
     assert_eq!(a.store().reader().unwrap().account(&bob).unwrap(), None);
 
-    // Another node verifies both while pending (as a validator would before voting).
+    // Info: (20261219 - Luphia) Another node verifies both while pending (as a validator would before voting).
     b.verify_block(&b1.header, vec![t0], qc0).unwrap();
     b.verify_block(&b2.header, vec![t1], qc1.clone()).unwrap();
-    // Tampering with the certificate is caught.
+    // Info: (20261219 - Luphia) Tampering with the certificate is caught.
     let mut bad = b2.header.clone();
     bad.parent_beacon_block_root = Some(B256::ZERO);
     assert!(b.verify_block(&bad, vec![], qc1).is_err());

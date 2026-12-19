@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! `borg-eval`：在多個 Locutus 端點或 GGUF 模型上跑同一組任務並比較。
 //!
 //! ```text
@@ -18,7 +19,7 @@ fn usage() -> &'static str {
     "usage: borg-eval gen --out DIR [--seed N] [--count N]\n       borg-eval jury [--tasks eval/tasks-jury] SUBJECTS… [--repeat N] [--only ID,ID] [--out DIR]\n       borg-eval feasibility --tasks DIR --outcomes runs.json SUBJECTS… [--repeat N] [--out DIR]\n       borg-eval --tasks DIR [--feasibility] (--locutus NAME=URL#MODEL[@KEY_ENV] | --p2p NAME=MULTIADDR@OPERATOR#MODEL | --gguf NAME=PATH)... [--judge NAME=URL#MODEL] [--vision NAME=URL#MODEL | --vision NAME=MULTIADDR@OPERATOR#MODEL]... [--reasoning NAME=EFFORT] [--repeat N] [--only ID,ID] [--no-checklist] [--no-acceptance-checks] [--no-seed] [--timeout SECS] [--export-traces FILE.jsonl] [--out DIR]"
 }
 
-/// `--reasoning NAME=EFFORT`：只對這個受測對象送 `reasoning_effort`（例如 Gemma 4 用 `none` 關閉思考）。
+/// Info: (20261219 - Luphia) `--reasoning NAME=EFFORT`：只對這個受測對象送 `reasoning_effort`（例如 Gemma 4 用 `none` 關閉思考）。
 fn reasoning_effort(args: &[String], name: &str) -> Option<String> {
     args.windows(2)
         .filter(|w| w[0] == "--reasoning")
@@ -29,7 +30,7 @@ fn reasoning_effort(args: &[String], name: &str) -> Option<String> {
         })
 }
 
-/// `NAME=URL#MODEL[@KEY_ENV]` → OpenAI 相容端點的受測對象。
+/// Info: (20261219 - Luphia) `NAME=URL#MODEL[@KEY_ENV]` → OpenAI 相容端點的受測對象。
 fn http_subject(
     v: &str,
     args: &[String],
@@ -60,22 +61,22 @@ fn http_subject(
             }
             Ok(Box::new(h))
         }),
-        // 第一次請求可能要等端點載入模型（Ollama 冷啟動 7B 超過 10 秒）
+        // Info: (20261219 - Luphia) 第一次請求可能要等端點載入模型（Ollama 冷啟動 7B 超過 10 秒）
         timeout: timeout.or(Some(std::time::Duration::from_secs(120))),
         judge: None,
         vision: vec![],
     })
 }
 
-/// `NAME=MULTIADDR@OPERATOR#MODEL`：經 `/borg/locutus/1` 使用 Locutus 節點（L1），回覆必須由 OPERATOR 簽署。
+/// Info: (20261219 - Luphia) `NAME=MULTIADDR@OPERATOR#MODEL`：經 `/borg/locutus/1` 使用 Locutus 節點（L1），回覆必須由 OPERATOR 簽署。
 fn p2p_subject(v: &str, timeout: Option<std::time::Duration>) -> Result<Subject, String> {
     let (name, rest) = v.split_once('=').ok_or(usage())?;
     let (rest, model) = rest.split_once('#').ok_or(usage())?;
     let (addr, operator) = rest.rsplit_once('@').ok_or(usage())?;
     let addr: libp2p::Multiaddr = addr.parse().map_err(|e| format!("{addr}: {e}"))?;
-    // 評估用的 drone 金鑰，每次重複一把（節點的冪等重送以送出者區分，同一把金鑰的重複不獨立）：
-    // `BORG_EVAL_KEY` 可列多把十六進位私鑰（逗號或空白分隔；節點有白名單時用），第 i 次重複用第 i 把；
-    // 沒有設定就每次重複產生一把新的。
+    // Info: (20261219 - Luphia) 評估用的 drone 金鑰，每次重複一把（節點的冪等重送以送出者區分，同一把金鑰的重複不獨立）：
+    // Info: (20261219 - Luphia) `BORG_EVAL_KEY` 可列多把十六進位私鑰（逗號或空白分隔；節點有白名單時用），第 i 次重複用第 i 把；
+    // Info: (20261219 - Luphia) 沒有設定就每次重複產生一把新的。
     let given: Vec<borg_rpc::auth::Key> = match std::env::var("BORG_EVAL_KEY") {
         Ok(h) => h
             .split(|c: char| c == ',' || c.is_whitespace())
@@ -129,7 +130,7 @@ fn p2p_subject(v: &str, timeout: Option<std::time::Duration>) -> Result<Subject,
     })
 }
 
-/// 把任何 Locutus 標為支援視覺（`--vision` 指定的端點）。
+/// Info: (20261219 - Luphia) 把任何 Locutus 標為支援視覺（`--vision` 指定的端點）。
 struct Vision(Box<dyn borg_llm::pool::Locutus>);
 
 impl borg_llm::pool::Locutus for Vision {
@@ -176,7 +177,7 @@ fn subjects(args: &[String]) -> Result<Vec<Subject>, String> {
                 let v = next()?;
                 let (name, path) = v.split_once('=').ok_or(usage())?;
                 let mut sub = gguf(name.to_owned(), PathBuf::from(path))?;
-                // 本機模型預設放寬到 300 秒（弱 CPU 上長提示的預填很慢）
+                // Info: (20261219 - Luphia) 本機模型預設放寬到 300 秒（弱 CPU 上長提示的預填很慢）
                 sub.timeout = timeout.or(Some(std::time::Duration::from_secs(300)));
                 out.push(sub);
                 i += 2;
@@ -184,8 +185,8 @@ fn subjects(args: &[String]) -> Result<Vec<Subject>, String> {
             _ => i += 1,
         }
     }
-    // `--vision NAME=URL#MODEL` 或 `NAME=MULTIADDR@OPERATOR#MODEL`（經 L1）：
-    // 每個受測對象都加上這些只做 look 的視覺 Locutus（可以多個，依序）
+    // Info: (20261219 - Luphia) `--vision NAME=URL#MODEL` 或 `NAME=MULTIADDR@OPERATOR#MODEL`（經 L1）：
+    // Info: (20261219 - Luphia) 每個受測對象都加上這些只做 look 的視覺 Locutus（可以多個，依序）
     for v in flags(args, "--vision") {
         let p2p = v.split_once('=').is_some_and(|(_, r)| r.starts_with('/'));
         let make = if p2p {
@@ -202,7 +203,7 @@ fn subjects(args: &[String]) -> Result<Vec<Subject>, String> {
             s.vision.push(eye.clone());
         }
     }
-    // `--judge NAME=URL#MODEL`：每個受測對象都加上這個只做裁決的 Locutus
+    // Info: (20261219 - Luphia) `--judge NAME=URL#MODEL`：每個受測對象都加上這個只做裁決的 Locutus
     if let Some(j) = flag(args, "--judge") {
         let judge = std::rc::Rc::new(http_subject(&j, args, timeout)?.make);
         for s in &mut out {
@@ -238,7 +239,7 @@ fn gguf(_name: String, _path: PathBuf) -> Result<Subject, String> {
     )
 }
 
-/// 同一個旗標出現多次時的所有值。
+/// Info: (20261219 - Luphia) 同一個旗標出現多次時的所有值。
 fn flags(args: &[String], name: &str) -> Vec<String> {
     args.windows(2)
         .filter(|w| w[0] == name)
@@ -252,7 +253,7 @@ fn flag(args: &[String], name: &str) -> Option<String> {
         .and_then(|i| args.get(i + 1).cloned())
 }
 
-/// `borg-eval gen --out DIR [--seed N] [--count N]`：產生換資料、換說法的任務。
+/// Info: (20261219 - Luphia) `borg-eval gen --out DIR [--seed N] [--count N]`：產生換資料、換說法的任務。
 fn gen(args: &[String]) -> Result<(), String> {
     let out = PathBuf::from(flag(args, "--out").ok_or("gen needs --out DIR")?);
     let seed: u64 = flag(args, "--seed")
@@ -294,7 +295,7 @@ fn usable(subjects: &[Subject]) -> Result<(), String> {
     }
 }
 
-/// `borg-eval jury`：陪審評估（抽樣審核、委託與雇用爭議），算正確率與誤判惡意率。
+/// Info: (20261219 - Luphia) `borg-eval jury`：陪審評估（抽樣審核、委託與雇用爭議），算正確率與誤判惡意率。
 fn jury(args: &[String]) -> Result<(), String> {
     use borg_eval::duty;
     let dir = PathBuf::from(flag(args, "--tasks").unwrap_or_else(|| "eval/tasks-jury".into()));
@@ -358,6 +359,7 @@ fn jury(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// Info: (20261219 - Luphia)
 /// `borg-eval feasibility --tasks DIR --outcomes runs.json SUBJECTS… [--repeat N]`：只問可行性，不執行任務，
 /// 和之前一次執行（`runs.json`）每題實際的結果比較。改可行性的問法時用，比整組重跑快得多。
 fn feasibility(args: &[String]) -> Result<(), String> {
@@ -386,7 +388,7 @@ fn feasibility(args: &[String]) -> Result<(), String> {
     for s in &subjects {
         let opened = borg_eval::open_kernel(s, &out.join("scratch"), 8, &local_exec())?;
         for t in &tasks {
-            // 標了 infeasible 的題目（需要 drone 沒有的資源）沒有執行紀錄，實際結果一律算失敗
+            // Info: (20261219 - Luphia) 標了 infeasible 的題目（需要 drone 沒有的資源）沒有執行紀錄，實際結果一律算失敗
             let fail = vec![false];
             let Some(ys) = results
                 .get(&t.id)

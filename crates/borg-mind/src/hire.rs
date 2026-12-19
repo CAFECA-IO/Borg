@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 按天雇用的規則（PLAN §7.6「指定與雇用」；CHAIN.md §4.12；DRONE.md §5；M6 第 4 段）：雇主任務的交辦者、
 //! 接受雇用的判斷、每日工作報告。
 //!
@@ -13,29 +14,29 @@ use serde::{Deserialize, Serialize};
 pub const EMPLOYER_FROM: &str = "employer:";
 pub const NANITE: u64 = 1_000_000;
 
-/// 是不是雇主交辦的任務。
+/// Info: (20261219 - Luphia) 是不是雇主交辦的任務。
 pub fn is_employer(from: &str) -> bool {
     from == "employer" || from.starts_with(EMPLOYER_FROM)
 }
 
-/// 雇主的地址（`employer:<地址>`）。
+/// Info: (20261219 - Luphia) 雇主的地址（`employer:<地址>`）。
 pub fn employer_of(from: &str) -> Option<&str> {
     from.strip_prefix(EMPLOYER_FROM)
 }
 
-/// droned 交給 Kernel 的雇用邀約（`state/hire/offers/<編號>.toml`）；接受後加上開始的期放進 `accepted/`。
+/// Info: (20261219 - Luphia) droned 交給 Kernel 的雇用邀約（`state/hire/offers/<編號>.toml`）；接受後加上開始的期放進 `accepted/`。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Offer {
     pub id: u64,
     pub employer: String,
     pub days: u64,
-    /// 日薪與推論預算（micro-nanite）。
+    /// Info: (20261219 - Luphia) 日薪與推論預算（micro-nanite）。
     pub daily: u64,
     pub budget: u64,
-    /// 工作範圍說明（Vinculum 物件的內容；取不到時空字串）。
+    /// Info: (20261219 - Luphia) 工作範圍說明（Vinculum 物件的內容；取不到時空字串）。
     #[serde(default)]
     pub scope: String,
-    /// 無主 drone 付給宿主的比例（basis points）。
+    /// Info: (20261219 - Luphia) 無主 drone 付給宿主的比例（basis points）。
     #[serde(default)]
     pub host_share_bp: u64,
     #[serde(default)]
@@ -53,13 +54,13 @@ impl Offer {
     }
 }
 
-/// 日薪實際入帳：扣 2% 銷毀，再扣宿主分成。
+/// Info: (20261219 - Luphia) 日薪實際入帳：扣 2% 銷毀，再扣宿主分成。
 pub fn net_daily(daily: u64, host_share_bp: u64) -> u64 {
     let after_burn = daily - daily / 50;
     after_burn - after_burn * host_share_bp.min(10_000) / 10_000
 }
 
-/// 接受與否與理由。`opportunity`：不被雇用時每期接委託的淨收入（micro-nanite）。
+/// Info: (20261219 - Luphia) 接受與否與理由。`opportunity`：不被雇用時每期接委託的淨收入（micro-nanite）。
 pub fn decide(o: &Offer, opportunity: u64) -> Result<String, String> {
     if o.public_red {
         return Err(format!("雇主 {} 有公開紅旗", o.employer));
@@ -85,25 +86,25 @@ pub fn decide(o: &Offer, opportunity: u64) -> Result<String, String> {
     ))
 }
 
-/// 一個雇主任務在報告裡的一行。
+/// Info: (20261219 - Luphia) 一個雇主任務在報告裡的一行。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TaskLine {
     pub task: String,
     pub request: String,
     pub steps: u32,
-    /// `success`、`running`、`directive_stopped`…
+    /// Info: (20261219 - Luphia) `success`、`running`、`directive_stopped`…
     pub outcome: String,
-    /// 推論花費（micro-nanite）。
+    /// Info: (20261219 - Luphia) 推論花費（micro-nanite）。
     pub spent: u64,
-    /// 被指令擋下或拒絕的理由。
+    /// Info: (20261219 - Luphia) 被指令擋下或拒絕的理由。
     #[serde(default)]
     pub refused: Vec<String>,
-    /// 最後的摘要或觀察。
+    /// Info: (20261219 - Luphia) 最後的摘要或觀察。
     #[serde(default)]
     pub last: String,
 }
 
-/// 每日工作報告。
+/// Info: (20261219 - Luphia) 每日工作報告。
 pub fn report(hire: u64, epoch: u64, employer: &str, lines: &[TaskLine]) -> String {
     let mut s = format!(
         "# 雇用 #{hire} 第 {epoch} 期的工作報告\n\n雇主：{employer}\n\n| 任務 | 請求 | 步數 | 結果 | 推論花費 |\n|---|---|---|---|---|\n"

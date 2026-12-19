@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Follower node: syncs blocks from IPFS announcements and serves JSON-RPC. With `--producer`
 //! (single-producer devnet) it trusts that peer's announcements and forwards transactions to it;
 //! without, it follows a public chain: mined blocks by their seals, PoS blocks by finality proofs.
@@ -13,28 +14,36 @@ use borgchain_txpool::{PoolConfig, TxPool};
 use libp2p::PeerId;
 use std::{net::SocketAddr, path::PathBuf, sync::Arc};
 
+// Info: (20261219 - Luphia)
 /// Follower options.
 #[derive(Debug, clap::Args)]
 pub struct FollowArgs {
+    // Info: (20261219 - Luphia)
     /// Genesis file.
     #[arg(long, default_value = "genesis/dev.json")]
     pub genesis: PathBuf,
+    // Info: (20261219 - Luphia)
     /// Data directory.
     #[arg(long, default_value = "data/follower")]
     pub datadir: PathBuf,
+    // Info: (20261219 - Luphia)
     /// JSON-RPC listen address.
     #[arg(long, default_value = "127.0.0.1:8546")]
     pub rpc: SocketAddr,
+    // Info: (20261219 - Luphia)
     /// Peer id of the single block producer of a devnet; only its announcements are accepted.
     /// Omit it to follow a public chain.
     #[arg(long)]
     pub producer: Option<PeerId>,
+    // Info: (20261219 - Luphia)
     /// P2P options.
     #[command(flatten)]
     pub p2p: P2pArgs,
+    // Info: (20261219 - Luphia)
     /// Storage options (public chains only).
     #[command(flatten)]
     pub storage: crate::validator::StorageArgs,
+    // Info: (20261219 - Luphia)
     /// Serve Prometheus metrics and `/health` on this address.
     #[arg(long)]
     pub metrics: Option<SocketAddr>,
@@ -53,6 +62,7 @@ impl TxForwarder for Forward {
     }
 }
 
+// Info: (20261219 - Luphia)
 /// Runs a follower until Ctrl-C.
 pub async fn run(args: FollowArgs) -> Result<()> {
     let Some(producer) = args.producer else {

@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 產生稽核實測用的證據（開發用）：以指定的金鑰扮演被稽核的 Locutus，簽署給定的回覆。
 //!
 //! `make_evidence KEY_HEX MODEL MODEL_SHA256 INPUT.json OUT_DIR`：`INPUT.json` 是

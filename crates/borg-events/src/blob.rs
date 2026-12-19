@@ -1,4 +1,4 @@
-//! 內容定址的 blob 儲存：`<dir>/<前 2 碼>/<雜湊>`。寫入先寫暫存檔再改名，讀取時驗證雜湊。
+//! Info: (20261219 - Luphia) 內容定址的 blob 儲存：`<dir>/<前 2 碼>/<雜湊>`。寫入先寫暫存檔再改名，讀取時驗證雜湊。
 
 use borg_types::{sha256, Hash32};
 use std::collections::HashMap;
@@ -53,7 +53,7 @@ impl BlobStore {
         Ok(h)
     }
 
-    /// 讀取並驗證雜湊；內容被改過就回傳錯誤。
+    /// Info: (20261219 - Luphia) 讀取並驗證雜湊；內容被改過就回傳錯誤。
     pub fn get(&self, h: &Hash32) -> io::Result<Vec<u8>> {
         let data = match self.path(h) {
             Some(p) => fs::read(p)?,
@@ -70,7 +70,7 @@ impl BlobStore {
         Ok(data)
     }
 
-    /// 測試用：直接改寫記憶體中的內容。
+    /// Info: (20261219 - Luphia) 測試用：直接改寫記憶體中的內容。
     #[doc(hidden)]
     pub fn tamper(&mut self, h: &Hash32, data: &[u8]) {
         if let Some(p) = self.path(h) {

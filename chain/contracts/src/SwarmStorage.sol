@@ -12,8 +12,8 @@ interface IStakingHistory {
     function penalize(uint32 id, uint256 bps, address reporter) external returns (uint256);
 }
 
-/// @title SwarmStorage: chain history and paid user storage, with shared audits (ADR 0009, 0014).
-/// @notice Replaces HistoryRegistry at the same address and keeps its storage layout (new state
+/// @title Info: (20261219 - Luphia) SwarmStorage: chain history and paid user storage, with shared audits (ADR 0009, 0014).
+/// @notice Info: (20261219 - Luphia) Replaces HistoryRegistry at the same address and keeps its storage layout (new state
 /// is appended), so the public testnet upgrades it by replacing the code at a hard fork.
 ///
 /// History: the first block of every epoch records the previous epoch's index CID. Epochs older
@@ -42,15 +42,15 @@ contract SwarmStorage is SystemContract {
     }
 
     struct Task {
-        uint32 provider; // provider id expected to serve the data
-        uint64 target; // History: epoch sampled; Deal: deal id
-        uint64 height; // History: block sampled; Deal: block index in the deal
+        uint32 provider; // Info: (20261219 - Luphia) provider id expected to serve the data
+        uint64 target; // Info: (20261219 - Luphia) History: epoch sampled; Deal: deal id
+        uint64 height; // Info: (20261219 - Luphia) History: block sampled; Deal: block index in the deal
         State state;
-        Kind kind; // appended (ADR 0014): zero for tasks recorded before
+        Kind kind; // Info: (20261219 - Luphia) appended (ADR 0014): zero for tasks recorded before
     }
 
-    uint256 public constant AUDIT_SLASH_BPS = 100; // 1%
-    /// First id of a storage provider without stake (validator ids stay below it).
+    uint256 public constant AUDIT_SLASH_BPS = 100; // Info: (20261219 - Luphia) 1%
+    /// Info: (20261219 - Luphia) First id of a storage provider without stake (validator ids stay below it).
     uint32 public constant STORAGE_ID_BASE = 2 ** 31;
     uint256 public constant BOND_TARGET = 64 ether;
     uint256 public constant BOND_BPS = 2_000;
@@ -60,29 +60,29 @@ contract SwarmStorage is SystemContract {
     struct StorageProvider {
         address account;
         bool active;
-        uint64 exitAt; // bond withdrawable from then on (0: not exiting)
+        uint64 exitAt; // Info: (20261219 - Luphia) bond withdrawable from then on (0: not exiting)
         uint256 bond;
     }
-    /// Audit records older than this many epochs are deleted.
+    /// Info: (20261219 - Luphia) Audit records older than this many epochs are deleted.
     uint64 public constant KEEP_EPOCHS = 32;
 
-    // ------------------------------------------------------------------ deal parameters
+    // Info: (20261219 - Luphia) ------------------------------------------------------------------ deal parameters
 
     uint8 public constant MAX_REPLICAS = 16;
     uint64 public constant MAX_DEAL_EPOCHS = 3_650;
-    /// Draw attempts per copy when assigning a deal.
+    /// Info: (20261219 - Luphia) Draw attempts per copy when assigning a deal.
     uint256 public constant DRAW_ATTEMPTS = 64;
-    /// Unpaid deal value a provider without stake may hold: `COMMIT_BASE + COMMIT_BOND_MULT * bond`.
+    /// Info: (20261219 - Luphia) Unpaid deal value a provider without stake may hold: `COMMIT_BASE + COMMIT_BOND_MULT * bond`.
     uint256 public constant COMMIT_BASE = 5 ether;
     uint256 public constant COMMIT_BOND_MULT = 10;
 
     struct Offer {
         uint64 capacityMiB;
         uint64 usedMiB;
-        uint128 minPrice; // wei per GiB per epoch
+        uint128 minPrice; // Info: (20261219 - Luphia) wei per GiB per epoch
         bool open;
-        bool listed; // in `offerIds`
-        uint256 committed; // unpaid value of the copies it holds
+        bool listed; // Info: (20261219 - Luphia) in `offerIds`
+        uint256 committed; // Info: (20261219 - Luphia) unpaid value of the copies it holds
     }
 
     struct Deal {
@@ -92,50 +92,50 @@ contract SwarmStorage is SystemContract {
         uint64 blocks;
         uint64 sizeMiB;
         uint64 startEpoch;
-        uint64 endEpoch; // exclusive
-        uint128 price; // wei per GiB per epoch
-        uint128 perEpoch; // wei per copy per epoch
+        uint64 endEpoch; // Info: (20261219 - Luphia) exclusive
+        uint128 price; // Info: (20261219 - Luphia) wei per GiB per epoch
+        uint128 perEpoch; // Info: (20261219 - Luphia) wei per copy per epoch
         uint256 escrow;
-        uint64 size; // bytes
-        bytes root; // DealIndex CID
+        uint64 size; // Info: (20261219 - Luphia) bytes
+        bytes root; // Info: (20261219 - Luphia) DealIndex CID
     }
 
     struct Slot {
         uint32 provider;
-        uint64 since; // first epoch paid (and audited from `since + 1`)
-        uint64 paidThrough; // paid up to this epoch (exclusive)
+        uint64 since; // Info: (20261219 - Luphia) first epoch paid (and audited from `since + 1`)
+        uint64 paidThrough; // Info: (20261219 - Luphia) paid up to this epoch (exclusive)
         bool open;
     }
 
-    // ------------------------------------------------------------------ state (HistoryRegistry layout)
+    // Info: (20261219 - Luphia) ------------------------------------------------------------------ state (HistoryRegistry layout)
 
-    /// Epoch index CIDs (binary CID bytes).
+    /// Info: (20261219 - Luphia) Epoch index CIDs (binary CID bytes).
     mapping(uint64 => bytes) internal indexes;
-    /// Number of epochs recorded (they are recorded in order from 0).
+    /// Info: (20261219 - Luphia) Number of epochs recorded (they are recorded in order from 0).
     uint64 public indexedEpochs;
-    /// libp2p peer id of each provider (for fetching its data).
+    /// Info: (20261219 - Luphia) libp2p peer id of each provider (for fetching its data).
     mapping(uint32 => bytes) public peerOf;
     mapping(uint64 => Task[]) internal tasks;
     mapping(uint64 => uint32[]) internal panels;
-    /// Providers that passed a history audit, once per passed task.
+    /// Info: (20261219 - Luphia) Providers that passed a history audit, once per passed task.
     mapping(uint64 => uint32[]) internal passes;
-    /// Storage providers without stake, by id (`STORAGE_ID_BASE + index`).
+    /// Info: (20261219 - Luphia) Storage providers without stake, by id (`STORAGE_ID_BASE + index`).
     mapping(uint32 => StorageProvider) internal storageProviders;
-    /// Ids of all storage providers ever registered, in order.
+    /// Info: (20261219 - Luphia) Ids of all storage providers ever registered, in order.
     uint32[] internal storageIds;
-    /// Signed-registration nonces.
+    /// Info: (20261219 - Luphia) Signed-registration nonces.
     mapping(address => uint256) public nonces;
 
-    // ------------------------------------------------------------------ state (ADR 0014, appended)
+    // Info: (20261219 - Luphia) ------------------------------------------------------------------ state (ADR 0014, appended)
 
     mapping(uint32 => Offer) internal offers;
     uint32[] internal offerIds;
     mapping(uint256 => Deal) internal deals;
     mapping(uint256 => Slot[]) internal slots;
     uint256 public dealCount;
-    /// Deals ever assigned to a provider (the node filters the ones still open).
+    /// Info: (20261219 - Luphia) Deals ever assigned to a provider (the node filters the ones still open).
     mapping(uint32 => uint256[]) internal providerDeals;
-    /// Withdrawable payments and refunds.
+    /// Info: (20261219 - Luphia) Withdrawable payments and refunds.
     mapping(address => uint256) public balanceOf;
 
     event EpochIndexed(uint64 indexed epoch, bytes cid);
@@ -167,7 +167,7 @@ contract SwarmStorage is SystemContract {
     error Underpaid();
     error DealOver();
 
-    /// First block of epoch `epoch + 1`: the index of epoch `epoch`.
+    /// Info: (20261219 - Luphia) First block of epoch `epoch + 1`: the index of epoch `epoch`.
     function recordEpoch(uint64 epoch, bytes calldata cid) external onlySystem {
         if (epoch != indexedEpochs) revert OutOfOrder();
         indexes[epoch] = cid;
@@ -179,7 +179,7 @@ contract SwarmStorage is SystemContract {
         return indexes[epoch];
     }
 
-    /// A validator's owner publishes the libp2p peer id its node serves data from.
+    /// Info: (20261219 - Luphia) A validator's owner publishes the libp2p peer id its node serves data from.
     function setPeer(uint32 id, bytes calldata peerId) external {
         (address owner,,,,,) = IStakingHistory(Sys.STAKING).validator(id);
         if (msg.sender != owner) revert NotOwner();
@@ -187,14 +187,14 @@ contract SwarmStorage is SystemContract {
         emit PeerSet(id, peerId);
     }
 
-    // ------------------------------------------------------------------ providers without stake
+    // Info: (20261219 - Luphia) ------------------------------------------------------------------ providers without stake
 
-    /// Registers the caller as a storage provider serving from libp2p peer `peerId`.
+    /// Info: (20261219 - Luphia) Registers the caller as a storage provider serving from libp2p peer `peerId`.
     function registerStorage(bytes calldata peerId) external returns (uint32) {
         return _registerStorage(msg.sender, peerId);
     }
 
-    /// Registers `account` from its signature, submitted by anyone (it needs no nanite).
+    /// Info: (20261219 - Luphia) Registers `account` from its signature, submitted by anyone (it needs no nanite).
     function registerStorageFor(address account, bytes calldata peerId, uint256 deadline, bytes calldata sig)
         external
         returns (uint32)
@@ -212,7 +212,7 @@ contract SwarmStorage is SystemContract {
         return _registerStorage(account, peerId);
     }
 
-    /// EIP-191 personal-sign hash `account` signs to register (bound to chain, contract, nonce).
+    /// Info: (20261219 - Luphia) EIP-191 personal-sign hash `account` signs to register (bound to chain, contract, nonce).
     function registrationDigest(address account, bytes calldata peerId, uint256 deadline)
         public
         view
@@ -233,7 +233,7 @@ contract SwarmStorage is SystemContract {
         emit PeerSet(id, peerId);
     }
 
-    /// Active storage providers without stake (the node assigns them history).
+    /// Info: (20261219 - Luphia) Active storage providers without stake (the node assigns them history).
     function activeStorageProviders() external view returns (uint32[] memory ids) {
         uint256 n;
         for (uint256 i = 0; i < storageIds.length; i++) {
@@ -255,7 +255,7 @@ contract SwarmStorage is SystemContract {
         return (p.account, p.active, p.exitAt, p.bond);
     }
 
-    /// Ids registered to `account` (active or not).
+    /// Info: (20261219 - Luphia) Ids registered to `account` (active or not).
     function storageIdsOf(address account) external view returns (uint32[] memory ids) {
         uint256 n;
         for (uint256 i = 0; i < storageIds.length; i++) {
@@ -268,13 +268,14 @@ contract SwarmStorage is SystemContract {
         }
     }
 
-    /// The provider's account moves its node to another peer id.
+    /// Info: (20261219 - Luphia) The provider's account moves its node to another peer id.
     function setStoragePeer(uint32 id, bytes calldata peerId) external {
         if (storageProviders[id].account != msg.sender) revert NotOwner();
         peerOf[id] = peerId;
         emit PeerSet(id, peerId);
     }
 
+    /// Info: (20261219 - Luphia)
     /// Stops receiving assignments; the bond is withdrawable after `EXIT_DELAY`. Deal copies it
     /// still holds become repairable (and are no longer paid).
     function exitStorage(uint32 id) external {
@@ -285,7 +286,7 @@ contract SwarmStorage is SystemContract {
         emit StorageExit(id, p.exitAt);
     }
 
-    /// Returns an exited (or deactivated) provider's remaining bond to its account.
+    /// Info: (20261219 - Luphia) Returns an exited (or deactivated) provider's remaining bond to its account.
     function releaseStorageBond(uint32 id) external {
         StorageProvider storage p = storageProviders[id];
         if (p.active || p.exitAt == 0 || block.timestamp < p.exitAt) revert NotExited();
@@ -295,13 +296,14 @@ contract SwarmStorage is SystemContract {
         if (!ok) revert TransferFailed();
     }
 
-    /// Adds to a storage provider's bond (raises how much deal value it may hold).
+    /// Info: (20261219 - Luphia) Adds to a storage provider's bond (raises how much deal value it may hold).
     function depositBond(uint32 id) external payable {
         StorageProvider storage p = storageProviders[id];
         if (p.account == address(0) || !p.active) revert NotStorageProvider();
         p.bond += msg.value;
     }
 
+    /// Info: (20261219 - Luphia)
     /// RewardDistributor forwards a storage provider's claimed rewards: 20% goes to the bond until
     /// it reaches 64 nanite, the rest to the account.
     function depositEarnings(uint32 id) external payable {
@@ -323,15 +325,16 @@ contract SwarmStorage is SystemContract {
         }
     }
 
-    // ------------------------------------------------------------------ provider helpers
+    // Info: (20261219 - Luphia) ------------------------------------------------------------------ provider helpers
 
-    /// Account controlling provider `id` (validator owner, or storage account).
+    /// Info: (20261219 - Luphia) Account controlling provider `id` (validator owner, or storage account).
     function _account(uint32 id) internal view returns (address) {
         if (id >= STORAGE_ID_BASE) return storageProviders[id].account;
         (address owner,,,,,) = IStakingHistory(Sys.STAKING).validator(id);
         return owner;
     }
 
+    /// Info: (20261219 - Luphia)
     /// Whether provider `id` is still in the registry: an active storage provider, or an active
     /// validator.
     function _live(uint32 id) internal view returns (bool) {
@@ -346,9 +349,9 @@ contract SwarmStorage is SystemContract {
         return abi.decode(r, (uint64));
     }
 
-    // ------------------------------------------------------------------ offers
+    // Info: (20261219 - Luphia) ------------------------------------------------------------------ offers
 
-    /// Opens (or updates) provider `id`'s offer for user storage.
+    /// Info: (20261219 - Luphia) Opens (or updates) provider `id`'s offer for user storage.
     function offerStorage(uint32 id, uint64 capacityMiB, uint128 minPrice) external {
         if (msg.sender != _account(id) || msg.sender == address(0)) revert NotOwner();
         if (!_live(id)) revert NotLive();
@@ -363,7 +366,7 @@ contract SwarmStorage is SystemContract {
         emit OfferSet(id, capacityMiB, minPrice, true);
     }
 
-    /// Stops taking new deals (copies already held stay).
+    /// Info: (20261219 - Luphia) Stops taking new deals (copies already held stay).
     function closeOffer(uint32 id) external {
         if (msg.sender != _account(id)) revert NotOwner();
         Offer storage o = offers[id];
@@ -380,13 +383,14 @@ contract SwarmStorage is SystemContract {
         return (o.capacityMiB, o.usedMiB, o.minPrice, o.open, o.committed);
     }
 
-    /// Every provider that ever opened an offer.
+    /// Info: (20261219 - Luphia) Every provider that ever opened an offer.
     function offerList() external view returns (uint32[] memory) {
         return offerIds;
     }
 
-    // ------------------------------------------------------------------ deals
+    // Info: (20261219 - Luphia) ------------------------------------------------------------------ deals
 
+    /// Info: (20261219 - Luphia)
     /// Pays `replicas` copies of the blocks listed by DealIndex `root` (`blocks` blocks, `size`
     /// bytes) for `epochs` epochs from the current one, at `price` wei per GiB per epoch. The
     /// escrow is `ceil(price * MiB / 1024) * replicas * epochs`; any excess is refunded at the end.
@@ -426,7 +430,7 @@ contract SwarmStorage is SystemContract {
         }
     }
 
-    /// Adds `epochs` epochs (paying for them now).
+    /// Info: (20261219 - Luphia) Adds `epochs` epochs (paying for them now).
     function extendDeal(uint256 id, uint64 epochs) external payable {
         Deal storage d = deals[id];
         if (d.owner != msg.sender) revert NotOwner();
@@ -443,7 +447,7 @@ contract SwarmStorage is SystemContract {
         emit DealEnded(id, d.endEpoch);
     }
 
-    /// Ends the deal after the current epoch (which is still paid); the rest is refunded on close.
+    /// Info: (20261219 - Luphia) Ends the deal after the current epoch (which is still paid); the rest is refunded on close.
     function cancelDeal(uint256 id) external {
         Deal storage d = deals[id];
         if (d.owner != msg.sender) revert NotOwner();
@@ -458,7 +462,7 @@ contract SwarmStorage is SystemContract {
         emit DealEnded(id, end);
     }
 
-    /// Pays copy `slot` of deal `id` for its whole epochs up to now (anyone may call).
+    /// Info: (20261219 - Luphia) Pays copy `slot` of deal `id` for its whole epochs up to now (anyone may call).
     function claim(uint256 id, uint256 slot) external {
         Deal storage d = deals[id];
         Slot storage s = slots[id][slot];
@@ -467,7 +471,7 @@ contract SwarmStorage is SystemContract {
         _pay(id, d, slot, _epoch());
     }
 
-    /// After the end: pays every live copy up to the end, drops the rest, refunds the owner.
+    /// Info: (20261219 - Luphia) After the end: pays every live copy up to the end, drops the rest, refunds the owner.
     function closeDeal(uint256 id) external {
         Deal storage d = deals[id];
         if (d.owner == address(0) || d.closed) revert BadDeal();
@@ -485,6 +489,7 @@ contract SwarmStorage is SystemContract {
         emit DealClosed(id, refund);
     }
 
+    /// Info: (20261219 - Luphia)
     /// Replaces copy `slot` if its provider left the registry (unpaid epochs are forfeited), or
     /// fills it if it is empty. Anyone may call.
     function repair(uint256 id, uint256 slot) external {
@@ -513,7 +518,7 @@ contract SwarmStorage is SystemContract {
         emit DealPaid(id, slot, s.provider, amount);
     }
 
-    /// Credits a provider: storage providers without stake build their bond first.
+    /// Info: (20261219 - Luphia) Credits a provider: storage providers without stake build their bond first.
     function _credit(uint32 p, uint256 amount) internal {
         if (p >= STORAGE_ID_BASE) {
             StorageProvider storage sp = storageProviders[p];
@@ -530,7 +535,7 @@ contract SwarmStorage is SystemContract {
         o.committed = o.committed > amount ? o.committed - amount : 0;
     }
 
-    /// Drops copy `slot` without paying its unclaimed epochs (they stay in escrow).
+    /// Info: (20261219 - Luphia) Drops copy `slot` without paying its unclaimed epochs (they stay in escrow).
     function _drop(uint256 id, Deal storage d, uint256 slot) internal {
         Slot storage s = slots[id][slot];
         s.open = false;
@@ -553,7 +558,7 @@ contract SwarmStorage is SystemContract {
         emit SlotAssigned(id, slot, who, since);
     }
 
-    /// Random eligible offer for a copy of deal `id` from epoch `since`.
+    /// Info: (20261219 - Luphia) Random eligible offer for a copy of deal `id` from epoch `since`.
     function _draw(uint256 id, Deal storage d, uint64 since, uint256 salt) internal view returns (bool, uint32) {
         uint256 n = offerIds.length;
         if (n == 0) return (false, 0);
@@ -602,7 +607,7 @@ contract SwarmStorage is SystemContract {
         );
     }
 
-    /// Copies of deal `id` (slot order).
+    /// Info: (20261219 - Luphia) Copies of deal `id` (slot order).
     function dealSlots(uint256 id)
         external
         view
@@ -622,12 +627,12 @@ contract SwarmStorage is SystemContract {
         }
     }
 
-    /// Deals ever assigned to provider `id` (repeats possible; check `dealSlots`).
+    /// Info: (20261219 - Luphia) Deals ever assigned to provider `id` (repeats possible; check `dealSlots`).
     function dealsOf(uint32 id) external view returns (uint256[] memory) {
         return providerDeals[id];
     }
 
-    /// Sends `msg.sender`'s balance to `to`.
+    /// Info: (20261219 - Luphia) Sends `msg.sender`'s balance to `to`.
     function withdraw(address to) external {
         uint256 amount = balanceOf[msg.sender];
         balanceOf[msg.sender] = 0;
@@ -635,7 +640,7 @@ contract SwarmStorage is SystemContract {
         if (!ok) revert TransferFailed();
     }
 
-    /// Pushes `account`'s balance to it (anyone may call).
+    /// Info: (20261219 - Luphia) Pushes `account`'s balance to it (anyone may call).
     function payout(address account) external {
         uint256 amount = balanceOf[account];
         balanceOf[account] = 0;
@@ -643,9 +648,9 @@ contract SwarmStorage is SystemContract {
         if (!ok) revert TransferFailed();
     }
 
-    // ------------------------------------------------------------------ audits
+    // Info: (20261219 - Luphia) ------------------------------------------------------------------ audits
 
-    /// First block of epoch `epoch`: the audit panel (committee members) and the history tasks.
+    /// Info: (20261219 - Luphia) First block of epoch `epoch`: the audit panel (committee members) and the history tasks.
     function beginAudits(
         uint64 epoch,
         uint32[] calldata panel,
@@ -676,7 +681,7 @@ contract SwarmStorage is SystemContract {
         emit AuditsDrawn(epoch, providers.length);
     }
 
-    /// Right after `beginAudits`: the deal tasks (provider, deal, block index), appended.
+    /// Info: (20261219 - Luphia) Right after `beginAudits`: the deal tasks (provider, deal, block index), appended.
     function addDealAudits(
         uint64 epoch,
         uint32[] calldata providers,
@@ -693,6 +698,7 @@ contract SwarmStorage is SystemContract {
         emit AuditsDrawn(epoch, t.length);
     }
 
+    /// Info: (20261219 - Luphia)
     /// A certified audit result (checked by the node against the panel's keys). Returns false if
     /// the task was already decided.
     function recordAudit(uint64 epoch, uint16 task, bool ok) external onlySystem returns (bool) {
@@ -715,7 +721,7 @@ contract SwarmStorage is SystemContract {
 
     function _penalize(uint32 provider) internal returns (uint256 penalty) {
         if (provider >= STORAGE_ID_BASE) {
-            // Without stake: burn 10% of the bond (it stays locked here) and stop assigning.
+            // Info: (20261219 - Luphia) Without stake: burn 10% of the bond (it stays locked here) and stop assigning.
             StorageProvider storage sp = storageProviders[provider];
             penalty = sp.bond * BOND_SLASH_BPS / 10_000;
             sp.bond -= penalty;
@@ -732,7 +738,7 @@ contract SwarmStorage is SystemContract {
         }
     }
 
-    /// A failed deal audit: drop the provider's copy and try to assign a replacement.
+    /// Info: (20261219 - Luphia) A failed deal audit: drop the provider's copy and try to assign a replacement.
     function _failCopy(uint64 id, uint32 provider) internal {
         Deal storage d = deals[id];
         if (d.closed) return;
@@ -749,7 +755,7 @@ contract SwarmStorage is SystemContract {
         }
     }
 
-    /// Panel, tasks and their states for `epoch`.
+    /// Info: (20261219 - Luphia) Panel, tasks and their states for `epoch`.
     function audits(uint64 epoch)
         external
         view
@@ -776,7 +782,7 @@ contract SwarmStorage is SystemContract {
         return (panels[epoch], providers, targets, heights, states);
     }
 
-    /// Kind of each task of `epoch` (0: history, 1: deal).
+    /// Info: (20261219 - Luphia) Kind of each task of `epoch` (0: history, 1: deal).
     function taskKinds(uint64 epoch) external view returns (uint8[] memory kinds) {
         Task[] storage ts = tasks[epoch];
         kinds = new uint8[](ts.length);
@@ -785,7 +791,7 @@ contract SwarmStorage is SystemContract {
         }
     }
 
-    /// Providers that passed history audits in `epoch` (one entry per passed task).
+    /// Info: (20261219 - Luphia) Providers that passed history audits in `epoch` (one entry per passed task).
     function passed(uint64 epoch) external view returns (uint32[] memory) {
         return passes[epoch];
     }

@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 學習議程（PLAN §9.1）：自己出題、自己練習、評估是否學會。
 //!
 //! - **議程**：`memory/notes/learn-<能力>.md`，frontmatter 有 `ability`、`goal`、`status`（`active`、`passed`、
@@ -16,14 +17,14 @@ pub const ACTIVE: &str = "active";
 pub const PASSED: &str = "passed";
 pub const STOPPED: &str = "stopped";
 
-/// 一份學習議程。
+/// Info: (20261219 - Luphia) 一份學習議程。
 #[derive(Clone, Debug, PartialEq)]
 pub struct Agenda {
     pub ability: String,
     pub goal: String,
     pub status: String,
     pub target: f64,
-    /// 練習的推論花費上限（micro-nanite；0 = 不限）。
+    /// Info: (20261219 - Luphia) 練習的推論花費上限（micro-nanite；0 = 不限）。
     pub budget: u64,
     pub body: String,
 }
@@ -77,18 +78,18 @@ impl Agenda {
         )
     }
 
-    /// 議程檔的相對路徑。
+    /// Info: (20261219 - Luphia) 議程檔的相對路徑。
     pub fn path(&self) -> String {
         format!("memory/notes/learn-{}.md", self.ability)
     }
 
-    /// 練習題目錄的相對路徑。
+    /// Info: (20261219 - Luphia) 練習題目錄的相對路徑。
     pub fn exercises_dir(&self) -> String {
         format!("knowledge/{}/exercises", self.ability)
     }
 }
 
-/// 能力名稱：小寫英數與 `-`，最多 48 字元（用在路徑與任務來源）。
+/// Info: (20261219 - Luphia) 能力名稱：小寫英數與 `-`，最多 48 字元（用在路徑與任務來源）。
 pub fn valid_ability(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= 48
@@ -107,7 +108,7 @@ pub struct Check {
     pub run: String,
 }
 
-/// 一道練習題。
+/// Info: (20261219 - Luphia) 一道練習題。
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Exercise {
     #[serde(default)]
@@ -125,7 +126,7 @@ fn d_steps() -> u32 {
 }
 
 impl Exercise {
-    /// 解析題目；`id` 沒寫時用檔名。設定檔的路徑必須是相對路徑、不能往上一層。
+    /// Info: (20261219 - Luphia) 解析題目；`id` 沒寫時用檔名。設定檔的路徑必須是相對路徑、不能往上一層。
     pub fn parse(id: &str, text: &str) -> Result<Exercise, String> {
         let mut e: Exercise = toml::from_str(text).map_err(|e| e.to_string())?;
         if e.id.is_empty() {
@@ -146,20 +147,20 @@ impl Exercise {
     }
 }
 
-/// 學習的評估。
+/// Info: (20261219 - Luphia) 學習的評估。
 #[derive(Clone, Debug, PartialEq)]
 pub struct Assessment {
-    /// 每題最近 3 次中有通過的比例。
+    /// Info: (20261219 - Luphia) 每題最近 3 次中有通過的比例。
     pub pass_rate: f64,
-    /// 已 pass@3 的題目。
+    /// Info: (20261219 - Luphia) 已 pass@3 的題目。
     pub passing: Vec<String>,
-    /// 最近 3 次練習中，在曾經通過的題目上失敗。
+    /// Info: (20261219 - Luphia) 最近 3 次練習中，在曾經通過的題目上失敗。
     pub regressed: bool,
     pub attempts: usize,
     pub passed: bool,
 }
 
-/// `history`：依時間排序的 (題目, 是否通過)；`exercises`：全部題目。
+/// Info: (20261219 - Luphia) `history`：依時間排序的 (題目, 是否通過)；`exercises`：全部題目。
 pub fn assess(exercises: &[String], history: &[(String, bool)], target: f64) -> Assessment {
     let mut by: BTreeMap<&str, Vec<bool>> = BTreeMap::new();
     for (e, ok) in history {
@@ -193,7 +194,7 @@ pub fn assess(exercises: &[String], history: &[(String, bool)], target: f64) -> 
     }
 }
 
-/// 下一題：還沒 pass@3 的題目中練習次數最少的；都過了就複習最久沒練的。
+/// Info: (20261219 - Luphia) 下一題：還沒 pass@3 的題目中練習次數最少的；都過了就複習最久沒練的。
 pub fn next_exercise(exercises: &[String], history: &[(String, bool)]) -> Option<String> {
     let a = assess(exercises, history, 1.0);
     let count = |e: &str| history.iter().filter(|(x, _)| x == e).count();
@@ -244,7 +245,7 @@ mod tests {
                 .map(|(e, o)| (e.to_string(), *o))
                 .collect::<Vec<_>>()
         };
-        // 4/5 過，最近沒有退步
+        // Info: (20261219 - Luphia) 4/5 過，最近沒有退步
         let hist = h(&[
             ("a", true),
             ("b", false),
@@ -257,12 +258,12 @@ mod tests {
         assert_eq!(r.pass_rate, 0.8);
         assert!(r.passed && !r.regressed);
         assert_eq!(next_exercise(&ex, &hist).as_deref(), Some("e"));
-        // 在曾經通過的題目上失敗：退步
+        // Info: (20261219 - Luphia) 在曾經通過的題目上失敗：退步
         let mut hist2 = hist.clone();
         hist2.push(("a".into(), false));
         let r = assess(&ex, &hist2, 0.8);
         assert!(r.regressed && !r.passed);
-        // 都過了：複習最久沒練的
+        // Info: (20261219 - Luphia) 都過了：複習最久沒練的
         let all = h(&[
             ("a", true),
             ("b", true),

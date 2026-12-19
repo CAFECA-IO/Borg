@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! knowledge 的真值維護（PLAN §9.7.2）。檔案是唯一的真相：狀態寫在每一頁的 frontmatter。
 //!
 //! - **時效**：`reverify_after`（或 `valid_until`）到期的頁標為 `stale`；檢索時排到後面並註明「可能過期」。
@@ -12,7 +13,7 @@ use crate::{parse, Index, Page};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-/// `YYYY-MM-DD` 或秒數 → 秒（UTC 午夜）。
+/// Info: (20261219 - Luphia) `YYYY-MM-DD` 或秒數 → 秒（UTC 午夜）。
 pub fn parse_time(v: &str) -> Option<u64> {
     let v = v.trim();
     if let Ok(n) = v.parse::<u64>() {
@@ -23,7 +24,7 @@ pub fn parse_time(v: &str) -> Option<u64> {
     if !(1..=12).contains(&m) || !(1..=31).contains(&d) {
         return None;
     }
-    // Howard Hinnant 的 days_from_civil
+    // Info: (20261219 - Luphia) Howard Hinnant 的 days_from_civil
     let y = if m <= 2 { y - 1 } else { y };
     let era = y.div_euclid(400);
     let yoe = y - era * 400;
@@ -34,7 +35,7 @@ pub fn parse_time(v: &str) -> Option<u64> {
     u64::try_from(days * 86_400).ok()
 }
 
-/// 一次狀態變更。
+/// Info: (20261219 - Luphia) 一次狀態變更。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Change {
     pub path: String,
@@ -43,7 +44,7 @@ pub struct Change {
     pub reason: String,
 }
 
-/// 改寫一頁 frontmatter 的 `status` 與 `status_reason`（沒有 frontmatter 時加上）。
+/// Info: (20261219 - Luphia) 改寫一頁 frontmatter 的 `status` 與 `status_reason`（沒有 frontmatter 時加上）。
 pub fn set_status(root: &Path, path: &str, status: &str, reason: &str) -> Result<(), String> {
     let full = root.join(path);
     let text = std::fs::read_to_string(&full).map_err(|e| format!("{path}: {e}"))?;
@@ -89,7 +90,7 @@ fn knowledge_pages(root: &Path) -> Vec<Page> {
     out
 }
 
-/// 到期的頁標為 `stale`。
+/// Info: (20261219 - Luphia) 到期的頁標為 `stale`。
 pub fn expire(root: &Path, now: u64) -> Result<Vec<Change>, String> {
     let mut v = Vec::new();
     for p in knowledge_pages(root) {
@@ -108,7 +109,7 @@ pub fn expire(root: &Path, now: u64) -> Result<Vec<Change>, String> {
     Ok(v)
 }
 
-/// 標記一頁有錯（`disputed` 或 `retracted`），並把所有下游頁面標為 `disputed`。
+/// Info: (20261219 - Luphia) 標記一頁有錯（`disputed` 或 `retracted`），並把所有下游頁面標為 `disputed`。
 pub fn mark(root: &Path, path: &str, status: &str, reason: &str) -> Result<Vec<Change>, String> {
     let pages = knowledge_pages(root);
     let by: BTreeMap<&str, &Page> = pages.iter().map(|p| (p.path.as_str(), p)).collect();
@@ -145,7 +146,7 @@ pub fn mark(root: &Path, path: &str, status: &str, reason: &str) -> Result<Vec<C
     Ok(changes)
 }
 
-/// 頁面裡的「名稱＋數值」：數字前面最多 6 個中文字或一個英文詞當名稱，數字後面接單位（%、元、天…）。
+/// Info: (20261219 - Luphia) 頁面裡的「名稱＋數值」：數字前面最多 6 個中文字或一個英文詞當名稱，數字後面接單位（%、元、天…）。
 pub fn facts(body: &str) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
     let cs: Vec<char> = body.chars().collect();
@@ -166,7 +167,7 @@ pub fn facts(body: &str) -> BTreeMap<String, String> {
             .take_while(|c| **c == '%' || "元天日年月歲次小時分鐘秒公斤公里".contains(**c))
             .take(2)
             .collect();
-        // 名稱：跳過空白與「是、為、：」
+        // Info: (20261219 - Luphia) 名稱：跳過空白與「是、為、：」
         let mut k = i;
         while k > 0 && (cs[k - 1].is_whitespace() || "是為：:=約".contains(cs[k - 1])) {
             k -= 1;
@@ -184,7 +185,7 @@ pub fn facts(body: &str) -> BTreeMap<String, String> {
     out
 }
 
-/// 矛盾偵測：彼此檢索得到（同一件事）的兩頁，同一個名稱與單位寫了不同的數值，兩頁都標為 `disputed`。
+/// Info: (20261219 - Luphia) 矛盾偵測：彼此檢索得到（同一件事）的兩頁，同一個名稱與單位寫了不同的數值，兩頁都標為 `disputed`。
 pub fn contradictions(ix: &Index, root: &Path) -> Result<Vec<Change>, String> {
     let pages: Vec<Page> = knowledge_pages(root)
         .into_iter()
@@ -317,7 +318,7 @@ mod tests {
             c[0].reason.contains("5%") && c[0].reason.contains("6%"),
             "{c:?}"
         );
-        // 有爭議的頁在檢索時排到後面並註明
+        // Info: (20261219 - Luphia) 有爭議的頁在檢索時排到後面並註明
         ix.sync().unwrap();
         let hits = ix.search_hybrid("營業稅率", 5).unwrap();
         assert!(

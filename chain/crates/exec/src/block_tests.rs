@@ -87,7 +87,7 @@ fn transfer_block_and_header() {
     let bob_acc = block.bundle.account(&bob).unwrap().info.clone().unwrap();
     assert_eq!(bob_acc.balance, U256::from(ONE_ETH));
 
-    // EIP-2935: the parent hash is stored at slot (number - 1) % 8191.
+    // Info: (20261219 - Luphia) EIP-2935: the parent hash is stored at slot (number - 1) % 8191.
     let h = block.bundle.account(&HISTORY_STORAGE_ADDRESS).unwrap();
     assert_eq!(h.storage_slot(U256::ZERO), Some(U256::from_be_bytes(B256::repeat_byte(0x11).0)));
 
@@ -103,10 +103,10 @@ fn rejected_transactions_leave_state_untouched() {
     let (db, signer) = setup();
     let bob = Address::repeat_byte(0xb0);
     let mut ex = BlockExecutor::new(&db, params(1)).unwrap();
-    // Wrong nonce.
+    // Info: (20261219 - Luphia) Wrong nonce.
     let err = ex.add(transfer(&signer, 5, bob, 1, 21_000), signer.address()).unwrap().unwrap_err();
     assert!(matches!(err, TxRejection::Invalid(_)), "{err:?}");
-    // Gas limit above what is left in the block.
+    // Info: (20261219 - Luphia) Gas limit above what is left in the block.
     let err = ex
         .add(transfer(&signer, 0, bob, 1, DEFAULT_GAS_LIMIT + 1), signer.address())
         .unwrap()

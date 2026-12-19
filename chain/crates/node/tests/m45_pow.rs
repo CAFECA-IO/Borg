@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! M4.5 acceptance (ADR 0007): a chain that starts with nobody special.
 //!
 //! Five nodes mine with RandomBORG (two of them also hold validator keys) and ten follow. Four
@@ -190,7 +191,7 @@ async fn mined_start_switches_to_pos() {
     let mut boot = Vec::new();
     let mut miners = Vec::new();
     for i in 0..MINERS {
-        // Nodes 0 and 1 also hold two validator keys each.
+        // Info: (20261219 - Luphia) Nodes 0 and 1 also hold two validator keys each.
         let keys = if i < 2 {
             (0..2).map(|j| dev_key(FIRST_KEY + 2 * i as u32 + j)).collect()
         } else {
@@ -203,7 +204,7 @@ async fn mined_start_switches_to_pos() {
         followers.push(node(&g, &mut boot, vec![], None).await);
     }
 
-    // Mining phase: blocks come, rewards go to several miners.
+    // Info: (20261219 - Luphia) Mining phase: blocks come, rewards go to several miners.
     wait_until("block 2", 120, || miners.iter().all(|n| head(n) >= 2)).await;
     for k in 0..STAKERS {
         let raw = register_tx(k).encoded_2718();
@@ -228,15 +229,15 @@ async fn mined_start_switches_to_pos() {
     eprintln!("validators registered by block {registered}");
     assert!(registered < EPOCH, "registration in epoch 0");
 
-    // PoS is scheduled once the thresholds held at two epoch starts (blocks 9 and 17): the first
-    // PoS epoch is 4, the terminal mined block is 32.
+    // Info: (20261219 - Luphia) PoS is scheduled once the thresholds held at two epoch starts (blocks 9 and 17): the first
+    // Info: (20261219 - Luphia) PoS epoch is 4, the terminal mined block is 32.
     wait_until("PoS scheduled", 240, || c0.phase().unwrap().pos_epoch.is_some()).await;
     let phase = c0.phase().unwrap();
     assert_eq!(phase.pos_epoch, Some(4));
     let terminal = phase.terminal_height(c0.rules()).unwrap();
     assert_eq!(terminal, 4 * EPOCH);
 
-    // The committee takes over and finalizes blocks after the terminal block.
+    // Info: (20261219 - Luphia) The committee takes over and finalizes blocks after the terminal block.
     let target = terminal + 6;
     let all: Vec<&Node> = miners.iter().chain(followers.iter()).collect();
     let mut last = std::time::Instant::now();
@@ -267,7 +268,7 @@ async fn mined_start_switches_to_pos() {
     eprintln!("{} distinct miners won blocks 1..={terminal}", winners.len());
     assert!(winners.len() >= 2, "mining is not a single party");
 
-    // A mined block on top of the terminal block is invalid.
+    // Info: (20261219 - Luphia) A mined block on top of the terminal block is invalid.
     let (_d, lone) = {
         let d = tempfile::tempdir().unwrap();
         let c = Chain::open(d.path(), &g).unwrap();
@@ -289,7 +290,7 @@ async fn mined_start_switches_to_pos() {
     forged.difficulty = lone.difficulty_after(&parent).unwrap();
     assert!(lone.import_mined(&forged, vec![], None).is_err(), "mined block after the switch");
 
-    // A fresh node syncs from genesis: seals for the mined part, proofs for the PoS part.
+    // Info: (20261219 - Luphia) A fresh node syncs from genesis: seals for the mined part, proofs for the PoS part.
     let fresh = node(&g, &mut boot, vec![], None).await;
     let target = all.iter().map(|n| head(n)).min().unwrap();
     wait_until("fresh sync", 240, || head(&fresh) >= target).await;

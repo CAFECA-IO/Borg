@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! `borgchain provider` and `borgchain job`: the AI compute market from the command line
 //! (ADR 0011).
 //!
@@ -48,18 +49,25 @@ use std::{
 
 const RPC: &str = "http://127.0.0.1:8545";
 
+// Info: (20261219 - Luphia)
 /// Job states in `ComputeMarket`.
 pub mod state {
+    // Info: (20261219 - Luphia)
     /// Posted, waiting for its provider.
     pub const OPEN: u8 = 1;
+    // Info: (20261219 - Luphia)
     /// Taken by the provider.
     pub const ACCEPTED: u8 = 2;
+    // Info: (20261219 - Luphia)
     /// Result delivered, dispute window running.
     pub const DELIVERED: u8 = 3;
+    // Info: (20261219 - Luphia)
     /// Disputed, waiting for the verifier panel.
     pub const DISPUTED: u8 = 4;
+    // Info: (20261219 - Luphia)
     /// Paid.
     pub const SETTLED: u8 = 5;
+    // Info: (20261219 - Luphia)
     /// Escrow returned.
     pub const REFUNDED: u8 = 6;
 }
@@ -76,51 +84,66 @@ fn state_name(s: u8) -> &'static str {
     }
 }
 
+// Info: (20261219 - Luphia)
 /// Provider commands.
 #[derive(Debug, clap::Subcommand)]
 pub enum ProviderCmd {
+    // Info: (20261219 - Luphia)
     /// Register this account as a compute provider (publishes its encryption key). Needs a
     /// little nanite for gas.
     Register {
+        // Info: (20261219 - Luphia)
         /// Account key file (receives the earnings).
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// The node's identity key (`<datadir>/node.key`), published as the provider's peer.
         #[arg(long)]
         node_key: PathBuf,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
         rpc: String,
         #[command(flatten)]
         relay: RelayArgs,
     },
+    // Info: (20261219 - Luphia)
     /// Serve jobs addressed to this account with an OpenAI-compatible backend until stopped.
     Run {
+        // Info: (20261219 - Luphia)
         /// Account key file.
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// Backend base URL (http only), e.g. llama-server on `http://127.0.0.1:8080`.
         #[arg(long)]
         backend: String,
+        // Info: (20261219 - Luphia)
         /// Model a job id maps to on the backend: `<id>=<name>` (repeatable), e.g. `1=qwen2.5-7b`.
         #[arg(long = "model", value_name = "ID=NAME", required = true)]
         models: Vec<String>,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint of your node (started with `--rpc-storage`).
         #[arg(long, default_value = RPC)]
         rpc: String,
+        // Info: (20261219 - Luphia)
         /// Seconds between scans for new jobs.
         #[arg(long, default_value_t = 5)]
         interval: u64,
+        // Info: (20261219 - Luphia)
         /// Also take jobs open to any provider (for a model in `--model`) paying at least
         /// `--min-price-in` / `--min-price-out`.
         #[arg(long)]
         open: bool,
+        // Info: (20261219 - Luphia)
         /// Smallest price, in nanite per 1,000 input tokens, of an open job to take.
         #[arg(long, default_value = "0")]
         min_price_in: String,
+        // Info: (20261219 - Luphia)
         /// Smallest price, in nanite per 1,000 output tokens, of an open job to take.
         #[arg(long, default_value = "0")]
         min_price_out: String,
+        // Info: (20261219 - Luphia)
         /// Top log-probabilities requested per output token and delivered with the answer
         /// (lets verifiers compare token by token; 0 turns it off).
         #[arg(long, default_value_t = 5)]
@@ -128,19 +151,25 @@ pub enum ProviderCmd {
         #[command(flatten)]
         relay: RelayArgs,
     },
+    // Info: (20261219 - Luphia)
     /// Show a provider's registration, bond, jobs and balance.
     Status {
+        // Info: (20261219 - Luphia)
         /// Provider address.
         address: Address,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// Settle this provider's delivered jobs whose dispute window has passed, then withdraw.
     Collect {
+        // Info: (20261219 - Luphia)
         /// Account key file.
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
         rpc: String,
@@ -149,13 +178,16 @@ pub enum ProviderCmd {
     },
 }
 
+// Info: (20261219 - Luphia)
 /// Sending a provider's actions through a relay instead of paying gas.
 #[derive(Debug, Clone, Default, clap::Args)]
 pub struct RelayArgs {
+    // Info: (20261219 - Luphia)
     /// JSON-RPC URL of a relaying node (`--relay-wallet`): your actions are signed here and
     /// submitted by it, so this account needs no nanite.
     #[arg(long, value_name = "URL")]
     pub relay: Option<String>,
+    // Info: (20261219 - Luphia)
     /// Fee, in nanite, offered to the relay per action (paid from the job when it settles; a
     /// registration fee is repaid from the first earnings).
     #[arg(long, default_value = "0.001")]
@@ -163,6 +195,7 @@ pub struct RelayArgs {
 }
 
 impl RelayArgs {
+    // Info: (20261219 - Luphia)
     /// `(relay URL, fee in wei)` when a relay is set.
     pub fn resolve(&self) -> Result<Option<(String, U256)>> {
         Ok(match &self.relay {
@@ -172,152 +205,201 @@ impl RelayArgs {
     }
 }
 
+// Info: (20261219 - Luphia)
 /// Requester commands.
 #[derive(Debug, clap::Subcommand)]
 pub enum JobCmd {
+    // Info: (20261219 - Luphia)
     /// Encrypt a prompt for a provider, hand it to your node and escrow the maximum cost.
     Post {
+        // Info: (20261219 - Luphia)
         /// Account key file (pays).
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// Provider address (must be registered). Without it the job is open to any provider.
         #[arg(long)]
         provider: Option<Address>,
+        // Info: (20261219 - Luphia)
         /// Model id in `ModelRegistry` (`borgchain model list`).
         #[arg(long)]
         model: u64,
+        // Info: (20261219 - Luphia)
         /// Prompt text (a single user message).
         #[arg(long, conflicts_with = "input")]
         prompt: Option<String>,
+        // Info: (20261219 - Luphia)
         /// Request JSON file: `{"messages": [...]}` (OpenAI chat format, without `model`).
         #[arg(long)]
         input: Option<PathBuf>,
+        // Info: (20261219 - Luphia)
         /// Price in nanite per 1,000 input tokens.
         #[arg(long)]
         price_in: String,
+        // Info: (20261219 - Luphia)
         /// Price in nanite per 1,000 output tokens.
         #[arg(long)]
         price_out: String,
+        // Info: (20261219 - Luphia)
         /// Largest number of input tokens paid for.
         #[arg(long, default_value_t = 4096)]
         max_in: u64,
+        // Info: (20261219 - Luphia)
         /// Largest number of output tokens paid for (also sent as `max_tokens`).
         #[arg(long, default_value_t = 1024)]
         max_out: u64,
+        // Info: (20261219 - Luphia)
         /// Minutes the provider has to deliver.
         #[arg(long, default_value_t = 60)]
         deadline: u64,
+        // Info: (20261219 - Luphia)
         /// Minutes you have to dispute a delivery (10 to 10,080).
         #[arg(long, default_value_t = 30)]
         window: u64,
+        // Info: (20261219 - Luphia)
         /// Keep running: share the input with whoever takes an open job, then print the result.
         #[arg(long)]
         wait: bool,
+        // Info: (20261219 - Luphia)
         /// Require the answer's top log-probabilities per token (a delivery without them is at
         /// fault in a dispute).
         #[arg(long)]
         logprobs: bool,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint of your node (started with `--rpc-storage`).
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// Follow a job you posted: share its input with the provider that takes it (open jobs),
     /// then print the result when it is delivered.
     Watch {
+        // Info: (20261219 - Luphia)
         /// Account key file (the requester).
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// Job id.
         id: u64,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint of your node (started with `--rpc-storage`).
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// Show a job.
     Status {
+        // Info: (20261219 - Luphia)
         /// Job id.
         id: u64,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// Fetch and decrypt a delivered result (prints the answer; `--out` saves the full JSON).
     Result {
+        // Info: (20261219 - Luphia)
         /// Account key file (the requester).
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// Job id.
         id: u64,
+        // Info: (20261219 - Luphia)
         /// Save the backend's full response here.
         #[arg(long)]
         out: Option<PathBuf>,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint of your node (started with `--rpc-storage`).
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// Accept a delivery and pay the provider now.
     Approve {
+        // Info: (20261219 - Luphia)
         /// Account key file (the requester).
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// Job id.
         id: u64,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// Dispute a delivery within its window (1 nanite deposit, returned if the provider is found
     /// at fault).
     Dispute {
+        // Info: (20261219 - Luphia)
         /// Account key file (the requester).
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// Job id.
         id: u64,
+        // Info: (20261219 - Luphia)
         /// What is wrong with the result.
         #[arg(long)]
         reason: String,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint of your node (started with `--rpc-storage`).
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// After a verifier panel is assigned to your dispute, re-encrypt the job's input, output and
     /// your reason for the panel members and send it to them (through your node).
     Share {
+        // Info: (20261219 - Luphia)
         /// Account key file (the requester).
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// Job id.
         id: u64,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint of your node (started with `--rpc-storage`).
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// Get the escrow back from a job nobody delivered by its deadline.
     Refund {
+        // Info: (20261219 - Luphia)
         /// Account key file (the requester).
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// Job id.
         id: u64,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// Withdraw your ComputeMarket balance (refunds, returned deposits, earnings).
     Withdraw {
+        // Info: (20261219 - Luphia)
         /// Account key file.
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
 }
 
-// ---------------------------------------------------------------------------------------------
-// Chain and node access.
+// Info: (20261219 - Luphia) ---------------------------------------------------------------------------------------------
+// Info: (20261219 - Luphia) Chain and node access.
 
+// Info: (20261219 - Luphia)
 /// `eth_call` to ComputeMarket.
 pub fn call<C: SolCall>(url: &str, c: C) -> Result<C::Return> {
     let out = rpc(
@@ -339,6 +421,7 @@ fn to_ipld(c: &borgchain_vault::Cid) -> Cid {
     Cid::try_from(c.to_bytes().as_slice()).expect("vault CIDs are raw sha2-256 CIDv1")
 }
 
+// Info: (20261219 - Luphia)
 /// Seals `data` for `recipients` and hands every block to the node; returns the envelope CID.
 pub fn seal_and_host(
     url: &str,
@@ -359,6 +442,7 @@ pub fn seal_and_host(
     Ok(root)
 }
 
+// Info: (20261219 - Luphia)
 /// Fetches (through the node) and decrypts the borgchain-vault file named by envelope CID bytes.
 pub fn fetch_and_open(
     url: &str,
@@ -386,6 +470,7 @@ pub fn fetch_and_open(
     Ok(borgchain_vault::recover(&manifest, &key, &shards)?)
 }
 
+// Info: (20261219 - Luphia)
 /// The account's registered encryption key.
 fn encryption_key(url: &str, account: Address) -> Result<borgchain_vault::PublicKey> {
     let k = call(url, IComputeMarket::encryptionKeyCall { account })?;
@@ -395,6 +480,7 @@ fn encryption_key(url: &str, account: Address) -> Result<borgchain_vault::Public
     Ok(borgchain_vault::PublicKey::from_bytes(k.as_slice())?)
 }
 
+// Info: (20261219 - Luphia)
 /// POSTs JSON to an `http://` URL; returns the JSON response.
 pub fn http_post_json(url: &str, body: &Value, timeout: Duration) -> Result<Value> {
     let rest = url.strip_prefix("http://").context("only http:// backends are supported")?;
@@ -441,9 +527,10 @@ fn first_indexed(url: &str, hash: B256, sig: &str) -> Result<U256> {
     bail!("no {sig} log in {hash}")
 }
 
-// ---------------------------------------------------------------------------------------------
-// Provider.
+// Info: (20261219 - Luphia) ---------------------------------------------------------------------------------------------
+// Info: (20261219 - Luphia) Provider.
 
+// Info: (20261219 - Luphia)
 /// Signs a `ComputeMarket` action (`register`, `accept`, `deliver`) for submission by others.
 pub fn sign_action(
     url: &str,
@@ -465,6 +552,7 @@ pub fn sign_action(
     Ok(Bytes::from(sig.as_bytes().to_vec()))
 }
 
+// Info: (20261219 - Luphia)
 /// Sends a call to ComputeMarket: through the relay `(url, _)` when given, else paying gas.
 fn submit(
     url: &str,
@@ -478,15 +566,19 @@ fn submit(
     }
 }
 
+// Info: (20261219 - Luphia)
 /// Which open jobs a provider takes.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct OpenPolicy {
+    // Info: (20261219 - Luphia)
     /// Smallest wei per 1,000 input tokens.
     pub min_price_in: U256,
+    // Info: (20261219 - Luphia)
     /// Smallest wei per 1,000 output tokens.
     pub min_price_out: U256,
 }
 
+// Info: (20261219 - Luphia)
 /// A provider's serving loop state.
 pub struct Provider {
     signer: PrivateKeySigner,
@@ -495,18 +587,24 @@ pub struct Provider {
     rpc: String,
     backend: String,
     models: HashMap<u64, String>,
+    // Info: (20261219 - Luphia)
     /// Take open jobs.
     open: Option<OpenPolicy>,
+    // Info: (20261219 - Luphia)
     /// Relay URL and fee per action.
     relay: Option<(String, U256)>,
+    // Info: (20261219 - Luphia)
     /// Top log-probabilities asked of the backend per output token (0: none).
     top_logprobs: u32,
+    // Info: (20261219 - Luphia)
     /// Jobs below this id are finished or not ours.
     cursor: u64,
+    // Info: (20261219 - Luphia)
     /// Jobs that failed permanently (not retried).
     failed: HashSet<u64>,
 }
 
+// Info: (20261219 - Luphia)
 /// Parses `--model <id>=<name>` values.
 pub fn parse_models(v: &[String]) -> Result<HashMap<u64, String>> {
     v.iter()
@@ -528,6 +626,7 @@ impl std::fmt::Debug for Provider {
 }
 
 impl Provider {
+    // Info: (20261219 - Luphia)
     /// A provider serving jobs addressed to `signer` with `backend`, paying its own gas.
     pub fn new(
         signer: PrivateKeySigner,
@@ -551,18 +650,21 @@ impl Provider {
         }
     }
 
+    // Info: (20261219 - Luphia)
     /// Also takes open jobs under `policy`.
     pub fn with_open(mut self, policy: OpenPolicy) -> Self {
         self.open = Some(policy);
         self
     }
 
+    // Info: (20261219 - Luphia)
     /// Sends actions through the relay at `url`, offering `fee` wei each.
     pub fn with_relay(mut self, url: &str, fee: U256) -> Self {
         self.relay = Some((url.to_owned(), fee));
         self
     }
 
+    // Info: (20261219 - Luphia)
     /// Top log-probabilities asked per output token (0: none).
     pub fn with_top_logprobs(mut self, k: u32) -> Self {
         self.top_logprobs = k;
@@ -573,6 +675,7 @@ impl Provider {
         self.relay.as_ref().map(|(_, f)| f.to::<u128>()).unwrap_or(0)
     }
 
+    // Info: (20261219 - Luphia)
     /// One scan: take the jobs addressed to this provider (and open ones it wants), run the
     /// accepted ones whose input it can read, and deliver. Returns the jobs delivered.
     pub fn round(&mut self) -> Result<Vec<u64>> {
@@ -603,7 +706,7 @@ impl Provider {
             }
             match self.serve(id, &j, &model) {
                 Ok(true) => delivered.push(id),
-                Ok(false) => {} // waiting for the requester to share the input
+                Ok(false) => {} // Info: (20261219 - Luphia) waiting for the requester to share the input
                 Err(e) => {
                     eprintln!("job {id}: {e:#}");
                     self.failed.insert(id);
@@ -613,6 +716,7 @@ impl Provider {
         Ok(delivered)
     }
 
+    // Info: (20261219 - Luphia)
     /// Whether to take open job `j`: price and this provider's job limit.
     fn wants(&self, j: &IComputeMarket::Job) -> Result<bool> {
         let p = self.open.unwrap_or_default();
@@ -650,6 +754,7 @@ impl Provider {
         Ok(())
     }
 
+    // Info: (20261219 - Luphia)
     /// Takes (if needed), runs and delivers job `id`. `Ok(false)`: its input is not readable yet
     /// (an open job whose requester has not shared it).
     fn serve(&self, id: u64, j: &IComputeMarket::Job, model: &str) -> Result<bool> {
@@ -661,7 +766,7 @@ impl Provider {
         let input = match fetch_and_open(&self.rpc, &j.input, &self.sk) {
             Ok(i) => i,
             Err(e) => {
-                // Open jobs: the requester adds this provider as a recipient after acceptance.
+                // Info: (20261219 - Luphia) Open jobs: the requester adds this provider as a recipient after acceptance.
                 tracing::debug!(job = id, "input not readable yet: {e:#}");
                 return Ok(false);
             }
@@ -680,7 +785,7 @@ impl Provider {
         let resp = match http_post_json(&url, &req, Duration::from_secs(900)) {
             Ok(r) => r,
             Err(e) if self.top_logprobs > 0 && obj_wants_logprobs(&req) => {
-                // A backend without log-probabilities: answer without them.
+                // Info: (20261219 - Luphia) A backend without log-probabilities: answer without them.
                 tracing::warn!(job = id, "backend refused logprobs ({e:#}); retrying without");
                 let o = req.as_object_mut().expect("object");
                 o.remove("logprobs");
@@ -737,6 +842,7 @@ fn obj_wants_logprobs(req: &Value) -> bool {
     req["logprobs"].as_bool().unwrap_or(false)
 }
 
+// Info: (20261219 - Luphia)
 /// Registers `s` as a provider: directly, or through a relay that is repaid from the first
 /// earnings.
 pub fn register_provider(
@@ -775,9 +881,10 @@ pub fn register_provider(
     Ok(())
 }
 
-// ---------------------------------------------------------------------------------------------
-// Disputes.
+// Info: (20261219 - Luphia) ---------------------------------------------------------------------------------------------
+// Info: (20261219 - Luphia) Disputes.
 
+// Info: (20261219 - Luphia)
 /// A copy of the envelope `env` (CID bytes) that also lets each of `to` read the file, handed to
 /// the node; returns its CID. Only a current recipient (`sk`) can do this.
 pub fn reshare(
@@ -807,6 +914,7 @@ pub fn reshare(
     Ok(cid)
 }
 
+// Info: (20261219 - Luphia)
 /// Shares a disputed job's files with its verifier panel. Returns how many panel members could
 /// be given access (those whose verifier keys the node has heard).
 pub fn share_dispute(url: &str, s: &PrivateKeySigner, id: u64) -> Result<usize> {
@@ -826,8 +934,8 @@ pub fn share_dispute(url: &str, s: &PrivateKeySigner, id: u64) -> Result<usize> 
         serde_json::from_value(rpc(url, "borgchain_verifierKeys", json!([panel]))?)?;
     let missing = known.iter().filter(|k| k.is_none()).count();
     if missing > 0 {
-        // Every member must be able to read the files, or its node abstains (keys are announced
-        // every minute).
+        // Info: (20261219 - Luphia) Every member must be able to read the files, or its node abstains (keys are announced
+        // Info: (20261219 - Luphia) every minute).
         bail!(
             "the node has not heard {missing} of {} panel members' verifier keys yet; try again in a minute",
             panel.len()
@@ -868,46 +976,59 @@ pub fn share_dispute(url: &str, s: &PrivateKeySigner, id: u64) -> Result<usize> 
     Ok(keys.len())
 }
 
+// Info: (20261219 - Luphia)
 /// `borgchain judge`: a `--verifier-cmd` program that re-runs a disputed job.
 #[derive(Debug, clap::Args)]
 pub struct JudgeArgs {
+    // Info: (20261219 - Luphia)
     /// OpenAI-compatible backend (http only) to re-run the job on.
     #[arg(long)]
     pub backend: String,
+    // Info: (20261219 - Luphia)
     /// Model a job id maps to on the backend: `<id>=<name>` (repeatable).
     #[arg(long = "model", value_name = "ID=NAME", required = true)]
     pub models: Vec<String>,
+    // Info: (20261219 - Luphia)
     /// Smallest word overlap (Jaccard, 0–1) between the delivered answer and the re-run.
     #[arg(long, default_value_t = 0.3)]
     pub min_similarity: f64,
+    // Info: (20261219 - Luphia)
     /// Allowed excess of the claimed token counts over the recount (fraction).
     #[arg(long, default_value_t = 0.1)]
     pub token_slack: f64,
+    // Info: (20261219 - Luphia)
     /// Answers with log-probabilities: smallest mean overlap (Jaccard) of the top-k tokens per
     /// position between the delivery and the re-run.
     #[arg(long, default_value_t = 0.5)]
     pub min_topk_overlap: f64,
+    // Info: (20261219 - Luphia)
     /// Answers with log-probabilities: largest mean difference (nats) of the log-probabilities
     /// both runs give the same tokens.
     #[arg(long, default_value_t = 1.0)]
     pub logprob_tolerance: f64,
+    // Info: (20261219 - Luphia)
     /// Answers with log-probabilities: where the two runs first pick different tokens, the
     /// delivered token must be within this many nats of the re-run's best one (a near tie).
     #[arg(long, default_value_t = 2.0)]
     pub tie_gap: f64,
 }
 
+// Info: (20261219 - Luphia)
 /// One output token with its log-probability and the top alternatives (OpenAI `logprobs`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct TokenLogprobs {
+    // Info: (20261219 - Luphia)
     /// The token chosen.
     pub token: String,
+    // Info: (20261219 - Luphia)
     /// Its log-probability.
     pub logprob: f64,
+    // Info: (20261219 - Luphia)
     /// Top alternatives (token, log-probability), best first.
     pub top: Vec<(String, f64)>,
 }
 
+// Info: (20261219 - Luphia)
 /// The per-token log-probabilities of a chat completion (`choices[0].logprobs.content`).
 pub fn token_logprobs(resp: &Value) -> Option<Vec<TokenLogprobs>> {
     let content = resp["choices"][0]["logprobs"]["content"].as_array()?;
@@ -932,17 +1053,22 @@ pub fn token_logprobs(resp: &Value) -> Option<Vec<TokenLogprobs>> {
         .collect()
 }
 
+// Info: (20261219 - Luphia)
 /// Limits for comparing a delivery's log-probabilities with a re-run's.
 #[derive(Debug, Clone, Copy)]
 pub struct LogprobLimits {
+    // Info: (20261219 - Luphia)
     /// Smallest mean top-k overlap.
     pub min_overlap: f64,
+    // Info: (20261219 - Luphia)
     /// Largest mean log-probability difference on shared tokens.
     pub tolerance: f64,
+    // Info: (20261219 - Luphia)
     /// Largest gap below the re-run's best token where the two runs part.
     pub tie_gap: f64,
 }
 
+// Info: (20261219 - Luphia)
 /// Compares the delivered tokens with a greedy re-run of the same model, position by position
 /// until the two runs pick different tokens (after that the contexts differ). A different
 /// model, a smaller quantisation or invented numbers show as top-k sets that do not overlap,
@@ -1014,6 +1140,7 @@ pub fn compare_logprobs(
     Ok(note)
 }
 
+// Info: (20261219 - Luphia)
 /// The first line of a verdict: `fault`, `ok`, or anything else to abstain; then the reasons.
 pub type Verdict = (String, Vec<String>);
 
@@ -1024,6 +1151,7 @@ fn words(t: &str) -> HashSet<String> {
         .collect()
 }
 
+// Info: (20261219 - Luphia)
 /// Word-set overlap of two texts (1 when both are empty).
 pub fn similarity(a: &str, b: &str) -> f64 {
     let (a, b) = (words(a), words(b));
@@ -1031,6 +1159,7 @@ pub fn similarity(a: &str, b: &str) -> f64 {
     if union == 0 { 1.0 } else { a.intersection(&b).count() as f64 / union as f64 }
 }
 
+// Info: (20261219 - Luphia)
 /// Tokens of `text` by the backend's `/tokenize` (llama.cpp), else about 4 characters each.
 fn count_tokens(backend: &str, text: &str) -> u64 {
     http_post_json(
@@ -1043,6 +1172,7 @@ fn count_tokens(backend: &str, text: &str) -> u64 {
     .unwrap_or_else(|| (text.chars().count() as u64).div_ceil(4))
 }
 
+// Info: (20261219 - Luphia)
 /// Judges the disputed job described by the `BORGCHAIN_*` environment (see `CommandJudge`).
 pub fn judge(args: &JudgeArgs, env: &HashMap<String, String>) -> Result<Verdict> {
     let get = |k: &str| env.get(k).cloned().with_context(|| format!("{k} not set"));
@@ -1093,7 +1223,7 @@ pub fn judge(args: &JudgeArgs, env: &HashMap<String, String>) -> Result<Verdict>
     obj.insert("stream".into(), json!(false));
     obj.insert("temperature".into(), json!(0));
     if let Some(d) = &delivered_lp {
-        // The delivered tokens must spell the delivered answer, and number what was charged.
+        // Info: (20261219 - Luphia) The delivered tokens must spell the delivered answer, and number what was charged.
         let spelled: String = d.iter().map(|t| t.token.as_str()).collect();
         if spelled.trim() != answer.trim() {
             return fault(
@@ -1166,9 +1296,10 @@ pub fn judge(args: &JudgeArgs, env: &HashMap<String, String>) -> Result<Verdict>
     Ok(("ok".to_string(), notes))
 }
 
-// ---------------------------------------------------------------------------------------------
-// Commands.
+// Info: (20261219 - Luphia) ---------------------------------------------------------------------------------------------
+// Info: (20261219 - Luphia) Commands.
 
+// Info: (20261219 - Luphia)
 /// Runs a provider command.
 pub fn run_provider(cmd: ProviderCmd) -> Result<()> {
     match cmd {
@@ -1257,7 +1388,7 @@ pub fn run_provider(cmd: ProviderCmd) -> Result<()> {
                 }
             }
             match &relay {
-                // The relay pushes the balance to the provider (no gas needed here).
+                // Info: (20261219 - Luphia) The relay pushes the balance to the provider (no gas needed here).
                 Some(_) => {
                     let b = call(&url, IComputeMarket::balanceOfCall { account: s.address() })?;
                     if b.is_zero() {
@@ -1287,29 +1418,40 @@ fn withdraw(url: &str, s: &PrivateKeySigner) -> Result<()> {
     Ok(())
 }
 
+// Info: (20261219 - Luphia)
 /// Parameters of a new job.
 #[derive(Debug, Clone)]
 pub struct NewJob {
+    // Info: (20261219 - Luphia)
     /// Provider.
     pub provider: Address,
+    // Info: (20261219 - Luphia)
     /// Model id.
     pub model: u64,
+    // Info: (20261219 - Luphia)
     /// Request JSON (`{"messages": ...}`).
     pub request: Value,
+    // Info: (20261219 - Luphia)
     /// Wei per 1,000 input tokens.
     pub price_in: U256,
+    // Info: (20261219 - Luphia)
     /// Wei per 1,000 output tokens.
     pub price_out: U256,
+    // Info: (20261219 - Luphia)
     /// Input token cap.
     pub max_in: u64,
+    // Info: (20261219 - Luphia)
     /// Output token cap.
     pub max_out: u64,
+    // Info: (20261219 - Luphia)
     /// Seconds to deliver.
     pub deadline: u64,
+    // Info: (20261219 - Luphia)
     /// Seconds to dispute.
     pub window: u64,
 }
 
+// Info: (20261219 - Luphia)
 /// Encrypts the request for the provider (only for the requester when the job is open: the
 /// provider that takes it is added later, see [`share_input`]), hands it to the node, registers
 /// the requester's own encryption key if needed, and posts the job. Returns its id.
@@ -1319,7 +1461,7 @@ pub fn post_job(url: &str, s: &PrivateKeySigner, job: &NewJob) -> Result<u64> {
     if job.provider != Address::ZERO {
         recipients.push(encryption_key(url, job.provider)?);
     }
-    // The provider encrypts the result for the requester's registered key.
+    // Info: (20261219 - Luphia) The provider encrypts the result for the requester's registered key.
     let have = call(url, IComputeMarket::encryptionKeyCall { account: s.address() })?;
     if have != B256::from(mine.to_bytes()) {
         let data =
@@ -1349,6 +1491,7 @@ pub fn post_job(url: &str, s: &PrivateKeySigner, job: &NewJob) -> Result<u64> {
     Ok(first_indexed(url, hash, "JobPosted(uint256,address,address,uint64,bytes)")?.to::<u64>())
 }
 
+// Info: (20261219 - Luphia)
 /// Adds the provider that took open job `id` as a recipient of its input (no re-upload) and
 /// publishes the new envelope (`shareInput`).
 pub fn share_input(url: &str, s: &PrivateKeySigner, id: u64) -> Result<()> {
@@ -1369,6 +1512,7 @@ pub fn share_input(url: &str, s: &PrivateKeySigner, id: u64) -> Result<()> {
     Ok(())
 }
 
+// Info: (20261219 - Luphia)
 /// Follows job `id` until it is delivered (sharing its input with the provider that takes it
 /// if it was open) and returns the result, or fails when it ends otherwise.
 pub fn watch_job(url: &str, s: &PrivateKeySigner, id: u64, poll: Duration) -> Result<Value> {
@@ -1378,8 +1522,8 @@ pub fn watch_job(url: &str, s: &PrivateKeySigner, id: u64, poll: Duration) -> Re
         let j = call(url, IComputeMarket::jobCall { id: U256::from(id) })?;
         match j.state {
             state::ACCEPTED if !shared => {
-                // Posted open, the input has one recipient (the requester); addressed jobs and
-                // shared ones have two.
+                // Info: (20261219 - Luphia) Posted open, the input has one recipient (the requester); addressed jobs and
+                // Info: (20261219 - Luphia) shared ones have two.
                 let readable = borgchain_vault::parse_envelope(&fetch_envelope(url, &j.input)?)
                     .map(|e| e.keys.len() >= 2)
                     .unwrap_or(false);
@@ -1407,6 +1551,7 @@ fn fetch_envelope(url: &str, env: &[u8]) -> Result<Vec<u8>> {
     Ok(got.into_iter().next().context("envelope missing")?.to_vec())
 }
 
+// Info: (20261219 - Luphia)
 /// Fetches and decrypts a delivered job's result.
 pub fn job_result(url: &str, s: &PrivateKeySigner, id: u64) -> Result<Value> {
     let j = call(url, IComputeMarket::jobCall { id: U256::from(id) })?;
@@ -1425,52 +1570,69 @@ fn print_result(v: &Value) {
     }
 }
 
+// Info: (20261219 - Luphia)
 /// Model registry commands (ADR 0011 §7).
 #[derive(Debug, clap::Subcommand)]
 pub enum ModelCmd {
+    // Info: (20261219 - Luphia)
     /// Register a model (anyone may; entries are permanent). Prints its id.
     Register {
+        // Info: (20261219 - Luphia)
         /// Account key file (pays the gas).
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// Display name, e.g. "Qwen2.5-7B-Instruct Q4_K_M".
         #[arg(long)]
         name: String,
+        // Info: (20261219 - Luphia)
         /// CID of the weights file (e.g. the GGUF), as stored with `borgchain storage put`.
         #[arg(long)]
         weights: String,
+        // Info: (20261219 - Luphia)
         /// CID of the tokenizer, when it is not inside the weights file.
         #[arg(long)]
         tokenizer: Option<String>,
+        // Info: (20261219 - Luphia)
         /// Runtime and version that should serve it, e.g. "llama.cpp b4500".
         #[arg(long)]
         runtime: String,
+        // Info: (20261219 - Luphia)
         /// Parameter count, e.g. 7.6e9.
         #[arg(long)]
         parameters: f64,
+        // Info: (20261219 - Luphia)
         /// Suggested GPU memory, MiB.
         #[arg(long)]
         vram: u32,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// List registered models and how many providers serve each.
     List {
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
         rpc: String,
     },
+    // Info: (20261219 - Luphia)
     /// Declare that this provider serves a model (or stops, with `--stop`).
     Support {
+        // Info: (20261219 - Luphia)
         /// Account key file (the provider).
         #[arg(long)]
         wallet: PathBuf,
+        // Info: (20261219 - Luphia)
         /// Model id.
         id: u64,
+        // Info: (20261219 - Luphia)
         /// Stop serving it.
         #[arg(long)]
         stop: bool,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC endpoint.
         #[arg(long, default_value = RPC)]
         rpc: String,
@@ -1487,6 +1649,7 @@ fn models_call<C: SolCall>(url: &str, c: C) -> Result<C::Return> {
     Ok(C::abi_decode_returns(&bytes)?)
 }
 
+// Info: (20261219 - Luphia)
 /// Runs a model command.
 pub fn run_model(cmd: ModelCmd) -> Result<()> {
     match cmd {
@@ -1551,6 +1714,7 @@ pub fn run_model(cmd: ModelCmd) -> Result<()> {
     Ok(())
 }
 
+// Info: (20261219 - Luphia)
 /// Runs a job command.
 pub fn run_job(cmd: JobCmd) -> Result<()> {
     match cmd {
@@ -1727,7 +1891,7 @@ mod tests {
 
     #[test]
     fn logprobs_of_the_same_model_agree() {
-        // Another GPU: probabilities move a little, and the runs part at a near tie.
+        // Info: (20261219 - Luphia) Another GPU: probabilities move a little, and the runs part at a near tie.
         let delivered = toks(&[
             ("The", -0.1, &[("The", -0.1), ("A", -2.5), ("This", -3.0)]),
             (" sky", -0.3, &[(" sky", -0.3), (" sea", -1.6), (" sun", -3.2)]),
@@ -1747,22 +1911,22 @@ mod tests {
             ("Paris", -0.05, &[("Paris", -0.05), ("The", -3.5), ("It", -4.0)]),
             (".", -0.2, &[(".", -0.2), (",", -2.0), ("!", -4.0)]),
         ]);
-        // A token the model does not consider.
+        // Info: (20261219 - Luphia) A token the model does not consider.
         let other = toks(&[("Lyon", -0.1, &[("Lyon", -0.1), ("Paris", -2.6), ("Nice", -3.0)])]);
         let why = compare_logprobs(&other, &rerun, LIMITS).unwrap_err();
         assert!(why.contains("outside the model's top"), "{why}");
-        // A token the model ranks far below its best.
+        // Info: (20261219 - Luphia) A token the model ranks far below its best.
         let low = toks(&[("It", -0.1, &[("It", -0.1), ("Paris", -2.5)])]);
         let why = compare_logprobs(&low, &rerun, LIMITS).unwrap_err();
         assert!(why.contains("nats below its best"), "{why}");
-        // Same tokens, made-up probabilities.
+        // Info: (20261219 - Luphia) Same tokens, made-up probabilities.
         let made_up = toks(&[
             ("Paris", -2.9, &[("Paris", -2.9), ("The", -0.5), ("It", -0.7)]),
             (".", -2.5, &[(".", -2.5), (",", -0.1), ("!", -0.2)]),
         ]);
         let why = compare_logprobs(&made_up, &rerun, LIMITS).unwrap_err();
         assert!(why.contains("difference above"), "{why}");
-        // Other candidates entirely (a different model agreeing on the first word).
+        // Info: (20261219 - Luphia) Other candidates entirely (a different model agreeing on the first word).
         let alien = toks(&[
             ("Paris", -0.05, &[("Paris", -0.05), ("Berlin", -3.5), ("Rome", -4.0), ("Oslo", -4.5)]),
             (".", -0.2, &[(".", -0.2), (";", -2.0), ("?", -4.0), (":", -4.4)]),

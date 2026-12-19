@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 原生能力（PLAN §3.2）的介面與內建 provider。M1 提供四種基本能力的最小版本：
 //!
 //! - **sys**：[`Executor`]，本機（[`LocalExecutor`]）或沙箱（[`SandboxExecutor`]）執行指令；寫檔前快照。
@@ -12,19 +13,19 @@ use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-/// 執行世界：同一個 provider 負責 `sys.exec` 與 shell（換身體時一起換）。
+/// Info: (20261219 - Luphia) 執行世界：同一個 provider 負責 `sys.exec` 與 shell（換身體時一起換）。
 pub trait Executor: Send {
     fn name(&self) -> &str;
     fn run(&mut self, spec: &RunSpec, cancel: &CancelToken) -> Result<ExecReport, String>;
-    /// 指令以 `fs.allow` 授權的路徑（唯讀、可讀寫）。只有沙箱用得到；本機執行世界沒有邊界可放寬。
+    /// Info: (20261219 - Luphia) 指令以 `fs.allow` 授權的路徑（唯讀、可讀寫）。只有沙箱用得到；本機執行世界沒有邊界可放寬。
     fn set_fs_grants(&mut self, _ro: Vec<PathBuf>, _rw: Vec<PathBuf>) {}
-    /// 另一個同樣設定的執行器，讓唯讀指令可以同時執行（PLAN §6.1「平行執行」）；不支援時 None（依序執行）。
+    /// Info: (20261219 - Luphia) 另一個同樣設定的執行器，讓唯讀指令可以同時執行（PLAN §6.1「平行執行」）；不支援時 None（依序執行）。
     fn fork(&self) -> Option<Box<dyn Executor>> {
         None
     }
 }
 
-/// 直接在本機（drone 的容器）執行；環境變數照樣清除憑證。
+/// Info: (20261219 - Luphia) 直接在本機（drone 的容器）執行；環境變數照樣清除憑證。
 pub struct LocalExecutor;
 
 impl Executor for LocalExecutor {
@@ -39,7 +40,7 @@ impl Executor for LocalExecutor {
     }
 }
 
-/// 工作目錄內一律唯讀的路徑：git hooks 與 shell 啟動檔（存在才生效）。
+/// Info: (20261219 - Luphia) 工作目錄內一律唯讀的路徑：git hooks 與 shell 啟動檔（存在才生效）。
 pub const PROTECTED_IN_WORKDIR: &[&str] = &[
     ".git/hooks",
     ".git/config",
@@ -49,14 +50,14 @@ pub const PROTECTED_IN_WORKDIR: &[&str] = &[
     ".envrc",
 ];
 
-/// 在沙箱內執行（工具與程式類動作）。沙箱不可用時一律拒絕（故障閉鎖）。
+/// Info: (20261219 - Luphia) 在沙箱內執行（工具與程式類動作）。沙箱不可用時一律拒絕（故障閉鎖）。
 pub struct SandboxExecutor {
     pub sandbox: Sandbox,
     pub base: SandboxConfig,
     pub policy: Option<ProxyPolicy>,
-    /// 額外給子程序的環境變數（例如憑證的假值）。
+    /// Info: (20261219 - Luphia) 額外給子程序的環境變數（例如憑證的假值）。
     pub env: Vec<(String, String)>,
-    /// 指令 `fs.allow` 授權的路徑（Kernel 每次讀到新的指令時更新）。
+    /// Info: (20261219 - Luphia) 指令 `fs.allow` 授權的路徑（Kernel 每次讀到新的指令時更新）。
     pub grants_ro: Vec<PathBuf>,
     pub grants_rw: Vec<PathBuf>,
 }
@@ -66,7 +67,7 @@ impl Executor for SandboxExecutor {
         "sandbox"
     }
     fn fork(&self) -> Option<Box<dyn Executor>> {
-        // 每次執行的代理 socket 用唯一的暫存名稱，可以同時執行
+        // Info: (20261219 - Luphia) 每次執行的代理 socket 用唯一的暫存名稱，可以同時執行
         Some(Box::new(SandboxExecutor {
             sandbox: self.sandbox.clone(),
             base: self.base.clone(),
@@ -85,11 +86,11 @@ impl Executor for SandboxExecutor {
         cfg.workdir = spec.cwd.clone();
         cfg.ro_paths.extend(self.grants_ro.iter().cloned());
         cfg.rw_paths.extend(self.grants_rw.iter().cloned());
-        // 受保護路徑（PLAN §10.6）：即使在可寫的工作目錄內也只能讀
+        // Info: (20261219 - Luphia) 受保護路徑（PLAN §10.6）：即使在可寫的工作目錄內也只能讀
         for rel in PROTECTED_IN_WORKDIR {
             cfg.protected.push(spec.cwd.join(rel));
         }
-        // 工具的執行只開放它宣告的網域，不帶主人的憑證（PLAN §4.1）
+        // Info: (20261219 - Luphia) 工具的執行只開放它宣告的網域，不帶主人的憑證（PLAN §4.1）
         let policy = match &spec.egress {
             Some(d) if d.is_empty() => None,
             Some(d) => Some(ProxyPolicy {
@@ -108,7 +109,7 @@ impl Executor for SandboxExecutor {
     }
 }
 
-/// `sense.self`：身體狀態。
+/// Info: (20261219 - Luphia) `sense.self`：身體狀態。
 #[derive(Clone, Debug, Default, Serialize, PartialEq)]
 pub struct BodyState {
     pub mem_total_mb: u64,
@@ -148,7 +149,7 @@ pub fn sense_self(disk: &Path) -> BodyState {
 fn disk_free_mb(p: &Path) -> Option<u64> {
     use std::os::unix::ffi::OsStrExt;
     let c = std::ffi::CString::new(p.as_os_str().as_bytes()).ok()?;
-    // SAFETY: statvfs 寫入本地的輸出結構。
+    // Info: (20261219 - Luphia) SAFETY: statvfs 寫入本地的輸出結構。
     let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
     if unsafe { libc::statvfs(c.as_ptr(), &mut st) } != 0 {
         return None;
@@ -156,7 +157,7 @@ fn disk_free_mb(p: &Path) -> Option<u64> {
     Some((st.f_bavail as u64).saturating_mul(st.f_frsize as u64) / (1024 * 1024))
 }
 
-/// `mem.recall` 的最小版本：在目錄下的 `.md` 檔中找含有查詢字詞的行，依符合的字詞數排序。
+/// Info: (20261219 - Luphia) `mem.recall` 的最小版本：在目錄下的 `.md` 檔中找含有查詢字詞的行，依符合的字詞數排序。
 pub fn recall(dirs: &[PathBuf], query: &str, limit: usize) -> Vec<(PathBuf, String)> {
     let terms: Vec<String> = query
         .split_whitespace()
@@ -207,7 +208,7 @@ mod tests {
         assert!(b.cpus >= 1);
         assert!(b.disk_free_mb.is_some());
         if cfg!(target_os = "linux") {
-            assert!(b.mem_total_mb > 0); // 其他平台沒有 /proc，記憶體欄位為 0（M1）
+            assert!(b.mem_total_mb > 0); // Info: (20261219 - Luphia) 其他平台沒有 /proc，記憶體欄位為 0（M1）
         }
     }
 

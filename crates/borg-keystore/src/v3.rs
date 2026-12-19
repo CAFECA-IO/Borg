@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Web3 Secret Storage v3 keystores (scrypt, AES-128-CTR, Keccak-256 MAC): the format geth and
 //! MetaMask use, and the one Borg uses for secp256k1 keys and other 32-byte secrets.
 
@@ -5,7 +6,7 @@ use serde_json::{json, Value};
 use sha3::{Digest, Keccak256};
 use zeroize::Zeroizing;
 
-/// scrypt cost of new files: n = 2^18, r = 8, p = 1 (about 256 MiB and a second to open).
+/// Info: (20261219 - Luphia) scrypt cost of new files: n = 2^18, r = 8, p = 1 (about 256 MiB and a second to open).
 pub const LOG_N: u8 = 18;
 
 type Aes128Ctr = ctr::Ctr128BE<aes::Aes128>;
@@ -44,6 +45,7 @@ fn random<const N: usize>() -> Result<[u8; N], String> {
     Ok(b)
 }
 
+/// Info: (20261219 - Luphia)
 /// Encrypts `secret`. `address` is informational (empty for secrets that are not account keys);
 /// `extra` fields are added at the top level (e.g. a beacon share's index).
 pub fn encrypt(
@@ -77,7 +79,7 @@ pub fn encrypt(
     Ok(v)
 }
 
-/// Decrypts a v3 keystore (scrypt).
+/// Info: (20261219 - Luphia) Decrypts a v3 keystore (scrypt).
 pub fn decrypt(v: &Value, password: &str) -> Result<Zeroizing<Vec<u8>>, String> {
     if v.get("version").and_then(Value::as_u64) != Some(3) {
         return Err("not a v3 keystore".into());
@@ -145,7 +147,7 @@ mod tests {
         assert!(!v.to_string().contains(&hex::encode([7u8; 32])));
     }
 
-    /// A keystore written by `eth-keyfile` (the Python implementation geth's format follows).
+    /// Info: (20261219 - Luphia) A keystore written by `eth-keyfile` (the Python implementation geth's format follows).
     #[test]
     fn decrypts_a_keystore_from_another_implementation() {
         let v: Value = serde_json::from_str(r#"{"address": "008AeEda4D805471dF9b2A5B0f38A0C3bCBA786b", "crypto": {"cipher": "aes-128-ctr", "cipherparams": {"iv": "a0c744072dde379740d263a4e073b041"}, "ciphertext": "f32355401baa70e38796f6143d1d0bf7cb4167accceaa8223ce6a2334595e098", "kdf": "scrypt", "kdfparams": {"dklen": 32, "n": 1024, "r": 8, "p": 1, "salt": "2655c79880d164676b153b374f2b6c2f"}, "mac": "f0fefdfebdb082f148997689773a92cc00e3283708fde112f3c647c660629292"}, "id": "5f24cdb9-4331-4e11-a45e-cc405b40ea79", "version": 3}"#).unwrap();

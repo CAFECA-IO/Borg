@@ -1,7 +1,7 @@
 #!/bin/sh
-# Python 版（SinoBee）技能轉成工具，並統計「轉換後可直接執行」的比例（PLAN §13 M3）。
-# 用法：import-sinobee.sh <SinoBee 的 bundled_skills 目錄> <工作目錄>
-# 需要 PATH 上有 `tool`。通過自我測試的存進 <工作目錄>/genome/tool/，報表寫到 <工作目錄>/report.txt。
+# Info: (20261219 - Luphia) Python 版（SinoBee）技能轉成工具，並統計「轉換後可直接執行」的比例（PLAN §13 M3）。
+# Info: (20261219 - Luphia) 用法：import-sinobee.sh <SinoBee 的 bundled_skills 目錄> <工作目錄>
+# Info: (20261219 - Luphia) 需要 PATH 上有 `tool`。通過自我測試的存進 <工作目錄>/genome/tool/，報表寫到 <工作目錄>/report.txt。
 set -u
 S=${1:?bundled_skills dir}
 W=${2:?work dir}

@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! M5 acceptance (ADR 0009): on a dev PoS chain (7 genesis validators on 3 nodes, 6-block epochs,
 //! a 1-epoch recent window) with steady transfers:
 //!
@@ -47,7 +48,7 @@ fn genesis() -> Genesis {
     g.config.epoch_slots = EPOCH;
     g.config.committee_size = 16;
     g.config.history_recent_epochs = Some(1);
-    // Validator owners pay for their `setPeer` transactions.
+    // Info: (20261219 - Luphia) Validator owners pay for their `setPeer` transactions.
     for i in 0..7 {
         g.alloc.insert(
             owner(i).address(),
@@ -146,7 +147,7 @@ fn submit(nodes: &[Node], tx: &TxEnvelope) {
     }
 }
 
-/// A node syncing with finality proofs (no validator keys), with the storage service.
+/// Info: (20261219 - Luphia) A node syncing with finality proofs (no validator keys), with the storage service.
 async fn follower(
     g: &Genesis,
     boot: Vec<Multiaddr>,
@@ -244,7 +245,7 @@ async fn history_is_indexed_audited_pruned_and_snapshots_bootstrap_new_nodes() {
     let head = |n: &Node| n.chain.head().unwrap().number;
     wait_until("block 1", 60, || nodes.iter().all(|n| head(n) >= 1)).await;
 
-    // Owners publish the peer each validator serves history from.
+    // Info: (20261219 - Luphia) Owners publish the peer each validator serves history from.
     for (n, ids) in key_sets.iter().enumerate() {
         for i in ids {
             let data = ISwarmStorage::setPeerCall {
@@ -255,7 +256,7 @@ async fn history_is_indexed_audited_pruned_and_snapshots_bootstrap_new_nodes() {
             submit(&nodes, &call_tx(&owner(*i), 0, SWARM, U256::ZERO, data));
         }
     }
-    // Steady transfers so blocks have bodies.
+    // Info: (20261219 - Luphia) Steady transfers so blocks have bodies.
     let feeder_nodes: Vec<(Arc<Chain>, Arc<TxPool>)> =
         nodes.iter().map(|n| (n.chain.clone(), n.pool.clone().unwrap())).collect();
     let feeder = tokio::spawn(async move {
@@ -276,10 +277,10 @@ async fn history_is_indexed_audited_pruned_and_snapshots_bootstrap_new_nodes() {
     })
     .await;
 
-    // A node without validators follows from genesis (it will prune).
+    // Info: (20261219 - Luphia) A node without validators follows from genesis (it will prune).
     let pruner = follower(&g, boot.clone(), None).await;
 
-    // Epoch indexes, audits and storage rewards.
+    // Info: (20261219 - Luphia) Epoch indexes, audits and storage rewards.
     let mut last = std::time::Instant::now();
     wait_until("epoch 4 indexed", 120, || {
         if last.elapsed() > Duration::from_secs(10) {
@@ -308,14 +309,14 @@ async fn history_is_indexed_audited_pruned_and_snapshots_bootstrap_new_nodes() {
     eprintln!("audits of epoch {e}: providers {:?} states {:?}", a.providers, a.states);
     assert!(a.states.iter().all(|s| *s != 2), "no honest provider failed");
     let provider = view(&c0, SWARM, ISwarmStorage::passedCall { epoch: e })[0];
-    // Settled at the end of epoch e: the provider's rewards include a storage share.
+    // Info: (20261219 - Luphia) Settled at the end of epoch e: the provider's rewards include a storage share.
     wait_until("storage settlement", 60, || head(&nodes[0]) > c0.rules().epoch_end(e) + 1).await;
     let rewards = view(&c0, REWARDS, IRewardDistributor::rewardsCall { id: provider });
     assert!(rewards > U256::ZERO);
     eprintln!("provider {provider} passed in epoch {e}; rewards {rewards}");
 
-    // Pruning: the node without validators drops epoch 0's bodies; validators (all assigned
-    // with 7 < 16 replicas) keep them.
+    // Info: (20261219 - Luphia) Pruning: the node without validators drops epoch 0's bodies; validators (all assigned
+    // Info: (20261219 - Luphia) with 7 < 16 replicas) keep them.
     wait_until("pruner prunes epoch 0", 120, || {
         let r = pruner.chain.store().reader().unwrap();
         head(&pruner) > 3 * EPOCH && !r.has_body(1).unwrap()
@@ -324,8 +325,8 @@ async fn history_is_indexed_audited_pruned_and_snapshots_bootstrap_new_nodes() {
     assert!(nodes.iter().all(|n| n.chain.store().reader().unwrap().has_body(1).unwrap()));
     assert!(nodes.iter().all(|n| n.chain.missing_epoch_data(0).unwrap().is_empty()));
 
-    // Snapshots: a fresh node starts from the latest announced one, trusting only its hash.
-    // Take the newest announced snapshot as soon as it appears (nodes keep the last two).
+    // Info: (20261219 - Luphia) Snapshots: a fresh node starts from the latest announced one, trusting only its hash.
+    // Info: (20261219 - Luphia) Take the newest announced snapshot as soon as it appears (nodes keep the last two).
     let newest = |n: &Node| {
         n.storage.seen_snapshots().iter().map(|(_, s)| s.clone()).max_by_key(|s| s.number)
     };
@@ -341,19 +342,19 @@ async fn history_is_indexed_audited_pruned_and_snapshots_bootstrap_new_nodes() {
     wait_until("fresh node catches up", 90, || head(&fresh) >= target).await;
     let hash_at = |n: &Node, h: u64| n.chain.store().reader().unwrap().block_hash(h).unwrap();
     assert_eq!(hash_at(&fresh, target), hash_at(&nodes[0], target));
-    // Before the checkpoint it holds headers (the BLOCKHASH window) but no bodies or state.
+    // Info: (20261219 - Luphia) Before the checkpoint it holds headers (the BLOCKHASH window) but no bodies or state.
     assert_eq!(hash_at(&fresh, 1), hash_at(&nodes[0], 1));
     assert!(!fresh.chain.store().reader().unwrap().has_body(1).unwrap());
     assert!(!fresh.chain.store().reader().unwrap().history_covers(snap.number - 1).unwrap());
     eprintln!("fresh node started at block {} and caught up to {target}", snap.number);
 
-    // Gateway: epoch 0 as a CAR from a validator.
+    // Info: (20261219 - Luphia) Gateway: epoch 0 as a CAR from a validator.
     let gw = borgchain::gateway::start("127.0.0.1:0".parse().unwrap(), nodes[1].chain.clone())
         .await
         .unwrap();
     let (status, body) = http_get(gw, "/history/epoch/0.car").await;
     assert_eq!(status, 200, "{}", String::from_utf8_lossy(&body));
-    let (roots, blocks) = car::read(&body).unwrap(); // verifies every block
+    let (roots, blocks) = car::read(&body).unwrap(); // Info: (20261219 - Luphia) verifies every block
     assert_eq!(roots, vec![idx0]);
     let get = |c: &Cid| blocks.iter().find(|(k, _)| k == c).map(|(_, v)| v.clone());
     let idx = EpochIndex::decode(&get(&idx0).unwrap()).unwrap();
@@ -371,7 +372,7 @@ async fn history_is_indexed_audited_pruned_and_snapshots_bootstrap_new_nodes() {
     eprintln!("epoch 0 CAR: {} blocks, {} bytes, {chunks} body chunks", blocks.len(), body.len());
     let (status, raw) = http_get(gw, &format!("/ipfs/{idx0}?format=raw")).await;
     assert_eq!((status, raw), (200, get(&idx0).unwrap()));
-    // The pruned node's gateway no longer has epoch 0.
+    // Info: (20261219 - Luphia) The pruned node's gateway no longer has epoch 0.
     let gw2 = borgchain::gateway::start("127.0.0.1:0".parse().unwrap(), pruner.chain.clone())
         .await
         .unwrap();

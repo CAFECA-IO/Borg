@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! [`RpcChain`]: the body's [`Chain`] on a real Borg chain node over Ethereum JSON-RPC
 //! (`docs/design/CHAIN-C0.md` §7).
 //!
@@ -16,24 +17,24 @@ use k256::ecdsa::SigningKey;
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 
-/// Address of the protocol precompile.
+/// Info: (20261219 - Luphia) Address of the protocol precompile.
 pub const PROTOCOL: Addr = [
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xb0, 0x46,
 ];
 
-/// Wei per micro-nanite (nanite has 18 decimals; the body counts in micro-nanite).
+/// Info: (20261219 - Luphia) Wei per micro-nanite (nanite has 18 decimals; the body counts in micro-nanite).
 pub const WEI_PER_MICRO: u128 = 1_000_000_000_000;
 
-/// Marker of the idempotency-key suffix.
+/// Info: (20261219 - Luphia) Marker of the idempotency-key suffix.
 pub const IDEM_MAGIC: &[u8; 8] = b"BORGIDEM";
 
-/// Well-known development issuer key (Hardhat #1). Insecure: development chains only.
+/// Info: (20261219 - Luphia) Well-known development issuer key (Hardhat #1). Insecure: development chains only.
 pub const DEV_ISSUER_KEY: &str = "59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d";
-/// Well-known development platform key (Hardhat #0). Insecure: development chains only.
+/// Info: (20261219 - Luphia) Well-known development platform key (Hardhat #0). Insecure: development chains only.
 pub const DEV_PLATFORM_KEY: &str =
     "ac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
 
-/// A protocol account as `accountOf` returns it.
+/// Info: (20261219 - Luphia) A protocol account as `accountOf` returns it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProtocolAccount {
     pub kind: u8,
@@ -48,7 +49,7 @@ pub struct ProtocolAccount {
     pub anchor_events: u64,
 }
 
-/// A Locutus from the registry.
+/// Info: (20261219 - Luphia) A Locutus from the registry.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LocutusEntry {
     pub operator: Addr,
@@ -67,7 +68,7 @@ pub struct ModelEntry {
     pub cache_ttl: u64,
 }
 
-/// The digest an owner-credential issuer signs (matches `borg_protocol::credential_digest`).
+/// Info: (20261219 - Luphia) The digest an owner-credential issuer signs (matches `borg_protocol::credential_digest`).
 pub fn credential_digest(
     chain_id: u64,
     drone: &Addr,
@@ -82,7 +83,7 @@ pub fn credential_digest(
     eth::keccak(&b)
 }
 
-/// Signs an owner credential (65 bytes, v = 27/28).
+/// Info: (20261219 - Luphia) Signs an owner credential (65 bytes, v = 27/28).
 pub fn sign_credential(
     issuer: &SigningKey,
     chain_id: u64,
@@ -99,7 +100,7 @@ pub fn sign_credential(
     Ok(out)
 }
 
-/// Version 2 of the credential digest (with an expiry block; pairing step 2).
+/// Info: (20261219 - Luphia) Version 2 of the credential digest (with an expiry block; pairing step 2).
 pub fn credential_digest_v2(
     chain_id: u64,
     drone: &Addr,
@@ -116,6 +117,7 @@ pub fn credential_digest_v2(
     eth::keccak(&b)
 }
 
+/// Info: (20261219 - Luphia)
 /// A version-2 credential as `register` and `claimOwner` take it: 65 bytes of signature, then the
 /// expiry block (8 bytes, big-endian).
 pub fn sign_credential_v2(
@@ -136,11 +138,12 @@ pub fn sign_credential_v2(
     Ok(out)
 }
 
-/// The expiry block of a version-2 credential (73 bytes); `None` for version 1.
+/// Info: (20261219 - Luphia) The expiry block of a version-2 credential (73 bytes); `None` for version 1.
 pub fn credential_expiry(sig: &[u8]) -> Option<u64> {
     (sig.len() == 73).then(|| u64::from_be_bytes(sig[65..].try_into().expect("8 bytes")))
 }
 
+/// Info: (20261219 - Luphia)
 /// The issuer that signed an owner credential: version 1 (65 bytes, v = 27/28 or 0/1) or version 2
 /// (73 bytes, the signature and the expiry block).
 pub fn credential_signer(
@@ -172,7 +175,7 @@ pub fn credential_signer(
         .expect("20 bytes"))
 }
 
-/// 推論通道憑證的摘要（與協定 `locutus::voucher_digest` 相同）：`累計` 以 wei 計。
+/// Info: (20261219 - Luphia) 推論通道憑證的摘要（與協定 `locutus::voucher_digest` 相同）：`累計` 以 wei 計。
 pub fn voucher_digest(chain_id: u64, channel: u64, cumulative_wei: u128) -> [u8; 32] {
     let mut b = b"BORG-VOUCHER\0".to_vec();
     b.extend_from_slice(&chain_id.to_be_bytes());
@@ -181,7 +184,7 @@ pub fn voucher_digest(chain_id: u64, channel: u64, cumulative_wei: u128) -> [u8;
     eth::keccak(&b)
 }
 
-/// 分項憑證的摘要（`redeemSplit`）：另含 Collective 模型的累計。
+/// Info: (20261219 - Luphia) 分項憑證的摘要（`redeemSplit`）：另含 Collective 模型的累計。
 pub fn split_voucher_digest(
     chain_id: u64,
     channel: u64,
@@ -196,7 +199,7 @@ pub fn split_voucher_digest(
     eth::keccak(&b)
 }
 
-/// 簽一個摘要（r‖s‖v，v = 27 + recovery id）。
+/// Info: (20261219 - Luphia) 簽一個摘要（r‖s‖v，v = 27 + recovery id）。
 pub fn sign_digest(key: &SigningKey, d: &[u8; 32]) -> Result<Vec<u8>, String> {
     let (sig, rec) = key.sign_prehash_recoverable(d).map_err(|e| e.to_string())?;
     let mut out = sig.to_bytes().to_vec();
@@ -204,7 +207,7 @@ pub fn sign_digest(key: &SigningKey, d: &[u8; 32]) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
-/// 推論通道的狀態（`channelOf`）。
+/// Info: (20261219 - Luphia) 推論通道的狀態（`channelOf`）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChannelInfo {
     pub payer: Addr,
@@ -212,17 +215,17 @@ pub struct ChannelInfo {
     pub locked_wei: u128,
     pub redeemed_wei: u128,
     pub credit_wei: u128,
-    /// 1 開啟、2 關閉中、3 已關閉。
+    /// Info: (20261219 - Luphia) 1 開啟、2 關閉中、3 已關閉。
     pub status: u8,
 }
 
-/// 雇用的狀態（協定 `hire.rs`）。
+/// Info: (20261219 - Luphia) 雇用的狀態（協定 `hire.rs`）。
 pub const HIRE_OFFERED: u8 = 1;
 pub const HIRE_ACTIVE: u8 = 2;
 pub const HIRE_ENDED: u8 = 3;
 pub const HIRE_WITHDRAWN: u8 = 4;
 
-/// 按天雇用（`hireOf`；CHAIN.md §4.12）。
+/// Info: (20261219 - Luphia) 按天雇用（`hireOf`；CHAIN.md §4.12）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HireInfo {
     pub id: u64,
@@ -236,7 +239,7 @@ pub struct HireInfo {
     pub end_at: u64,
 }
 
-/// 委託的狀態（協定 `commission.rs`）。
+/// Info: (20261219 - Luphia) 委託的狀態（協定 `commission.rs`）。
 pub const CM_OPEN: u8 = 1;
 pub const CM_ASSIGNED: u8 = 2;
 pub const CM_DELIVERED: u8 = 3;
@@ -246,7 +249,7 @@ pub const CM_DISPUTED: u8 = 6;
 pub const CM_CANCELLED: u8 = 7;
 pub const CM_RESOLVED: u8 = 8;
 
-/// 委託（`commissionOf`；CHAIN.md §4.1）。
+/// Info: (20261219 - Luphia) 委託（`commissionOf`；CHAIN.md §4.1）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CommissionInfo {
     pub id: u64,
@@ -256,49 +259,49 @@ pub struct CommissionInfo {
     pub reward_wei: u128,
     pub deposit_wei: u128,
     pub status: u8,
-    /// 說明的內容雜湊（Vinculum 物件）。
+    /// Info: (20261219 - Luphia) 說明的內容雜湊（Vinculum 物件）。
     pub spec: [u8; 32],
-    /// 交付的信封（Vinculum 物件）。
+    /// Info: (20261219 - Luphia) 交付的信封（Vinculum 物件）。
     pub result: [u8; 32],
     pub case_id: u64,
     pub award_pct: u8,
 }
 
-/// 單元的認領紀錄：(貢獻者, 資料集倉庫, commit)。
+/// Info: (20261219 - Luphia) 單元的認領紀錄：(貢獻者, 資料集倉庫, commit)。
 pub type UnitClaim = (Addr, [u8; 32], [u8; 32]);
 
-/// 陪審案件的種類（協定 `jury.rs` 的 `KIND_*`）。
+/// Info: (20261219 - Luphia) 陪審案件的種類（協定 `jury.rs` 的 `KIND_*`）。
 pub const CASE_AUDIT: u8 = 1;
 pub const CASE_COMMISSION: u8 = 2;
 pub const CASE_BAD_FAITH: u8 = 3;
 pub const CASE_REPORT: u8 = 4;
 pub const CASE_LOCUTUS: u8 = 5;
-/// 抽樣審核的選項。
+/// Info: (20261219 - Luphia) 抽樣審核的選項。
 pub const AUDIT_ACCEPT: u8 = 1;
 pub const AUDIT_REJECT: u8 = 2;
 pub const AUDIT_FLAG: u8 = 3;
 
-/// 陪審案件（`caseOf`；CHAIN.md §4.10）。
+/// Info: (20261219 - Luphia) 陪審案件（`caseOf`；CHAIN.md §4.10）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CaseInfo {
     pub id: u64,
     pub kind: u8,
-    /// 1：k=3、2：k=7、3：平台終審。
+    /// Info: (20261219 - Luphia) 1：k=3、2：k=7、3：平台終審。
     pub level: u8,
-    /// 1 開放、2 已決定、3 結案。
+    /// Info: (20261219 - Luphia) 1 開放、2 已決定、3 結案。
     pub status: u8,
-    /// 審核的單元、檢舉的對象…（依種類）。
+    /// Info: (20261219 - Luphia) 審核的單元、檢舉的對象…（依種類）。
     pub subject: [u8; 32],
     pub jurors: Vec<Addr>,
     pub votes: Vec<u8>,
-    /// 區塊高度。
+    /// Info: (20261219 - Luphia) 區塊高度。
     pub deadline: u64,
     pub outcome: u8,
     pub final_outcome: u8,
 }
 
 impl CaseInfo {
-    /// `who` 在這個案件的席次與是否已投票。
+    /// Info: (20261219 - Luphia) `who` 在這個案件的席次與是否已投票。
     pub fn seat(&self, who: &Addr) -> Option<(usize, bool)> {
         self.jurors
             .iter()
@@ -312,14 +315,14 @@ pub fn key_from_hex(h: &str) -> Result<SigningKey, String> {
     SigningKey::from_slice(&b).map_err(|e| e.to_string())
 }
 
-/// JSON-RPC client of a Borg chain node, signing as one account.
+/// Info: (20261219 - Luphia) JSON-RPC client of a Borg chain node, signing as one account.
 pub struct RpcChain {
     url: String,
     key: SigningKey,
     address: Addr,
     chain_id: u64,
     agent: ureq::Agent,
-    /// How long to wait for a receipt.
+    /// Info: (20261219 - Luphia) How long to wait for a receipt.
     pub receipt_timeout: Duration,
 }
 
@@ -349,7 +352,7 @@ fn h32(s: &str) -> Option<[u8; 32]> {
 }
 
 impl RpcChain {
-    /// Connects to `url` and signs as `key`.
+    /// Info: (20261219 - Luphia) Connects to `url` and signs as `key`.
     pub fn connect(url: &str, key: SigningKey) -> Result<RpcChain, ChainError> {
         let agent: ureq::Agent = ureq::Agent::config_builder()
             .timeout_global(Some(Duration::from_secs(30)))
@@ -369,6 +372,7 @@ impl RpcChain {
         Ok(c)
     }
 
+    /// Info: (20261219 - Luphia)
     /// Whether `a` may sign owner credentials: the protocol's issuer (`roles()`) or one added with
     /// `setIssuer` (`isIssuer`).
     pub fn is_issuer(&self, a: &Addr) -> Result<bool, ChainError> {
@@ -394,7 +398,7 @@ impl RpcChain {
         self.chain_id
     }
 
-    /// One JSON-RPC call. A node error becomes `ChainError::State(message)`.
+    /// Info: (20261219 - Luphia) One JSON-RPC call. A node error becomes `ChainError::State(message)`.
     pub fn rpc(&self, method: &str, params: Value) -> Result<Value, ChainError> {
         let body = json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params});
         let mut resp = self
@@ -419,7 +423,7 @@ impl RpcChain {
         Ok(v["result"].clone())
     }
 
-    /// `eth_call` to the protocol precompile from this account.
+    /// Info: (20261219 - Luphia) `eth_call` to the protocol precompile from this account.
     pub fn view(&self, data: Vec<u8>) -> Result<Vec<u8>, ChainError> {
         let r = self.rpc(
             "eth_call",
@@ -428,7 +432,7 @@ impl RpcChain {
         hex_bytes(&r)
     }
 
-    /// `eth_call` to any contract from this account (read-only).
+    /// Info: (20261219 - Luphia) `eth_call` to any contract from this account (read-only).
     pub fn call_contract(&self, to: &Addr, data: Vec<u8>) -> Result<Vec<u8>, ChainError> {
         let r = self.rpc(
             "eth_call",
@@ -464,7 +468,7 @@ impl RpcChain {
         Ret(&out).u128(0).map_err(err)
     }
 
-    /// Every registered Locutus with its models.
+    /// Info: (20261219 - Luphia) Every registered Locutus with its models.
     pub fn locutus_registry(&self) -> Result<Vec<LocutusEntry>, ChainError> {
         let n = Ret(&self.view(eth::call("locutusCount()", &[]))?)
             .u64(0)
@@ -543,7 +547,7 @@ impl RpcChain {
         let block = hex_u128(&r["blockNumber"])? as u64;
         let mut detail = format!("0x{}", hex::encode(hash));
         if !ok && !duplicate {
-            // Replay as a call to learn the revert reason.
+            // Info: (20261219 - Luphia) Replay as a call to learn the revert reason.
             let why = self
                 .rpc(
                     "eth_call",
@@ -563,7 +567,7 @@ impl RpcChain {
         })
     }
 
-    /// Sends a transaction with an idempotency key and waits for its receipt.
+    /// Info: (20261219 - Luphia) Sends a transaction with an idempotency key and waits for its receipt.
     pub fn send(
         &self,
         to: Addr,
@@ -586,7 +590,7 @@ impl RpcChain {
         let call = json!({"from": self.address_hex(), "to": eth::addr_hex(&to), "value": format!("{value_wei:#x}"), "data": format!("0x{}", hex::encode(&full))});
         let gas = match self.rpc("eth_estimateGas", json!([call])) {
             Ok(g) => (hex_u128(&g)? as u64).saturating_mul(12) / 10 + 10_000,
-            Err(_) => 1_000_000, // let the chain record the failure and its reason
+            Err(_) => 1_000_000, // Info: (20261219 - Luphia) let the chain record the failure and its reason
         };
         let mut tx = Tx1559 {
             chain_id: self.chain_id,
@@ -636,7 +640,7 @@ impl RpcChain {
         self.to_receipt(&hash, &r, &data, &to, false)
     }
 
-    /// Registers this account as a drone with an owner credential (zero-fee system transaction).
+    /// Info: (20261219 - Luphia) Registers this account as a drone with an owner credential (zero-fee system transaction).
     pub fn register(
         &self,
         owner: Option<&Addr>,
@@ -654,12 +658,12 @@ impl RpcChain {
                 Abi::Bytes(node_id.to_vec()),
             ],
         );
-        // 憑證也是鍵的一部分：登記失敗（例如憑證簽錯）後換一張憑證要能重送，不能被當成同一筆
+        // Info: (20261219 - Luphia) 憑證也是鍵的一部分：登記失敗（例如憑證簽錯）後換一張憑證要能重送，不能被當成同一筆
         let idem = borg_types::sha256_parts(&[b"register", &self.address, credential]);
         self.send(PROTOCOL, 0, data, idem, true)
     }
 
-    /// Registers this account as a Locutus and declares one model.
+    /// Info: (20261219 - Luphia) Registers this account as a Locutus and declares one model.
     pub fn register_locutus(
         &self,
         endpoint: &str,
@@ -693,7 +697,7 @@ impl RpcChain {
                     Abi::uint(model.cache_ttl as u128),
                 ],
             ),
-            // 價格也是鍵的一部分：改價要送新的交易（只用模型名稱的話，改價會被當成重送而沒有送出）
+            // Info: (20261219 - Luphia) 價格也是鍵的一部分：改價要送新的交易（只用模型名稱的話，改價會被當成重送而沒有送出）
             borg_types::sha256_parts(&[
                 b"model",
                 &self.address,
@@ -731,7 +735,7 @@ fn dkind(k: DirectiveKind) -> u128 {
 }
 
 impl RpcChain {
-    /// 生命狀態（`accountOf`、`epoch`、`scoreOf`、`creditOf`、`pauseOf`、`goodStanding`、參數）。
+    /// Info: (20261219 - Luphia) 生命狀態（`accountOf`、`epoch`、`scoreOf`、`creditOf`、`pauseOf`、`goodStanding`、參數）。
     pub fn life_of(&self, a: &Addr) -> Result<crate::Life, ChainError> {
         let p = self.protocol_account(a)?;
         let e = self.view(eth::call("epoch()", &[]))?;
@@ -754,7 +758,7 @@ impl RpcChain {
             .bool(0)
             .map_err(err)?;
         let micro = |w: u128| (w / WEI_PER_MICRO).min(MicroNanite::MAX as u128) as MicroNanite;
-        // 主人（與平台）累計的撥款與提領（CHAIN.md §4.8，v0.40）；還沒升級的節點沒有這個檢視，當作 0
+        // Info: (20261219 - Luphia) 主人（與平台）累計的撥款與提領（CHAIN.md §4.8，v0.40）；還沒升級的節點沒有這個檢視，當作 0
         let funding = self
             .view(eth::call("fundingOf(address)", &[Abi::addr(a)]))
             .ok()
@@ -775,7 +779,7 @@ impl RpcChain {
             regen_fee: micro(self.param("regen.fee")?),
             maturation: self.param("regen.maturation")? as u64,
             score_half: score,
-            // 門檻以分計（每天 3 分），得分以半分計
+            // Info: (20261219 - Luphia) 門檻以分計（每天 3 分），得分以半分計
             score_needed_half: (self.param("reward.min_score")? as u64) * 2,
             missed,
             credit_available: micro(credit),
@@ -787,7 +791,7 @@ impl RpcChain {
 }
 
 impl RpcChain {
-    /// 付款人對 Locutus 的通道編號（沒有是 0）。
+    /// Info: (20261219 - Luphia) 付款人對 Locutus 的通道編號（沒有是 0）。
     pub fn channel_id(&self, payer: &Addr, operator: &Addr) -> Result<u64, ChainError> {
         Ret(&self.view(eth::call(
             "channelId(address,address)",
@@ -828,14 +832,14 @@ impl RpcChain {
         }
     }
 
-    /// 開推論通道：鎖 `amount`（wei），其中可用成熟期預支 `credit`（wei）。
+    /// Info: (20261219 - Luphia) 開推論通道：鎖 `amount`（wei），其中可用成熟期預支 `credit`（wei）。
     pub fn open_channel(
         &self,
         operator: &Addr,
         amount_wei: u128,
         credit_wei: u128,
     ) -> Result<u64, ChainError> {
-        // 免費配額內（CHAIN.md §4.3）：低於轉出下限的 drone 付不出手續費，仍要能以成熟期預支開通道
+        // Info: (20261219 - Luphia) 免費配額內（CHAIN.md §4.3）：低於轉出下限的 drone 付不出手續費，仍要能以成熟期預支開通道
         self.proto_tx_with(
             eth::call(
                 "openChannel(address,uint256,uint256)",
@@ -861,7 +865,7 @@ impl RpcChain {
         )
     }
 
-    /// Locutus 兌付最新的憑證（有 Collective 部分時用 `redeemSplit`）。
+    /// Info: (20261219 - Luphia) Locutus 兌付最新的憑證（有 Collective 部分時用 `redeemSplit`）。
     pub fn redeem(
         &self,
         id: u64,
@@ -901,7 +905,7 @@ impl RpcChain {
 }
 
 impl RpcChain {
-    /// 陪審案件；不存在時 None。
+    /// Info: (20261219 - Luphia) 陪審案件；不存在時 None。
     pub fn case_of(&self, id: u64) -> Result<Option<CaseInfo>, ChainError> {
         let out = self.view(eth::call("caseOf(uint64)", &[Abi::uint(id as u128)]))?;
         let r = Ret(&out);
@@ -929,7 +933,7 @@ impl RpcChain {
         }))
     }
 
-    /// 投票（押 `jury.bond`）。
+    /// Info: (20261219 - Luphia) 投票（押 `jury.bond`）。
     pub fn attest(&self, case: u64, option: u8) -> Result<(), ChainError> {
         self.proto_tx(
             eth::call(
@@ -940,7 +944,7 @@ impl RpcChain {
         )
     }
 
-    /// 委託；不存在時 None。
+    /// Info: (20261219 - Luphia) 委託；不存在時 None。
     pub fn commission_of(&self, id: u64) -> Result<Option<CommissionInfo>, ChainError> {
         let out = self.view(eth::call("commissionOf(uint64)", &[Abi::uint(id as u128)]))?;
         let r = Ret(&out);
@@ -963,6 +967,7 @@ impl RpcChain {
         }))
     }
 
+    /// Info: (20261219 - Luphia)
     /// 發布委託（報酬鎖進協定）；`deposit_wei` 為 None 時用預設（`commission.deposit`）；`idem` 區分同一份說明的
     /// 不同發布。回傳編號。
     pub fn post_commission(
@@ -1007,7 +1012,7 @@ impl RpcChain {
         Ok(id)
     }
 
-    /// `CommissionPosted` 事件：(編號, 區塊)，從 `from_block` 起；`client` 只看這位委託方的。
+    /// Info: (20261219 - Luphia) `CommissionPosted` 事件：(編號, 區塊)，從 `from_block` 起；`client` 只看這位委託方的。
     pub fn commissions_posted(
         &self,
         from_block: u64,
@@ -1055,14 +1060,14 @@ impl RpcChain {
         self.proto_tx(eth::call(sig, &args), &[sig.as_bytes(), &id.to_be_bytes()])
     }
 
-    /// 承接（押保證金）。
+    /// Info: (20261219 - Luphia) 承接（押保證金）。
     pub fn accept_commission(&self, id: u64) -> Result<(), ChainError> {
         self.cm("acceptCommission(uint64)", id, None)
     }
     pub fn decline_commission(&self, id: u64) -> Result<(), ChainError> {
         self.cm("declineCommission(uint64)", id, None)
     }
-    /// 交付：`result` 是信封的內容雜湊。
+    /// Info: (20261219 - Luphia) 交付：`result` 是信封的內容雜湊。
     pub fn deliver_commission(&self, id: u64, result: &[u8; 32]) -> Result<(), ChainError> {
         self.cm("deliverCommission(uint64,bytes32)", id, Some(result))
     }
@@ -1079,7 +1084,7 @@ impl RpcChain {
         self.cm("cancelCommission(uint64)", id, None)
     }
 
-    /// 期限推進（驗收期過後完成、逾期重開、不爭議的退件結算）：可以時才送出。
+    /// Info: (20261219 - Luphia) 期限推進（驗收期過後完成、逾期重開、不爭議的退件結算）：可以時才送出。
     pub fn advance_commission(&self, id: u64, status: u8) -> Result<bool, ChainError> {
         let sig = match status {
             CM_DELIVERED => "completeCommission(uint64)",
@@ -1097,7 +1102,7 @@ impl RpcChain {
         )
     }
 
-    /// 委託的時間（區塊）：(發布, 交付期限的區塊數, 承接, 交付, 退件)。
+    /// Info: (20261219 - Luphia) 委託的時間（區塊）：(發布, 交付期限的區塊數, 承接, 交付, 退件)。
     pub fn commission_times(&self, id: u64) -> Result<(u64, u64, u64, u64, u64), ChainError> {
         let out = self.view(eth::call(
             "commissionTimesOf(uint64)",
@@ -1108,13 +1113,13 @@ impl RpcChain {
         Ok((g(0)?, g(1)?, g(2)?, g(3)?, g(4)?))
     }
 
-    /// 帳戶有沒有成立的事件（`flag`、`bad_faith`、詐欺；`incidentsOf` 不是空的）。
+    /// Info: (20261219 - Luphia) 帳戶有沒有成立的事件（`flag`、`bad_faith`、詐欺；`incidentsOf` 不是空的）。
     pub fn has_incidents(&self, a: &Addr) -> Result<bool, ChainError> {
         let out = self.view(eth::call("incidentsOf(address)", &[Abi::addr(a)]))?;
         Ok(!Ret(&out).bytes(0).map_err(err)?.is_empty())
     }
 
-    /// 雇用（`hireOf`）：(雇主, drone, 天數, 已付天數, 日薪 wei, 剩下的推論預算 wei, 狀態, 結束的期)；不存在時 None。
+    /// Info: (20261219 - Luphia) 雇用（`hireOf`）：(雇主, drone, 天數, 已付天數, 日薪 wei, 剩下的推論預算 wei, 狀態, 結束的期)；不存在時 None。
     pub fn hire_of(&self, id: u64) -> Result<Option<HireInfo>, ChainError> {
         let out = self.view(eth::call("hireOf(uint64)", &[Abi::uint(id as u128)]))?;
         let r = Ret(&out);
@@ -1135,14 +1140,14 @@ impl RpcChain {
         }))
     }
 
-    /// 雇用的工作範圍（內容雜湊）與開始的期。
+    /// Info: (20261219 - Luphia) 雇用的工作範圍（內容雜湊）與開始的期。
     pub fn hire_scope(&self, id: u64) -> Result<([u8; 32], u64), ChainError> {
         let out = self.view(eth::call("hireScopeOf(uint64)", &[Abi::uint(id as u128)]))?;
         let r = Ret(&out);
         Ok((r.word(0).map_err(err)?, r.u64(1).map_err(err)?))
     }
 
-    /// `HireState` 事件裡出現過的雇用編號（從 `from_block` 起，不重複、由小到大）。
+    /// Info: (20261219 - Luphia) `HireState` 事件裡出現過的雇用編號（從 `from_block` 起，不重複、由小到大）。
     pub fn hires_seen(&self, from_block: u64) -> Result<Vec<u64>, ChainError> {
         let topic = eth::keccak(b"HireState(uint64,uint8)");
         let logs = self.rpc(
@@ -1174,7 +1179,7 @@ impl RpcChain {
         self.cm("endHire(uint64)", id, None)
     }
 
-    /// 以雇用的推論預算開（或補）到 `operator` 的雇用通道；回傳通道編號。
+    /// Info: (20261219 - Luphia) 以雇用的推論預算開（或補）到 `operator` 的雇用通道；回傳通道編號。
     pub fn hire_channel(
         &self,
         id: u64,
@@ -1201,7 +1206,7 @@ impl RpcChain {
         self.hire_channel_id(&self.address(), operator)
     }
 
-    /// drone 到 `operator` 的雇用通道（沒有是 0）。
+    /// Info: (20261219 - Luphia) drone 到 `operator` 的雇用通道（沒有是 0）。
     pub fn hire_channel_id(&self, drone: &Addr, operator: &Addr) -> Result<u64, ChainError> {
         Ret(&self.view(eth::call(
             "hireChannelId(address,address)",
@@ -1211,19 +1216,19 @@ impl RpcChain {
         .map_err(err)
     }
 
-    /// 要求關閉通道（延遲後 `finishClose`）。
+    /// Info: (20261219 - Luphia) 要求關閉通道（延遲後 `finishClose`）。
     pub fn request_close(&self, channel: u64) -> Result<(), ChainError> {
         self.cm("requestClose(uint64)", channel, None)
     }
 
-    /// 帳戶的節點 id（drone 是目前簽署金鑰的壓縮公鑰，交付以它加密）。
+    /// Info: (20261219 - Luphia) 帳戶的節點 id（drone 是目前簽署金鑰的壓縮公鑰，交付以它加密）。
     pub fn node_id_of(&self, a: &Addr) -> Result<Vec<u8>, ChainError> {
         Ret(&self.view(eth::call("nodeIdOf(address)", &[Abi::addr(a)]))?)
             .bytes(0)
             .map_err(err)
     }
 
-    /// 發布自己的節點 id（免費配額內）。
+    /// Info: (20261219 - Luphia) 發布自己的節點 id（免費配額內）。
     pub fn set_node_id(&self, id: &[u8]) -> Result<(), ChainError> {
         self.proto_tx_with(
             eth::call("setNodeId(bytes)", &[Abi::Bytes(id.to_vec())]),
@@ -1232,14 +1237,14 @@ impl RpcChain {
         )
     }
 
-    /// 工作紀錄：近 30 期完成的付費委託數與銷毀的手續費（wei）。
+    /// Info: (20261219 - Luphia) 工作紀錄：近 30 期完成的付費委託數與銷毀的手續費（wei）。
     pub fn work_record(&self, a: &Addr) -> Result<(u64, u128), ChainError> {
         let out = self.view(eth::call("workRecord(address)", &[Abi::addr(a)]))?;
         let r = Ret(&out);
         Ok((r.u64(0).map_err(err)?, r.u128(1).map_err(err)?))
     }
 
-    /// 投票期限已到或全部投完時決定案件；可以決定時才送出（先以 `eth_call` 試算）。
+    /// Info: (20261219 - Luphia) 投票期限已到或全部投完時決定案件；可以決定時才送出（先以 `eth_call` 試算）。
     pub fn finalize_case(&self, case: u64) -> Result<bool, ChainError> {
         self.try_proto(
             eth::call("finalizeCase(uint64)", &[Abi::uint(case as u128)]),
@@ -1247,7 +1252,7 @@ impl RpcChain {
         )
     }
 
-    /// 上訴期過後結案（押金退回、計分）；可以結案時才送出。
+    /// Info: (20261219 - Luphia) 上訴期過後結案（押金退回、計分）；可以結案時才送出。
     pub fn close_case(&self, case: u64) -> Result<bool, ChainError> {
         self.try_proto(
             eth::call("closeCase(uint64)", &[Abi::uint(case as u128)]),
@@ -1255,7 +1260,7 @@ impl RpcChain {
         )
     }
 
-    /// 先以 `eth_call` 試算；會成功才送出。回傳是否送出且成功。
+    /// Info: (20261219 - Luphia) 先以 `eth_call` 試算；會成功才送出。回傳是否送出且成功。
     fn try_proto(&self, data: Vec<u8>, idem: &[&[u8]]) -> Result<bool, ChainError> {
         let probe = self.rpc(
             "eth_call",
@@ -1271,7 +1276,7 @@ impl RpcChain {
         self.proto_tx(data, idem).map(|_| true)
     }
 
-    /// 單元的認領紀錄（`UnitClaimed` 事件）：(貢獻者, 倉庫, commit)；沒有認領過是 None。
+    /// Info: (20261219 - Luphia) 單元的認領紀錄（`UnitClaimed` 事件）：(貢獻者, 倉庫, commit)；沒有認領過是 None。
     pub fn unit_claim(&self, unit: &[u8; 32]) -> Result<Option<UnitClaim>, ChainError> {
         let topic = eth::keccak(b"UnitClaimed(bytes32,address,bytes32,bytes32)");
         let logs = self.rpc(
@@ -1302,7 +1307,7 @@ impl RpcChain {
         Ok(Some((addr, repo, commit)))
     }
 
-    /// 迴避（免費配額內；協定重抽一位補上，CHAIN.md §4.10 v0.43）。
+    /// Info: (20261219 - Luphia) 迴避（免費配額內；協定重抽一位補上，CHAIN.md §4.10 v0.43）。
     pub fn recuse(&self, case: u64) -> Result<(), ChainError> {
         self.proto_tx_with(
             eth::call("recuse(uint64)", &[Abi::uint(case as u128)]),
@@ -1508,7 +1513,7 @@ impl Chain for RpcChain {
             Some(d) => eth::parse_addr(d).map_err(bad)?,
             None => [0u8; 20],
         };
-        // 連不上節點是錯誤（呼叫者保留已同步的指令），不是「沒有指令」
+        // Info: (20261219 - Luphia) 連不上節點是錯誤（呼叫者保留已同步的指令），不是「沒有指令」
         let out = self
             .view(eth::call(
                 "directive(uint8,address)",
@@ -1553,7 +1558,7 @@ mod tests {
             eth::address_of(&k)
         );
         let mut later = v2.clone();
-        later[72] = 0xff; // 改了到期區塊，簽章就對不上
+        later[72] = 0xff; // Info: (20261219 - Luphia) 改了到期區塊，簽章就對不上
         assert_ne!(
             credential_signer(7, &d, &o, &n, &later).unwrap(),
             eth::address_of(&k)

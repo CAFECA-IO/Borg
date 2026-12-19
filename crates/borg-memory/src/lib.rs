@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! memory/ 與 knowledge/ 的檢索（PLAN §4.3，M3 第一部分）。
 //!
 //! - **檔案是唯一的真相**：每一頁是 Markdown，開頭可以有 frontmatter（`---` 之間的 `key: value`）：
@@ -15,10 +16,10 @@ pub mod tw;
 use rusqlite::{params, Connection};
 use std::path::{Path, PathBuf};
 
-/// 一頁的 frontmatter 與內文。
+/// Info: (20261219 - Luphia) 一頁的 frontmatter 與內文。
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Page {
-    /// 相對於基因組根目錄的路徑，例如 `knowledge/deploy.md`。
+    /// Info: (20261219 - Luphia) 相對於基因組根目錄的路徑，例如 `knowledge/deploy.md`。
     pub path: String,
     pub title: String,
     pub use_when: String,
@@ -26,22 +27,22 @@ pub struct Page {
     pub triggers: Vec<String>,
     pub tags: Vec<String>,
     pub body: String,
-    /// 真值維護（PLAN §9.7.2）：`verified`、`unverified`、`disputed`、`stale`、`retracted`；沒寫是空字串。
+    /// Info: (20261219 - Luphia) 真值維護（PLAN §9.7.2）：`verified`、`unverified`、`disputed`、`stale`、`retracted`；沒寫是空字串。
     pub status: String,
-    /// 到期要重新驗證的時間（秒；frontmatter 寫 `YYYY-MM-DD` 或秒數；`valid_until` 同義）。
+    /// Info: (20261219 - Luphia) 到期要重新驗證的時間（秒；frontmatter 寫 `YYYY-MM-DD` 或秒數；`valid_until` 同義）。
     pub reverify_after: Option<u64>,
-    /// 這一頁根據哪些頁整理出來（以 `|` 或 `,` 分隔的路徑）。
+    /// Info: (20261219 - Luphia) 這一頁根據哪些頁整理出來（以 `|` 或 `,` 分隔的路徑）。
     pub derived_from: Vec<String>,
 }
 
-/// 解析一頁：frontmatter（可省略）與內文。沒有 title 時用第一個 `#` 標題，再沒有就用檔名。
+/// Info: (20261219 - Luphia) 解析一頁：frontmatter（可省略）與內文。沒有 title 時用第一個 `#` 標題，再沒有就用檔名。
 pub fn parse(path: &str, text: &str) -> Page {
     let mut p = Page {
         path: path.to_owned(),
         ..Page::default()
     };
     let mut body = text;
-    // 工具的 TOOL.md（PLAN §4.3：工具與記憶、知識共用一個檢索索引）：name、purpose
+    // Info: (20261219 - Luphia) 工具的 TOOL.md（PLAN §4.3：工具與記憶、知識共用一個檢索索引）：name、purpose
     let (mut tool_name, mut purpose) = (String::new(), String::new());
     if let Some(rest) = text.strip_prefix("---\n") {
         if let Some(end) = rest.find("\n---") {
@@ -109,7 +110,7 @@ pub fn parse(path: &str, text: &str) -> Page {
     p
 }
 
-/// 一筆檢索結果。
+/// Info: (20261219 - Luphia) 一筆檢索結果。
 #[derive(Debug, Clone, PartialEq)]
 pub struct Hit {
     pub path: String,
@@ -118,7 +119,7 @@ pub struct Hit {
     pub score: f64,
 }
 
-/// 檔案的索引。
+/// Info: (20261219 - Luphia) 檔案的索引。
 pub struct Index {
     db: Connection,
     root: PathBuf,
@@ -129,7 +130,7 @@ const DIRS: [&str; 2] = ["memory", "knowledge"];
 
 fn files(root: &Path) -> Vec<(String, PathBuf)> {
     let mut out = Vec::new();
-    // 已安裝的工具：只收 `tool/<名稱>/TOOL.md`（`.versions`、`.disabled` 等以點開頭的不收）
+    // Info: (20261219 - Luphia) 已安裝的工具：只收 `tool/<名稱>/TOOL.md`（`.versions`、`.disabled` 等以點開頭的不收）
     if let Ok(rd) = std::fs::read_dir(root.join("tool")) {
         for e in rd.flatten() {
             let n = e.file_name().to_string_lossy().into_owned();
@@ -164,7 +165,7 @@ fn e(x: impl std::fmt::Display) -> String {
 }
 
 impl Index {
-    /// 開啟（或建立）`db` 的索引，對應基因組根目錄 `root`（含 `memory/`、`knowledge/`）。
+    /// Info: (20261219 - Luphia) 開啟（或建立）`db` 的索引，對應基因組根目錄 `root`（含 `memory/`、`knowledge/`）。
     pub fn open(db: &Path, root: &Path) -> Result<Index, String> {
         if let Some(p) = db.parent() {
             std::fs::create_dir_all(p).map_err(e)?;
@@ -183,18 +184,18 @@ impl Index {
         })
     }
 
-    /// 只在記憶體裡的索引（測試與一次性的查詢）。
+    /// Info: (20261219 - Luphia) 只在記憶體裡的索引（測試與一次性的查詢）。
     pub fn in_memory(root: &Path) -> Result<Index, String> {
         Index::open(Path::new(":memory:"), root)
     }
 
-    /// 使用 embedding 模型（語意檢索）；`sync` 會替沒有向量或內容改過的頁補上向量。
+    /// Info: (20261219 - Luphia) 使用 embedding 模型（語意檢索）；`sync` 會替沒有向量或內容改過的頁補上向量。
     pub fn with_embedder(mut self, e: Box<dyn embed::Embedder>) -> Index {
         self.embedder = Some(e);
         self
     }
 
-    /// 替缺向量的頁補上向量（每批最多 16 頁）。
+    /// Info: (20261219 - Luphia) 替缺向量的頁補上向量（每批最多 16 頁）。
     fn sync_vectors(&mut self) -> Result<(), String> {
         let Some(em) = &self.embedder else {
             return Ok(());
@@ -238,6 +239,7 @@ impl Index {
         Ok(())
     }
 
+    /// Info: (20261219 - Luphia)
     /// 混合檢索：全文（bm25）與語意（embedding 的餘弦相似度）兩份排名以 RRF（k = 60）合併。沒有 embedding 時
     /// 等於全文檢索。
     pub fn search_hybrid(&self, query: &str, limit: usize) -> Result<Vec<Hit>, String> {
@@ -296,7 +298,7 @@ impl Index {
         Ok(self.annotate(out, limit))
     }
 
-    /// 真值維護（PLAN §9.7.2）：已撤回的頁不出現；過期、有爭議的排到後面並在摘要前註明。
+    /// Info: (20261219 - Luphia) 真值維護（PLAN §9.7.2）：已撤回的頁不出現；過期、有爭議的排到後面並在摘要前註明。
     fn annotate(&self, hits: Vec<Hit>, limit: usize) -> Vec<Hit> {
         let (mut good, mut weak) = (Vec::new(), Vec::new());
         for mut h in hits {
@@ -319,7 +321,7 @@ impl Index {
         good
     }
 
-    /// 依檔案更新索引：新增、改過（內容雜湊不同）、刪除的頁。回傳更新了幾頁。
+    /// Info: (20261219 - Luphia) 依檔案更新索引：新增、改過（內容雜湊不同）、刪除的頁。回傳更新了幾頁。
     pub fn sync(&mut self) -> Result<usize, String> {
         let present = files(&self.root);
         let tx = self.db.transaction().map_err(e)?;
@@ -368,7 +370,7 @@ impl Index {
         Ok(changed)
     }
 
-    /// 清空後從檔案重建。
+    /// Info: (20261219 - Luphia) 清空後從檔案重建。
     pub fn rebuild(&mut self) -> Result<usize, String> {
         self.db
             .execute_batch("DELETE FROM pages; DELETE FROM fts;")
@@ -376,6 +378,7 @@ impl Index {
         self.sync()
     }
 
+    /// Info: (20261219 - Luphia)
     /// 全文檢索：查詢拆成詞（空白分隔；中文可以直接打一段），每個詞至少 3 個字元才用 trigram 比對，較短的
     /// 詞以 LIKE 補上。依 bm25（標題、use_when、questions 加權）排序。
     pub fn search(&self, query: &str, limit: usize) -> Result<Vec<Hit>, String> {
@@ -390,7 +393,7 @@ impl Index {
         let long: Vec<&String> = terms.iter().filter(|t| t.chars().count() >= 3).collect();
         let mut hits = Vec::new();
         if !long.is_empty() {
-            // 中文沒有空白分詞：長的詞拆成相鄰三字（trigram）再以 OR 合併，由 bm25 依命中多寡排序
+            // Info: (20261219 - Luphia) 中文沒有空白分詞：長的詞拆成相鄰三字（trigram）再以 OR 合併，由 bm25 依命中多寡排序
             let mut parts: Vec<String> = Vec::new();
             for t in &long {
                 let cs: Vec<char> = t.chars().collect();
@@ -432,7 +435,7 @@ impl Index {
                 hits.push(h.map_err(e)?);
             }
         }
-        // 一、兩個字的詞（例如「部署」）trigram 比不到：以 LIKE 找，排在後面。
+        // Info: (20261219 - Luphia) 一、兩個字的詞（例如「部署」）trigram 比不到：以 LIKE 找，排在後面。
         for t in terms.iter().filter(|t| t.chars().count() < 3) {
             let mut st = self
                 .db
@@ -460,7 +463,7 @@ impl Index {
         Ok(hits)
     }
 
-    /// 觀察到的文字觸發了哪些頁（`triggers` 是正規表示式；寫錯的略過）。
+    /// Info: (20261219 - Luphia) 觀察到的文字觸發了哪些頁（`triggers` 是正規表示式；寫錯的略過）。
     pub fn triggered(&self, text: &str) -> Result<Vec<Hit>, String> {
         let mut st = self
             .db
@@ -495,12 +498,13 @@ impl Index {
         Ok(out)
     }
 
-    /// 讀一頁（從檔案）。
+    /// Info: (20261219 - Luphia) 讀一頁（從檔案）。
     pub fn page(&self, path: &str) -> Option<Page> {
         let text = std::fs::read_to_string(self.root.join(path)).ok()?;
         Some(parse(path, &text))
     }
 
+    /// Info: (20261219 - Luphia)
     /// 和這段任務文字相關的頁：全文檢索的前幾筆中，標題、`use_when` 或 `questions` 與任務共用至少一段三字
     /// （或整個不到三字的標題）的頁。給 Kernel 在任務開始時附上可能用得到的知識（PLAN §4.3 的觸發提示）。
     pub fn relevant(&self, task: &str, limit: usize) -> Result<Vec<Page>, String> {
@@ -532,7 +536,7 @@ impl Index {
         Ok(out)
     }
 
-    /// 已索引的頁（路徑、雜湊），比對兩個索引是否一致用。
+    /// Info: (20261219 - Luphia) 已索引的頁（路徑、雜湊），比對兩個索引是否一致用。
     pub fn pages(&self) -> Result<Vec<(String, String)>, String> {
         let mut st = self
             .db
@@ -616,7 +620,7 @@ mod tests {
         assert_eq!(hits[0].path, "knowledge/ops/deploy.md", "{hits:?}");
         let hits = ix.search("統一編號", 5).unwrap();
         assert_eq!(hits[0].path, "memory/notes/2026-11-05.md");
-        // 兩個字的詞也找得到
+        // Info: (20261219 - Luphia) 兩個字的詞也找得到
         assert!(ix
             .search("備份", 5)
             .unwrap()
@@ -648,7 +652,7 @@ mod tests {
         let db = d.join("state/memory.db");
         let mut a = Index::open(&db, &d).unwrap();
         a.sync().unwrap();
-        // 改一頁、刪一頁、加一頁，增量更新
+        // Info: (20261219 - Luphia) 改一頁、刪一頁、加一頁，增量更新
         std::fs::write(
             d.join("knowledge/ops/backup.md"),
             "# 備份\n改用 borg backup。\n",
@@ -684,7 +688,7 @@ mod tests {
 mod recall_eval {
     use super::*;
 
-    /// 檢索評估集（`eval/recall`）：前 5 筆召回率。全文檢索的基線記在這裡，embedding 混合檢索之後以同一份資料比較。
+    /// Info: (20261219 - Luphia) 檢索評估集（`eval/recall`）：前 5 筆召回率。全文檢索的基線記在這裡，embedding 混合檢索之後以同一份資料比較。
     #[test]
     fn recall_eval_baseline() {
         let root = std::env::var("BORG_RECALL_DIR")
@@ -693,7 +697,7 @@ mod recall_eval {
                 PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../eval/recall")
             });
         let mut ix = Index::in_memory(&root).unwrap();
-        // BORG_EMBED_URL=http://host:11434/v1#bge-m3：以混合檢索評估（沒有設定時只評估全文檢索）
+        // Info: (20261219 - Luphia) BORG_EMBED_URL=http://host:11434/v1#bge-m3：以混合檢索評估（沒有設定時只評估全文檢索）
         if let Ok(u) = std::env::var("BORG_EMBED_URL") {
             let (url, model) = u.split_once('#').expect("URL#MODEL");
             ix = ix.with_embedder(Box::new(embed::Http::new(url, model)));
@@ -727,6 +731,7 @@ mod recall_eval {
         );
     }
 
+    /// Info: (20261219 - Luphia)
     /// 2026-11-06 全文檢索（trigram FTS5，中文查詢拆成三字）的基線：30 題中 25 題。沒共用字詞的 6 題中漏 5 題，
     /// 這是 embedding 混合檢索要補的部分。
     const BASELINE: f64 = 25.0 / 30.0;

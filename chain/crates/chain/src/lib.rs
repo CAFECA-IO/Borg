@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Chain state machine: genesis initialisation, block production and block import.
 //!
 //! Execution reads a consistent snapshot of the store while RPC readers keep running; the only
@@ -28,54 +29,57 @@ use revm::database::{OriginalValuesKnown, states::StateChangeset};
 use std::{collections::BTreeMap, path::Path};
 use std::{collections::HashMap, sync::Arc};
 
-/// Chain error.
+/// Info: (20261219 - Luphia) Chain error.
 #[derive(Debug, thiserror::Error)]
 pub enum ChainError {
-    /// Storage failure.
+    /// Info: (20261219 - Luphia) Storage failure.
     #[error("store: {0}")]
     Store(#[from] StoreError),
-    /// The datadir belongs to a different chain.
+    /// Info: (20261219 - Luphia) The datadir belongs to a different chain.
     #[error("datadir genesis {stored} does not match genesis file {expected}")]
     GenesisMismatch {
-        /// Genesis hash in the datadir.
+        /// Info: (20261219 - Luphia) Genesis hash in the datadir.
         stored: B256,
-        /// Genesis hash of the file.
+        /// Info: (20261219 - Luphia) Genesis hash of the file.
         expected: B256,
     },
-    /// Fatal execution error.
+    /// Info: (20261219 - Luphia) Fatal execution error.
     #[error("execution: {0}")]
     Exec(String),
-    /// A block failed validation.
+    /// Info: (20261219 - Luphia) A block failed validation.
     #[error("invalid block: {0}")]
     InvalidBlock(String),
-    /// The parent is neither the committed head nor a known pending block.
+    /// Info: (20261219 - Luphia) The parent is neither the committed head nor a known pending block.
     #[error("unknown parent {0}")]
     UnknownParent(B256),
+    /// Info: (20261219 - Luphia)
     /// A heavier chain forks off deeper than [`borgchain_primitives::params::MAX_REORG_DEPTH`] blocks,
     /// or below a block the PoS committee made final. It is not followed automatically.
     #[error("refusing reorganisation: {0}")]
     DeepReorg(String),
 }
 
-/// Result alias.
+/// Info: (20261219 - Luphia) Result alias.
 pub type Result<T, E = ChainError> = std::result::Result<T, E>;
 
-/// Outcome of producing a block.
+/// Info: (20261219 - Luphia) Outcome of producing a block.
 #[derive(Debug, Clone)]
 pub struct BuiltBlock {
-    /// The sealed header.
+    /// Info: (20261219 - Luphia) The sealed header.
     pub header: Header,
-    /// Its hash.
+    /// Info: (20261219 - Luphia) Its hash.
     pub hash: B256,
-    /// Hashes of included transactions.
+    /// Info: (20261219 - Luphia) Hashes of included transactions.
     pub included: Vec<B256>,
+    /// Info: (20261219 - Luphia)
     /// Transactions that were tried and rejected: hash, reason, and whether the rejection is
     /// permanent (invalid) rather than "did not fit in this block".
     pub rejected: Vec<(B256, String, bool)>,
-    /// The block's IPFS representation (already stored in the blockstore).
+    /// Info: (20261219 - Luphia) The block's IPFS representation (already stored in the blockstore).
     pub bundle: BlockBundle,
 }
 
+/// Info: (20261219 - Luphia)
 /// Whether a transaction rejected while building a block can never be included as it is, so the
 /// pool should drop it. Nonce mismatches are not: a nonce too low was included by an ancestor the
 /// pool's head does not have yet (it is dropped when that block arrives), and a nonce too high
@@ -85,16 +89,16 @@ pub fn is_permanent(e: &TxRejection) -> bool {
     match e {
         TxRejection::Blob => true,
         TxRejection::Invalid(I::NonceTooHigh { .. } | I::NonceTooLow { .. }) => false,
-        // a fee cap below this block's base fee may be enough for a later block
+        // Info: (20261219 - Luphia) a fee cap below this block's base fee may be enough for a later block
         TxRejection::Invalid(I::GasPriceLessThanBasefee) => false,
         TxRejection::Invalid(_) => true,
-        // Borg patch: protocol rules (floor, limits, status, duplicate idempotency key).
+        // Info: (20261219 - Luphia) Borg patch: protocol rules (floor, limits, status, duplicate idempotency key).
         TxRejection::Protocol(_) => true,
         _ => false,
     }
 }
 
-/// The chain.
+/// Info: (20261219 - Luphia) The chain.
 #[derive(Debug)]
 pub struct Chain {
     store: Store,
@@ -102,24 +106,24 @@ pub struct Chain {
     rules: EpochRules,
     genesis_hash: B256,
     pending: Mutex<HashMap<B256, Arc<PendingBlock>>>,
-    /// PoW verification.
+    /// Info: (20261219 - Luphia) PoW verification.
     pow: Pow,
     asert: AsertParams,
-    /// Mined blocks off the canonical chain (candidates for a reorganisation).
+    /// Info: (20261219 - Luphia) Mined blocks off the canonical chain (candidates for a reorganisation).
     side: Mutex<HashMap<B256, pow::SideBlock>>,
-    /// Serializes mined-block imports and reorganisations.
+    /// Info: (20261219 - Luphia) Serializes mined-block imports and reorganisations.
     import_lock: Mutex<()>,
-    /// Gas limit this node's blocks move towards (0: keep the parent's).
+    /// Info: (20261219 - Luphia) Gas limit this node's blocks move towards (0: keep the parent's).
     gas_target: std::sync::atomic::AtomicU64,
-    /// Storage-audit certificates to include in this node's next blocks.
+    /// Info: (20261219 - Luphia) Storage-audit certificates to include in this node's next blocks.
     audit_queue: Mutex<Vec<Vec<u8>>>,
 }
 
-/// A pending block, the included transaction hashes and the skipped ones (hash, reason, drop).
+/// Info: (20261219 - Luphia) A pending block, the included transaction hashes and the skipped ones (hash, reason, drop).
 type Executed = (Arc<PendingBlock>, Vec<B256>, Vec<(B256, String, bool)>);
 
 impl Chain {
-    /// Opens the datadir, writing genesis on first start.
+    /// Info: (20261219 - Luphia) Opens the datadir, writing genesis on first start.
     pub fn open(datadir: impl AsRef<Path>, genesis: &Genesis) -> Result<Self> {
         let store = Store::open(datadir)?;
         let genesis_header = borgchain_system::genesis_header(genesis)
@@ -199,25 +203,26 @@ impl Chain {
         })
     }
 
-    /// Proof-of-work function (for miners that verify with the same settings).
+    /// Info: (20261219 - Luphia) Proof-of-work function (for miners that verify with the same settings).
     pub fn pow(&self) -> &Pow {
         &self.pow
     }
 
+    /// Info: (20261219 - Luphia)
     /// Sets the gas limit this node's blocks move towards (0: keep the parent's). Each block may
     /// move it by less than 1/1024 of the parent's, within [`GAS_LIMIT_RANGE`].
     pub fn set_gas_target(&self, gas: u64) {
         self.gas_target.store(gas, std::sync::atomic::Ordering::Relaxed);
     }
 
-    /// Consensus phase in the committed head state.
+    /// Info: (20261219 - Luphia) Consensus phase in the committed head state.
     pub fn phase(&self) -> Result<Phase> {
         let r = self.store.reader()?;
         borgchain_system::queries::phase(&StateView::latest(&r), self.config.chain_id)
             .map_err(|e| ChainError::Exec(e.to_string()))
     }
 
-    /// Fork id at the committed head (EIP-2124 layout, ADR 0008 §2).
+    /// Info: (20261219 - Luphia) Fork id at the committed head (EIP-2124 layout, ADR 0008 §2).
     pub fn fork_id(&self) -> Result<borgchain_primitives::forks::ForkId> {
         let head = self.head()?.number;
         Ok(borgchain_primitives::forks::fork_id(
@@ -227,46 +232,46 @@ impl Chain {
         ))
     }
 
-    /// Total difficulty of the committed head.
+    /// Info: (20261219 - Luphia) Total difficulty of the committed head.
     pub fn head_total_difficulty(&self) -> Result<U256> {
         let r = self.store.reader()?;
         let n = r.head()?.unwrap_or(0);
         Ok(r.total_difficulty(n)?.unwrap_or_default())
     }
 
-    /// The underlying store (for RPC reads).
+    /// Info: (20261219 - Luphia) The underlying store (for RPC reads).
     pub fn store(&self) -> &Store {
         &self.store
     }
 
-    /// Chain parameters.
+    /// Info: (20261219 - Luphia) Chain parameters.
     pub fn config(&self) -> &ChainConfig {
         &self.config
     }
 
-    /// Genesis block hash.
+    /// Info: (20261219 - Luphia) Genesis block hash.
     pub fn genesis_hash(&self) -> B256 {
         self.genesis_hash
     }
 
-    /// Current head header.
+    /// Info: (20261219 - Luphia) Current head header.
     pub fn head(&self) -> Result<Header> {
         let r = self.store.reader()?;
         let n = r.head()?.unwrap_or(0);
         r.header(n)?.ok_or_else(|| ChainError::Exec("missing head header".into()))
     }
 
-    /// Epoch rules.
+    /// Info: (20261219 - Luphia) Epoch rules.
     pub fn rules(&self) -> &EpochRules {
         &self.rules
     }
 
-    /// Base fee the next block will use.
+    /// Info: (20261219 - Luphia) Base fee the next block will use.
     pub fn next_base_fee(&self) -> Result<u64> {
         Ok(next_base_fee(&self.head()?, self.config.min_base_fee_wei))
     }
 
-    /// Gas limit of this node's next block on `parent`.
+    /// Info: (20261219 - Luphia) Gas limit of this node's next block on `parent`.
     fn next_gas_limit(&self, parent: &Header) -> u64 {
         let target = self.gas_target.load(std::sync::atomic::Ordering::Relaxed);
         next_gas_limit(parent.gas_limit, target)
@@ -311,6 +316,7 @@ impl Chain {
         }
     }
 
+    /// Info: (20261219 - Luphia)
     /// Kind of the block after `parent` (whose post-state is `db`): mined, with its difficulty,
     /// or produced by the PoS committee.
     fn kind_of<D: revm::DatabaseRef>(&self, db: D, parent: &Header) -> Result<BlockKind>
@@ -328,7 +334,7 @@ impl Chain {
         })
     }
 
-    /// Queues a storage-audit certificate for this node's next blocks (kept until recorded).
+    /// Info: (20261219 - Luphia) Queues a storage-audit certificate for this node's next blocks (kept until recorded).
     pub fn add_audit_cert(&self, cert: Vec<u8>) {
         let mut q = self.audit_queue.lock();
         if !q.contains(&cert) {
@@ -339,6 +345,7 @@ impl Chain {
         }
     }
 
+    /// Info: (20261219 - Luphia)
     /// The index of the epoch that ends just before block `number` (the first block of the next
     /// epoch), built from the envelopes of this block's own chain. Its IPFS blocks are stored so
     /// the node serves them.
@@ -366,6 +373,7 @@ impl Chain {
         Ok(root.to_bytes())
     }
 
+    /// Info: (20261219 - Luphia)
     /// Checks the panel certificates of block `number` against the parent state `db`:
     /// storage audits (current epoch, pending task) and, once the `swarm` fork is in force on
     /// the public testnet (from genesis elsewhere), compute verdicts (a job still disputed and
@@ -398,7 +406,7 @@ impl Chain {
         }
         let chain_id = self.config.chain_id;
         let q = |e| ChainError::Exec(format!("{e}"));
-        // Compute verdicts first: they never decode as audit certificates.
+        // Info: (20261219 - Luphia) Compute verdicts first: they never decode as audit certificates.
         let verdicts_on = borgchain_primitives::forks::active(
             chain_id,
             borgchain_primitives::forks::SWARM,
@@ -411,8 +419,8 @@ impl Chain {
         let mut attest_panels: HashMap<u64, Vec<borgchain_primitives::bls::BlsPublicKey>> =
             HashMap::new();
         for bytes in certs {
-            // TEE attestation results (ADR 0013): a request still waiting, assigned to the
-            // certificate's epoch.
+            // Info: (20261219 - Luphia) TEE attestation results (ADR 0013): a request still waiting, assigned to the
+            // Info: (20261219 - Luphia) certificate's epoch.
             if let Some(c) = borgchain_consensus::AttestCert::decode(&bytes) {
                 let mut ok = tee_on && !attests.iter().any(|(r, _, _)| *r == c.request);
                 if ok {
@@ -468,7 +476,7 @@ impl Chain {
                 let d = queries::call(db, chain_id, COMPUTE, IComputeMarket::disputesCall { id })
                     .map_err(q)?;
                 let j = queries::call(db, chain_id, COMPUTE, IComputeMarket::jobCall { id });
-                // JobState::Disputed = 4.
+                // Info: (20261219 - Luphia) JobState::Disputed = 4.
                 ok = d.panelEpoch == c.epoch && d.panelEpoch != 0 && j.is_ok_and(|j| j.state == 4);
             }
             if ok && !panels.contains_key(&c.epoch) {
@@ -546,6 +554,7 @@ impl Chain {
         Ok((results, verdicts, attests, kept))
     }
 
+    /// Info: (20261219 - Luphia)
     /// A certificate carried by a mined block in phase B: a QC of the current epoch's checkpoint
     /// committee (it earns its signers their share of the block rewards), checked against the
     /// committee in the parent state `db`.
@@ -585,7 +594,7 @@ impl Chain {
         Ok(())
     }
 
-    /// ASERT difficulty of a mined child of `parent`.
+    /// Info: (20261219 - Luphia) ASERT difficulty of a mined child of `parent`.
     pub fn difficulty_after(&self, parent: &Header) -> Result<U256> {
         let solve_time = if parent.number <= 1 {
             0
@@ -603,7 +612,7 @@ impl Chain {
         ))
     }
 
-    /// Header of `hash`, whether committed or pending.
+    /// Info: (20261219 - Luphia) Header of `hash`, whether committed or pending.
     pub fn header_of(&self, hash: &B256) -> Result<Option<Header>> {
         if let Some(p) = self.pending.lock().get(hash) {
             return Ok(Some(p.header.clone()));
@@ -615,7 +624,7 @@ impl Chain {
         }
     }
 
-    /// Header of `hash`: committed, pending or a mined side-chain block.
+    /// Info: (20261219 - Luphia) Header of `hash`: committed, pending or a mined side-chain block.
     pub fn header_any(&self, hash: &B256) -> Result<Option<Header>> {
         if let Some(h) = self.header_of(hash)? {
             return Ok(Some(h));
@@ -623,16 +632,17 @@ impl Chain {
         Ok(self.side.lock().get(hash).map(|b| b.header.clone()))
     }
 
-    /// Forgets a pending block (e.g. a mining template that went stale).
+    /// Info: (20261219 - Luphia) Forgets a pending block (e.g. a mining template that went stale).
     pub fn drop_pending(&self, hash: &B256) {
         self.pending.lock().remove(hash);
     }
 
-    /// A pending (executed, not yet final) block.
+    /// Info: (20261219 - Luphia) A pending (executed, not yet final) block.
     pub fn pending(&self, hash: &B256) -> Option<Arc<PendingBlock>> {
         self.pending.lock().get(hash).cloned()
     }
 
+    /// Info: (20261219 - Luphia)
     /// Pending blocks from the committed head up to `parent` (oldest first). Empty when `parent`
     /// is the head itself.
     fn pending_chain(&self, head: &Header, parent: &B256) -> Result<Vec<Arc<PendingBlock>>> {
@@ -652,6 +662,7 @@ impl Chain {
         Ok(chain)
     }
 
+    /// Info: (20261219 - Luphia)
     /// Executes a block on `parent` (the committed head or a pending block) without committing.
     /// With `expected`, the transactions must all execute and the header must match exactly;
     /// otherwise candidates that do not fit are skipped.
@@ -701,8 +712,8 @@ impl Chain {
                 self.check_checkpoint_cert(&db, &qc, parent_header.number + 1, checkpointing)?;
             }
             let number = params.input.number;
-            // History (ADR 0009): the previous epoch's index, and the audit certificates carried
-            // (all must verify in a received block; a producer keeps only the valid ones).
+            // Info: (20261219 - Luphia) History (ADR 0009): the previous epoch's index, and the audit certificates carried
+            // Info: (20261219 - Luphia) (all must verify in a received block; a producer keeps only the valid ones).
             let epoch_index = if self.rules.is_epoch_start(number) && number > 1 {
                 Some(self.epoch_index_before(number, &ancestors)?)
             } else {
@@ -718,7 +729,7 @@ impl Chain {
             };
             let mut ex =
                 BlockExecutor::new(&db, params).map_err(|e| ChainError::Exec(e.to_string()))?;
-            // Hard forks activating at this block (ADR 0008 §2).
+            // Info: (20261219 - Luphia) Hard forks activating at this block (ADR 0008 §2).
             for fork in borgchain_primitives::forks::forks(self.config.chain_id) {
                 if fork.activation != number {
                     continue;
@@ -742,7 +753,7 @@ impl Chain {
                 &history,
             )
             .map_err(|e| ChainError::Exec(format!("system calls: {e}")))?;
-            // Borg patch: the installed protocol's start-of-block hook (epoch settlement).
+            // Info: (20261219 - Luphia) Borg patch: the installed protocol's start-of-block hook (epoch settlement).
             ex.protocol_begin_block(self.rules.epoch_slots)
                 .map_err(|e| ChainError::Exec(format!("protocol: {e}")))?;
             for (tx, sender) in txs {
@@ -765,8 +776,8 @@ impl Chain {
         };
         let number = executed.params.input.number;
 
-        // State root: apply ancestors and this block in a write transaction that is then dropped
-        // (aborted). Nothing reaches the database until the block is committed.
+        // Info: (20261219 - Luphia) State root: apply ancestors and this block in a write transaction that is then dropped
+        // Info: (20261219 - Luphia) (aborted). Nothing reaches the database until the block is committed.
         let root = {
             let w = self.store.writer()?;
             for a in &ancestors {
@@ -802,10 +813,10 @@ impl Chain {
             audits,
         );
         let hash = header.hash_slow();
-        // Publish the IPFS blocks right away so peers can fetch them before the block is final
-        // (validators must hold the data to vote), and record the block so that a restart can
-        // execute it again ([`Chain::restore_pending`]): a certificate may name it while no node
-        // still has it in memory.
+        // Info: (20261219 - Luphia) Publish the IPFS blocks right away so peers can fetch them before the block is final
+        // Info: (20261219 - Luphia) (validators must hold the data to vote), and record the block so that a restart can
+        // Info: (20261219 - Luphia) execute it again ([`Chain::restore_pending`]): a certificate may name it while no node
+        // Info: (20261219 - Luphia) still has it in memory.
         {
             let w = self.store.writer()?;
             for (cid, data) in &bundle.blocks {
@@ -822,6 +833,7 @@ impl Chain {
         Ok((pending, included, rejected))
     }
 
+    /// Info: (20261219 - Luphia)
     /// Kind-specific rules for an expected (received) header, checked before executing it: the
     /// seal and difficulty of a mined block, the absence of both under PoS.
     fn check_kind(
@@ -873,7 +885,7 @@ impl Chain {
         Ok(())
     }
 
-    /// Whether `header` is sealed under the RandomBORG key of seed block `seed`.
+    /// Info: (20261219 - Luphia) Whether `header` is sealed under the RandomBORG key of seed block `seed`.
     fn check_seal(&self, header: &Header, seed: &B256) -> Result<()> {
         let key = borgchain_pow::key_for(seed);
         match self.pow.verify(&key, header) {
@@ -886,7 +898,7 @@ impl Chain {
         }
     }
 
-    /// Builds a block on `parent` from candidate transactions, without committing it.
+    /// Info: (20261219 - Luphia) Builds a block on `parent` from candidate transactions, without committing it.
     #[allow(clippy::too_many_arguments)]
     pub fn build_on(
         &self,
@@ -898,8 +910,8 @@ impl Chain {
         certs: impl Into<Certs>,
     ) -> Result<BuiltBlock> {
         let mut certs = certs.into();
-        // Producers include the audit certificates this node collected (invalid ones are dropped
-        // during execution).
+        // Info: (20261219 - Luphia) Producers include the audit certificates this node collected (invalid ones are dropped
+        // Info: (20261219 - Luphia) during execution).
         if certs.audits.is_empty() {
             certs.audits = self.audit_queue.lock().clone();
         }
@@ -932,6 +944,7 @@ impl Chain {
         })
     }
 
+    /// Info: (20261219 - Luphia)
     /// Verifies a block proposed by someone else on top of a committed or pending parent, without
     /// committing it. `qc` must be the envelope's certificate for the parent.
     pub fn verify_block(
@@ -960,8 +973,8 @@ impl Chain {
                 header.gas_limit, parent.gas_limit
             )));
         }
-        // Base fee, difficulty and the RANDAO mix are recomputed during execution and compared
-        // with the header; the kind-specific rules (seal, certificate) are checked first.
+        // Info: (20261219 - Luphia) Base fee, difficulty and the RANDAO mix are recomputed during execution and compared
+        // Info: (20261219 - Luphia) with the header; the kind-specific rules (seal, certificate) are checked first.
         let expected_beacon = if certs.qc.is_empty() { B256::ZERO } else { keccak256(&certs.qc) };
         if header.parent_beacon_block_root != Some(expected_beacon) {
             return Err(invalid("parent certificate hash mismatch".into()));
@@ -998,6 +1011,7 @@ impl Chain {
         Ok(pending)
     }
 
+    /// Info: (20261219 - Luphia)
     /// Executes again, from the blockstore, the recorded pending blocks among `wanted` and their
     /// pending ancestors (after a restart: the consensus engine's certified and voted blocks are
     /// in no node's memory any more, and without them no leader can build on the highest
@@ -1024,7 +1038,7 @@ impl Chain {
                 }
             }
         }
-        // `wanted` and their ancestors down to the head, lowest first.
+        // Info: (20261219 - Luphia) `wanted` and their ancestors down to the head, lowest first.
         let mut chosen: Vec<B256> = Vec::new();
         for w in wanted {
             let mut path = Vec::new();
@@ -1046,7 +1060,7 @@ impl Chain {
             }
             let b = &blocks[&hash];
             if b.header.parent_hash != head_hash && self.pending(&b.header.parent_hash).is_none() {
-                continue; // its parent did not restore, or it is on a branch below the head
+                continue; // Info: (20261219 - Luphia) its parent did not restore, or it is on a branch below the head
             }
             match self.verify_block(&b.header, b.transactions.clone(), Certs::of(&b.envelope)) {
                 Ok(_) => restored += 1,
@@ -1058,7 +1072,7 @@ impl Chain {
         Ok(restored)
     }
 
-    /// Makes a pending block final. It must extend the committed head.
+    /// Info: (20261219 - Luphia) Makes a pending block final. It must extend the committed head.
     pub fn commit_pending(&self, hash: &B256) -> Result<Header> {
         let p = self.pending(hash).ok_or(ChainError::UnknownParent(*hash))?;
         let head = self.head()?;
@@ -1088,7 +1102,7 @@ impl Chain {
         w.prune_history(number)?;
         w.prune_pending(number)?;
         w.commit()?;
-        // Drop pending blocks that can no longer be built upon, and side blocks too old to win.
+        // Info: (20261219 - Luphia) Drop pending blocks that can no longer be built upon, and side blocks too old to win.
         self.pending.lock().retain(|_, b| b.header.number > number);
         let horizon = number.saturating_sub(borgchain_primitives::params::MAX_REORG_DEPTH);
         self.side.lock().retain(|_, b| b.header.number > horizon);
@@ -1096,7 +1110,7 @@ impl Chain {
         Ok(p.header.clone())
     }
 
-    /// Produces and immediately commits the next block (single-producer devnet).
+    /// Info: (20261219 - Luphia) Produces and immediately commits the next block (single-producer devnet).
     pub fn build_block(
         &self,
         candidates: impl IntoIterator<Item = (TxEnvelope, Address)>,
@@ -1110,11 +1124,12 @@ impl Chain {
         Ok(built)
     }
 
-    /// Validates and imports a final block produced elsewhere. Every transaction must execute.
+    /// Info: (20261219 - Luphia) Validates and imports a final block produced elsewhere. Every transaction must execute.
     pub fn import_block(&self, header: &Header, transactions: Vec<TxEnvelope>) -> Result<B256> {
         self.import_block_with_root(header, transactions, None)
     }
 
+    /// Info: (20261219 - Luphia)
     /// Like [`Chain::import_block`], additionally requiring the block's IPFS envelope to hash to
     /// `root` (the CID it was announced under). The envelope's QC is taken from `qc`.
     pub fn import_block_with_root(
@@ -1126,7 +1141,7 @@ impl Chain {
         self.import_final(header, transactions, root, vec![])
     }
 
-    /// Imports a final block whose envelope carries `qc`.
+    /// Info: (20261219 - Luphia) Imports a final block whose envelope carries `qc`.
     pub fn import_final(
         &self,
         header: &Header,
@@ -1153,18 +1168,19 @@ impl Chain {
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// The certificates a block's envelope carries: the parent's QC (or epoch proof, or a checkpoint
 /// QC in a mined block) and storage-audit certificates (ADR 0009).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Certs {
-    /// Envelope `qc` field.
+    /// Info: (20261219 - Luphia) Envelope `qc` field.
     pub qc: Vec<u8>,
-    /// Envelope `audits` field.
+    /// Info: (20261219 - Luphia) Envelope `audits` field.
     pub audits: Vec<Vec<u8>>,
 }
 
 impl Certs {
-    /// The certificates of an envelope.
+    /// Info: (20261219 - Luphia) The certificates of an envelope.
     pub fn of(env: &borgchain_ipld::Envelope) -> Self {
         Self { qc: env.qc.clone(), audits: env.audits.iter().map(|a| a.to_vec()).collect() }
     }
@@ -1176,20 +1192,21 @@ impl From<Vec<u8>> for Certs {
     }
 }
 
-/// How a block is produced.
+/// Info: (20261219 - Luphia) How a block is produced.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BlockKind {
-    /// Mined (before PoS starts), at this difficulty.
+    /// Info: (20261219 - Luphia) Mined (before PoS starts), at this difficulty.
     Mined {
-        /// ASERT difficulty.
+        /// Info: (20261219 - Luphia) ASERT difficulty.
         difficulty: U256,
-        /// Phase B: a committee finalizes checkpoints (the miner gets 60% of the reward).
+        /// Info: (20261219 - Luphia) Phase B: a committee finalizes checkpoints (the miner gets 60% of the reward).
         checkpointing: bool,
     },
-    /// Produced and certified by the PoS committee.
+    /// Info: (20261219 - Luphia) Produced and certified by the PoS committee.
     Pos,
 }
 
+/// Info: (20261219 - Luphia)
 /// Whether a block may use `gas_limit` after a parent with `parent_gas_limit`: within the hard
 /// range and less than 1/1024 of the parent's away from it (as Ethereum).
 pub fn valid_gas_limit(parent_gas_limit: u64, gas_limit: u64) -> bool {
@@ -1198,7 +1215,7 @@ pub fn valid_gas_limit(parent_gas_limit: u64, gas_limit: u64) -> bool {
         && gas_limit.abs_diff(parent_gas_limit) < max_delta.max(1)
 }
 
-/// Gas limit of a block after a parent with `parent_gas_limit`, moving towards `target` (0: keep).
+/// Info: (20261219 - Luphia) Gas limit of a block after a parent with `parent_gas_limit`, moving towards `target` (0: keep).
 pub fn next_gas_limit(parent_gas_limit: u64, target: u64) -> u64 {
     let step = (parent_gas_limit / 1024).saturating_sub(1);
     let target = if target == 0 { parent_gas_limit } else { target };
@@ -1211,9 +1228,10 @@ pub fn next_gas_limit(parent_gas_limit: u64, target: u64) -> u64 {
     next.clamp(GAS_LIMIT_RANGE.0, GAS_LIMIT_RANGE.1)
 }
 
-/// Length of `extra_data` in validator-produced blocks: round (8 bytes) + RANDAO reveal (96 bytes).
+/// Info: (20261219 - Luphia) Length of `extra_data` in validator-produced blocks: round (8 bytes) + RANDAO reveal (96 bytes).
 pub const EXTRA_DATA_LEN: usize = 8 + 96;
 
+/// Info: (20261219 - Luphia)
 /// RANDAO mix of a PoS block after `parent` (ADR 0006 §6): with a reveal in `extra_data`,
 /// `keccak(parent.mix_hash ‖ keccak(reveal))`; otherwise (single-producer devnet)
 /// `keccak(parent.mix_hash ‖ number)`. Validators check the reveal's signature before voting.
@@ -1226,27 +1244,27 @@ pub fn mix_hash(parent: &Header, extra_data: &[u8]) -> B256 {
     }
 }
 
-/// A block that was executed and verified but is not final yet.
+/// Info: (20261219 - Luphia) A block that was executed and verified but is not final yet.
 #[derive(Debug)]
 pub struct PendingBlock {
-    /// Block hash.
+    /// Info: (20261219 - Luphia) Block hash.
     pub hash: B256,
-    /// Header.
+    /// Info: (20261219 - Luphia) Header.
     pub header: Header,
-    /// Execution output (transactions, receipts, state changes with reverts).
+    /// Info: (20261219 - Luphia) Execution output (transactions, receipts, state changes with reverts).
     pub executed: ExecutedBlock,
-    /// Plain state changes, used to execute children before this block is final.
+    /// Info: (20261219 - Luphia) Plain state changes, used to execute children before this block is final.
     pub changes: StateChangeset,
-    /// IPFS representation (already in the blockstore).
+    /// Info: (20261219 - Luphia) IPFS representation (already in the blockstore).
     pub bundle: BlockBundle,
 }
 
-/// Serialized size of a transaction (for pool accounting).
+/// Info: (20261219 - Luphia) Serialized size of a transaction (for pool accounting).
 pub fn tx_size(tx: &TxEnvelope) -> usize {
     tx.encode_2718_len()
 }
 
-/// Maximum cost a transaction may charge its sender.
+/// Info: (20261219 - Luphia) Maximum cost a transaction may charge its sender.
 pub fn max_cost(tx: &TxEnvelope) -> U256 {
     U256::from(tx.gas_limit()) * U256::from(tx.max_fee_per_gas()) + tx.value()
 }

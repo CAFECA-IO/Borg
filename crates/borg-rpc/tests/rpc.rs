@@ -1,4 +1,4 @@
-//! RPC 驗收：未簽章或角色不符的請求被拒；主人能交辦並查詢任務；重放被拒。
+//! Info: (20261219 - Luphia) RPC 驗收：未簽章或角色不符的請求被拒；主人能交辦並查詢任務；重放被拒。
 
 use borg_chain::{Chain, DirectiveKind, MockChain, Tx, TxKind};
 use borg_kernel::{Kernel, KernelConfig};
@@ -47,6 +47,7 @@ fn start(name: &str, with_directive: bool) -> (PathBuf, Key, Key, Arc<Server>) {
     start_owned(name, with_directive, None)
 }
 
+/// Info: (20261219 - Luphia)
 /// `owner_addr`: the owner registered on the chain, when it is not the returned owner key's
 /// address (a contract account).
 fn start_owned(
@@ -100,7 +101,7 @@ fn start_owned(
         Duration::from_millis(200),
         cfg.state_dir.join("events.jsonl"),
     );
-    // 等工作執行緒發布第一次狀態
+    // Info: (20261219 - Luphia) 等工作執行緒發布第一次狀態
     for _ in 0..100 {
         if h.status().is_some() {
             break;
@@ -135,14 +136,14 @@ fn signed_roles_and_task_flow() {
     let mut p = Client::new(&sock, platform);
     let mut stranger = Client::new(&sock, Key::generate().unwrap());
 
-    // 未簽章
+    // Info: (20261219 - Luphia) 未簽章
     let v = raw(
         &sock,
         r#"{"jsonrpc":"2.0","id":1,"method":"borg_status","params":{}}"#,
     );
     assert_eq!(v["error"]["code"], ERR_AUTH);
 
-    // 任何簽章者都能看公開狀態，但看不到細節
+    // Info: (20261219 - Luphia) 任何簽章者都能看公開狀態，但看不到細節
     let s = stranger.call("borg_status", json!({})).unwrap();
     assert_eq!(s["role"], "user");
     assert!(s["status"].get("body").is_none());
@@ -150,7 +151,7 @@ fn signed_roles_and_task_flow() {
     assert_eq!(s["role"], "owner");
     assert!(s["status"].get("body").is_some());
 
-    // 角色不符
+    // Info: (20261219 - Luphia) 角色不符
     for (m, params) in [
         ("borg_createTask", json!({"request": "x"})),
         ("borg_events", json!({})),
@@ -167,7 +168,7 @@ fn signed_roles_and_task_flow() {
         ERR_ROLE
     );
 
-    // 主人交辦、查詢、看事件；平台可以調閱事件與重播
+    // Info: (20261219 - Luphia) 主人交辦、查詢、看事件；平台可以調閱事件與重播
     let t = o
         .call("borg_createTask", json!({"request": "say hello"}))
         .unwrap();
@@ -205,7 +206,7 @@ fn signed_roles_and_task_flow() {
     );
 }
 
-/// 雇主（PLAN §7.6「指定與雇用」）：雇用期間可以交辦任務，只看得到、只能操作自己交辦的。
+/// Info: (20261219 - Luphia) 雇主（PLAN §7.6「指定與雇用」）：雇用期間可以交辦任務，只看得到、只能操作自己交辦的。
 #[test]
 fn employers_see_only_their_own_tasks() {
     let (sock, owner, platform, server) = start("employer", true);
@@ -219,7 +220,7 @@ fn employers_see_only_their_own_tasks() {
         .as_str()
         .unwrap()
         .to_owned();
-    // 還沒被雇用：一般使用者
+    // Info: (20261219 - Luphia) 還沒被雇用：一般使用者
     assert_eq!(
         boss.call("borg_createTask", json!({"request": "x"}))
             .unwrap_err()
@@ -273,7 +274,7 @@ fn tampered_and_replayed_requests_are_rejected() {
         again["error"]["code"], ERR_AUTH,
         "replayed request must be refused"
     );
-    // 改參數
+    // Info: (20261219 - Luphia) 改參數
     let tampered = line.replace("\"request\":\"x\"", "\"request\":\"rm everything\"");
     assert_eq!(raw(&sock, &tampered)["error"]["code"], ERR_AUTH);
 }
@@ -290,7 +291,7 @@ fn standstill_is_reported_and_tasks_refused() {
     assert_eq!(e.code, borg_rpc::ERR_DIRECTIVE);
 }
 
-/// 對外的 HTTP 入口：只收主人的簽章請求；其他簽章者、未簽章與重送都被拒。
+/// Info: (20261219 - Luphia) 對外的 HTTP 入口：只收主人的簽章請求；其他簽章者、未簽章與重送都被拒。
 #[test]
 fn http_entry_serves_only_the_owner() {
     let (_sock, owner, platform, server) = start("http", true);
@@ -317,7 +318,7 @@ fn http_entry_serves_only_the_owner() {
         serde_json::json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params, "auth": auth})
             .to_string()
     };
-    // 主人交辦任務
+    // Info: (20261219 - Luphia) 主人交辦任務
     let body = signed(
         &owner,
         "borg_createTask",
@@ -326,24 +327,24 @@ fn http_entry_serves_only_the_owner() {
     let (head, v) = post(&body);
     assert!(head.starts_with("HTTP/1.1 200"), "{head}");
     let task = v["result"]["task"].as_str().unwrap().to_owned();
-    // 同一個請求重送：nonce 擋下
+    // Info: (20261219 - Luphia) 同一個請求重送：nonce 擋下
     assert_eq!(post(&body).1["error"]["code"], ERR_AUTH);
-    // 主人查任務
+    // Info: (20261219 - Luphia) 主人查任務
     let (_, v) = post(&signed(
         &owner,
         "borg_getTask",
         serde_json::json!({"task": task}),
     ));
     assert_eq!(v["result"]["id"], task.as_str());
-    // 平台與陌生人：入口只收主人
+    // Info: (20261219 - Luphia) 平台與陌生人：入口只收主人
     for k in [&platform, &Key::generate().unwrap()] {
         let (_, v) = post(&signed(k, "borg_status", serde_json::json!({})));
         assert_eq!(v["error"]["code"], borg_rpc::ERR_ROLE);
     }
-    // 未簽章
+    // Info: (20261219 - Luphia) 未簽章
     let (_, v) = post(r#"{"jsonrpc":"2.0","id":1,"method":"borg_status","params":{}}"#);
     assert_eq!(v["error"]["code"], ERR_AUTH);
-    // GET 只回說明；其他路徑 404
+    // Info: (20261219 - Luphia) GET 只回說明；其他路徑 404
     let mut c = std::net::TcpStream::connect(addr).unwrap();
     c.write_all(b"GET /x HTTP/1.1\r\nhost: x\r\n\r\n").unwrap();
     let mut out = String::new();
@@ -351,6 +352,7 @@ fn http_entry_serves_only_the_owner() {
     assert!(out.starts_with("HTTP/1.1 404"), "{out}");
 }
 
+/// Info: (20261219 - Luphia)
 /// 主人是合約帳戶（ERC-1271，2026-12-10）：以合約接受的金鑰簽、宣稱合約地址；drone 問合約。
 /// 沒有角色的地址不會讓 drone 去問合約。
 #[test]
@@ -363,7 +365,7 @@ fn a_contract_owner_signs_through_erc1271() {
     impl borg_rpc::auth::ContractSignatures for Accepts {
         fn is_valid(&self, account: &str, hash: [u8; 32], sig: &[u8]) -> Result<bool, String> {
             self.asked.lock().unwrap().push(account.to_owned());
-            // the contract accepts its session key's secp256k1 signature of the digest
+            // Info: (20261219 - Luphia) the contract accepts its session key's secp256k1 signature of the digest
             let s = k256::ecdsa::Signature::from_slice(&sig[..64]).map_err(|e| e.to_string())?;
             let r = k256::ecdsa::RecoveryId::from_byte(sig[64]).ok_or("v")?;
             let vk = k256::ecdsa::VerifyingKey::recover_from_prehash(&hash, &s, r)
@@ -381,7 +383,7 @@ fn a_contract_owner_signs_through_erc1271() {
     });
     let mut as_owner = Client::new(&sock, Key::from_hex(&session.to_hex()).unwrap())
         .acting_as(Some(account.clone()));
-    // before the drone knows how to ask the chain, the signature does not match the address
+    // Info: (20261219 - Luphia) before the drone knows how to ask the chain, the signature does not match the address
     assert_eq!(
         as_owner.call("borg_status", json!({})).unwrap_err().code,
         ERR_AUTH
@@ -389,12 +391,12 @@ fn a_contract_owner_signs_through_erc1271() {
     server.set_contract_signatures(c.clone());
     let s = as_owner.call("borg_status", json!({})).unwrap();
     assert_eq!(s["role"], "owner");
-    // another key claiming the contract: the contract says no
+    // Info: (20261219 - Luphia) another key claiming the contract: the contract says no
     let mut forged = Client::new(&sock, Key::generate().unwrap()).acting_as(Some(account.clone()));
     let e = forged.call("borg_status", json!({})).unwrap_err();
     assert_eq!(e.code, ERR_AUTH);
     assert!(e.message.contains("ERC-1271"), "{}", e.message);
-    // an address without a role: rejected without asking
+    // Info: (20261219 - Luphia) an address without a role: rejected without asking
     let n = c.asked.lock().unwrap().len();
     let stranger = "0x00000000000000000000000000000000000000d0".to_owned();
     let mut s2 = Client::new(&sock, Key::generate().unwrap()).acting_as(Some(stranger));

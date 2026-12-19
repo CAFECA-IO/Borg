@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! droned 的按天雇用（PLAN §7.6「指定與雇用」；CHAIN.md §4.12；M6 第 4 段）：鏈、雇用通道、RPC 的雇主角色與
 //! Kernel 之間的交接。判斷在 Kernel（`borg-kernel::hire`）。每次同步（`droned run` 每 `chain.commission_poll_s`
 //! 秒，和委託一起）：
@@ -24,9 +25,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-/// 每日工作報告的倉庫。
+/// Info: (20261219 - Luphia) 每日工作報告的倉庫。
 pub const HIRE_REPO: &str = "hires";
-/// 無主 drone 的宿主分成（預設 10%，鏈上沒有檢視時保守地這樣算）。
+/// Info: (20261219 - Luphia) 無主 drone 的宿主分成（預設 10%，鏈上沒有檢視時保守地這樣算）。
 const HOST_SHARE_BP: u64 = 1_000;
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -35,22 +36,22 @@ struct State {
     seen: Vec<u64>,
     active: Option<u64>,
     employer: String,
-    /// 已要過報告的最後一期。
+    /// Info: (20261219 - Luphia) 已要過報告的最後一期。
     reported: u64,
-    /// 已公開的報告的期。
+    /// Info: (20261219 - Luphia) 已公開的報告的期。
     published: Vec<u64>,
-    /// 下一個要看的陪審案件。
+    /// Info: (20261219 - Luphia) 下一個要看的陪審案件。
     next_case: u64,
-    /// 案件 → 已封給的陪審。
+    /// Info: (20261219 - Luphia) 案件 → 已封給的陪審。
     sealed: BTreeMap<u64, Vec<String>>,
-    /// 還沒結案的雇用爭議：(案件, 雇用, 期)。
+    /// Info: (20261219 - Luphia) 還沒結案的雇用爭議：(案件, 雇用, 期)。
     #[serde(default)]
     disputes: Vec<(u64, u64, u64)>,
-    /// Locutus id → 雇用通道編號。
+    /// Info: (20261219 - Luphia) Locutus id → 雇用通道編號。
     channels: BTreeMap<String, u64>,
 }
 
-/// 同步的結果：做了什麼，以及現在的雇主（droned 據此設定 RPC 的雇主角色）。
+/// Info: (20261219 - Luphia) 同步的結果：做了什麼，以及現在的雇主（droned 據此設定 RPC 的雇主角色）。
 pub struct Synced {
     pub log: Vec<String>,
     pub employer: Option<String>,
@@ -92,7 +93,7 @@ fn addr(a: &Addr) -> String {
     eth::addr_hex(a).to_lowercase()
 }
 
-/// 雇用爭議的對象（協定以 `H`、雇用編號、期組成）。
+/// Info: (20261219 - Luphia) 雇用爭議的對象（協定以 `H`、雇用編號、期組成）。
 pub fn hire_subject(s: &[u8; 32]) -> Option<(u64, u64)> {
     (s[0] == 0x48).then(|| {
         (
@@ -102,7 +103,7 @@ pub fn hire_subject(s: &[u8; 32]) -> Option<(u64, u64)> {
     })
 }
 
-/// 一次同步。`ops`：付費 Locutus 的（id, 營運者地址）；`hire`：Kernel 共用的雇用通道表。
+/// Info: (20261219 - Luphia) 一次同步。`ops`：付費 Locutus 的（id, 營運者地址）；`hire`：Kernel 共用的雇用通道表。
 pub fn sync(
     root: &Path,
     chain_url: &str,
@@ -119,7 +120,7 @@ pub fn sync(
     let mut st = load(root);
     let mut log = Vec::new();
 
-    // 1. 邀約
+    // Info: (20261219 - Luphia) 1. 邀約
     let head = chain.height();
     for id in chain.hires_seen(st.from_block).map_err(s)? {
         if st.seen.contains(&id) {
@@ -162,7 +163,7 @@ pub fn sync(
     }
     st.from_block = head.saturating_sub(1).max(st.from_block);
 
-    // 2. 接受
+    // Info: (20261219 - Luphia) 2. 接受
     for p in std::fs::read_dir(d.join("accept"))
         .into_iter()
         .flatten()
@@ -206,11 +207,11 @@ pub fn sync(
         let _ = std::fs::rename(&p, done.join(p.file_name().unwrap_or_default()));
     }
 
-    // 3–5. 雇用中
+    // Info: (20261219 - Luphia) 3–5. 雇用中
     if let Some(id) = st.active {
         let h = chain.hire_of(id).map_err(s)?.ok_or("no such hire")?;
         if h.status != HIRE_ACTIVE {
-            // 結束：關閉雇用通道（剩下的退給雇主）
+            // Info: (20261219 - Luphia) 結束：關閉雇用通道（剩下的退給雇主）
             for (lid, cid) in std::mem::take(&mut st.channels) {
                 if let Err(e) = chain.request_close(cid) {
                     log.push(format!("close hire channel {cid}: {e}"));
@@ -243,7 +244,7 @@ pub fn sync(
                 &mut st,
                 &mut log,
             )?;
-            // 每日工作報告：上一期結束了就要
+            // Info: (20261219 - Luphia) 每日工作報告：上一期結束了就要
             let e = chain.life_of(&me).map_err(s)?.epoch;
             if e > 0 && st.reported < e - 1 {
                 let want = e - 1;
@@ -252,7 +253,7 @@ pub fn sync(
             }
         }
     }
-    // 公開 Kernel 寫好的報告
+    // Info: (20261219 - Luphia) 公開 Kernel 寫好的報告
     for p in std::fs::read_dir(d.join("reports"))
         .into_iter()
         .flatten()
@@ -302,7 +303,7 @@ pub fn sync(
             Err(e) => log.push(format!("report {id}-{epoch}: {e}")),
         }
     }
-    // 雇主對某一天提出爭議：把那一天報告的金鑰封給陪審
+    // Info: (20261219 - Luphia) 雇主對某一天提出爭議：把那一天報告的金鑰封給陪審
     let mut c = st.next_case.max(1);
     let mut open_disputes = Vec::new();
     while let Some(info) = chain.case_of(c).map_err(s)? {
@@ -397,7 +398,7 @@ fn open_hire_channels(
             ));
             continue;
         }
-        // 剩不到四分之一：從預算補
+        // Info: (20261219 - Luphia) 剩不到四分之一：從預算補
         let left = hire
             .lock()
             .ok()
@@ -417,7 +418,7 @@ fn open_hire_channels(
     Ok(())
 }
 
-/// 把爭議那一天的報告金鑰封給案件（含上訴的每一層）的陪審；回傳新加入的陪審數。
+/// Info: (20261219 - Luphia) 把爭議那一天的報告金鑰封給案件（含上訴的每一層）的陪審；回傳新加入的陪審數。
 #[allow(clippy::too_many_arguments)]
 fn seal_report(
     root: &Path,

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Deploys or upgrades the testnet on the hosts in hosts.txt (see hosts.txt.example).
+# Info: (20261219 - Luphia) Deploys or upgrades the testnet on the hosts in hosts.txt (see hosts.txt.example).
 #
-#   deploy.sh <hosts.txt> <dist-dir> [ssh-key]
+# Info: (20261219 - Luphia)   deploy.sh <hosts.txt> <dist-dir> [ssh-key]
 #
-# dist-dir holds borgchain-linux-x86_64 and/or borgchain-linux-aarch64 and testnet.json.
-# The first run starts every node, collects peer ids and then restarts all nodes with the full
-# bootnode list; later runs upgrade binaries in place (keys and data are kept).
+# Info: (20261219 - Luphia) dist-dir holds borgchain-linux-x86_64 and/or borgchain-linux-aarch64 and testnet.json.
+# Info: (20261219 - Luphia) The first run starts every node, collects peer ids and then restarts all nodes with the full
+# Info: (20261219 - Luphia) bootnode list; later runs upgrade binaries in place (keys and data are kept).
 set -euo pipefail
 HOSTS=$1
 DIST=$2

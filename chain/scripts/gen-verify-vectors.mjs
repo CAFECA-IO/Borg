@@ -1,11 +1,14 @@
-// Generates crates/node/tests/fixtures/verify-vectors.json, the reference vectors for the
-// explorer's verify.js, with independent implementations: viem (keccak, ABI), node:crypto
-// (sha256), @ethereumjs/trie (MPT), @openzeppelin/merkle-tree, and CO2Exchange's own tree code.
-//
-//   npm i viem @openzeppelin/merkle-tree @ethereumjs/trie@6 @ethereumjs/rlp
-//   CO2X=../CO2Exchange node scripts/gen-verify-vectors.mjs crates/node/tests/fixtures/verify-vectors.json
-//
-// Needs Node 22.18+ (it imports CO2Exchange's TypeScript files directly).
+/**
+ * Info: (20261219 - Luphia)
+ * Generates crates/node/tests/fixtures/verify-vectors.json, the reference vectors for the
+ * explorer's verify.js, with independent implementations: viem (keccak, ABI), node:crypto
+ * (sha256), @ethereumjs/trie (MPT), @openzeppelin/merkle-tree, and CO2Exchange's own tree code.
+ *
+ *   npm i viem @openzeppelin/merkle-tree @ethereumjs/trie@6 @ethereumjs/rlp
+ *   CO2X=../CO2Exchange node scripts/gen-verify-vectors.mjs crates/node/tests/fixtures/verify-vectors.json
+ *
+ * Needs Node 22.18+ (it imports CO2Exchange's TypeScript files directly).
+ */
 import crypto from "node:crypto";
 import fs from "node:fs";
 import { keccak256, encodeAbiParameters, parseAbiParameters, encodePacked, toEventSelector, encodeEventTopics, parseAbiItem, toHex, bytesToHex } from "viem";
@@ -29,7 +32,7 @@ for (const n of [0, 1, 55, 56, 63, 64, 135, 136, 137, 271, 272, 1000, 5000]) {
   out.hashes.push({ data: bytesToHex(b), keccak256: keccak256(b), sha256: "0x" + crypto.createHash("sha256").update(b).digest("hex") });
 }
 
-// Ordered tries (transactions / receipts shape), with short values for inline nodes.
+// Info: (20261219 - Luphia) Ordered tries (transactions / receipts shape), with short values for inline nodes.
 for (const n of [0, 1, 2, 3, 15, 16, 17, 127, 128, 129, 260]) {
   const t = new Trie();
   const vals = [];
@@ -42,7 +45,7 @@ for (const n of [0, 1, 2, 3, 15, 16, 17, 127, 128, 129, 260]) {
   out.tries.push({ values: vals, root: bytesToHex(t.root()) });
 }
 
-// State-trie style proofs (hashed 32-byte keys), presence and absence.
+// Info: (20261219 - Luphia) State-trie style proofs (hashed 32-byte keys), presence and absence.
 {
   const t = new Trie({ useKeyHashing: true });
   const keys = [];
@@ -65,7 +68,7 @@ for (const n of [0, 1, 2, 3, 15, 16, 17, 127, 128, 129, 260]) {
   }
 }
 
-// abi.encode
+// Info: (20261219 - Luphia) abi.encode
 const abiCases = [
   ["uint256, address, bool, bytes32", [123456789n, "0x00000000000000000000000000000000000b0b00", true, keccak256("0x01")]],
   ["bytes1, bytes32", ["0x00", keccak256("0x02")]],
@@ -89,7 +92,7 @@ function jsonable(v) {
   return v;
 }
 
-// abi.encodePacked
+// Info: (20261219 - Luphia) abi.encodePacked
 const packedCases = [
   [["bytes1", "address", "uint64", "bytes32", "uint256", "uint256"], ["0x00", "0xcccccccccccccccccccccccccccccccccccccccc", 7n, keccak256("0x04"), 251003n, 1234567n]],
   [["bytes1", "uint256", "uint256"], ["0x00", 7n, 1000n]],
@@ -98,7 +101,7 @@ const packedCases = [
 ];
 for (const [types, values] of packedCases) out.packed.push({ types, values: jsonable(values), encoded: encodePacked(types, values) });
 
-// Events: CO2Exchange Ledger's Committed.
+// Info: (20261219 - Luphia) Events: CO2Exchange Ledger's Committed.
 {
   const sig = "event Committed(uint64 indexed epoch, bytes32 anchor, (bytes32 prev, uint64 epoch, bytes32 logRoot, bytes32 balanceRoot, bytes32 registryRoot, bytes32 identityRoot, uint256 totalKg, uint256 totalCash, bytes32 totalsHash, uint64 upToBlock, uint64 lastSeq, uint16 rulesVersion) commitment)";
   const item = parseAbiItem(sig);
@@ -108,7 +111,7 @@ for (const [types, values] of packedCases) out.packed.push({ types, values: json
   out.events.push({ signature: sig.replace(/^event /, ""), topic: toEventSelector(item), log: { topics, data }, expect: { "commitment.balanceRoot": c.balanceRoot, "commitment.totalCash": "1100000000000", epoch: "5", "anchor": keccak256("0x16") } });
 }
 
-// Merkle: CO2Exchange's balance tree (sum tree) and asset trees.
+// Info: (20261219 - Luphia) Merkle: CO2Exchange's balance tree (sum tree) and asset trees.
 {
   const accounts = Array.from({ length: 7 }, (_, i) => ({
     account: `0x${String(i + 1).repeat(40).slice(0, 40)}`,
@@ -141,7 +144,7 @@ for (const [types, values] of packedCases) out.packed.push({ types, values: json
       });
     }
   }
-  // Ledger v2 general tree (registry / identity / log roots).
+  // Info: (20261219 - Luphia) Ledger v2 general tree (registry / identity / log roots).
   const contents = Array.from({ length: 11 }, (_, i) => keccak256(encodeAbiParameters(parseAbiParameters("uint8, uint256, bytes32"), [3, BigInt(i), keccak256(toHex(i))])));
   const lt = buildTree(contents.map(ledgerLeaf));
   contents.forEach((c, i) => {
@@ -155,7 +158,7 @@ for (const [types, values] of packedCases) out.packed.push({ types, values: json
       root: lt.root,
     });
   });
-  // OpenZeppelin StandardMerkleTree.
+  // Info: (20261219 - Luphia) OpenZeppelin StandardMerkleTree.
   const values = Array.from({ length: 9 }, (_, i) => [`0x${String(9 - i).repeat(40).slice(0, 40)}`, String(1000 * (i + 1))]);
   const oz = StandardMerkleTree.of(values, ["address", "uint256"]);
   values.forEach((v, i) => out.merkle.push({ name: `oz ${i}`, scheme: "oz-standard-v1", leaf: { types: ["address", "uint256"], values: v }, siblings: oz.getProof(i), root: oz.root }));

@@ -1,4 +1,4 @@
-//! `git-remote-borg <remote> <url>`: git runs this for `borg://` URLs.
+//! Info: (20261219 - Luphia) `git-remote-borg <remote> <url>`: git runs this for `borg://` URLs.
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();

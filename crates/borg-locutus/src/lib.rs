@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Locutus 節點 L1（LOCUTUS §3、§9；主計劃 §13 的 Locutus 工作 L1）。
 //!
 //! - [`proto`]：`/borg/locutus/1` 的請求、回覆與回覆簽章。

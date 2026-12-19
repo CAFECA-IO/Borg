@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! A Vinculum repository as a git remote: push and fetch, public and private.
 //!
 //! **Public** repositories keep every object as an IPFS block whose CID is the object's SHA-256 id.
@@ -20,11 +21,11 @@ use chacha20poly1305::ChaCha20Poly1305;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-/// Translated full objects by local id.
+/// Info: (20261219 - Luphia) Translated full objects by local id.
 type Translated = HashMap<Vec<u8>, (Kind, Vec<u8>)>;
 
 const ENC_MAGIC: &[u8; 8] = b"BORGENC1";
-/// Objects listed inline in a manifest before they move to their own blocks.
+/// Info: (20261219 - Luphia) Objects listed inline in a manifest before they move to their own blocks.
 const INLINE_OBJECTS: usize = 4000;
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
@@ -38,13 +39,13 @@ struct PublicManifest {
     v: u32,
     prev: Option<String>,
     refs: BTreeMap<String, RefIds>,
-    /// `[sha256, sha1]` of the objects this push added.
+    /// Info: (20261219 - Luphia) `[sha256, sha1]` of the objects this push added.
     #[serde(default)]
     objects: Vec<[String; 2]>,
-    /// Blocks holding more `objects` (JSON lists), for big pushes.
+    /// Info: (20261219 - Luphia) Blocks holding more `objects` (JSON lists), for big pushes.
     #[serde(default)]
     object_blocks: Vec<String>,
-    /// Objects larger than a block: sha256 → chunk digests.
+    /// Info: (20261219 - Luphia) Objects larger than a block: sha256 → chunk digests.
     #[serde(default)]
     large: BTreeMap<String, Vec<String>>,
 }
@@ -55,20 +56,20 @@ struct PrivateManifest {
     format: String,
     prev: Option<String>,
     refs: BTreeMap<String, String>,
-    /// This push's encrypted bundle, as chunk digests (empty when only refs moved).
+    /// Info: (20261219 - Luphia) This push's encrypted bundle, as chunk digests (empty when only refs moved).
     bundle: Vec<String>,
 }
 
-/// One ref update of a push.
+/// Info: (20261219 - Luphia) One ref update of a push.
 #[derive(Debug, Clone)]
 pub struct Update {
-    /// Local revision; `None` deletes `dst`.
+    /// Info: (20261219 - Luphia) Local revision; `None` deletes `dst`.
     pub src: Option<String>,
     pub dst: String,
     pub force: bool,
 }
 
-/// Settings for creating the repository on its first push.
+/// Info: (20261219 - Luphia) Settings for creating the repository on its first push.
 #[derive(Debug, Clone)]
 pub struct CreateAs {
     pub kind: u8,
@@ -76,13 +77,13 @@ pub struct CreateAs {
     pub license: String,
 }
 
-/// A repository on Vinculum.
+/// Info: (20261219 - Luphia) A repository on Vinculum.
 pub struct Remote {
     pub vin: Vinculum,
     pub owner: Addr,
     pub name: String,
     pub id: [u8; 32],
-    /// Repository key of a private repository.
+    /// Info: (20261219 - Luphia) Repository key of a private repository.
     pub key: Option<[u8; 32]>,
 }
 
@@ -164,7 +165,7 @@ impl Remote {
         serde_json::from_slice(&b).map_err(|e| format!("manifest: {e}"))
     }
 
-    /// The refs, in the local format.
+    /// Info: (20261219 - Luphia) The refs, in the local format.
     pub fn list(&self, local: Format) -> Result<Vec<(String, Vec<u8>)>, String> {
         let Some(r) = self.repo()? else {
             return Ok(Vec::new());
@@ -200,9 +201,9 @@ impl Remote {
         }
     }
 
-    // ---------- public ----------
+    // Info: (20261219 - Luphia) ---------- public ----------
 
-    /// Manifests from newest to oldest.
+    /// Info: (20261219 - Luphia) Manifests from newest to oldest.
     fn public_chain(&self, head: &[u8; 32]) -> Result<Vec<PublicManifest>, String> {
         let mut out = Vec::new();
         let mut cur = Some(*head);
@@ -301,6 +302,7 @@ impl Remote {
         Ok(objects.len())
     }
 
+    /// Info: (20261219 - Luphia)
     /// Translates `ids` (and whatever they name that is not mapped yet) to the other format;
     /// returns the translated full objects of `ids`' closure, keyed by local id.
     fn translate_closure(
@@ -390,7 +392,7 @@ impl Remote {
             })
             .map_err(|e| e.to_string())
         };
-        // Fast-forward checks.
+        // Info: (20261219 - Luphia) Fast-forward checks.
         let mut tips = Vec::new();
         for u in updates {
             let new = u.src.as_deref().map(|s| local.rev(s)).transpose()?;
@@ -416,8 +418,8 @@ impl Remote {
             }
         }
         let objs = local.objects(&tips, &not)?;
-        // Objects the remote already has are mapped from earlier fetches and pushes; load the
-        // manifests' pairs if this repository has not seen them.
+        // Info: (20261219 - Luphia) Objects the remote already has are mapped from earlier fetches and pushes; load the
+        // Info: (20261219 - Luphia) manifests' pairs if this repository has not seen them.
         if !not.is_empty() && not.iter().any(|n| map.get(n, fmt.other()).is_none()) {
             let mut pairs = Vec::new();
             for m in self.public_chain(&head)? {
@@ -501,14 +503,14 @@ impl Remote {
         for (a, b) in map.pairs() {
             all.push((a.clone(), b.clone()));
         }
-        // Remember every pair (cheap, and the next push from this repository needs them).
+        // Info: (20261219 - Luphia) Remember every pair (cheap, and the next push from this repository needs them).
         let known = local.load_map();
         all.retain(|(a, _)| known.get(a, Format::Sha1).is_none());
         local.save_pairs(&all)?;
         Ok(())
     }
 
-    // ---------- private ----------
+    // Info: (20261219 - Luphia) ---------- private ----------
 
     fn private_chain(&self, head: &[u8; 32]) -> Result<Vec<PrivateManifest>, String> {
         let mut out = Vec::new();
@@ -661,8 +663,9 @@ impl Remote {
         self.vin.set_refs(&self.id, &head, &d, &[], &[])
     }
 
-    // ---------- both ----------
+    // Info: (20261219 - Luphia) ---------- both ----------
 
+    /// Info: (20261219 - Luphia)
     /// Fetches everything the remote has; returns how many objects (public) or bundles (private)
     /// arrived.
     pub fn fetch(&self, local: &mut Local) -> Result<usize, String> {
@@ -679,6 +682,7 @@ impl Remote {
         }
     }
 
+    /// Info: (20261219 - Luphia)
     /// Pushes ref updates (all or none). Creates the repository first when it does not exist and
     /// `create` is given (only the owner can).
     pub fn push(
@@ -723,7 +727,7 @@ impl Remote {
         }
     }
 
-    /// SHA-256 ids of a commit and its tree.
+    /// Info: (20261219 - Luphia) SHA-256 ids of a commit and its tree.
     pub fn sha256_of_commit(
         &self,
         local: &mut Local,

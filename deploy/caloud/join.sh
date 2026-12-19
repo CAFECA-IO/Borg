@@ -1,16 +1,16 @@
 #!/bin/sh
-# 產生「架一個節點、加入指定的 BorgChain 網路」的 compose（印到標準輸出）。節點跟隨那條鏈（不參與共識），
-# 提供自己的 RPC 與瀏覽器。
+# Info: (20261219 - Luphia) 產生「架一個節點、加入指定的 BorgChain 網路」的 compose（印到標準輸出）。節點跟隨那條鏈（不參與共識），
+# Info: (20261219 - Luphia) 提供自己的 RPC 與瀏覽器。
 #
-#   GENESIS_GZ_B64=… BOOTNODES=… deploy/caloud/join.sh > join.yml
-#   docker compose -f join.yml up -d         # 自己的機器；Caloud：把 join.yml 的內容交給 create_app
+# Info: (20261219 - Luphia)   GENESIS_GZ_B64=… BOOTNODES=… deploy/caloud/join.sh > join.yml
+# Info: (20261219 - Luphia)   docker compose -f join.yml up -d         # 自己的機器；Caloud：把 join.yml 的內容交給 create_app
 #
-#   GENESIS_GZ_B64  那個網路的創世檔（gzip 後 base64）：網路的 node1 啟動時在 log 印出；手上有 genesis.json 時
-#                   gzip -9n -c genesis.json | base64 | tr -d '\n'
-#   BOOTNODES       那個網路裡連得到的節點，逗號分隔：/ip4/<IP>/udp/4720/quic-v1/p2p/<節點 ID>
-#   IMAGE           節點映像，預設 ghcr.io/cafeca-io/borg-node:c054（要和那個網路的節點版本相容）
-#   PUBLISH=1       在主機開埠：RPC（8555）、瀏覽器（8556）、p2p（4720/udp）
-#   FILTERS=0       不要 rpc-filter（8560）與 explorer-filter（8561）；對外公開時請保留
+# Info: (20261219 - Luphia)   GENESIS_GZ_B64  那個網路的創世檔（gzip 後 base64）：網路的 node1 啟動時在 log 印出；手上有 genesis.json 時
+# Info: (20261219 - Luphia)                   gzip -9n -c genesis.json | base64 | tr -d '\n'
+# Info: (20261219 - Luphia)   BOOTNODES       那個網路裡連得到的節點，逗號分隔：/ip4/<IP>/udp/4720/quic-v1/p2p/<節點 ID>
+# Info: (20261219 - Luphia)   IMAGE           節點映像，預設 ghcr.io/cafeca-io/borg-node:c054（要和那個網路的節點版本相容）
+# Info: (20261219 - Luphia)   PUBLISH=1       在主機開埠：RPC（8555）、瀏覽器（8556）、p2p（4720/udp）
+# Info: (20261219 - Luphia)   FILTERS=0       不要 rpc-filter（8560）與 explorer-filter（8561）；對外公開時請保留
 set -e
 cd "$(dirname "$0")"
 IMAGE=${IMAGE:-ghcr.io/cafeca-io/borg-node:c054}

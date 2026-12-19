@@ -1,4 +1,4 @@
-//! 模型 tokenizer 的數字與 Strata 的對照實作一致（`fixtures/tokenizer-qwen35.json`）。
+//! Info: (20261219 - Luphia) 模型 tokenizer 的數字與 Strata 的對照實作一致（`fixtures/tokenizer-qwen35.json`）。
 
 use borg_llm::bpe::BpeTokenizer;
 use borg_llm::pool::Tokenizer;

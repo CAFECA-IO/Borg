@@ -1,4 +1,5 @@
 /**
+ * Info: (20261219 - Luphia)
  * Drop-in replacement for SwarmStorage `src/lib/file_operator.ts` built on borgchain-vault (WASM).
  *
  * Differences from the original:
@@ -18,7 +19,7 @@ import init, * as vault from './pkg/borgchain_vault';
 
 export interface IUploadCallbacks {
   onProgress?: (percentage: number) => void;
-  /** `cid` is the envelope CID: it names the file for all recipients. */
+  /** Info: (20261219 - Luphia) `cid` is the envelope CID: it names the file for all recipients. */
   onSuccess?: (cid: string, info: IVaultUpload) => void;
   onError?: (error: string) => void;
 }
@@ -33,7 +34,7 @@ export interface IVaultUpload {
   envelopeCid: string;
   manifestCid: string;
   shardCids: string[];
-  /** Keep only if more recipients will be added later (see `addRecipient`); never upload it. */
+  /** Info: (20261219 - Luphia) Keep only if more recipients will be added later (see `addRecipient`); never upload it. */
   contentKey: Uint8Array;
 }
 
@@ -46,7 +47,7 @@ const uploadBlock = async (bytes: Uint8Array, expectedCid: string): Promise<void
   const res = await fetch('/api/v1/file', { method: 'POST', body: form });
   if (!res.ok) throw new Error(`Upload failed: ${res.status}`);
   const cid = (await res.json())?.payload?.hash;
-  // The backend must store raw blocks (CIDv1, raw, sha2-256) so the CIDs match the manifest.
+  // Info: (20261219 - Luphia) The backend must store raw blocks (CIDv1, raw, sha2-256) so the CIDs match the manifest.
   if (cid && cid !== expectedCid) throw new Error(`Backend returned ${cid}, expected ${expectedCid}`);
 };
 
@@ -55,19 +56,19 @@ const downloadBlock = async (cid: string): Promise<Uint8Array | null> => {
     const res = await fetch(`/api/v1/file/${cid}`);
     if (!res.ok) return null;
     const bytes = new Uint8Array(await res.arrayBuffer());
-    return vault.cidOf(bytes) === cid ? bytes : null; // a wrong block counts as missing
+    return vault.cidOf(bytes) === cid ? bytes : null; // Info: (20261219 - Luphia) a wrong block counts as missing
   } catch {
     return null;
   }
 };
 
-/** A new X25519 key pair for receiving files (store the secret key safely). */
+/** Info: (20261219 - Luphia) A new X25519 key pair for receiving files (store the secret key safely). */
 export const generateKeyPair = async (): Promise<{ secretKey: Uint8Array; publicKey: Uint8Array }> => {
   await loadVault();
   return vault.generateKeyPair();
 };
 
-/** Encrypts, splits and uploads `file`; only `recipients` (32-byte public keys) can read it. */
+/** Info: (20261219 - Luphia) Encrypts, splits and uploads `file`; only `recipients` (32-byte public keys) can read it. */
 export const uploadFile = async (file: File, recipients: Uint8Array[], callbacks: IUploadCallbacks) => {
   try {
     await loadVault();
@@ -92,7 +93,7 @@ export const uploadFile = async (file: File, recipients: Uint8Array[], callbacks
   }
 };
 
-/** Lets one more recipient read an uploaded file; returns the new envelope CID. */
+/** Info: (20261219 - Luphia) Lets one more recipient read an uploaded file; returns the new envelope CID. */
 export const addRecipient = async (envelopeCid: string, contentKey: Uint8Array, publicKey: Uint8Array) => {
   await loadVault();
   const envelope = await downloadBlock(envelopeCid);
@@ -102,7 +103,7 @@ export const addRecipient = async (envelopeCid: string, contentKey: Uint8Array, 
   return next.cid as string;
 };
 
-/** Downloads and decrypts a file with a recipient's secret key. */
+/** Info: (20261219 - Luphia) Downloads and decrypts a file with a recipient's secret key. */
 export const downloadFile = async (envelopeCid: string, secretKey: Uint8Array, callbacks: IDownloadCallbacks) => {
   try {
     await loadVault();

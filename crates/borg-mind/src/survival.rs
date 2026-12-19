@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 生存監視器與風險承擔（PLAN §5.3、§7.4）：Kernel 每次心跳計算，不呼叫模型。
 //!
 //! | 指標 | 計算 | 警戒 |
@@ -14,7 +15,7 @@
 
 use serde::{Deserialize, Serialize};
 
-/// 警戒等級（由低到高）。
+/// Info: (20261219 - Luphia) 警戒等級（由低到高）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Level {
     Green,
@@ -47,31 +48,31 @@ impl Level {
     }
 }
 
-/// 監視器的輸入（金額為 micro-nanite）。
+/// Info: (20261219 - Luphia) 監視器的輸入（金額為 micro-nanite）。
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Inputs {
     pub balance: i128,
     pub debt: i128,
     pub regen_fee: i128,
-    /// 死亡線（`regen.death_line`，預設 3 × 再生費）。
+    /// Info: (20261219 - Luphia) 死亡線（`regen.death_line`，預設 3 × 再生費）。
     pub death_line: i128,
-    /// 主人承諾的撥款（尚未入帳）。
+    /// Info: (20261219 - Luphia) 主人承諾的撥款（尚未入帳）。
     pub pledged: i128,
     pub score_half: u64,
     pub score_needed_half: u64,
     pub blocks_left: u64,
-    /// 主人指令允許貢獻（`data.contribute` 沒有被禁止）。
+    /// Info: (20261219 - Luphia) 主人指令允許貢獻（`data.contribute` 沒有被禁止）。
     pub contribute_allowed: bool,
-    /// 最近幾期的淨變化（舊到新；不含主人撥款）。
+    /// Info: (20261219 - Luphia) 最近幾期的淨變化（舊到新；不含主人撥款）。
     pub net_by_epoch: Vec<i128>,
-    /// 最近被判 `reject` 的比例。
+    /// Info: (20261219 - Luphia) 最近被判 `reject` 的比例。
     pub reject_ratio: f64,
-    /// 鏈或 Locutus 連不上多久（秒）。
+    /// Info: (20261219 - Luphia) 鏈或 Locutus 連不上多久（秒）。
     pub offline_secs: u64,
     pub disk_low: bool,
 }
 
-/// 三區餘額。
+/// Info: (20261219 - Luphia) 三區餘額。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Zones {
     pub reserve: i128,
@@ -79,23 +80,23 @@ pub struct Zones {
     pub risk: i128,
 }
 
-/// 監視器的結果。
+/// Info: (20261219 - Luphia) 監視器的結果。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Status {
     pub level: Level,
-    /// 距離餓死還有幾天。
+    /// Info: (20261219 - Luphia) 距離餓死還有幾天。
     pub runway_days: f64,
     pub reasons: Vec<String>,
-    /// 冬眠：餘額低於儲備線，停止花 nanite 的非必要行動。
+    /// Info: (20261219 - Luphia) 冬眠：餘額低於儲備線，停止花 nanite 的非必要行動。
     pub hibernate: bool,
-    /// 今天還沒達到貢獻門檻。
+    /// Info: (20261219 - Luphia) 今天還沒達到貢獻門檻。
     pub contribution_short: bool,
     pub zones: Zones,
 }
 
-/// 儲備與營運各幾天的再生費。
+/// Info: (20261219 - Luphia) 儲備與營運各幾天的再生費。
 pub const RESERVE_DAYS: i128 = 7;
-/// 「今日貢獻」警戒：距結算剩不到這麼多區塊（約 8 小時）。
+/// Info: (20261219 - Luphia) 「今日貢獻」警戒：距結算剩不到這麼多區塊（約 8 小時）。
 pub const CONTRIBUTION_BLOCKS: u64 = 4_800;
 
 pub fn zones(balance: i128, regen_fee: i128) -> Zones {
@@ -187,7 +188,7 @@ pub fn assess(i: &Inputs) -> Status {
     }
 }
 
-/// ¼ Kelly（`risk_appetite`）：成功機率 `p`、賠率 `b`（淨收益 ÷ 投入）時，最多投入冒險區的比例。
+/// Info: (20261219 - Luphia) ¼ Kelly（`risk_appetite`）：成功機率 `p`、賠率 `b`（淨收益 ÷ 投入）時，最多投入冒險區的比例。
 pub fn kelly_fraction(p: f64, b: f64, appetite: f64) -> f64 {
     if b <= 0.0 {
         return 0.0;
@@ -195,7 +196,7 @@ pub fn kelly_fraction(p: f64, b: f64, appetite: f64) -> f64 {
     (appetite * (p * b - (1.0 - p)) / b).clamp(0.0, 1.0)
 }
 
-/// 上下文標頭的一行（綠色不放）。
+/// Info: (20261219 - Luphia) 上下文標頭的一行（綠色不放）。
 pub fn header(s: &Status) -> Option<String> {
     (s.level != Level::Green || s.hibernate).then(|| {
         let what = match s.level {
@@ -242,7 +243,7 @@ mod tests {
         assert_eq!(s.zones.reserve, 336 * N);
         assert_eq!(s.zones.operating, 336 * N);
         assert!(header(&s).is_none());
-        // 存款只夠 3 天：續航 (144 + 144) ÷ 48 = 6 天 → 黃；冬眠
+        // Info: (20261219 - Luphia) 存款只夠 3 天：續航 (144 + 144) ÷ 48 = 6 天 → 黃；冬眠
         let s = assess(&Inputs {
             balance: 144 * N,
             ..base()
@@ -250,14 +251,14 @@ mod tests {
         assert_eq!(s.level, Level::Yellow);
         assert!(s.hibernate);
         assert!(header(&s).unwrap().contains("生存警戒（黃）"));
-        // 負債 100：續航 (−100 + 144) ÷ 48 < 2 → 紅
+        // Info: (20261219 - Luphia) 負債 100：續航 (−100 + 144) ÷ 48 < 2 → 紅
         let s = assess(&Inputs {
             balance: 0,
             debt: 100 * N,
             ..base()
         });
         assert_eq!(s.level, Level::Red);
-        // 續航不足又快結算還沒達標：理由多一條
+        // Info: (20261219 - Luphia) 續航不足又快結算還沒達標：理由多一條
         let s = assess(&Inputs {
             balance: 100 * N,
             blocks_left: 1000,
@@ -266,7 +267,7 @@ mod tests {
         });
         assert!(s.reasons.iter().any(|r| r.contains("今日貢獻 1.0／3.0")));
         assert!(s.contribution_short);
-        // 收入缺口、連線、待審風險
+        // Info: (20261219 - Luphia) 收入缺口、連線、待審風險
         let s = assess(&Inputs {
             net_by_epoch: vec![5, -1, -2, -3],
             ..base()
@@ -292,7 +293,7 @@ mod tests {
 
     #[test]
     fn quarter_kelly() {
-        // 成功 60%、賠率 1：¼ × (0.6 − 0.4) = 5%
+        // Info: (20261219 - Luphia) 成功 60%、賠率 1：¼ × (0.6 − 0.4) = 5%
         assert!((kelly_fraction(0.6, 1.0, 0.25) - 0.05).abs() < 1e-9);
         assert_eq!(kelly_fraction(0.3, 1.0, 0.25), 0.0);
     }

@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 遠期想像（PLAN §6.6）：有長期後果的決定，在眼前的 EV 之外加上一個長期項。
 //!
 //! ```text
@@ -17,26 +18,26 @@
 
 use serde_json::Value;
 
-/// 參數（`droned.toml` 的 `[foresight]`；預設值同 `Params` 的種子價格）。
+/// Info: (20261219 - Luphia) 參數（`droned.toml` 的 `[foresight]`；預設值同 `Params` 的種子價格）。
 #[derive(Clone, Debug, PartialEq)]
 pub struct Prices {
-    /// 一件成功對每天收入的影響（nanite／天）。
+    /// Info: (20261219 - Luphia) 一件成功對每天收入的影響（nanite／天）。
     pub rep_success: f64,
-    /// 一件失敗對每天收入的影響（nanite／天，正數）。
+    /// Info: (20261219 - Luphia) 一件失敗對每天收入的影響（nanite／天，正數）。
     pub rep_failure: f64,
-    /// 關係：對方過去每花 1 nanite 值多少 nanite／天。
+    /// Info: (20261219 - Luphia) 關係：對方過去每花 1 nanite 值多少 nanite／天。
     pub rel_price: f64,
-    /// 關係的上限（nanite／天）。
+    /// Info: (20261219 - Luphia) 關係的上限（nanite／天）。
     pub rel_cap: f64,
-    /// 能力：每升 1 個百分點 × 需求占比，值多少 nanite／天。
+    /// Info: (20261219 - Luphia) 能力：每升 1 個百分點 × 需求占比，值多少 nanite／天。
     pub ability_price: f64,
-    /// 領域的需求占比（Vinculum 的公開委託統計接上前用固定值）。
+    /// Info: (20261219 - Luphia) 領域的需求占比（Vinculum 的公開委託統計接上前用固定值）。
     pub demand_share: f64,
-    /// 耐心：未來價值的半衰期（天）。
+    /// Info: (20261219 - Luphia) 耐心：未來價值的半衰期（天）。
     pub patience: f64,
-    /// 最遠看幾天。
+    /// Info: (20261219 - Luphia) 最遠看幾天。
     pub horizon_max: f64,
-    /// 每期再生費（nanite）；長期項上限 = 3 × 這個值。
+    /// Info: (20261219 - Luphia) 每期再生費（nanite）；長期項上限 = 3 × 這個值。
     pub regen_fee: f64,
 }
 
@@ -57,12 +58,12 @@ impl Default for Prices {
 }
 
 impl Prices {
-    /// 長期項的上限（nanite）。
+    /// Info: (20261219 - Luphia) 長期項的上限（nanite）。
     pub fn cap(&self) -> f64 {
         3.0 * self.regen_fee
     }
 
-    /// 看幾天：`balance` 是餘額（nanite），死亡線是 −3 × 再生費。
+    /// Info: (20261219 - Luphia) 看幾天：`balance` 是餘額（nanite），死亡線是 −3 × 再生費。
     pub fn horizon(&self, balance: f64) -> f64 {
         let runway = (balance + 3.0 * self.regen_fee) / self.regen_fee.max(1e-9);
         if runway < 7.0 {
@@ -72,7 +73,7 @@ impl Prices {
         }
     }
 
-    /// 時間係數：每天 1 nanite 在 H 天內折現後的總值。
+    /// Info: (20261219 - Luphia) 時間係數：每天 1 nanite 在 H 天內折現後的總值。
     pub fn factor(&self, h: f64) -> f64 {
         let d = 0.5f64.powf(1.0 / self.patience.max(1.0));
         d * (1.0 - d.powf(h)) / (1.0 - d)
@@ -83,19 +84,19 @@ pub const REPUTATION: &str = "reputation";
 pub const RELATIONSHIP: &str = "relationship";
 pub const CAPABILITY: &str = "capability";
 
-/// 表的一列。
+/// Info: (20261219 - Luphia) 表的一列。
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Row {
-    /// +1 增、−1 減、0 不變。
+    /// Info: (20261219 - Luphia) +1 增、−1 減、0 不變。
     pub dir: i8,
-    /// 小 1、中 2、大 3（0 = 不變）。
+    /// Info: (20261219 - Luphia) 小 1、中 2、大 3（0 = 不變）。
     pub size: u8,
     pub evidence: String,
-    /// 能力這一列：學習議程的能力名稱（可省略）。
+    /// Info: (20261219 - Luphia) 能力這一列：學習議程的能力名稱（可省略）。
     pub ability: String,
 }
 
-/// 一個選項（做或不做）的三列。
+/// Info: (20261219 - Luphia) 一個選項（做或不做）的三列。
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Option3 {
     pub reputation: Row,
@@ -103,14 +104,14 @@ pub struct Option3 {
     pub capability: Row,
 }
 
-/// 後果表。
+/// Info: (20261219 - Luphia) 後果表。
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Table {
     pub act: Option3,
     pub skip: Option3,
 }
 
-/// 給模型的說明（附在可行性的說明之後；同一次呼叫）。
+/// Info: (20261219 - Luphia) 給模型的說明（附在可行性的說明之後；同一次呼叫）。
 pub const INSTRUCTIONS: &str = "這個決定有長期後果，另外填一張後果表（放在同一個 JSON 物件的 \"foresight\" 欄）：\
 「do」（做）與「skip」（不做）各填三種存量：reputation（鏈上公開的工作紀錄）、relationship（與交辦者的關係）、\
 capability（能力；可以加 \"ability\" 寫學習議程的能力名稱）。每列 {\"dir\":\"up|down|same\",\"size\":\"small|medium|large\",\"evidence\":\"一句具體證據\"}；\
@@ -129,7 +130,7 @@ fn row(v: &Value) -> Row {
         "large" => 3,
         _ => 0,
     };
-    // 沒有證據或沒有幅度的列以 0 計
+    // Info: (20261219 - Luphia) 沒有證據或沒有幅度的列以 0 計
     let (dir, size) = if evidence.is_empty() || dir == 0 || size == 0 {
         (0, 0)
     } else {
@@ -151,7 +152,7 @@ fn option3(v: &Value) -> Option3 {
     }
 }
 
-/// 從可行性回覆中取出後果表（沒有就 None）。
+/// Info: (20261219 - Luphia) 從可行性回覆中取出後果表（沒有就 None）。
 pub fn parse(text: &str) -> Option<Table> {
     let t = text.trim();
     let v: Value = serde_json::from_str(t).ok().or_else(|| {
@@ -168,21 +169,21 @@ pub fn parse(text: &str) -> Option<Table> {
     })
 }
 
-/// 計算時需要的事實（Kernel 從事件日誌與鏈讀出）。
+/// Info: (20261219 - Luphia) 計算時需要的事實（Kernel 從事件日誌與鏈讀出）。
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Facts {
-    /// 餘額（nanite）。
+    /// Info: (20261219 - Luphia) 餘額（nanite）。
     pub balance: f64,
-    /// 交辦者過去在自己身上實際花的 nanite。
+    /// Info: (20261219 - Luphia) 交辦者過去在自己身上實際花的 nanite。
     pub peer_spent: f64,
-    /// 能力名稱 → 目前練習題通過率（0..1）。
+    /// Info: (20261219 - Luphia) 能力名稱 → 目前練習題通過率（0..1）。
     pub pass_rates: Vec<(String, f64)>,
 }
 
-/// 計算結果。
+/// Info: (20261219 - Luphia) 計算結果。
 #[derive(Clone, Debug, PartialEq)]
 pub struct Value3 {
-    /// 長期項（做 − 不做，nanite，已套上限）。
+    /// Info: (20261219 - Luphia) 長期項（做 − 不做，nanite，已套上限）。
     pub long: f64,
     pub act: f64,
     pub skip: f64,
@@ -198,7 +199,7 @@ fn points(size: u8) -> f64 {
     [0.0, 1.0, 3.0, 10.0][size.min(3) as usize]
 }
 
-/// 一個選項每天的價值（nanite／天）。
+/// Info: (20261219 - Luphia) 一個選項每天的價值（nanite／天）。
 fn daily(o: &Option3, p: &Prices, f: &Facts) -> f64 {
     let r = &o.reputation;
     let rep = match r.dir {
@@ -223,7 +224,7 @@ fn daily(o: &Option3, p: &Prices, f: &Facts) -> f64 {
     rep + rel + cap
 }
 
-/// 長期項：(做 − 不做) × 時間係數，絕對值不超過上限。
+/// Info: (20261219 - Luphia) 長期項：(做 − 不做) × 時間係數，絕對值不超過上限。
 pub fn evaluate(t: &Table, p: &Prices, f: &Facts) -> Value3 {
     let h = p.horizon(f.balance);
     let k = p.factor(h);
@@ -240,7 +241,7 @@ pub fn evaluate(t: &Table, p: &Prices, f: &Facts) -> Value3 {
     }
 }
 
-/// 後果表的文字（放進目標與計畫、上下文標頭）。
+/// Info: (20261219 - Luphia) 後果表的文字（放進目標與計畫、上下文標頭）。
 pub fn summary(t: &Table, v: &Value3) -> String {
     let d = |r: &Row| match (r.dir, r.size) {
         (0, _) => "不變".to_owned(),
@@ -272,11 +273,11 @@ mod tests {
     #[test]
     fn factor_and_horizon_match_the_simulation() {
         let p = Prices::default();
-        // 平衡風格：耐心 60、看 90 天
+        // Info: (20261219 - Luphia) 平衡風格：耐心 60、看 90 天
         assert!((p.factor(90.0) - 55.0).abs() < 1.0, "{}", p.factor(90.0));
         assert_eq!(p.horizon(10_000.0), 90.0);
         assert!((p.horizon(1000.0) - 71.5).abs() < 1e-9);
-        // 續航不到 7 天：只看 7 天
+        // Info: (20261219 - Luphia) 續航不到 7 天：只看 7 天
         assert_eq!(p.horizon(-120.0), 7.0);
         assert_eq!(p.cap(), 144.0);
     }
@@ -298,7 +299,7 @@ mod tests {
             pass_rates: vec![("rust".into(), 0.95)],
         };
         let v = evaluate(&t, &p, &f);
-        // 信譽 1 件 × 1 + 能力 min(10, 5) 個百分點 × 0.3 × 0.25 = 1.375 nanite／天
+        // Info: (20261219 - Luphia) 信譽 1 件 × 1 + 能力 min(10, 5) 個百分點 × 0.3 × 0.25 = 1.375 nanite／天
         let k = p.factor(90.0);
         assert!((v.long - 1.375 * k).abs() < 1e-6, "{}", v.long);
         assert!(summary(&t, &v).contains("長期項"));
@@ -329,7 +330,7 @@ mod tests {
         );
         assert_eq!(v.long, -144.0);
         assert!(v.capped);
-        // 關係依對方過去的花費，有上限
+        // Info: (20261219 - Luphia) 關係依對方過去的花費，有上限
         let rel = Row {
             dir: 1,
             size: 2,

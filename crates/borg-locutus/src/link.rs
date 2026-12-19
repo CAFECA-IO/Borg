@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 平台連線（`borg-locutus-link/1`，`docs/spec/locutus-platform-link.md`）：讓 Locutus 節點成為平台
 //! 模型轉接的供應節點。平台是任何執行這個協定的集線器（sinobee.ai 是第一個）。
 //!
@@ -21,18 +22,18 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::Message;
 
-/// hello 的簽章網域。
+/// Info: (20261219 - Luphia) hello 的簽章網域。
 pub const LINK_DOMAIN: &str = "borg-locutus-link/1";
-/// 收據的簽章網域。
+/// Info: (20261219 - Luphia) 收據的簽章網域。
 pub const RECEIPT_DOMAIN: &str = "borg-locutus-receipt/1";
-/// 只轉送這些路徑（相對於後端的 `backend_url`）。
+/// Info: (20261219 - Luphia) 只轉送這些路徑（相對於後端的 `backend_url`）。
 pub const PATHS: &[&str] = &["chat/completions", "messages"];
-/// 多久沒收到任何訊框就重連（集線器每 20 秒 ping）。
+/// Info: (20261219 - Luphia) 多久沒收到任何訊框就重連（集線器每 20 秒 ping）。
 const IDLE: Duration = Duration::from_secs(60);
-/// 進行中的請求超過 `slots + QUEUE` 時拒絕。
+/// Info: (20261219 - Luphia) 進行中的請求超過 `slots + QUEUE` 時拒絕。
 pub const QUEUE: usize = 3;
 
-/// hello 裡宣告的模型。
+/// Info: (20261219 - Luphia) hello 裡宣告的模型。
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct ModelInfo {
     pub id: String,
@@ -42,50 +43,50 @@ pub struct ModelInfo {
     pub formats: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context: Option<u64>,
-    /// 後端的模型名稱（例如 Ollama 的 `gemma4:12b`）；空的話與 `id` 相同。不送給平台。
+    /// Info: (20261219 - Luphia) 後端的模型名稱（例如 Ollama 的 `gemma4:12b`）；空的話與 `id` 相同。不送給平台。
     #[serde(skip)]
     pub backend: String,
-    /// 節點的預設思考程度（`reasoning_effort`，例如 Gemma 4 用 `none`）：OpenAI 格式的請求沒有指定時才加上。不送給平台。
+    /// Info: (20261219 - Luphia) 節點的預設思考程度（`reasoning_effort`，例如 Gemma 4 用 `none`）：OpenAI 格式的請求沒有指定時才加上。不送給平台。
     #[serde(skip)]
     pub reasoning_effort: Option<String>,
 }
 
-/// 後端是否就緒（`GET {backend_url}/models`；測試時換成假的）。
+/// Info: (20261219 - Luphia) 後端是否就緒（`GET {backend_url}/models`；測試時換成假的）。
 pub type Ready = Arc<dyn Fn() -> bool + Send + Sync>;
 
 #[derive(Clone)]
 pub struct LinkConfig {
-    /// 集線器的位址，由平台公布，例如 `wss://<平台>/locutus/link`。
+    /// Info: (20261219 - Luphia) 集線器的位址，由平台公布，例如 `wss://<平台>/locutus/link`。
     pub url: String,
-    /// 預期的集線器名稱（challenge 的 `hub`）；`None` 時是 `url` 的主機名稱。
+    /// Info: (20261219 - Luphia) 預期的集線器名稱（challenge 的 `hub`）；`None` 時是 `url` 的主機名稱。
     pub hub: Option<String>,
     pub models: Vec<ModelInfo>,
     pub slots: usize,
-    /// 後端的 OpenAI 相容根位址，例如 `http://127.0.0.1:8080/v1`。
+    /// Info: (20261219 - Luphia) 後端的 OpenAI 相容根位址，例如 `http://127.0.0.1:8080/v1`。
     pub backend_url: String,
-    /// 後端需要的金鑰（Strata `--api-key`）。
+    /// Info: (20261219 - Luphia) 後端需要的金鑰（Strata `--api-key`）。
     pub backend_key: Option<String>,
-    /// 單一請求的上限（含串流）。
+    /// Info: (20261219 - Luphia) 單一請求的上限（含串流）。
     pub timeout: Duration,
     pub agent: String,
-    /// 有設定時，後端就緒才連集線器；連線中連續 [`READY_MISSES`] 次檢查不到就斷線，就緒後再連。
+    /// Info: (20261219 - Luphia) 有設定時，後端就緒才連集線器；連線中連續 [`READY_MISSES`] 次檢查不到就斷線，就緒後再連。
     pub ready: Option<Ready>,
-    /// 設為 true 時收尾：不再接新的請求，等進行中的請求最多 `grace`，然後關閉連線、不再重連。
+    /// Info: (20261219 - Luphia) 設為 true 時收尾：不再接新的請求，等進行中的請求最多 `grace`，然後關閉連線、不再重連。
     pub stop: Arc<AtomicBool>,
     pub grace: Duration,
 }
 
-/// 連線中連續幾次檢查不到後端才算停了（後端忙碌時單次檢查可能逾時）。
+/// Info: (20261219 - Luphia) 連線中連續幾次檢查不到後端才算停了（後端忙碌時單次檢查可能逾時）。
 pub const READY_MISSES: u32 = 3;
-/// 就緒檢查的間隔。
+/// Info: (20261219 - Luphia) 就緒檢查的間隔。
 const READY_POLL: Duration = Duration::from_secs(2);
-/// 連線中多久看一次後端與收尾的狀態。
+/// Info: (20261219 - Luphia) 連線中多久看一次後端與收尾的狀態。
 const TICK: Duration = Duration::from_millis(250);
 
-/// 用量回報給呼叫端（寫進節點的計量）。
+/// Info: (20261219 - Luphia) 用量回報給呼叫端（寫進節點的計量）。
 pub type OnUsage = Arc<dyn Fn(u64, u64) + Send + Sync>;
 
-/// 預期的集線器名稱：設定的 `hub`，沒設定時是 `url` 的主機名稱（不含埠）。
+/// Info: (20261219 - Luphia) 預期的集線器名稱：設定的 `hub`，沒設定時是 `url` 的主機名稱（不含埠）。
 pub fn expected_hub(cfg: &LinkConfig) -> Option<String> {
     cfg.hub.clone().or_else(|| {
         cfg.url
@@ -95,7 +96,7 @@ pub fn expected_hub(cfg: &LinkConfig) -> Option<String> {
     })
 }
 
-/// hello 簽署的文字。
+/// Info: (20261219 - Luphia) hello 簽署的文字。
 pub fn hello_message(hub: &str, nonce: &str, address: &str, ts: u64) -> String {
     format!(
         "{LINK_DOMAIN}\nhub:{hub}\nnonce:{nonce}\naddress:{}\nts:{ts}",
@@ -103,7 +104,7 @@ pub fn hello_message(hub: &str, nonce: &str, address: &str, ts: u64) -> String {
     )
 }
 
-/// 收據簽署的文字。
+/// Info: (20261219 - Luphia) 收據簽署的文字。
 #[allow(clippy::too_many_arguments)]
 pub fn receipt_message(
     id: &str,
@@ -127,6 +128,7 @@ fn now_s() -> u64 {
         .unwrap_or(0)
 }
 
+/// Info: (20261219 - Luphia)
 /// 從後端的回應文字找出用量：非串流的 `usage`，或串流中最後一個帶用量的事件。
 /// OpenAI：`prompt_tokens`／`completion_tokens`；Anthropic：`input_tokens`（含快取）／`output_tokens`。
 pub fn usage_of(text: &str) -> (u64, u64) {
@@ -135,6 +137,7 @@ pub fn usage_of(text: &str) -> (u64, u64) {
     s.finish()
 }
 
+/// Info: (20261219 - Luphia)
 /// 邊讀邊找用量：串流的用量在最後一個事件，回應再長也不能漏掉。
 /// 逐行看 SSE 的 `data:`；整份是一個 JSON（非串流）時在結束時解析，只保留前 [`UsageScan::WHOLE`] 位元組。
 #[derive(Default)]
@@ -147,7 +150,7 @@ pub struct UsageScan {
 }
 
 impl UsageScan {
-    /// 非串流回應最多保留多少來解析；單行超過這個長度也放棄那一行。
+    /// Info: (20261219 - Luphia) 非串流回應最多保留多少來解析；單行超過這個長度也放棄那一行。
     const WHOLE: usize = 8 << 20;
 
     pub fn feed(&mut self, chunk: &str) {
@@ -228,12 +231,12 @@ fn take_usage(v: &Value, out: &mut (u64, u64)) {
     }
 }
 
-/// 一個進行中的請求。
+/// Info: (20261219 - Luphia) 一個進行中的請求。
 struct Job {
     cancel: Arc<AtomicBool>,
 }
 
-/// 共用的狀態：進行中的請求。
+/// Info: (20261219 - Luphia) 共用的狀態：進行中的請求。
 #[derive(Default)]
 struct Jobs(Mutex<HashMap<String, Job>>);
 
@@ -243,7 +246,7 @@ impl Jobs {
     }
 }
 
-/// 連線一次直到斷線（回傳原因）。`Ok` 只在收尾完成時回傳。`down` 是後端連續檢查不到的旗標。
+/// Info: (20261219 - Luphia) 連線一次直到斷線（回傳原因）。`Ok` 只在收尾完成時回傳。`down` 是後端連續檢查不到的旗標。
 async fn session(
     cfg: &LinkConfig,
     key: &SigningKey,
@@ -257,7 +260,7 @@ async fn session(
     let (mut tx, mut rx) = ws.split();
     let address = address_of(key.verifying_key());
 
-    // 1. challenge → hello → welcome
+    // Info: (20261219 - Luphia) 1. challenge → hello → welcome
     let first = tokio::time::timeout(Duration::from_secs(15), rx.next())
         .await
         .map_err(|_| "no challenge from the hub".to_string())?
@@ -272,7 +275,7 @@ async fn session(
         ch["hub"].as_str().unwrap_or("").to_owned(),
         ch["nonce"].as_str().unwrap_or("").to_owned(),
     );
-    // 只簽給設定的平台。別的平台轉來的 challenge 不簽，否則對方能拿這個簽章冒充節點去那個平台接單。
+    // Info: (20261219 - Luphia) 只簽給設定的平台。別的平台轉來的 challenge 不簽，否則對方能拿這個簽章冒充節點去那個平台接單。
     let want = expected_hub(cfg).ok_or_else(|| format!("no host name in {}", cfg.url))?;
     if !hub.eq_ignore_ascii_case(&want) {
         return Err(format!(
@@ -306,12 +309,12 @@ async fn session(
         w["label"].as_str().unwrap_or(&address)
     );
 
-    // 2. 派單：工作執行緒經 `out` 送訊框，連線在這裡寫出
+    // Info: (20261219 - Luphia) 2. 派單：工作執行緒經 `out` 送訊框，連線在這裡寫出
     let (out_tx, mut out_rx) = mpsc::unbounded_channel::<String>();
     let jobs = Arc::new(Jobs::default());
     let mut tick = tokio::time::interval(TICK);
     let mut last_frame = tokio::time::Instant::now();
-    // 收尾：`Some(期限)` 之後不接新的請求
+    // Info: (20261219 - Luphia) 收尾：`Some(期限)` 之後不接新的請求
     let mut draining: Option<tokio::time::Instant> = None;
     loop {
         tokio::select! {
@@ -329,7 +332,7 @@ async fn session(
                 if let Some(deadline) = draining {
                     let late = tokio::time::Instant::now() >= deadline;
                     if late {
-                        // 逾時：停掉剩下的請求，各回一個 fail（工作執行緒看到取消後不再送訊框）
+                        // Info: (20261219 - Luphia) 逾時：停掉剩下的請求，各回一個 fail（工作執行緒看到取消後不再送訊框）
                         let left: Vec<String> = jobs.0.lock().map(|mut m| {
                             m.drain().map(|(id, j)| { j.cancel.store(true, Ordering::SeqCst); id }).collect()
                         }).unwrap_or_default();
@@ -354,7 +357,7 @@ async fn session(
                 let text = match msg {
                     Message::Text(t) => t.to_string(),
                     Message::Close(_) => return Err("hub closed the link".into()),
-                    _ => continue, // ping／pong 由函式庫處理
+                    _ => continue, // Info: (20261219 - Luphia) ping／pong 由函式庫處理
                 };
                 let Ok(v) = serde_json::from_str::<Value>(&text) else { continue };
                 match v["t"].as_str() {
@@ -458,7 +461,7 @@ fn start_job(
     });
 }
 
-/// 把一個請求交給後端，串流送回，最後送收據。
+/// Info: (20261219 - Luphia) 把一個請求交給後端，串流送回，最後送收據。
 #[allow(clippy::too_many_arguments)]
 fn run_job(
     cfg: &LinkConfig,
@@ -472,7 +475,7 @@ fn run_job(
     ctl: Option<&Control>,
     on_usage: Option<OnUsage>,
 ) {
-    // 按需載入的後端：先確保它在跑；平台的請求也算使用中
+    // Info: (20261219 - Luphia) 按需載入的後端：先確保它在跑；平台的請求也算使用中
     if let Some(c) = ctl {
         if let Err(e) = c.begin() {
             return fail(out, id, 503, &e.to_string());
@@ -507,8 +510,8 @@ fn forward(
         .build()
         .into();
     let url = format!("{}/{path}", cfg.backend_url.trim_end_matches('/'));
-    // 平台用宣告的 id；後端的模型名稱不同時改寫，請求沒指定思考程度時加上節點的預設
-    // （收據的請求雜湊仍是收到的原文）
+    // Info: (20261219 - Luphia) 平台用宣告的 id；後端的模型名稱不同時改寫，請求沒指定思考程度時加上節點的預設
+    // Info: (20261219 - Luphia) （收據的請求雜湊仍是收到的原文）
     let rename = !info.backend.is_empty() && info.backend != info.id;
     let effort = info.reasoning_effort.as_ref();
     let rewritten;
@@ -539,7 +542,7 @@ fn forward(
         .and_then(|v| v.to_str().ok())
         .unwrap_or("application/json")
         .to_owned();
-    // 取消之後不再送這個 id 的訊框（已經交給連線的除外）
+    // Info: (20261219 - Luphia) 取消之後不再送這個 id 的訊框（已經交給連線的除外）
     let cancelled = || cancel.load(Ordering::SeqCst);
     if cancelled() {
         return Ok(());
@@ -551,7 +554,7 @@ fn forward(
     let mut scan = UsageScan::default();
     loop {
         if cancelled() {
-            return Ok(()); // 集線器取消：不送 end
+            return Ok(()); // Info: (20261219 - Luphia) 集線器取消：不送 end
         }
         let n = reader.read(&mut buf).map_err(|e| e.to_string())?;
         if n == 0 {
@@ -561,7 +564,7 @@ fn forward(
             return Ok(());
         }
         pending.extend_from_slice(&buf[..n]);
-        // 只送完整的 UTF-8，跨讀取邊界的多位元組字留到下一次
+        // Info: (20261219 - Luphia) 只送完整的 UTF-8，跨讀取邊界的多位元組字留到下一次
         let valid = match std::str::from_utf8(&pending) {
             Ok(s) => s.len(),
             Err(e) => e.valid_up_to(),
@@ -608,6 +611,7 @@ fn forward(
     Ok(())
 }
 
+/// Info: (20261219 - Luphia)
 /// 請求沒有指定思考程度時，加上節點的預設（`none`、`low`、`medium`、`high`）。
 /// OpenAI 格式是 `reasoning_effort`；Anthropic 格式是 `output_config.effort`，`none` 是 `thinking: disabled`
 /// （Strata 的 `/v1/messages` 接受的寫法）。
@@ -633,7 +637,7 @@ pub fn default_effort(v: &mut Value, path: &str, effort: &str) {
     }
 }
 
-/// 等 `d`，收尾旗標設了就提早回來（回傳是否該停）。
+/// Info: (20261219 - Luphia) 等 `d`，收尾旗標設了就提早回來（回傳是否該停）。
 fn pause(stop: &AtomicBool, d: Duration) -> bool {
     let until = std::time::Instant::now() + d;
     while std::time::Instant::now() < until {
@@ -645,7 +649,7 @@ fn pause(stop: &AtomicBool, d: Duration) -> bool {
     stop.load(Ordering::SeqCst)
 }
 
-/// 在背景保持連線：斷線後 1、2、4… 秒（最多 60 秒）重連。`cfg.stop` 設了之後收尾並返回。
+/// Info: (20261219 - Luphia) 在背景保持連線：斷線後 1、2、4… 秒（最多 60 秒）重連。`cfg.stop` 設了之後收尾並返回。
 pub fn spawn(
     cfg: LinkConfig,
     key: SigningKey,
@@ -657,7 +661,7 @@ pub fn spawn(
             .enable_all()
             .build()
             .expect("tokio runtime");
-        // 後端的看門狗：連線中連續檢查不到就設 `down`，連線看到後斷線
+        // Info: (20261219 - Luphia) 後端的看門狗：連線中連續檢查不到就設 `down`，連線看到後斷線
         let down = Arc::new(AtomicBool::new(false));
         if let Some(ready) = cfg.ready.clone() {
             let (down, stop) = (down.clone(), cfg.stop.clone());
@@ -675,7 +679,7 @@ pub fn spawn(
             if cfg.stop.load(Ordering::SeqCst) {
                 return;
             }
-            // 後端就緒才連集線器（載入中不宣告可用）
+            // Info: (20261219 - Luphia) 後端就緒才連集線器（載入中不宣告可用）
             if let Some(ready) = &cfg.ready {
                 if !ready() {
                     if !waiting {
@@ -699,7 +703,7 @@ pub fn spawn(
                 }
                 Err(e) => eprintln!("locutusd: platform link: {e}; retrying in {wait} s"),
             }
-            // 連線維持過一段時間才算恢復正常，退避重新從 1 秒開始
+            // Info: (20261219 - Luphia) 連線維持過一段時間才算恢復正常，退避重新從 1 秒開始
             if started.elapsed() > Duration::from_secs(120) {
                 wait = 1;
             }

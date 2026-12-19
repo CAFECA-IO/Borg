@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! TPM 2.0 attestation for T2 machines (ADR 0013 §2.3): quotes (TPMS_ATTEST) signed by an ECC
 //! P-256 attestation key (AK), the TCG crypto-agile event log replayed into the SHA-256 PCR
 //! bank, the endorsement key (EK) certificate chain, and the credential challenge
@@ -36,7 +37,7 @@ pub const ALG_NULL: u16 = 0x0010;
 #[allow(missing_docs)]
 pub const ECC_NIST_P256: u16 = 0x0003;
 
-/// Object attributes an attestation key must have.
+/// Info: (20261219 - Luphia) Object attributes an attestation key must have.
 pub const AK_ATTRIBUTES: u32 = FIXED_TPM | FIXED_PARENT | SENSITIVE_DATA_ORIGIN | RESTRICTED | SIGN;
 #[allow(missing_docs)]
 pub const FIXED_TPM: u32 = 1 << 1;
@@ -53,13 +54,14 @@ pub const DECRYPT: u32 = 1 << 17;
 #[allow(missing_docs)]
 pub const SIGN: u32 = 1 << 18;
 
-/// Event types.
+/// Info: (20261219 - Luphia) Event types.
 pub const EV_NO_ACTION: u32 = 3;
 #[allow(missing_docs)]
 pub const EV_IPL: u32 = 0x0d;
 #[allow(missing_docs)]
 pub const EV_EFI_BOOT_SERVICES_APPLICATION: u32 = 0x8000_0003;
 
+/// Info: (20261219 - Luphia)
 /// PCRs the `borgchain-art` boot measures by default: firmware and its configuration (0–7) and the
 /// unified kernel image (11).
 pub const DEFAULT_PCRS: u32 = 0x0000_08ff;
@@ -68,7 +70,7 @@ fn tpm_err(s: impl Into<String>) -> Error {
     Error::Tpm(s.into())
 }
 
-/// Big-endian reader over TPM structures.
+/// Info: (20261219 - Luphia) Big-endian reader over TPM structures.
 struct R<'a> {
     d: &'a [u8],
     p: usize,
@@ -106,38 +108,38 @@ fn tpm2b(out: &mut Vec<u8>, b: &[u8]) {
     out.extend_from_slice(b);
 }
 
-// ------------------------------------------------------------------ AK public area
+// Info: (20261219 - Luphia) ------------------------------------------------------------------ AK public area
 
-/// An ECC P-256 signing key's public area (TPMT_PUBLIC).
+/// Info: (20261219 - Luphia) An ECC P-256 signing key's public area (TPMT_PUBLIC).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EccPublic {
-    /// Object attributes.
+    /// Info: (20261219 - Luphia) Object attributes.
     pub attributes: u32,
-    /// The public point.
+    /// Info: (20261219 - Luphia) The public point.
     pub point: Point,
-    /// The encoded TPMT_PUBLIC.
+    /// Info: (20261219 - Luphia) The encoded TPMT_PUBLIC.
     pub raw: Vec<u8>,
 }
 
 impl EccPublic {
-    /// Encodes an ECDSA-SHA256 P-256 key with `attributes`.
+    /// Info: (20261219 - Luphia) Encodes an ECDSA-SHA256 P-256 key with `attributes`.
     pub fn new(attributes: u32, point: Point) -> Self {
         let mut b = Vec::new();
         b.extend_from_slice(&ALG_ECC.to_be_bytes());
         b.extend_from_slice(&ALG_SHA256.to_be_bytes());
         b.extend_from_slice(&attributes.to_be_bytes());
-        tpm2b(&mut b, &[]); // authPolicy
-        b.extend_from_slice(&ALG_NULL.to_be_bytes()); // symmetric
-        b.extend_from_slice(&ALG_ECDSA.to_be_bytes()); // scheme
+        tpm2b(&mut b, &[]); // Info: (20261219 - Luphia) authPolicy
+        b.extend_from_slice(&ALG_NULL.to_be_bytes()); // Info: (20261219 - Luphia) symmetric
+        b.extend_from_slice(&ALG_ECDSA.to_be_bytes()); // Info: (20261219 - Luphia) scheme
         b.extend_from_slice(&ALG_SHA256.to_be_bytes());
         b.extend_from_slice(&ECC_NIST_P256.to_be_bytes());
-        b.extend_from_slice(&ALG_NULL.to_be_bytes()); // kdf
+        b.extend_from_slice(&ALG_NULL.to_be_bytes()); // Info: (20261219 - Luphia) kdf
         tpm2b(&mut b, &point.0);
         tpm2b(&mut b, &point.1);
         Self { attributes, point, raw: b }
     }
 
-    /// Parses a TPMT_PUBLIC; only ECC P-256 keys with an ECDSA-SHA256 scheme.
+    /// Info: (20261219 - Luphia) Parses a TPMT_PUBLIC; only ECC P-256 keys with an ECDSA-SHA256 scheme.
     pub fn parse(raw: &[u8]) -> Result<Self, Error> {
         let mut r = R { d: raw, p: 0 };
         if r.u16()? != ALG_ECC {
@@ -157,7 +159,7 @@ impl EccPublic {
         if r.u16()? != ECC_NIST_P256 {
             return Err(tpm_err("curve is not P-256"));
         }
-        r.u16()?; // kdf
+        r.u16()?; // Info: (20261219 - Luphia) kdf
         let x: [u8; 32] = r.tpm2b()?.try_into().map_err(|_| tpm_err("point"))?;
         let y: [u8; 32] = r.tpm2b()?.try_into().map_err(|_| tpm_err("point"))?;
         if !r.done() {
@@ -166,7 +168,7 @@ impl EccPublic {
         Ok(Self { attributes, point: (x, y), raw: raw.to_vec() })
     }
 
-    /// The object's name: nameAlg ‖ SHA-256(TPMT_PUBLIC).
+    /// Info: (20261219 - Luphia) The object's name: nameAlg ‖ SHA-256(TPMT_PUBLIC).
     pub fn name(&self) -> Vec<u8> {
         let mut n = ALG_SHA256.to_be_bytes().to_vec();
         n.extend_from_slice(&Sha256::digest(&self.raw));
@@ -174,14 +176,14 @@ impl EccPublic {
     }
 }
 
-// ------------------------------------------------------------------ quotes
+// Info: (20261219 - Luphia) ------------------------------------------------------------------ quotes
 
-/// A TPMS_ATTEST of type quote.
+/// Info: (20261219 - Luphia) A TPMS_ATTEST of type quote.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Quote {
-    /// Name of the signing key.
+    /// Info: (20261219 - Luphia) Name of the signing key.
     pub signer: Vec<u8>,
-    /// qualifyingData: the binding.
+    /// Info: (20261219 - Luphia) qualifyingData: the binding.
     pub extra_data: Vec<u8>,
     #[allow(missing_docs)]
     pub clock: u64,
@@ -193,14 +195,14 @@ pub struct Quote {
     pub safe: bool,
     #[allow(missing_docs)]
     pub firmware: u64,
-    /// Selected PCRs in the SHA-256 bank, as a bit mask (PCR i = bit i).
+    /// Info: (20261219 - Luphia) Selected PCRs in the SHA-256 bank, as a bit mask (PCR i = bit i).
     pub pcr_mask: u32,
-    /// SHA-256 over the selected PCR values in index order.
+    /// Info: (20261219 - Luphia) SHA-256 over the selected PCR values in index order.
     pub pcr_digest: Vec<u8>,
 }
 
 impl Quote {
-    /// Parses a TPMS_ATTEST; only quotes selecting the SHA-256 bank.
+    /// Info: (20261219 - Luphia) Parses a TPMS_ATTEST; only quotes selecting the SHA-256 bank.
     pub fn parse(raw: &[u8]) -> Result<Self, Error> {
         let mut r = R { d: raw, p: 0 };
         if r.u32()? != TPM_GENERATED {
@@ -249,7 +251,7 @@ impl Quote {
         })
     }
 
-    /// The encoded TPMS_ATTEST.
+    /// Info: (20261219 - Luphia) The encoded TPMS_ATTEST.
     pub fn encode(&self) -> Vec<u8> {
         let mut b = Vec::new();
         b.extend_from_slice(&TPM_GENERATED.to_be_bytes());
@@ -270,7 +272,7 @@ impl Quote {
     }
 }
 
-/// Encodes an ECDSA-SHA256 TPMT_SIGNATURE.
+/// Info: (20261219 - Luphia) Encodes an ECDSA-SHA256 TPMT_SIGNATURE.
 pub fn encode_signature(r: &[u8], s: &[u8]) -> Vec<u8> {
     let mut b = Vec::new();
     b.extend_from_slice(&ALG_ECDSA.to_be_bytes());
@@ -280,7 +282,7 @@ pub fn encode_signature(r: &[u8], s: &[u8]) -> Vec<u8> {
     b
 }
 
-/// Parses an ECDSA-SHA256 TPMT_SIGNATURE into r ‖ s (64 bytes).
+/// Info: (20261219 - Luphia) Parses an ECDSA-SHA256 TPMT_SIGNATURE into r ‖ s (64 bytes).
 pub fn parse_signature(raw: &[u8]) -> Result<[u8; 64], Error> {
     let mut rd = R { d: raw, p: 0 };
     if rd.u16()? != ALG_ECDSA || rd.u16()? != ALG_SHA256 {
@@ -295,7 +297,7 @@ pub fn parse_signature(raw: &[u8]) -> Result<[u8; 64], Error> {
     Ok(out)
 }
 
-/// SHA-256 over the PCR values selected by `mask`, in index order (what a quote signs).
+/// Info: (20261219 - Luphia) SHA-256 over the PCR values selected by `mask`, in index order (what a quote signs).
 pub fn pcr_digest(pcrs: &[[u8; 32]; 24], mask: u32) -> [u8; 32] {
     let mut h = Sha256::new();
     for (i, v) in pcrs.iter().enumerate() {
@@ -306,31 +308,32 @@ pub fn pcr_digest(pcrs: &[[u8; 32]; 24], mask: u32) -> [u8; 32] {
     h.finalize().into()
 }
 
-/// The values `mask` selects, in index order.
+/// Info: (20261219 - Luphia) The values `mask` selects, in index order.
 pub fn selected(pcrs: &[[u8; 32]; 24], mask: u32) -> Vec<B256> {
     (0..24).filter(|i| mask & (1 << i) != 0).map(|i| B256::from(pcrs[i])).collect()
 }
 
-/// What `ImageRegistry` stores for a TPM measurement: abi.encode(uint32 mask, bytes32[] values).
+/// Info: (20261219 - Luphia) What `ImageRegistry` stores for a TPM measurement: abi.encode(uint32 mask, bytes32[] values).
 pub fn measurement_bytes(mask: u32, values: &[B256]) -> Vec<u8> {
     (mask, values.to_vec()).abi_encode_params()
 }
 
-// ------------------------------------------------------------------ event log
+// Info: (20261219 - Luphia) ------------------------------------------------------------------ event log
 
-/// One event of a TCG crypto-agile log (SHA-256 digest only).
+/// Info: (20261219 - Luphia) One event of a TCG crypto-agile log (SHA-256 digest only).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Event {
     #[allow(missing_docs)]
     pub pcr: u32,
     #[allow(missing_docs)]
     pub kind: u32,
-    /// SHA-256 digest extended into the PCR.
+    /// Info: (20261219 - Luphia) SHA-256 digest extended into the PCR.
     pub digest: [u8; 32],
-    /// Event data.
+    /// Info: (20261219 - Luphia) Event data.
     pub data: Vec<u8>,
 }
 
+/// Info: (20261219 - Luphia)
 /// Replays a TCG PC Client crypto-agile event log into the SHA-256 bank. Handles the Spec ID
 /// header event, `StartupLocality`, and skips `EV_NO_ACTION` events.
 pub fn replay(log: &[u8]) -> Result<([[u8; 32]; 24], Vec<Event>), Error> {
@@ -344,7 +347,7 @@ pub fn replay(log: &[u8]) -> Result<([[u8; 32]; 24], Vec<Event>), Error> {
             d.get(p..p + 2).ok_or_else(|| tpm_err("event log"))?.try_into().unwrap(),
         ))
     };
-    // Header: TCG_PCR_EVENT (SHA-1 format) carrying the Spec ID event.
+    // Info: (20261219 - Luphia) Header: TCG_PCR_EVENT (SHA-1 format) carrying the Spec ID event.
     let size = le32(log, 28)? as usize;
     let spec = log.get(32..32 + size).ok_or_else(|| tpm_err("event log header"))?;
     if !spec.starts_with(b"Spec ID Event03\0") {
@@ -398,15 +401,15 @@ pub fn replay(log: &[u8]) -> Result<([[u8; 32]; 24], Vec<Event>), Error> {
     Ok((pcrs, events))
 }
 
-/// Encodes a crypto-agile event log (SHA-256 bank only) with the given events.
+/// Info: (20261219 - Luphia) Encodes a crypto-agile event log (SHA-256 bank only) with the given events.
 pub fn encode_log(events: &[Event]) -> Vec<u8> {
     let mut spec = b"Spec ID Event03\0".to_vec();
-    spec.extend_from_slice(&0u32.to_le_bytes()); // platform class
-    spec.extend_from_slice(&[0, 2, 0, 2]); // version 2.0, errata 0, uintn 2 (8 bytes)
+    spec.extend_from_slice(&0u32.to_le_bytes()); // Info: (20261219 - Luphia) platform class
+    spec.extend_from_slice(&[0, 2, 0, 2]); // Info: (20261219 - Luphia) version 2.0, errata 0, uintn 2 (8 bytes)
     spec.extend_from_slice(&1u32.to_le_bytes());
     spec.extend_from_slice(&ALG_SHA256.to_le_bytes());
     spec.extend_from_slice(&32u16.to_le_bytes());
-    spec.push(0); // vendor info
+    spec.push(0); // Info: (20261219 - Luphia) vendor info
     let mut b = Vec::new();
     b.extend_from_slice(&0u32.to_le_bytes());
     b.extend_from_slice(&EV_NO_ACTION.to_le_bytes());
@@ -425,7 +428,7 @@ pub fn encode_log(events: &[Event]) -> Vec<u8> {
     b
 }
 
-// ------------------------------------------------------------------ evidence and appraisal
+// Info: (20261219 - Luphia) ------------------------------------------------------------------ evidence and appraisal
 
 mod hexser {
     use serde::{Deserialize, Deserializer, Serializer};
@@ -453,71 +456,72 @@ mod hexvec {
     }
 }
 
-/// What a T2 machine serves for appraisal (its sha256 is what goes on chain).
+/// Info: (20261219 - Luphia) What a T2 machine serves for appraisal (its sha256 is what goes on chain).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Evidence {
-    /// EK certificate (DER).
+    /// Info: (20261219 - Luphia) EK certificate (DER).
     #[serde(with = "hexser")]
     pub ek_cert: Vec<u8>,
-    /// Intermediate certificates up to a vendor root (DER).
+    /// Info: (20261219 - Luphia) Intermediate certificates up to a vendor root (DER).
     #[serde(with = "hexvec", default)]
     pub ek_chain: Vec<Vec<u8>>,
-    /// The AK's TPMT_PUBLIC.
+    /// Info: (20261219 - Luphia) The AK's TPMT_PUBLIC.
     #[serde(with = "hexser")]
     pub ak_public: Vec<u8>,
-    /// TPMS_ATTEST.
+    /// Info: (20261219 - Luphia) TPMS_ATTEST.
     #[serde(with = "hexser")]
     pub quote: Vec<u8>,
-    /// TPMT_SIGNATURE over the quote.
+    /// Info: (20261219 - Luphia) TPMT_SIGNATURE over the quote.
     #[serde(with = "hexser")]
     pub signature: Vec<u8>,
-    /// TCG crypto-agile event log.
+    /// Info: (20261219 - Luphia) TCG crypto-agile event log.
     #[serde(with = "hexser")]
     pub event_log: Vec<u8>,
 }
 
 impl Evidence {
-    /// Canonical encoding (JSON).
+    /// Info: (20261219 - Luphia) Canonical encoding (JSON).
     pub fn to_bytes(&self) -> Vec<u8> {
         serde_json::to_vec(self).expect("evidence JSON")
     }
 
-    /// Parses the canonical encoding.
+    /// Info: (20261219 - Luphia) Parses the canonical encoding.
     pub fn from_bytes(b: &[u8]) -> Result<Self, Error> {
         serde_json::from_slice(b).map_err(|e| tpm_err(format!("evidence: {e}")))
     }
 
-    /// sha256 of the canonical encoding: what `EnclaveLease` records.
+    /// Info: (20261219 - Luphia) sha256 of the canonical encoding: what `EnclaveLease` records.
     pub fn digest(&self) -> B256 {
         B256::from(<[u8; 32]>::from(Sha256::digest(self.to_bytes())))
     }
 }
 
-/// The result of appraising evidence.
+/// Info: (20261219 - Luphia) The result of appraising evidence.
 #[derive(Debug, Clone)]
 pub struct Appraisal {
-    /// keccak256 of the EK's SubjectPublicKeyInfo.
+    /// Info: (20261219 - Luphia) keccak256 of the EK's SubjectPublicKeyInfo.
     pub machine_id: B256,
-    /// The AK's name (for the credential challenge).
+    /// Info: (20261219 - Luphia) The AK's name (for the credential challenge).
     pub ak_name: Vec<u8>,
-    /// The quote's qualifyingData.
+    /// Info: (20261219 - Luphia) The quote's qualifyingData.
     pub qualifying_data: Vec<u8>,
-    /// Selected PCRs.
+    /// Info: (20261219 - Luphia) Selected PCRs.
     pub pcr_mask: u32,
-    /// Their replayed values, in index order.
+    /// Info: (20261219 - Luphia) Their replayed values, in index order.
     pub pcrs: Vec<B256>,
-    /// keccak256(abi.encode(mask, values)): the measurement images register.
+    /// Info: (20261219 - Luphia) keccak256(abi.encode(mask, values)): the measurement images register.
     pub measurement: B256,
-    /// The EK public key (SubjectPublicKeyInfo DER).
+    /// Info: (20261219 - Luphia) The EK public key (SubjectPublicKeyInfo DER).
     pub ek_spki: Vec<u8>,
 }
 
+/// Info: (20261219 - Luphia)
 /// Verifies evidence: the EK certificate chains to one of `roots` (DER) and is valid at
 /// `now`; the AK is a restricted, TPM-bound P-256 signing key; the quote is signed by it and
 /// its PCR digest matches the replayed event log. Proving the AK is in the EK's TPM is the
 /// separate credential challenge.
 pub fn appraise(ev: &Evidence, roots: &[Vec<u8>], now: u64) -> Result<Appraisal, Error> {
-    // EK certificate chain.
+    // Info: (20261219 - Luphia) EK certificate chain.
     let (_, ek) = X509Certificate::from_der(&ev.ek_cert).map_err(|_| tpm_err("EK certificate"))?;
     let mut chain = Vec::new();
     for c in &ev.ek_chain {
@@ -555,7 +559,7 @@ pub fn appraise(ev: &Evidence, roots: &[Vec<u8>], now: u64) -> Result<Appraisal,
     }
     let ek_spki = ek.public_key().raw.to_vec();
 
-    // Attestation key and quote.
+    // Info: (20261219 - Luphia) Attestation key and quote.
     let ak = EccPublic::parse(&ev.ak_public)?;
     if ak.attributes & AK_ATTRIBUTES != AK_ATTRIBUTES || ak.attributes & DECRYPT != 0 {
         return Err(tpm_err("the attestation key is not a restricted TPM-bound signing key"));
@@ -584,14 +588,14 @@ pub fn appraise(ev: &Evidence, roots: &[Vec<u8>], now: u64) -> Result<Appraisal,
     })
 }
 
-/// The qualifyingData a T2 activation quote carries: keccak256(binding ‖ agentHash).
+/// Info: (20261219 - Luphia) The qualifyingData a T2 activation quote carries: keccak256(binding ‖ agentHash).
 pub fn activation_data(binding: B256, agent_hash: B256) -> B256 {
     keccak256([binding.as_slice(), agent_hash.as_slice()].concat())
 }
 
-// ------------------------------------------------------------------ credential challenge
+// Info: (20261219 - Luphia) ------------------------------------------------------------------ credential challenge
 
-/// KDFa (TPM 2.0 Part 1 §11.4.10.2) with HMAC-SHA256.
+/// Info: (20261219 - Luphia) KDFa (TPM 2.0 Part 1 §11.4.10.2) with HMAC-SHA256.
 pub fn kdfa(key: &[u8], label: &str, context_u: &[u8], context_v: &[u8], bits: u32) -> Vec<u8> {
     let bytes = bits.div_ceil(8) as usize;
     let mut out = Vec::new();
@@ -611,6 +615,7 @@ pub fn kdfa(key: &[u8], label: &str, context_u: &[u8], context_v: &[u8], bits: u
     out
 }
 
+/// Info: (20261219 - Luphia)
 /// AES-128 in CFB mode with a zero IV (TPM parameter/credential encryption); `decrypt` selects
 /// the direction.
 pub fn aes_cfb(key: &[u8], data: &[u8], decrypt: bool) -> Vec<u8> {
@@ -636,6 +641,7 @@ fn hmac256(key: &[u8], parts: &[&[u8]]) -> Vec<u8> {
     m.finalize().into_bytes().to_vec()
 }
 
+/// Info: (20261219 - Luphia)
 /// A credential challenge for the TPM whose EK is `ek_spki` (RSA-2048) and the AK named
 /// `ak_name`: returns (TPM2B_ID_OBJECT, TPM2B_ENCRYPTED_SECRET). Only that TPM can recover
 /// `secret` with ActivateCredential.
@@ -668,6 +674,7 @@ pub fn make_credential(
     Ok((blob, enc))
 }
 
+/// Info: (20261219 - Luphia)
 /// The second half of ActivateCredential once the TPM has decrypted the seed: checks the
 /// integrity HMAC and returns the secret.
 pub fn open_credential(seed: &[u8], ak_name: &[u8], blob: &[u8]) -> Result<Vec<u8>, Error> {
@@ -686,7 +693,7 @@ pub fn open_credential(seed: &[u8], ak_name: &[u8], blob: &[u8]) -> Result<Vec<u
     Ok(r.tpm2b()?.to_vec())
 }
 
-/// A random 32-byte challenge secret.
+/// Info: (20261219 - Luphia) A random 32-byte challenge secret.
 pub fn challenge_secret(rng: &mut impl RngCore) -> [u8; 32] {
     let mut s = [0u8; 32];
     rng.fill_bytes(&mut s);

@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Applying execution results to the flat state and tries, recent history, and the revm
 //! database view.
 
@@ -30,21 +31,21 @@ fn trie_err<E: std::fmt::Debug>(e: crate::trie::TrieError<E>) -> StoreError {
     StoreError::Trie(format!("{e:?}"))
 }
 
-/// A predeployed or genesis account.
+/// Info: (20261219 - Luphia) A predeployed or genesis account.
 #[derive(Debug, Clone, Default)]
 pub struct InitAccount {
-    /// Nonce.
+    /// Info: (20261219 - Luphia) Nonce.
     pub nonce: u64,
-    /// Balance.
+    /// Info: (20261219 - Luphia) Balance.
     pub balance: U256,
-    /// Code.
+    /// Info: (20261219 - Luphia) Code.
     pub code: alloy_primitives::Bytes,
-    /// Storage.
+    /// Info: (20261219 - Luphia) Storage.
     pub storage: BTreeMap<B256, U256>,
 }
 
 impl Tx<'_, RW> {
-    /// Writes genesis state and returns the state root.
+    /// Info: (20261219 - Luphia) Writes genesis state and returns the state root.
     pub fn init_state(&self, alloc: &BTreeMap<Address, InitAccount>) -> Result<B256> {
         let mut changes = StateChangeset::default();
         for (addr, acc) in alloc {
@@ -74,6 +75,7 @@ impl Tx<'_, RW> {
         self.apply_changes(&changes)
     }
 
+    /// Info: (20261219 - Luphia)
     /// Applies one block's execution result: flat state, tries and history. Returns the new
     /// state root. The bundle must contain exactly this block's transitions and reverts.
     pub fn apply_bundle(&self, number: u64, bundle: BundleState) -> Result<B256> {
@@ -87,7 +89,7 @@ impl Tx<'_, RW> {
             self.put_raw(t::CODES, hash.as_slice(), code.original_byte_slice())?;
         }
 
-        // 1. Storage: flat slots and per-account storage tries.
+        // Info: (20261219 - Luphia) 1. Storage: flat slots and per-account storage tries.
         let mut storage_roots: BTreeMap<Address, B256> = BTreeMap::new();
         for s in &changes.storage {
             let hashed = hashed_address(&s.address);
@@ -120,7 +122,7 @@ impl Tx<'_, RW> {
             storage_roots.insert(s.address, root);
         }
 
-        // 2. Accounts, including those whose only change was storage.
+        // Info: (20261219 - Luphia) 2. Accounts, including those whose only change was storage.
         let mut infos: BTreeMap<Address, Option<AccountInfo>> =
             changes.accounts.iter().cloned().collect();
         for addr in storage_roots.keys() {
@@ -172,7 +174,7 @@ impl Tx<'_, RW> {
         Ok(root)
     }
 
-    /// Records prior values so state as of recent blocks can be served.
+    /// Info: (20261219 - Luphia) Records prior values so state as of recent blocks can be served.
     fn write_history(&self, number: u64, reverts: &PlainStateReverts) -> Result<()> {
         let n = num_key(number);
         for (addr, prior) in reverts.accounts.iter().flatten() {
@@ -182,8 +184,8 @@ impl Tx<'_, RW> {
         }
         for s in reverts.storage.iter().flatten() {
             for (slot, prior) in &s.storage_revert {
-                // Since EIP-6780 storage can only be wiped for contracts created in the same
-                // transaction, so a wiped slot was empty before the block.
+                // Info: (20261219 - Luphia) Since EIP-6780 storage can only be wiped for contracts created in the same
+                // Info: (20261219 - Luphia) transaction, so a wiped slot was empty before the block.
                 let value = match prior {
                     RevertToSlot::Some(v) => *v,
                     RevertToSlot::Destroyed => U256::ZERO,
@@ -196,6 +198,7 @@ impl Tx<'_, RW> {
         Ok(())
     }
 
+    /// Info: (20261219 - Luphia)
     /// Undoes the head block: restores the state before it from the recorded history, removes
     /// the block and moves the head to its parent. Returns the removed block and the restored
     /// state root (which must equal the parent's). Only the last [`HISTORY_BLOCKS`] blocks can be
@@ -210,7 +213,7 @@ impl Tx<'_, RW> {
         Ok((block, root))
     }
 
-    /// Applies the history recorded for block `number` in reverse and deletes it.
+    /// Info: (20261219 - Luphia) Applies the history recorded for block `number` in reverse and deletes it.
     fn unwind_state(&self, number: u64) -> Result<B256> {
         let n = num_key(number);
         let tbl = self.table(t::HIST_KEYS)?;
@@ -269,7 +272,7 @@ impl Tx<'_, RW> {
         self.apply_changes(&changes)
     }
 
-    /// Drops history older than [`HISTORY_BLOCKS`] behind `head`.
+    /// Info: (20261219 - Luphia) Drops history older than [`HISTORY_BLOCKS`] behind `head`.
     pub fn prune_history(&self, head: u64) -> Result<usize> {
         let Some(cutoff) = head.checked_sub(HISTORY_BLOCKS) else { return Ok(0) };
         let tbl = self.table(t::HIST_KEYS)?;
@@ -296,7 +299,7 @@ impl Tx<'_, RW> {
     }
 }
 
-/// Collects the set of addresses touched by the history table (test helper).
+/// Info: (20261219 - Luphia) Collects the set of addresses touched by the history table (test helper).
 #[doc(hidden)]
 pub fn history_len<K: TransactionKind>(tx: &Tx<'_, K>) -> Result<usize> {
     let tbl = tx.table(t::HIST_KEYS)?;
@@ -310,7 +313,7 @@ pub fn history_len<K: TransactionKind>(tx: &Tx<'_, K>) -> Result<usize> {
     Ok(n)
 }
 
-/// revm view of the state, either latest or as of a recent block.
+/// Info: (20261219 - Luphia) revm view of the state, either latest or as of a recent block.
 #[derive(Debug)]
 pub struct StateView<'a, 'e, K: TransactionKind> {
     tx: &'a Tx<'e, K>,
@@ -318,12 +321,12 @@ pub struct StateView<'a, 'e, K: TransactionKind> {
 }
 
 impl<'a, 'e, K: TransactionKind> StateView<'a, 'e, K> {
-    /// Latest state.
+    /// Info: (20261219 - Luphia) Latest state.
     pub fn latest(tx: &'a Tx<'e, K>) -> Self {
         Self { tx, at: None }
     }
 
-    /// State as of the end of block `number`; fails if history no longer covers it.
+    /// Info: (20261219 - Luphia) State as of the end of block `number`; fails if history no longer covers it.
     pub fn at(tx: &'a Tx<'e, K>, number: u64) -> Result<Self> {
         if !tx.history_covers(number)? {
             return Err(StoreError::Corrupt("history pruned"));
@@ -340,8 +343,8 @@ impl<K: TransactionKind> DatabaseRef for StateView<'_, '_, K> {
             None => self.tx.account(&address)?,
             Some(n) => self.tx.account_at(&address, n)?.ok_or(StoreError::Corrupt("history"))?,
         };
-        // `code: None` makes revm fetch the code through `code_by_hash_ref`. (The default
-        // `AccountInfo` carries `Some(empty code)`, which would silently skip contract code.)
+        // Info: (20261219 - Luphia) `code: None` makes revm fetch the code through `code_by_hash_ref`. (The default
+        // Info: (20261219 - Luphia) `AccountInfo` carries `Some(empty code)`, which would silently skip contract code.)
         Ok(acc.map(|a| AccountInfo {
             balance: a.balance,
             nonce: a.nonce,
@@ -374,7 +377,7 @@ impl<K: TransactionKind> DatabaseRef for StateView<'_, '_, K> {
     }
 }
 
-/// Recomputes the state root from the flat tables alone (slow; for tests and audits).
+/// Info: (20261219 - Luphia) Recomputes the state root from the flat tables alone (slow; for tests and audits).
 pub fn full_state_root<K: TransactionKind>(tx: &Tx<'_, K>) -> Result<B256> {
     let mut storage: BTreeMap<Address, Vec<(B256, U256)>> = BTreeMap::new();
     {

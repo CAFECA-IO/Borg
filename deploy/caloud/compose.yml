@@ -1,9 +1,9 @@
 services:
   node:
-    # 2026-12-13 起這個節點是驗證者，持有全部 4 個席位（.147、.149 重灌後金鑰遺失，主人決定驗證者全放 Caloud，
-    # docs/decisions/2026-12-13-caloud-validators.md）。第一次啟動在 volume 產生驗證者金鑰與創世檔。
-    # PLATFORM、ISSUER 是平台與發行者的地址（App 的環境變數；金鑰在主人手上，deploy/caloud/platform-keys.sh）。
-    # 腳本與 node/node.sh 相同：c054 的映像裡還是舊的 node.sh，所以在這裡覆寫；下一版映像內建後拿掉 entrypoint。
+    # Info: (20261219 - Luphia) 2026-12-13 起這個節點是驗證者，持有全部 4 個席位（.147、.149 重灌後金鑰遺失，主人決定驗證者全放 Caloud，
+    # Info: (20261219 - Luphia) docs/decisions/2026-12-13-caloud-validators.md）。第一次啟動在 volume 產生驗證者金鑰與創世檔。
+    # Info: (20261219 - Luphia) PLATFORM、ISSUER 是平台與發行者的地址（App 的環境變數；金鑰在主人手上，deploy/caloud/platform-keys.sh）。
+    # Deprecated: (20261219 - Luphia) 腳本與 node/node.sh 相同：c054 的映像裡還是舊的 node.sh，所以在這裡覆寫；下一版映像內建後拿掉 entrypoint。
     image: ghcr.io/cafeca-io/borg-node:c054
     restart: unless-stopped
     entrypoint:
@@ -11,19 +11,19 @@ services:
       - -c
       - |
         #!/bin/sh
-        # BorgChain 的節點。三種模式：
-        # - 一批節點（NET_VALIDATORS 有值；net.sh 產生的 compose）：每個節點在自己的 volume 產生自己的金鑰（主人決定
-        #   2026-12-15：各節點獨立建立金鑰），只把公開的部分（BLS 公鑰與持有證明、帳戶地址、p2p 位址）放到共用的 volume
-        #   /net。NET_INIT=1 的節點等全部到齊後產生創世檔與 bootnodes，其他節點等它完成。NET_SEAT 是這個節點持有的
-        #   席位（沒有就是跟隨節點）。
-        # - 單一驗證者（VALIDATOR_SEATS 有值；2026-12-13 起測試網由 Caloud 的一個節點持有全部席位）：第一次啟動在 volume 產生驗證者金鑰，
-        #   以 PLATFORM、ISSUER（平台與發行者的地址，金鑰在主人手上）產生創世檔，之後出塊。金鑰是 volume 裡的明文檔
-        #   （0600；測試網適用 PLAN §11.5 的開發鏈例外）。
-        # - 加入既有的網路（以上都沒有）：GENESIS_GZ_B64 與 BOOTNODES 指定網路；沒有 BLS 金鑰、不參與共識，只主動連出 bootnodes。
+        # Info: (20261219 - Luphia) BorgChain 的節點。三種模式：
+        # Info: (20261219 - Luphia) - 一批節點（NET_VALIDATORS 有值；net.sh 產生的 compose）：每個節點在自己的 volume 產生自己的金鑰（主人決定
+        # Info: (20261219 - Luphia)   2026-12-15：各節點獨立建立金鑰），只把公開的部分（BLS 公鑰與持有證明、帳戶地址、p2p 位址）放到共用的 volume
+        # Info: (20261219 - Luphia)   /net。NET_INIT=1 的節點等全部到齊後產生創世檔與 bootnodes，其他節點等它完成。NET_SEAT 是這個節點持有的
+        # Info: (20261219 - Luphia)   席位（沒有就是跟隨節點）。
+        # Info: (20261219 - Luphia) - 單一驗證者（VALIDATOR_SEATS 有值；2026-12-13 起測試網由 Caloud 的一個節點持有全部席位）：第一次啟動在 volume 產生驗證者金鑰，
+        # Info: (20261219 - Luphia)   以 PLATFORM、ISSUER（平台與發行者的地址，金鑰在主人手上）產生創世檔，之後出塊。金鑰是 volume 裡的明文檔
+        # Info: (20261219 - Luphia)   （0600；測試網適用 PLAN §11.5 的開發鏈例外）。
+        # Info: (20261219 - Luphia) - 加入既有的網路（以上都沒有）：GENESIS_GZ_B64 與 BOOTNODES 指定網路；沒有 BLS 金鑰、不參與共識，只主動連出 bootnodes。
         set -e
         D=$${BORG_DATA:-/data}
         mkdir -p "$$D"
-        # 瀏覽器的節點地圖：DB-IP 的 IP to Country Lite（CC BY 4.0，每月更新；build-push.sh 放進映像）
+        # Info: (20261219 - Luphia) 瀏覽器的節點地圖：DB-IP 的 IP to Country Lite（CC BY 4.0，每月更新；build-push.sh 放進映像）
         GEO=""
         [ -f /opt/borg/dbip-country-lite.csv.gz ] && GEO="--geoip /opt/borg/dbip-country-lite.csv.gz"
         BOOT=""
@@ -39,7 +39,7 @@ services:
           TOTAL=$$((NET_VALIDATORS + $${NET_FOLLOWERS:-0}))
           ME=$${NET_INDEX:-$${NET_SEAT:-}}
           [ -n "$$ME" ] || { echo "node: NET_INDEX (this node's number, from 1) is required" >&2; exit 1; }
-          # 1. 這個節點自己的金鑰（只在自己的 volume）與公開資料（放到共用的 volume 給 NET_INIT 的節點收集）
+          # Info: (20261219 - Luphia) 1. 這個節點自己的金鑰（只在自己的 volume）與公開資料（放到共用的 volume 給 NET_INIT 的節點收集）
           mkdir -p "$$K" "$$N/pub"
           chmod 700 "$$K"
           MINE=$$(borg-chain node-id --node-key "$$K/node.key")
@@ -58,7 +58,7 @@ services:
             printf '%s\n%s\n' "/dns4/$$NAME$$ME/udp/4720/quic-v1/p2p/$$MINE" "$$LINE" > "$$N/pub/$$ME.new"
             mv "$$N/pub/$$ME.new" "$$N/pub/$$ME"
           fi
-          # 2. NET_INIT 的節點等所有節點的公開資料到齊，產生創世檔與 bootnodes
+          # Info: (20261219 - Luphia) 2. NET_INIT 的節點等所有節點的公開資料到齊，產生創世檔與 bootnodes
           if [ "$${NET_INIT:-}" = 1 ] && [ ! -f "$$N/ready" ]; then
             if [ -z "$${PLATFORM:-}" ] || [ -z "$${ISSUER:-}" ]; then
               echo "node: waiting for PLATFORM and ISSUER (the platform's and the issuer's addresses) to write the genesis"
@@ -98,7 +98,7 @@ services:
           done
           for b in $$(grep -v "/dns4/$$NAME$$ME/" "$$N/bootnodes.txt"); do BOOT="$$BOOT --bootnode $$b"; done
           if [ "$${NET_INIT:-}" = 1 ]; then
-            # 別的節點要加入這個網路時用的創世檔與 bootnode（PUBLIC_ADDR 是這個節點對外的位址，例如 /ip4/203.0.113.7/udp/4720/quic-v1）
+            # Info: (20261219 - Luphia) 別的節點要加入這個網路時用的創世檔與 bootnode（PUBLIC_ADDR 是這個節點對外的位址，例如 /ip4/203.0.113.7/udp/4720/quic-v1）
             echo "node: genesis sha256 $$(sha256sum "$$G" | cut -d' ' -f1)"
             echo "node: GENESIS_GZ_B64=$$(gzip -9n -c "$$G" | base64 | tr -d '\n')"
             [ -n "$${PUBLIC_ADDR:-}" ] && echo "node: BOOTNODES=$$PUBLIC_ADDR/p2p/$$MINE"
@@ -150,7 +150,7 @@ services:
             mv "$$G.new" "$$G"
             echo "node: wrote the genesis for platform $$PLATFORM, issuer $$ISSUER, $$VALIDATOR_SEATS seat(s)"
           fi
-          # 其他節點要跟隨這條鏈時用的創世檔（GENESIS_GZ_B64）
+          # Info: (20261219 - Luphia) 其他節點要跟隨這條鏈時用的創世檔（GENESIS_GZ_B64）
           echo "node: genesis sha256 $$(sha256sum "$$G" | cut -d' ' -f1)"
           echo "node: GENESIS_GZ_B64=$$(gzip -9n -c "$$G" | base64 | tr -d '\n')"
           KEYS=""
@@ -161,7 +161,7 @@ services:
             --explorer --gateway 0.0.0.0:8556 $$GEO
         fi
 
-        # 跟隨：創世檔與 bootnodes 由環境變數蓋過映像裡的（換創世或換驗證者時不必重建映像）
+        # Info: (20261219 - Luphia) 跟隨：創世檔與 bootnodes 由環境變數蓋過映像裡的（換創世或換驗證者時不必重建映像）
         [ -n "$${GENESIS_GZ_B64:-}" ] && echo "$$GENESIS_GZ_B64" | base64 -d | gunzip > /opt/borg/genesis.json
         if [ -z "$$BOOT" ]; then
           for b in $$(cat /opt/borg/bootnodes.txt); do BOOT="$$BOOT --bootnode $$b"; done
@@ -172,19 +172,19 @@ services:
           --explorer --gateway 0.0.0.0:8556 $$GEO
     environment:
       VALIDATOR_SEATS: "4"
-      # 2026-12-13 產生的平台與發行者地址（金鑰在主人的電腦 ~/.borg-testnet/keys）；App 的環境變數可以蓋過
+      # Info: (20261219 - Luphia) 2026-12-13 產生的平台與發行者地址（金鑰在主人的電腦 ~/.borg-testnet/keys）；App 的環境變數可以蓋過
       PLATFORM: ${PLATFORM:-0xD587908cD9D72EB33C1A81F701ADB55f12a53854}
       ISSUER: ${ISSUER:-0x17F9eFB6778abf0CE77aA733bF0AFb5216b72dc3}
     volumes:
-      # 新的 volume：舊鏈的資料（chain2）不能接在新創世上
+      # Info: (20261219 - Luphia) 新的 volume：舊鏈的資料（chain2）不能接在新創世上
       - chain3:/data
   drone:
     image: ghcr.io/cafeca-io/borg-drone:c058
     restart: unless-stopped
     depends_on:
       - node
-    # 測試網的 Locutus 是付費的（locutus.free = 0，2026-12-07）：drone 從鏈上的 LocutusRegistry 找 L1 並開推論
-    # 通道付費。設定檔裡手寫的 [[locutus]] 不走通道，所以啟動前拿掉，也不再傳 LOCUTUS_URL。
+    # Info: (20261219 - Luphia) 測試網的 Locutus 是付費的（locutus.free = 0，2026-12-07）：drone 從鏈上的 LocutusRegistry 找 L1 並開推論
+    # Info: (20261219 - Luphia) 通道付費。設定檔裡手寫的 [[locutus]] 不走通道，所以啟動前拿掉，也不再傳 LOCUTUS_URL。
     entrypoint:
       - sh
       - -c
@@ -196,16 +196,16 @@ services:
       CHAIN_URL: http://node:8555
       CREDENTIAL: ${CREDENTIAL:-}
       NULLIFIER: ${NULLIFIER:-}
-      # 改這個值會讓 Caloud 重建 drone 的容器（deploy_app 不重建沒變的容器）
+      # Info: (20261219 - Luphia) 改這個值會讓 Caloud 重建 drone 的容器（deploy_app 不重建沒變的容器）
       RESTART_MARK: "2026-12-07-price"
     volumes:
       - drone2:/data
-  # CAFECA 的 drone（主人 0xd9e8…1393，2026-12-07 主人決定）：第一次啟動印出地址後等待；平台在 .147 以發行者
-  # 金鑰簽主人憑證後，把 CREDENTIAL、NULLIFIER 填進這裡重新部署
-  # （憑證與 nullifier 登記時本來就公開在鏈上）。cafeca-b、cafeca-c 沿用 cafeca-a 的 CHAIN_URL、OWNER、NULLIFIER。
-  # cafeca-b、cafeca-c 第一次以各自的 nullifier 簽憑證而登記失敗，失敗的交易又被冪等鍵擋住重送（c047 的
-  # 鍵只有地址），所以換了新的 volume（cafeca-b2、cafeca-c2）與新的 drone 金鑰。
-  # c055（2026-12-10）：droned 支援合約帳戶的主人（ERC-1271）。c058：以模型的 tokenizer 重算付給 Locutus 的 token 數。
+  # Info: (20261219 - Luphia) CAFECA 的 drone（主人 0xd9e8…1393，2026-12-07 主人決定）：第一次啟動印出地址後等待；平台在 .147 以發行者
+  # Info: (20261219 - Luphia) 金鑰簽主人憑證後，把 CREDENTIAL、NULLIFIER 填進這裡重新部署
+  # Info: (20261219 - Luphia) （憑證與 nullifier 登記時本來就公開在鏈上）。cafeca-b、cafeca-c 沿用 cafeca-a 的 CHAIN_URL、OWNER、NULLIFIER。
+  # Info: (20261219 - Luphia) cafeca-b、cafeca-c 第一次以各自的 nullifier 簽憑證而登記失敗，失敗的交易又被冪等鍵擋住重送（c047 的
+  # Info: (20261219 - Luphia) 鍵只有地址），所以換了新的 volume（cafeca-b2、cafeca-c2）與新的 drone 金鑰。
+  # Info: (20261219 - Luphia) c055（2026-12-10）：droned 支援合約帳戶的主人（ERC-1271）。c058：以模型的 tokenizer 重算付給 Locutus 的 token 數。
   cafeca-a:
     image: ghcr.io/cafeca-io/borg-drone:c058
     restart: unless-stopped
@@ -215,7 +215,7 @@ services:
       - sh
       - -c
       - |
-        # drone.sh 只會登記無主的 drone；有 OWNER 時先在這裡以主人憑證登記，之後交給 drone.sh 執行
+        # Info: (20261219 - Luphia) drone.sh 只會登記無主的 drone；有 OWNER 時先在這裡以主人憑證登記，之後交給 drone.sh 執行
         R=/data/drone
         ADDR=$$(droned key --root "$$R")
         if [ ! -f "$$R/droned.toml" ] && [ -n "$${CREDENTIAL:-}" ]; then
@@ -225,17 +225,17 @@ services:
             --credential "$$CREDENTIAL" --nullifier "$$NULLIFIER"
           sed -i 's/^sandbox = true/sandbox = false/' "$$R/droned.toml"
         fi
-        # HTTP 入口只收主人：c049 的 droned 在設定檔沒有 [http] 時角色清單是空的（全部拒絕），所以補上
+        # Info: (20261219 - Luphia) HTTP 入口只收主人：c049 的 droned 在設定檔沒有 [http] 時角色清單是空的（全部拒絕），所以補上
         [ -f "$$R/droned.toml" ] && ! grep -q '^\[http\]' "$$R/droned.toml" && printf '\n[http]\nroles = ["owner"]\n' >> "$$R/droned.toml"
         exec /opt/borg/drone.sh
     environment: &cafeca
       CHAIN_URL: http://node:8555
       OWNER: "0xd9e80F947A56F2bcF434C7A70aebDdfDC9911393"
-      # 主人的任務入口（2026-12-08）：droned 只收主人簽章的 JSON-RPC；對外經 cafeca-entry 分流
+      # Info: (20261219 - Luphia) 主人的任務入口（2026-12-08）：droned 只收主人簽章的 JSON-RPC；對外經 cafeca-entry 分流
       BORG_RPC_HTTP: "0.0.0.0:8570"
-      # nullifier 是主人的身分（一位主人一個），三隻共用；憑證每隻各簽一張
+      # Info: (20261219 - Luphia) nullifier 是主人的身分（一位主人一個），三隻共用；憑證每隻各簽一張
       NULLIFIER: "0x26e7c59baa2f4d196ad7e1415a0fc79dcfdc22476b294e1a1d1e8147bce90b14"
-      # drone 0x4dd4a1728110f3060f955b7c5ea3a30a29bf346c
+      # Info: (20261219 - Luphia) drone 0x4dd4a1728110f3060f955b7c5ea3a30a29bf346c
       CREDENTIAL: "0x7f773bdf26b4934c40336aaeb778febd945f5e4a07c81cc105ff76ef546ff5f6688b040857d7842303d71691f5772d1c71f0365694706ad1b88dd5c6f642f69e1c"
     volumes:
       - cafeca-a:/data
@@ -247,7 +247,7 @@ services:
     entrypoint: *owned
     environment:
       <<: *cafeca
-      # drone 0x6f484a7f76215c0b3afac157508ec7f859540998
+      # Info: (20261219 - Luphia) drone 0x6f484a7f76215c0b3afac157508ec7f859540998
       CREDENTIAL: "0x5cb2d1d6cfb482cb7a4e884fc9c20aff7c9fbf198bc56319bb74885dd09d48bf1a650c615ac7570b0e7ef553949f257b6666b809f91f5557850379b637d349841c"
     volumes:
       - cafeca-b2:/data
@@ -259,12 +259,12 @@ services:
     entrypoint: *owned
     environment:
       <<: *cafeca
-      # drone 0xf2ec1f9f8eba6c323c0a1c497687b044dc92a686
+      # Info: (20261219 - Luphia) drone 0xf2ec1f9f8eba6c323c0a1c497687b044dc92a686
       CREDENTIAL: "0x75bd8b93d781e1c535221f8dc8629b11a6835811308f4abcff5845acaeca8f86608aa77fefa6690ebc6ac6b7191d98a1b34145b7bd2cb5a56b63e762371a57bb1c"
     volumes:
       - cafeca-c2:/data
   rpc-filter:
-    # 公開 RPC 的方法白名單（borg-rpc.caloud.tw 綁在這裡的 8560）；腳本與 rpc-filter/filter.py 相同
+    # Info: (20261219 - Luphia) 公開 RPC 的方法白名單（borg-rpc.caloud.tw 綁在這裡的 8560）；腳本與 rpc-filter/filter.py 相同
     image: python:3.12-slim
     restart: unless-stopped
     depends_on:
@@ -277,13 +277,13 @@ services:
       - python3
       - -c
       - |
-        # 公開網址前面的過濾（2026-12-07）。節點有幾個不需認證就能把資料塊存進節點的入口（RPC 的
-        # borgchain_hostBlocks、瀏覽器的 POST /api/compute/host），任何人都能塞滿磁碟。
-        # - MODE=rpc（borg-rpc.caloud.tw）：JSON-RPC 方法白名單，只放行讀取與送出已簽交易的方法。
-        # - MODE=explorer（borg-explorer.caloud.tw）：只轉送 GET，擋下所有 POST。
-        # - MODE=route（2026-12-08，主人的任務入口）：`/<名稱>` 轉給 ROUTES 裡那隻 drone 的 HTTP 入口
-        #   （ROUTES="a=http://cafeca-a:8570,b=…"）。drone 自己檢查主人簽章，這裡只分流、限制大小。
-        # 只用 Python 標準庫；UPSTREAM 是節點的 RPC（http://node:8555）或瀏覽器（http://node:8556）。
+        # Info: (20261219 - Luphia) 公開網址前面的過濾（2026-12-07）。節點有幾個不需認證就能把資料塊存進節點的入口（RPC 的
+        # Info: (20261219 - Luphia) borgchain_hostBlocks、瀏覽器的 POST /api/compute/host），任何人都能塞滿磁碟。
+        # Info: (20261219 - Luphia) - MODE=rpc（borg-rpc.caloud.tw）：JSON-RPC 方法白名單，只放行讀取與送出已簽交易的方法。
+        # Info: (20261219 - Luphia) - MODE=explorer（borg-explorer.caloud.tw）：只轉送 GET，擋下所有 POST。
+        # Info: (20261219 - Luphia) - MODE=route（2026-12-08，主人的任務入口）：`/<名稱>` 轉給 ROUTES 裡那隻 drone 的 HTTP 入口
+        # Info: (20261219 - Luphia)   （ROUTES="a=http://cafeca-a:8570,b=…"）。drone 自己檢查主人簽章，這裡只分流、限制大小。
+        # Info: (20261219 - Luphia) 只用 Python 標準庫；UPSTREAM 是節點的 RPC（http://node:8555）或瀏覽器（http://node:8556）。
         import json, os, urllib.request
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -401,7 +401,7 @@ services:
 
         ThreadingHTTPServer(("0.0.0.0", PORT), H).serve_forever()
   explorer-filter:
-    # 公開的瀏覽器只轉送 GET（borg-explorer.caloud.tw 綁在這裡的 8561）
+    # Info: (20261219 - Luphia) 公開的瀏覽器只轉送 GET（borg-explorer.caloud.tw 綁在這裡的 8561）
     image: python:3.12-slim
     restart: unless-stopped
     depends_on:
@@ -412,7 +412,7 @@ services:
       PORT: "8561"
     command: *filter
   cafeca-entry:
-    # CAFECA 的任務入口（borg-cafeca.caloud.tw 綁在這裡的 8562）：/a、/b、/c 轉給三隻 drone 的 HTTP 入口
+    # Info: (20261219 - Luphia) CAFECA 的任務入口（borg-cafeca.caloud.tw 綁在這裡的 8562）：/a、/b、/c 轉給三隻 drone 的 HTTP 入口
     image: python:3.12-slim
     restart: unless-stopped
     depends_on:

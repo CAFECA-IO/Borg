@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Prepares N testnet nodes under ~/borgchain on a second host (211.22.118.148), without root.
-# Idempotent: keys and data are created once and kept. RPC (18545, 18546, …) and metrics (19117, …) on localhost only (8545 is taken on this host).
+# Info: (20261219 - Luphia) Prepares N testnet nodes under ~/borgchain on a second host (211.22.118.148), without root.
+# Info: (20261219 - Luphia) Idempotent: keys and data are created once and kept. RPC (18545, 18546, …) and metrics (19117, …) on localhost only (8545 is taken on this host).
 #
-#   setup.sh <nodes> <keys-per-node> <mining-threads-per-node> <public-host> <tag>
+# Info: (20261219 - Luphia)   setup.sh <nodes> <keys-per-node> <mining-threads-per-node> <public-host> <tag>
 set -euo pipefail
 N=$1; KEYS=$2; THREADS=$3; PUBLIC=$4; TAG=$5
 ROOT=$HOME/borgchain

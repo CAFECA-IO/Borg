@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Pairing a new drone with its owner (`docs/spec/pairing.md`, `docs/PAIRING-PLAN.md`).
 //!
 //! The issuer (CAFECA) relays the pairing: the drone asks it with its own signature (the same
@@ -21,36 +22,36 @@ use std::io::{IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-/// Where pairing goes when nothing else is configured.
+/// Info: (20261219 - Luphia) Where pairing goes when nothing else is configured.
 pub const DEFAULT_URL: &str = "https://cafeca.io/api/borg/drone";
-/// The owner address is not an owner at this issuer.
+/// Info: (20261219 - Luphia) The owner address is not an owner at this issuer.
 pub const ERR_NOT_OWNER: i64 = -32010;
-/// The pairing expired or was cancelled.
+/// Info: (20261219 - Luphia) The pairing expired or was cancelled.
 pub const ERR_EXPIRED: i64 = -32011;
-/// The issuer serves another chain.
+/// Info: (20261219 - Luphia) The issuer serves another chain.
 pub const ERR_CHAIN: i64 = -32012;
-/// Longest label the issuer takes (characters).
+/// Info: (20261219 - Luphia) Longest label the issuer takes (characters).
 pub const MAX_LABEL: usize = 64;
 
-/// How the pairing starts.
+/// Info: (20261219 - Luphia) How the pairing starts.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Mode {
-    /// The owner's address (lowercase hex with 0x).
+    /// Info: (20261219 - Luphia) The owner's address (lowercase hex with 0x).
     Owner(String),
     Qr,
 }
 
-/// The open pairing, kept across restarts (the code is a secret: the file is 0600).
+/// Info: (20261219 - Luphia) The open pairing, kept across restarts (the code is a secret: the file is 0600).
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct PairState {
     pub pair: String,
-    /// The owner asked (owner-address pairing).
+    /// Info: (20261219 - Luphia) The owner asked (owner-address pairing).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner: Option<String>,
-    /// The one-time code (QR pairing; base32).
+    /// Info: (20261219 - Luphia) The one-time code (QR pairing; base32).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
-    /// The issuer's pairing page (QR pairing).
+    /// Info: (20261219 - Luphia) The issuer's pairing page (QR pairing).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page: Option<String>,
     pub expires_at: u64,
@@ -88,7 +89,7 @@ impl PairState {
         }
     }
 
-    /// The link in the QR code: the code stays after `#`, so it never reaches the issuer's logs.
+    /// Info: (20261219 - Luphia) The link in the QR code: the code stays after `#`, so it never reaches the issuer's logs.
     pub fn link(&self) -> Option<String> {
         Some(format!(
             "{}#p={}&c={}",
@@ -99,17 +100,17 @@ impl PairState {
     }
 }
 
-/// What the owner approved.
+/// Info: (20261219 - Luphia) What the owner approved.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Approved {
     pub owner: String,
     pub nullifier: String,
     pub credential: String,
-    /// The pairing started with a QR code (the owner was not named by the drone).
+    /// Info: (20261219 - Luphia) The pairing started with a QR code (the owner was not named by the drone).
     pub by_qr: bool,
 }
 
-/// `cafeca_pair_wait`'s answer.
+/// Info: (20261219 - Luphia) `cafeca_pair_wait`'s answer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Status {
     Pending,
@@ -123,11 +124,11 @@ pub enum Status {
     Expired,
 }
 
-/// The chain's view the drone checks the credential against.
+/// Info: (20261219 - Luphia) The chain's view the drone checks the credential against.
 pub trait Issuers {
     fn chain_id(&self) -> u64;
     fn is_issuer(&self, a: &Addr) -> Result<bool, String>;
-    /// The chain's height (version-2 credentials expire after a block); 0 when unknown.
+    /// Info: (20261219 - Luphia) The chain's height (version-2 credentials expire after a block); 0 when unknown.
     fn head(&self) -> u64 {
         0
     }
@@ -145,14 +146,14 @@ impl Issuers for borg_chain::RpcChain {
     }
 }
 
-/// The person at the console (a trait, so tests answer for them).
+/// Info: (20261219 - Luphia) The person at the console (a trait, so tests answer for them).
 pub trait Console {
     fn say(&mut self, text: &str);
-    /// `None` when nobody can answer (no terminal) and `force` is off.
+    /// Info: (20261219 - Luphia) `None` when nobody can answer (no terminal) and `force` is off.
     fn ask(&mut self, question: &str, force: bool) -> Option<String>;
 }
 
-/// The real console: stdout, and stdin when it is a terminal.
+/// Info: (20261219 - Luphia) The real console: stdout, and stdin when it is a terminal.
 pub struct Tty;
 
 impl Console for Tty {
@@ -175,19 +176,19 @@ impl Console for Tty {
 
 pub struct Options {
     pub root: PathBuf,
-    /// The issuer's endpoint.
+    /// Info: (20261219 - Luphia) The issuer's endpoint.
     pub url: String,
     pub drone: Addr,
-    /// `None`: ask at the console (Enter for a QR code), or resume the saved pairing.
+    /// Info: (20261219 - Luphia) `None`: ask at the console (Enter for a QR code), or resume the saved pairing.
     pub mode: Option<Mode>,
     pub label: String,
-    /// Draw the QR code (otherwise only the link).
+    /// Info: (20261219 - Luphia) Draw the QR code (otherwise only the link).
     pub qr: bool,
-    /// Ask before joining an owner who came through a QR code even without a terminal.
+    /// Info: (20261219 - Luphia) Ask before joining an owner who came through a QR code even without a terminal.
     pub confirm: bool,
-    /// Long-poll wait (seconds, ≤ 25).
+    /// Info: (20261219 - Luphia) Long-poll wait (seconds, ≤ 25).
     pub wait_s: u64,
-    /// First retry delay after a transport error (doubles up to 5 minutes).
+    /// Info: (20261219 - Luphia) First retry delay after a transport error (doubles up to 5 minutes).
     pub retry: Duration,
 }
 
@@ -207,7 +208,7 @@ impl Options {
     }
 }
 
-/// The machine's name, as the label the owner sees (the issuer marks it as given by the drone).
+/// Info: (20261219 - Luphia) The machine's name, as the label the owner sees (the issuer marks it as given by the drone).
 pub fn default_label() -> String {
     let h = std::env::var("PAIR_LABEL")
         .ok()
@@ -222,7 +223,7 @@ pub fn default_label() -> String {
     }
 }
 
-/// No control characters, at most `MAX_LABEL` characters.
+/// Info: (20261219 - Luphia) No control characters, at most `MAX_LABEL` characters.
 pub fn clean_label(s: &str) -> String {
     s.chars()
         .map(|c| if c.is_control() { ' ' } else { c })
@@ -235,7 +236,7 @@ pub fn clean_label(s: &str) -> String {
         .collect()
 }
 
-/// RFC 4648 base32, lowercase, without padding.
+/// Info: (20261219 - Luphia) RFC 4648 base32, lowercase, without padding.
 pub fn base32(b: &[u8]) -> String {
     const A: &[u8; 32] = b"abcdefghijklmnopqrstuvwxyz234567";
     let mut out = String::new();
@@ -254,7 +255,7 @@ pub fn base32(b: &[u8]) -> String {
     out
 }
 
-/// `keccak256(code)` as the issuer stores it.
+/// Info: (20261219 - Luphia) `keccak256(code)` as the issuer stores it.
 pub fn code_hash(code: &[u8]) -> String {
     format!("0x{}", hex::encode(eth::keccak(code)))
 }
@@ -267,7 +268,7 @@ fn new_code() -> Result<[u8; 16], String> {
     Ok(b)
 }
 
-/// The QR code as text (two rows per line, quiet zone included).
+/// Info: (20261219 - Luphia) The QR code as text (two rows per line, quiet zone included).
 pub fn qr_text(link: &str) -> Result<String, String> {
     let q = qrcode::QrCode::new(link.as_bytes()).map_err(|e| e.to_string())?;
     Ok(q.render::<qrcode::render::unicode::Dense1x2>()
@@ -276,7 +277,7 @@ pub fn qr_text(link: &str) -> Result<String, String> {
         .build())
 }
 
-/// `0x58f1…95af`
+/// Info: (20261219 - Luphia) `0x58f1…95af`
 pub fn short(addr: &str) -> String {
     let a = addr.trim();
     if a.len() < 12 {
@@ -322,7 +323,7 @@ pub fn open(
         .ok_or_else(|| CafecaError::Transport(format!("cafeca_pair_open: no pair in {r}")))?;
     let page = r["url"].as_str().map(str::to_owned);
     if code.is_some() && page.as_deref().is_none_or(|u| !u.starts_with("https://")) {
-        // 只接受 HTTPS 的配對頁（測試用的本機位址除外）
+        // Info: (20261219 - Luphia) 只接受 HTTPS 的配對頁（測試用的本機位址除外）
         if !page
             .as_deref()
             .is_some_and(|u| u.starts_with("http://127.0.0.1"))
@@ -377,7 +378,7 @@ fn h32(s: &str, what: &str) -> Result<[u8; 32], String> {
         .ok_or_else(|| format!("{what}: not 32 bytes of hex"))
 }
 
-/// Checks an approval before the drone registers with it; returns the owner's address.
+/// Info: (20261219 - Luphia) Checks an approval before the drone registers with it; returns the owner's address.
 pub fn verify(
     drone: &Addr,
     asked: Option<&str>,
@@ -452,7 +453,7 @@ fn show(st: &PairState, o: &Options, con: &mut dyn Console) {
     }
 }
 
-/// Asks the console for an owner address; `None` for a QR code.
+/// Info: (20261219 - Luphia) Asks the console for an owner address; `None` for a QR code.
 fn ask_mode(con: &mut dyn Console) -> Mode {
     for _ in 0..3 {
         match con.ask("主人地址（直接 Enter 顯示 QR code）：", false) {
@@ -467,7 +468,7 @@ fn ask_mode(con: &mut dyn Console) -> Mode {
     Mode::Qr
 }
 
-/// Runs the pairing to an approval this drone accepts.
+/// Info: (20261219 - Luphia) Runs the pairing to an approval this drone accepts.
 pub fn run(
     o: &Options,
     c: &Client,
@@ -606,7 +607,7 @@ pub fn run(
     }
 }
 
-/// The notice printed once the drone has joined (loud when the owner came through a QR code).
+/// Info: (20261219 - Luphia) The notice printed once the drone has joined (loud when the owner came through a QR code).
 pub fn joined_notice(a: &Approved) -> String {
     if a.by_qr {
         format!(
@@ -618,7 +619,7 @@ pub fn joined_notice(a: &Approved) -> String {
     }
 }
 
-/// The first message to the owner (best effort).
+/// Info: (20261219 - Luphia) The first message to the owner (best effort).
 pub fn greet(c: &Client, label: &str) -> Result<(), CafecaError> {
     c.reply(&format!("已加入：{label}"), false, None)
 }

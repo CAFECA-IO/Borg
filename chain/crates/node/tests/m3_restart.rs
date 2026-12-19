@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! A validator that joins mid-epoch (restarted, or new) proposes at once (testnet observation,
 //! 2026-09-27): it has missed the latest proposal, so every later proposal builds on a block it
 //! does not have. Before the orphan cache it rejected them all — and could not propose in its own
@@ -102,8 +103,8 @@ async fn late_validator_keeps_its_slots() {
         )
         .with_test_writer()
         .try_init();
-    // Validator 6 starts late (as after a restart, or a new machine): it has missed the latest
-    // proposals when it joins mid-epoch.
+    // Info: (20261219 - Luphia) Validator 6 starts late (as after a restart, or a new machine): it has missed the latest
+    // Info: (20261219 - Luphia) proposals when it joins mid-epoch.
     let dirs: Vec<_> = (0..7).map(|_| tempfile::tempdir().unwrap()).collect();
     let mut nodes = Vec::new();
     let mut boot = Vec::new();
@@ -117,7 +118,7 @@ async fn late_validator_keeps_its_slots() {
     wait_for(&nodes[0], 8, 120).await;
     nodes.push(start(dirs[6].path(), 6, boot.clone()).await);
 
-    // Let it rejoin, then every slot must be filled: a missed round costs a 2.5 s timeout.
+    // Info: (20261219 - Luphia) Let it rejoin, then every slot must be filled: a missed round costs a 2.5 s timeout.
     let from = height(&nodes[0]) + 4;
     wait_for(&nodes[0], from + 28, 120).await;
     let times: Vec<u64> = {
@@ -138,6 +139,7 @@ async fn late_validator_keeps_its_slots() {
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// Every validator stops at once (testnet, 2026-10-01: both hosts rebooted) and restarts on its
 /// data. The highest certificate names a block that was certified but not yet final, which every
 /// node held only in memory: before pending blocks were recorded, each leader failed with "parent
@@ -151,8 +153,8 @@ async fn whole_committee_restarts() {
         )
         .with_test_writer()
         .try_init();
-    // Each node runs on its own runtime; shutting that down ends all its tasks at once, like the
-    // process dying.
+    // Info: (20261219 - Luphia) Each node runs on its own runtime; shutting that down ends all its tasks at once, like the
+    // Info: (20261219 - Luphia) process dying.
     struct Proc {
         rt: tokio::runtime::Runtime,
         node: Node,

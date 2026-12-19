@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! M4 acceptance (ADR 0006): on a dev chain with 7 genesis validators (PoS from block 1), 100
 //! validators register on chain during epoch 0 and every epoch (6 blocks) samples a new 16-seat
 //! committee by stake. The 107 validator keys run on 5 nodes. A validator double-votes: the nodes detect it and
@@ -36,7 +37,7 @@ fn genesis() -> Genesis {
     let mut g = Genesis::from_json(include_str!("../../../genesis/dev.json")).unwrap();
     g.config.epoch_slots = EPOCH;
     g.config.committee_size = 16;
-    // Genesis validators stake 100 nanite each here, like an average new staker.
+    // Info: (20261219 - Luphia) Genesis validators stake 100 nanite each here, like an average new staker.
     for v in &mut g.dev_validators {
         v.stake_nanite = 100;
     }
@@ -79,7 +80,7 @@ fn call_tx(
     t.into_signed(sig).into()
 }
 
-/// Staker k registers dev key FIRST_STAKER_KEY + k with 64 + (k mod 37) nanite.
+/// Info: (20261219 - Luphia) Staker k registers dev key FIRST_STAKER_KEY + k with 64 + (k mod 37) nanite.
 fn register_tx(k: u32) -> TxEnvelope {
     let sk = dev_key(FIRST_STAKER_KEY + k);
     let pk = sk.public_key();
@@ -146,7 +147,7 @@ async fn wait_until(what: &str, secs: u64, mut f: impl FnMut() -> bool) {
 }
 
 fn submit(nodes: &[Node], tx: &TxEnvelope) {
-    // No transaction gossip yet: hand it to every node's pool (any leader may include it).
+    // Info: (20261219 - Luphia) No transaction gossip yet: hand it to every node's pool (any leader may include it).
     let raw = tx.encoded_2718();
     for n in nodes {
         let r = n.chain.store().reader().unwrap();
@@ -157,7 +158,7 @@ fn submit(nodes: &[Node], tx: &TxEnvelope) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn hundred_validators_rotate_committees_and_equivocation_is_slashed() {
     let g = genesis();
-    // 7 genesis keys + 100 staker keys, dealt round-robin to the nodes.
+    // Info: (20261219 - Luphia) 7 genesis keys + 100 staker keys, dealt round-robin to the nodes.
     let mut keys: Vec<Vec<BlsSecretKey>> = vec![Vec::new(); NODES];
     for i in 0..7u32 {
         keys[i as usize % NODES].push(dev_key(i));
@@ -178,7 +179,7 @@ async fn hundred_validators_rotate_committees_and_equivocation_is_slashed() {
         }
         let mut pcfg =
             borgchain_txpool::PoolConfig::new(cfg.chain_id, cfg.gas_limit, cfg.min_base_fee_wei);
-        pcfg.max_per_sender = 128; // one account registers all 100 validators
+        pcfg.max_per_sender = 128; // Info: (20261219 - Luphia) one account registers all 100 validators
         let pool = Arc::new(TxPool::new(pcfg));
         let v = Validator {
             chain: chain.clone(),
@@ -201,7 +202,7 @@ async fn hundred_validators_rotate_committees_and_equivocation_is_slashed() {
     }
     let head = |n: &Node| n.chain.head().unwrap().number;
 
-    // Epoch 0: the 100 validators register.
+    // Info: (20261219 - Luphia) Epoch 0: the 100 validators register.
     wait_until("block 1", 60, || nodes.iter().all(|n| head(n) >= 1)).await;
     for k in 0..STAKERS {
         submit(&nodes, &register_tx(k));
@@ -215,7 +216,7 @@ async fn hundred_validators_rotate_committees_and_equivocation_is_slashed() {
     eprintln!("100 validators registered by block {registered_at}");
     assert!(registered_at <= EPOCH, "registrations spilled past epoch 0");
 
-    // Epochs 2..=5 are sampled by stake from all 107.
+    // Info: (20261219 - Luphia) Epochs 2..=5 are sampled by stake from all 107.
     wait_until("epoch 5 final", 240, || nodes.iter().all(|n| head(n) >= 6 * EPOCH)).await;
     let mut members_seen = BTreeSet::new();
     let mut committees = Vec::new();
@@ -232,13 +233,13 @@ async fn hundred_validators_rotate_committees_and_equivocation_is_slashed() {
         members_seen.extend(c.ids.iter().copied());
         committees.push(c.ids);
     }
-    // Genesis validators hold 700 of ~10,000 nanite: no special weight.
+    // Info: (20261219 - Luphia) Genesis validators hold 700 of ~10,000 nanite: no special weight.
     eprintln!("genesis validators held {genesis_seats} of {all_seats} seats in epochs 2-6");
     assert!(genesis_seats * 5 < all_seats, "genesis validators dominate");
     eprintln!("committees of epochs 2-6: {committees:?}");
     assert!(committees.windows(2).all(|w| w[0] != w[1]), "committees rotate");
     assert!(members_seen.len() > 30, "only {} distinct validators served", members_seen.len());
-    // Everyone agrees on the chain so far.
+    // Info: (20261219 - Luphia) Everyone agrees on the chain so far.
     let h = nodes.iter().map(head).min().unwrap();
     let hash_at = |n: &Node, h: u64| {
         n.chain.store().reader().unwrap().header(h).unwrap().unwrap().hash_slow()
@@ -247,15 +248,15 @@ async fn hundred_validators_rotate_committees_and_equivocation_is_slashed() {
         assert_eq!(hash_at(n, h), hash_at(&nodes[0], h));
     }
 
-    // A committee member equivocates: two votes in the same round of the current epoch. Pick a
-    // moment well inside an epoch so every node runs the same one.
+    // Info: (20261219 - Luphia) A committee member equivocates: two votes in the same round of the current epoch. Pick a
+    // Info: (20261219 - Luphia) moment well inside an epoch so every node runs the same one.
     wait_until("mid-epoch", 30, || {
         let h = head(&nodes[0]);
         (1..=3).contains(&(h % EPOCH)) && nodes.iter().all(|n| head(n) / EPOCH == h / EPOCH)
     })
     .await;
     let epoch = g.config.epoch_slots.max(1);
-    let epoch = (head(&nodes[0])) / epoch; // epoch_of(head + 1) for a head inside the epoch
+    let epoch = (head(&nodes[0])) / epoch; // Info: (20261219 - Luphia) epoch_of(head + 1) for a head inside the epoch
     let c = view(c0, CONSENSUS, IConsensusRegistry::committeeCall { epoch });
     let (index, id) = c
         .ids
@@ -264,10 +265,10 @@ async fn hundred_validators_rotate_committees_and_equivocation_is_slashed() {
         .find(|(_, id)| **id > 7)
         .map(|(i, id)| (i as u16, *id))
         .expect("a staker on the committee");
-    let sk = dev_key(FIRST_STAKER_KEY + id - 8); // ids 8.. were registered in key order
+    let sk = dev_key(FIRST_STAKER_KEY + id - 8); // Info: (20261219 - Luphia) ids 8.. were registered in key order
     let round = 999;
-    // Published by a node that does not hold the key, so the holder receives votes it never sent.
-    let holder = (id - 8) as usize % NODES; // staker keys were dealt round-robin
+    // Info: (20261219 - Luphia) Published by a node that does not hold the key, so the holder receives votes it never sent.
+    let holder = (id - 8) as usize % NODES; // Info: (20261219 - Luphia) staker keys were dealt round-robin
     let (publisher, witness) = ((holder + 1) % NODES, (holder + 2) % NODES);
     for block in [B256::repeat_byte(0xa1), B256::repeat_byte(0xb2)] {
         let v: Message<BlsScheme> = Message::Vote(Vote {
@@ -281,7 +282,7 @@ async fn hundred_validators_rotate_committees_and_equivocation_is_slashed() {
         let _ = nodes[publisher].net.publish_consensus(borgchain_consensus::encode(&v)).await;
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    // Other nodes detect it and write the evidence transaction's calldata.
+    // Info: (20261219 - Luphia) Other nodes detect it and write the evidence transaction's calldata.
     let evidence_file = nodes[witness]
         .dir
         .path()
@@ -289,7 +290,7 @@ async fn hundred_validators_rotate_committees_and_equivocation_is_slashed() {
         .join("evidence")
         .join(format!("{epoch}-{round}-{id}.json"));
     wait_until("evidence file", 30, || evidence_file.exists()).await;
-    // The holder sees its key used elsewhere: doppelganger protection stops it signing.
+    // Info: (20261219 - Luphia) The holder sees its key used elsewhere: doppelganger protection stops it signing.
     wait_until("doppelganger", 30, || borgchain_primitives::metrics::DOPPELGANGER.get() == 1).await;
     eprintln!("node {holder} stopped signing: its key was used elsewhere");
     let ev: serde_json::Value =
@@ -317,7 +318,7 @@ async fn hundred_validators_rotate_committees_and_equivocation_is_slashed() {
         "no longer eligible"
     );
 
-    // A fresh follower syncs from genesis across all epochs, checking every epoch proof.
+    // Info: (20261219 - Luphia) A fresh follower syncs from genesis across all epochs, checking every epoch proof.
     let fdir = tempfile::tempdir().unwrap();
     let fchain = Arc::new(Chain::open(fdir.path(), &g).unwrap());
     let (fnet, mut fevents) = start_net(fchain.clone(), boot.clone()).await;

@@ -1,7 +1,10 @@
-// Smoke test of the WASM build (Node.js 18+):
-//   cargo build -p borgchain-vault --release --target wasm32-unknown-unknown --features wasm
-//   wasm-bindgen --target nodejs --out-dir <pkg> target/wasm32-unknown-unknown/release/borgchain_vault.wasm
-//   node crates/vault/js/smoke.mjs <pkg>
+/**
+ * Info: (20261219 - Luphia)
+ * Smoke test of the WASM build (Node.js 18+):
+ *   cargo build -p borgchain-vault --release --target wasm32-unknown-unknown --features wasm
+ *   wasm-bindgen --target nodejs --out-dir <pkg> target/wasm32-unknown-unknown/release/borgchain_vault.wasm
+ *   node crates/vault/js/smoke.mjs <pkg>
+ */
 import { createRequire } from "node:module";
 import path from "node:path";
 const require = createRequire(import.meta.url);
@@ -31,7 +34,7 @@ let refused = false;
 try { v.openEnvelope(sealed.envelope.bytes, outsider.secretKey); } catch { refused = true; }
 assert(refused, "outsider refused");
 
-// Job matched: the requester adds the executor without re-uploading anything.
+// Info: (20261219 - Luphia) Job matched: the requester adds the executor without re-uploading anything.
 const env2 = v.addRecipient(sealed.envelope.bytes, sealed.contentKey, executor.publicKey);
 store.set(env2.cid, env2.bytes);
 const b = open(env2.bytes, executor.secretKey);

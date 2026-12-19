@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! CAR v1 archives (used for epoch archives and state snapshots, and for moving blocks over HTTP
 //! gateways).
 //!
@@ -11,7 +12,7 @@ use std::collections::HashSet;
 
 #[derive(Serialize, Deserialize)]
 struct CarHeader {
-    // Field order is the canonical dag-cbor key order (shorter keys first).
+    // Info: (20261219 - Luphia) Field order is the canonical dag-cbor key order (shorter keys first).
     roots: Vec<Cid>,
     version: u64,
 }
@@ -28,7 +29,7 @@ fn take_varint(buf: &mut &[u8]) -> Result<usize, IpldError> {
     Ok(n)
 }
 
-/// Writes a CAR v1 archive.
+/// Info: (20261219 - Luphia) Writes a CAR v1 archive.
 pub fn write(roots: &[Cid], blocks: &[(Cid, Vec<u8>)]) -> Vec<u8> {
     let header = serde_ipld_dagcbor::to_vec(&CarHeader { roots: roots.to_vec(), version: 1 })
         .expect("car header serializes");
@@ -44,10 +45,10 @@ pub fn write(roots: &[Cid], blocks: &[(Cid, Vec<u8>)]) -> Vec<u8> {
     out
 }
 
-/// A decoded archive: its roots and blocks, in file order.
+/// Info: (20261219 - Luphia) A decoded archive: its roots and blocks, in file order.
 pub type Archive = (Vec<Cid>, Vec<(Cid, Vec<u8>)>);
 
-/// Reads a CAR v1 archive, verifying every block against its CID.
+/// Info: (20261219 - Luphia) Reads a CAR v1 archive, verifying every block against its CID.
 pub fn read(mut buf: &[u8]) -> Result<Archive, IpldError> {
     let hlen = take_varint(&mut buf)?;
     let hbytes = buf.get(..hlen).ok_or(IpldError::Malformed("car header"))?;
@@ -71,7 +72,7 @@ pub fn read(mut buf: &[u8]) -> Result<Archive, IpldError> {
     Ok((header.roots, blocks))
 }
 
-/// Links of one block that an export follows (see the module docs).
+/// Info: (20261219 - Luphia) Links of one block that an export follows (see the module docs).
 pub fn links(cid: &Cid, data: &[u8]) -> Vec<Cid> {
     if cid.codec() != DAG_CBOR {
         return Vec::new();
@@ -98,6 +99,7 @@ fn collect(node: &Ipld, out: &mut Vec<Cid>) {
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// Every block reachable from `root` (depth first, each once), read with `get`. Blocks `get`
 /// does not have are reported in the error.
 pub fn traverse(
@@ -147,9 +149,9 @@ mod tests {
         let mut store: HashMap<Cid, Vec<u8>> = index_blocks.into_iter().collect();
         store.insert(env_cid, env_bytes);
         store.insert(chunk_cid, chunk);
-        store.insert(header, vec![0xc0]); // stands in for the header (never decoded here)
+        store.insert(header, vec![0xc0]); // Info: (20261219 - Luphia) stands in for the header (never decoded here)
         let blocks = traverse(root, |c| store.get(c).cloned()).unwrap();
-        // index root, group, envelope, header, chunk; not the parent envelope.
+        // Info: (20261219 - Luphia) index root, group, envelope, header, chunk; not the parent envelope.
         assert_eq!(blocks.len(), 5);
         assert_eq!(blocks[0].0, root);
         assert!(!blocks.iter().any(|(c, _)| *c == parent));

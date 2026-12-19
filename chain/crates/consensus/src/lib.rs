@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! BorgChain consensus: two-chain HotStuff with Jolteon's voting and timeout rules.
 //!
 //! See [`engine`] for the rules. The engine is a pure state machine generic over a signature
@@ -18,11 +19,11 @@ use alloy_primitives::{B256, keccak256};
 use borgchain_primitives::bls::{self, BlsPublicKey, BlsSecretKey, BlsSignature};
 use std::{collections::HashMap, sync::Arc};
 
-/// BLS12-381 signatures; QCs carry one aggregate signature plus a signer bitmap.
+/// Info: (20261219 - Luphia) BLS12-381 signatures; QCs carry one aggregate signature plus a signer bitmap.
 #[derive(Clone)]
 pub struct BlsScheme {
     keys: Arc<Vec<BlsPublicKey>>,
-    /// `keys` decoded once (`None` for an invalid key, which then verifies nothing).
+    /// Info: (20261219 - Luphia) `keys` decoded once (`None` for an invalid key, which then verifies nothing).
     prepared: Arc<Vec<Option<bls::PreparedKey>>>,
     secrets: Arc<HashMap<ValidatorIndex, BlsSecretKey>>,
 }
@@ -34,6 +35,7 @@ impl std::fmt::Debug for BlsScheme {
 }
 
 impl BlsScheme {
+    /// Info: (20261219 - Luphia)
     /// `keys[i]` is committee member `i`'s public key (PoP already checked). Every local secret
     /// key whose public key is in `keys` becomes a signer at that index.
     pub fn new(keys: Vec<BlsPublicKey>, local: &[BlsSecretKey]) -> Self {
@@ -50,14 +52,14 @@ impl BlsScheme {
         Self { keys: Arc::new(keys), prepared: Arc::new(prepared), secrets: Arc::new(secrets) }
     }
 
-    /// Committee indices this scheme can sign for.
+    /// Info: (20261219 - Luphia) Committee indices this scheme can sign for.
     pub fn signers(&self) -> Vec<ValidatorIndex> {
         let mut v: Vec<_> = self.secrets.keys().copied().collect();
         v.sort_unstable();
         v
     }
 
-    /// Public key of member `i`.
+    /// Info: (20261219 - Luphia) Public key of member `i`.
     pub fn key(&self, i: ValidatorIndex) -> Option<&BlsPublicKey> {
         self.keys.get(i as usize)
     }
@@ -94,6 +96,7 @@ impl Scheme for BlsScheme {
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// Keyed-hash "signatures" for the simulator: cheap, deterministic, and unforgeable within the
 /// simulation because byzantine behaviours only ever sign as themselves.
 #[derive(Clone, Debug, Default)]
@@ -124,16 +127,17 @@ impl Scheme for MockScheme {
     }
 }
 
-/// Encodes a message for the wire (dag-cbor).
+/// Info: (20261219 - Luphia) Encodes a message for the wire (dag-cbor).
 pub fn encode<S: Scheme>(m: &Message<S>) -> Vec<u8> {
     serde_ipld_dagcbor::to_vec(m).expect("consensus message serializes")
 }
 
-/// Decodes a wire message.
+/// Info: (20261219 - Luphia) Decodes a wire message.
 pub fn decode<S: Scheme>(b: &[u8]) -> Option<Message<S>> {
     serde_ipld_dagcbor::from_slice(b).ok()
 }
 
+/// Info: (20261219 - Luphia)
 /// Encodes a block's parent certificate (the envelope `qc` field). The genesis certificate is
 /// encoded as empty bytes.
 pub fn encode_cert<S: Scheme>(c: &Cert<S>) -> Vec<u8> {
@@ -145,7 +149,7 @@ pub fn encode_cert<S: Scheme>(c: &Cert<S>) -> Vec<u8> {
     serde_ipld_dagcbor::to_vec(c).expect("certificate serializes")
 }
 
-/// Decodes an envelope certificate. `None` for empty bytes (genesis child) or garbage.
+/// Info: (20261219 - Luphia) Decodes an envelope certificate. `None` for empty bytes (genesis child) or garbage.
 pub fn decode_cert<S: Scheme>(b: &[u8]) -> Option<Cert<S>> {
     if b.is_empty() {
         return None;
@@ -153,6 +157,7 @@ pub fn decode_cert<S: Scheme>(b: &[u8]) -> Option<Cert<S>> {
     serde_ipld_dagcbor::from_slice(b).ok()
 }
 
+/// Info: (20261219 - Luphia)
 /// (epoch, round, signer bitmap) recorded by a production (BLS) envelope certificate; empty for
 /// the genesis child or undecodable bytes. Used by execution for participation rewards.
 pub fn cert_votes(b: &[u8]) -> (u64, u64, Vec<u8>) {

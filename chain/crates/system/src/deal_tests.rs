@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! SwarmStorage deals (ADR 0014): offers, assignment, per-epoch claims, bond building, failed
 //! audits (penalty, forfeited epochs, replacement), repair, cancel, extend and close.
 
@@ -6,7 +7,7 @@ use alloy_primitives::{Address, Bytes, U256};
 use alloy_sol_types::SolCall;
 
 const BASE: u32 = borgchain_primitives::params::STORAGE_ID_BASE;
-const GIB_PRICE: u128 = 1_000_000_000_000_000_000; // 1 nanite per GiB per epoch
+const GIB_PRICE: u128 = 1_000_000_000_000_000_000; // Info: (20261219 - Luphia) 1 nanite per GiB per epoch
 
 fn nanite(n: u64) -> U256 {
     U256::from(n) * U256::from(10u128.pow(18))
@@ -14,7 +15,7 @@ fn nanite(n: u64) -> U256 {
 
 struct Net {
     evm: Evm,
-    /// Storage providers without stake: (id, account).
+    /// Info: (20261219 - Luphia) Storage providers without stake: (id, account).
     providers: Vec<(u32, Address)>,
     owner: Address,
 }
@@ -31,6 +32,7 @@ fn set_epoch(evm: &mut Evm, epoch: u64) {
     );
 }
 
+/// Info: (20261219 - Luphia)
 /// `n` storage providers without stake, each with a 1 nanite bond and an open offer of 1 GiB at
 /// 0.5 nanite per GiB per epoch.
 fn net(n: u8) -> Net {
@@ -63,7 +65,7 @@ fn net(n: u8) -> Net {
 }
 
 impl Net {
-    /// A 3 MiB deal of 10 blocks: `replicas` copies for `epochs` epochs at 1 nanite per GiB.
+    /// Info: (20261219 - Luphia) A 3 MiB deal of 10 blocks: `replicas` copies for `epochs` epochs at 1 nanite per GiB.
     fn create(&mut self, replicas: u8, epochs: u64) -> Option<U256> {
         let c = ISwarmStorage::createDealCall {
             root: Bytes::from_static(b"deal-root-cid"),
@@ -91,7 +93,7 @@ impl Net {
     }
 }
 
-/// 3 MiB at 1 nanite per GiB: 3/1024 nanite per copy per epoch (rounded up).
+/// Info: (20261219 - Luphia) 3 MiB at 1 nanite per GiB: 3/1024 nanite per copy per epoch (rounded up).
 fn per_epoch() -> U256 {
     (U256::from(GIB_PRICE) * U256::from(3) + U256::from(1023)) / U256::from(1024)
 }
@@ -113,7 +115,7 @@ fn a_deal_is_assigned_paid_per_epoch_and_closed() {
     assert_eq!(o.committed, per_epoch() * U256::from(10));
     assert_eq!(n.evm.view(SWARM, ISwarmStorage::dealsOfCall { id: s.providers[0] }), vec![id]);
 
-    // Three whole epochs later anyone claims copy 0: 20% of it builds the bond.
+    // Info: (20261219 - Luphia) Three whole epochs later anyone claims copy 0: 20% of it builds the bond.
     set_epoch(&mut n.evm, 13);
     let p0 = s.providers[0];
     let bond0 = n.evm.view(SWARM, ISwarmStorage::storageProviderCall { id: p0 }).bond;
@@ -130,11 +132,11 @@ fn a_deal_is_assigned_paid_per_epoch_and_closed() {
     assert_eq!(bond1 - bond0, to_bond);
     let acc0 = n.account(p0);
     assert_eq!(n.in_contract(acc0), earned - to_bond);
-    // Claiming again in the same epoch pays nothing more.
+    // Info: (20261219 - Luphia) Claiming again in the same epoch pays nothing more.
     n.evm.call(acc0, SWARM, U256::ZERO, ISwarmStorage::claimCall { id, slot: U256::ZERO });
     assert_eq!(n.in_contract(acc0), earned - to_bond);
 
-    // Not closable before the end; after it, both copies are paid in full and capacity freed.
+    // Info: (20261219 - Luphia) Not closable before the end; after it, both copies are paid in full and capacity freed.
     assert!(!n.evm.try_call(n.owner, SWARM, U256::ZERO, ISwarmStorage::closeDealCall { id }));
     set_epoch(&mut n.evm, 25);
     n.evm.call(n.owner, SWARM, U256::ZERO, ISwarmStorage::closeDealCall { id });
@@ -146,7 +148,7 @@ fn a_deal_is_assigned_paid_per_epoch_and_closed() {
     assert_eq!((o.usedMiB, o.committed), (0, U256::ZERO));
     assert!(n.evm.view(SWARM, ISwarmStorage::dealCall { id }).closed);
 
-    // Payments leave by withdraw (or payout by anyone).
+    // Info: (20261219 - Luphia) Payments leave by withdraw (or payout by anyone).
     let before = n.evm.balance(acc1);
     n.evm.call(
         Address::repeat_byte(0xee),
@@ -161,7 +163,7 @@ fn a_deal_is_assigned_paid_per_epoch_and_closed() {
 fn assignment_needs_enough_eligible_offers() {
     let mut n = net(2);
     assert!(n.create(3, 10).is_none(), "three copies need three providers");
-    // Price below every offer's minimum.
+    // Info: (20261219 - Luphia) Price below every offer's minimum.
     let c = ISwarmStorage::createDealCall {
         root: Bytes::from_static(b"r"),
         blocks: 1,
@@ -171,7 +173,7 @@ fn assignment_needs_enough_eligible_offers() {
         price: GIB_PRICE / 4,
     };
     assert!(!n.evm.try_call(n.owner, SWARM, nanite(1), c));
-    // Underpaid escrow.
+    // Info: (20261219 - Luphia) Underpaid escrow.
     let c = ISwarmStorage::createDealCall {
         root: Bytes::from_static(b"r"),
         blocks: 1,
@@ -181,24 +183,24 @@ fn assignment_needs_enough_eligible_offers() {
         price: GIB_PRICE,
     };
     assert!(!n.evm.try_call(n.owner, SWARM, per_epoch() * U256::from(9), c));
-    // A closed offer takes no new deals.
+    // Info: (20261219 - Luphia) A closed offer takes no new deals.
     let (id0, acc0) = n.providers[0];
     n.evm.call(acc0, SWARM, U256::ZERO, ISwarmStorage::closeOfferCall { id: id0 });
     assert!(n.create(2, 10).is_none());
     assert!(n.create(1, 10).is_some());
-    // Only the provider's account manages its offer.
+    // Info: (20261219 - Luphia) Only the provider's account manages its offer.
     let c = ISwarmStorage::offerStorageCall { id: id0, capacityMiB: 1, minPrice: 1 };
     assert!(!n.evm.try_call(n.owner, SWARM, U256::ZERO, c));
 }
 
 #[test]
 fn unpaid_value_is_limited_by_the_bond() {
-    // 1 nanite bond: at most 5 + 10 = 15 nanite of unpaid deal value per provider.
+    // Info: (20261219 - Luphia) 1 nanite bond: at most 5 + 10 = 15 nanite of unpaid deal value per provider.
     let mut n = net(1);
     let big = |epochs: u64| ISwarmStorage::createDealCall {
         root: Bytes::from_static(b"r"),
         blocks: 1,
-        size: 1024 * 1024 * 1024, // 1 GiB: 1 nanite per epoch
+        size: 1024 * 1024 * 1024, // Info: (20261219 - Luphia) 1 GiB: 1 nanite per epoch
         replicas: 1,
         epochs,
         price: GIB_PRICE,
@@ -214,7 +216,7 @@ fn a_failed_deal_audit_penalises_forfeits_and_replaces() {
     let s = n.slots(id);
     let bad = s.providers[1];
     set_epoch(&mut n.evm, 14);
-    // Epoch 14: no history tasks, one deal task on `bad`.
+    // Info: (20261219 - Luphia) Epoch 14: no history tasks, one deal task on `bad`.
     n.evm.system(
         SWARM,
         ISwarmStorage::beginAuditsCall {
@@ -240,7 +242,7 @@ fn a_failed_deal_audit_penalises_forfeits_and_replaces() {
     let supply = n.evm.view(REWARDS, IRewardDistributor::supplyCall {});
     assert!(n.evm.system(SWARM, ISwarmStorage::recordAuditCall { epoch: 14, task: 0, ok: false }));
 
-    // Penalty: 10% of the 1 nanite bond burned, deactivated.
+    // Info: (20261219 - Luphia) Penalty: 10% of the 1 nanite bond burned, deactivated.
     let p = n.evm.view(SWARM, ISwarmStorage::storageProviderCall { id: bad });
     assert_eq!(p.bond, nanite(1) - nanite(1) / U256::from(10));
     assert!(!p.active);
@@ -248,7 +250,7 @@ fn a_failed_deal_audit_penalises_forfeits_and_replaces() {
         n.evm.view(REWARDS, IRewardDistributor::supplyCall {}),
         supply - nanite(1) / U256::from(10)
     );
-    // Its four unclaimed epochs are forfeited; the third provider took over from epoch 14.
+    // Info: (20261219 - Luphia) Its four unclaimed epochs are forfeited; the third provider took over from epoch 14.
     let s2 = n.slots(id);
     assert!(s2.open[1]);
     assert_ne!(s2.providers[1], bad);
@@ -256,10 +258,10 @@ fn a_failed_deal_audit_penalises_forfeits_and_replaces() {
     assert_eq!(n.in_contract(n.account(bad)), U256::ZERO);
     let o = n.evm.view(SWARM, ISwarmStorage::offerCall { id: bad });
     assert_eq!((o.usedMiB, o.committed), (0, U256::ZERO));
-    // A deal pass earns no emission (only history passes count).
+    // Info: (20261219 - Luphia) A deal pass earns no emission (only history passes count).
     assert!(n.evm.view(SWARM, ISwarmStorage::passedCall { epoch: 14 }).is_empty());
 
-    // At the end the owner gets the forfeited epochs back.
+    // Info: (20261219 - Luphia) At the end the owner gets the forfeited epochs back.
     set_epoch(&mut n.evm, 20);
     n.evm.call(n.owner, SWARM, U256::ZERO, ISwarmStorage::closeDealCall { id });
     assert_eq!(n.in_contract(n.owner), per_epoch() * U256::from(4));
@@ -270,7 +272,7 @@ fn repair_cancel_and_extend() {
     let mut n = net(3);
     let id = n.create(1, 10).unwrap();
     let p = n.slots(id).providers[0];
-    // Repair only replaces providers that left.
+    // Info: (20261219 - Luphia) Repair only replaces providers that left.
     assert!(!n.evm.try_call(
         n.owner,
         SWARM,
@@ -280,7 +282,7 @@ fn repair_cancel_and_extend() {
     set_epoch(&mut n.evm, 12);
     let acc = n.account(p);
     n.evm.call(acc, SWARM, U256::ZERO, ISwarmStorage::exitStorageCall { id: p });
-    // Gone providers cannot claim.
+    // Info: (20261219 - Luphia) Gone providers cannot claim.
     assert!(!n.evm.try_call(
         acc,
         SWARM,
@@ -292,7 +294,7 @@ fn repair_cancel_and_extend() {
     assert_ne!(s.providers[0], p);
     assert_eq!(s.since[0], 12);
 
-    // Extend by 5 epochs, then cancel: the deal ends after the current epoch.
+    // Info: (20261219 - Luphia) Extend by 5 epochs, then cancel: the deal ends after the current epoch.
     let c = ISwarmStorage::extendDealCall { id, epochs: 5 };
     assert!(!n.evm.try_call(n.owner, SWARM, per_epoch() * U256::from(4), c.clone()));
     n.evm.call(n.owner, SWARM, per_epoch() * U256::from(5), c);
@@ -301,7 +303,7 @@ fn repair_cancel_and_extend() {
     assert_eq!(n.evm.view(SWARM, ISwarmStorage::dealCall { id }).endEpoch, 13);
     set_epoch(&mut n.evm, 13);
     n.evm.call(n.owner, SWARM, U256::ZERO, ISwarmStorage::closeDealCall { id });
-    // Paid: epoch 12 to the replacement; the leaver forfeited 10 and 11. Refund: 15 - 1.
+    // Info: (20261219 - Luphia) Paid: epoch 12 to the replacement; the leaver forfeited 10 and 11. Refund: 15 - 1.
     assert_eq!(n.in_contract(n.owner), per_epoch() * U256::from(14));
     let o = n.evm.view(SWARM, ISwarmStorage::offerCall { id: s.providers[0] });
     assert_eq!((o.usedMiB, o.committed), (0, U256::ZERO));
@@ -334,6 +336,7 @@ fn validators_offer_storage_without_a_bond_limit() {
     assert_eq!(n.in_contract(owner), nanite(2), "validators are paid in full");
 }
 
+/// Info: (20261219 - Luphia)
 /// The public testnet switches from HistoryRegistry to SwarmStorage by replacing the code at the
 /// `swarm` fork: everything recorded before must read the same afterwards (storage layout), and
 /// the new functions must work on top of it.
@@ -353,7 +356,7 @@ fn the_testnet_fork_keeps_history_state() {
     set_code(&mut evm, OLD);
     set_epoch(&mut evm, 10);
 
-    // Under HistoryRegistry: an epoch index, a storage provider with a bond, a decided audit.
+    // Info: (20261219 - Luphia) Under HistoryRegistry: an epoch index, a storage provider with a bond, a decided audit.
     let cid = Bytes::from_static(b"epoch-0-index");
     evm.system(SWARM, ISwarmStorage::recordEpochCall { epoch: 0, cid: cid.clone() });
     let account = Address::repeat_byte(0x61);
@@ -381,10 +384,10 @@ fn the_testnet_fork_keeps_history_state() {
     let bond = evm.view(SWARM, ISwarmStorage::storageProviderCall { id }).bond;
     assert_eq!(bond, nanite(2));
     assert_eq!(evm.balance(SWARM), nanite(2));
-    // The old contract knows nothing of deals.
+    // Info: (20261219 - Luphia) The old contract knows nothing of deals.
     assert!(!evm.try_call(account, SWARM, U256::ZERO, ISwarmStorage::dealCountCall {}));
 
-    // The fork: new code, same storage and balance.
+    // Info: (20261219 - Luphia) The fork: new code, same storage and balance.
     set_code(&mut evm, TESTNET_SWARM_STORAGE);
     assert_eq!(evm.view(SWARM, ISwarmStorage::epochIndexCall { epoch: 0 }), cid);
     assert_eq!(evm.view(SWARM, ISwarmStorage::indexedEpochsCall {}), 1);
@@ -398,7 +401,7 @@ fn the_testnet_fork_keeps_history_state() {
     assert_eq!(evm.balance(SWARM), nanite(2));
     assert_eq!(evm.view(SWARM, ISwarmStorage::dealCountCall {}), U256::ZERO);
 
-    // Deals work on top.
+    // Info: (20261219 - Luphia) Deals work on top.
     evm.call(
         account,
         SWARM,
@@ -423,6 +426,7 @@ fn the_testnet_fork_keeps_history_state() {
     assert_eq!(evm.view(SWARM, ISwarmStorage::dealSlotsCall { id: d }).providers, vec![id]);
 }
 
+/// Info: (20261219 - Luphia)
 /// The swarm fork went live on the testnet at block 2401: the code it installed is fixed forever
 /// (a node replaying the chain must install the same bytes), whatever SwarmStorage.sol becomes.
 #[test]

@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Python 版（SinoBee）技能轉成工具（PLAN §13 M3「Python 版技能 ≥ 90% 轉換後可直接執行」）。
 //!
 //! 每個技能變成一個工具，整個技能目錄照搬（`__pycache__` 除外），加上：
@@ -10,7 +11,7 @@
 use crate::{parse, ToolMeta, PURPOSE_MAX};
 use std::path::Path;
 
-/// SinoBee 技能的 frontmatter 中用得到的欄位。
+/// Info: (20261219 - Luphia) SinoBee 技能的 frontmatter 中用得到的欄位。
 #[derive(Debug, Default)]
 struct Skill {
     name: String,
@@ -68,7 +69,7 @@ fn read_skill(text: &str) -> Result<Skill, String> {
     Ok(s)
 }
 
-/// 描述的第一句，最多 [`PURPOSE_MAX`] 字。
+/// Info: (20261219 - Luphia) 描述的第一句，最多 [`PURPOSE_MAX`] 字。
 fn purpose_of(desc: &str) -> String {
     let d = desc.trim();
     let cut = d
@@ -86,7 +87,7 @@ fn purpose_of(desc: &str) -> String {
     }
 }
 
-/// `1.1.1-main.e948829` → `1.1.1`。
+/// Info: (20261219 - Luphia) `1.1.1-main.e948829` → `1.1.1`。
 fn version_of(v: &str) -> String {
     let n: String = v
         .chars()
@@ -129,7 +130,7 @@ if [ -n "$ENTRY" ]; then start "$D/$ENTRY" "$@"; fi
 guide
 "#;
 
-/// 語法檢查：每個腳本以對應的檢查器檢查（沒有 node 時略過 JavaScript）。
+/// Info: (20261219 - Luphia) 語法檢查：每個腳本以對應的檢查器檢查（沒有 node 時略過 JavaScript）。
 const SYNTAX_TEST: &str = r#"#!/bin/sh
 # 技能裡的腳本都能被解析。
 set -u
@@ -145,7 +146,7 @@ done
 exit $bad
 "#;
 
-/// 把 `src` 的 SinoBee 技能轉成 `dst` 的工具目錄（之後以 `tool test`、`tool save` 存入）。
+/// Info: (20261219 - Luphia) 把 `src` 的 SinoBee 技能轉成 `dst` 的工具目錄（之後以 `tool test`、`tool save` 存入）。
 pub fn import_skill(src: &Path, dst: &Path) -> Result<ToolMeta, String> {
     let text = std::fs::read_to_string(src.join("SKILL.md")).map_err(|_| "SKILL.md is missing")?;
     let s = read_skill(&text)?;
@@ -156,7 +157,7 @@ pub fn import_skill(src: &Path, dst: &Path) -> Result<ToolMeta, String> {
         return Err(format!("{} already exists", dst.display()));
     }
     copy_skill(src, dst).map_err(|e| e.to_string())?;
-    // 技能自己的 tests/ 不是工具的自我測試格式，改名保留
+    // Info: (20261219 - Luphia) 技能自己的 tests/ 不是工具的自我測試格式，改名保留
     if dst.join("tests").exists() {
         std::fs::rename(dst.join("tests"), dst.join("skill-tests")).map_err(|e| e.to_string())?;
     }
@@ -197,7 +198,7 @@ pub fn import_skill(src: &Path, dst: &Path) -> Result<ToolMeta, String> {
         )
         .map_err(|e| e.to_string())?;
     }
-    // 技能自己的 Python 單元測試（`test_*.py` 所在的目錄）
+    // Info: (20261219 - Luphia) 技能自己的 Python 單元測試（`test_*.py` 所在的目錄）
     for (i, d) in python_test_dirs(dst).iter().enumerate() {
         let rel = d.strip_prefix(dst).unwrap_or(d);
         let parent = rel
@@ -218,7 +219,7 @@ pub fn import_skill(src: &Path, dst: &Path) -> Result<ToolMeta, String> {
         .map_err(|e| e.to_string())?;
     }
     if s.entry.ends_with(".py") {
-        // 入口能啟動：`--help` 不能有 Python 的例外（argparse 的 0、用法錯誤的 2 都算能啟動）
+        // Info: (20261219 - Luphia) 入口能啟動：`--help` 不能有 Python 的例外（argparse 的 0、用法錯誤的 2 都算能啟動）
         std::fs::write(
             tests.join("entry.sh"),
             "#!/bin/sh\n# 入口腳本能啟動。\nout=$(\"$TOOL_DIR/run\" --help 2>&1)\nc=$?\necho \"$out\" | tail -5\n\
@@ -229,7 +230,7 @@ pub fn import_skill(src: &Path, dst: &Path) -> Result<ToolMeta, String> {
     Ok(m)
 }
 
-/// 含有 `test_*.py` 的目錄（略過 `skill-tests/`：那是技能的開發用測試，不一定能在這裡跑）。
+/// Info: (20261219 - Luphia) 含有 `test_*.py` 的目錄（略過 `skill-tests/`：那是技能的開發用測試，不一定能在這裡跑）。
 fn python_test_dirs(root: &Path) -> Vec<std::path::PathBuf> {
     let mut out = Vec::new();
     let mut stack = vec![root.to_path_buf()];
@@ -241,7 +242,7 @@ fn python_test_dirs(root: &Path) -> Vec<std::path::PathBuf> {
         for e in rd.flatten() {
             let p = e.path();
             let n = e.file_name().to_string_lossy().into_owned();
-            // 根目錄的 tests/ 是工具的自我測試，skill-tests/ 是技能原本的開發測試
+            // Info: (20261219 - Luphia) 根目錄的 tests/ 是工具的自我測試，skill-tests/ 是技能原本的開發測試
             let skip = d == root && (n == "tests" || n == "skill-tests");
             if p.is_dir() && !skip {
                 stack.push(p);
@@ -316,14 +317,14 @@ mod tests {
         assert!(r.failed.is_empty(), "{:?}", r.failed);
         assert_eq!(r.passed, 5);
         assert!(dst.join("tests/unit-1.sh").is_file());
-        // 入口照常可用
+        // Info: (20261219 - Luphia) 入口照常可用
         std::fs::write(root.join("a.csv"), "x,2\ny,3\n").unwrap();
         let out = std::process::Command::new(dst.join("run"))
             .args(["sum", root.join("a.csv").to_str().unwrap()])
             .output()
             .unwrap();
         assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "5");
-        // 語法錯誤的腳本讓自我測試失敗
+        // Info: (20261219 - Luphia) 語法錯誤的腳本讓自我測試失敗
         std::fs::write(dst.join("scripts/broken.py"), "def (:\n").unwrap();
         let r = crate::Tools::self_test(&dst).unwrap();
         assert!(

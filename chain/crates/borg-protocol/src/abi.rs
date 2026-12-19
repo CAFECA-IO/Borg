@@ -1,12 +1,13 @@
+//! Info: (20261219 - Luphia)
 //! The protocol precompile's interface (frozen in `docs/design/CHAIN-C0.md` §5). Solidity ABI, so
 //! wallets, contracts and ethers/viem can call it; the body (`crates/borg-chain` in the Borg
 //! workspace) encodes the same calls by hand.
 
 alloy_sol_types::sol! {
-    /// Borg protocol at [`crate::PROTOCOL`].
+    /// Info: (20261219 - Luphia) Borg protocol at [`crate::PROTOCOL`].
     #[derive(Debug, PartialEq, Eq)]
     interface IBorgProtocol {
-        // Accounts and owner registry (CHAIN.md §4.3).
+        // Info: (20261219 - Luphia) Accounts and owner registry (CHAIN.md §4.3).
         function register(address owner, bytes32 nullifier, bytes credential, bytes nodeId) external;
         function activate() external;
         function setController(address controller) external;
@@ -15,52 +16,52 @@ alloy_sol_types::sol! {
         function fund(address drone) external payable;
         function anchor(bytes32 head, uint64 events) external;
         function reassignOwner(address drone, address newOwner, bytes32 nullifier, bytes credential) external;
-        // An ownerless drone binds an owner with a version-2 credential (pairing, 2026-12-11).
+        // Info: (20261219 - Luphia) An ownerless drone binds an owner with a version-2 credential (pairing, 2026-12-11).
         function claimOwner(address owner, bytes32 nullifier, uint64 expiresBlock, bytes credential) external;
-        // 2: owner credentials may carry an expiry block (version 2).
+        // Info: (20261219 - Luphia) 2: owner credentials may carry an expiry block (version 2).
         function credentialVersion() external view returns (uint8);
-        // Directives.
+        // Info: (20261219 - Luphia) Directives.
         function publishDirective(uint8 kind, address drone, uint64 version, string text) external;
         function revokeDirective(uint8 kind, address drone) external;
-        // Params.
+        // Info: (20261219 - Luphia) Params.
         function setParam(string name, uint256 value) external;
-        // Locutus registry (CHAIN.md §4.11, minimal).
+        // Info: (20261219 - Luphia) Locutus registry (CHAIN.md §4.11, minimal).
         function registerLocutus(string endpoint, bool isPrivate, bool vision) external;
         function setModel(string model, uint256 inputPrice, uint256 cachedPrice, uint256 outputPrice, uint64 cacheTtl) external;
 
-        // Vinculum (CHAIN.md §4.5, C1.5). `refs` is packed `(u16 name length ‖ name ‖ bytes32 oid)*`;
-        // `commits` is packed `bytes32*`. Object ids are git SHA-256 object ids.
+        // Info: (20261219 - Luphia) Vinculum (CHAIN.md §4.5, C1.5). `refs` is packed `(u16 name length ‖ name ‖ bytes32 oid)*`;
+        // Info: (20261219 - Luphia) `commits` is packed `bytes32*`. Object ids are git SHA-256 object ids.
         function createRepo(string name, uint8 kind, bool isPrivate, string license, bytes32 root, bytes32 rootTree) external;
         function setMaintainer(bytes32 repo, address who, bool allowed) external;
         function setRefs(bytes32 repo, bytes32 expected, bytes32 manifest, bytes refs, bytes commits) external;
         function promise(bytes32 commitment) external;
         function claim(bytes32 repo, bytes32 unit, bytes32 commit) external;
         function addSeed(bytes32 tree) external;
-        // Frontier check (CHAIN.md §4.2; M5): the platform names the Collective model; a unit is
-        // claimed with its template, the hash of its frontier-check record, the Locutus asked (each
-        // must be designated by the beacon for the unit's commitment) and the query cost.
+        // Info: (20261219 - Luphia) Frontier check (CHAIN.md §4.2; M5): the platform names the Collective model; a unit is
+        // Info: (20261219 - Luphia) claimed with its template, the hash of its frontier-check record, the Locutus asked (each
+        // Info: (20261219 - Luphia) must be designated by the beacon for the unit's commitment) and the query cost.
         function setCollectiveModel(string model) external;
         function collectiveModel() external view returns (string model);
         function frontierLocutus(bytes32 commitment) external view returns (address[] designated);
         function claimFrontier(bytes32 repo, bytes32 unit, bytes32 commit, bytes32 template, bytes32 record, address[] asked, uint256 cost) external;
         function unitFrontier(bytes32 unit) external view returns (bytes32 template, bytes32 record, uint8 asked, uint256 subsidy);
-        // Errata (M3, PLAN §9.7.6): the owner or a maintainer withdraws a published commit; installers
-        // check daily and disable what they installed from it.
+        // Info: (20261219 - Luphia) Errata (M3, PLAN §9.7.6): the owner or a maintainer withdraws a published commit; installers
+        // Info: (20261219 - Luphia) check daily and disable what they installed from it.
         function retract(bytes32 repo, bytes32 commit, string reason) external;
         function retracted(bytes32 repo, bytes32 commit) external view returns (bool withdrawn, string reason, uint64 blockNumber);
-        // Random beacon (CHAIN.md §4.7): threshold BLS, shares submitted as transactions.
+        // Info: (20261219 - Luphia) Random beacon (CHAIN.md §4.7): threshold BLS, shares submitted as transactions.
         function setBeaconCommittee(bytes groupKey, bytes shareKeys, uint8 threshold) external;
         function beaconShare(uint64 epoch, uint8 index, bytes sig) external;
-        // Inclusion guarantee (CHAIN.md §4.5): receipts are 65-byte signatures of validators.
+        // Info: (20261219 - Luphia) Inclusion guarantee (CHAIN.md §4.5): receipts are 65-byte signatures of validators.
         function setValidators(bytes addrs) external;
         function reportOmission(bytes rawTx, uint64 seenBlock, bytes receipts) external;
-        // Genome key escrow (CHAIN.md §4.5): 2-of-3 shares for the platform and two beacon-drawn holders.
+        // Info: (20261219 - Luphia) Genome key escrow (CHAIN.md §4.5): 2-of-3 shares for the platform and two beacon-drawn holders.
         function setEscrowKeys(bytes keys) external;
         function escrowKey(bytes32 repo, uint64 epoch, bytes shares) external;
         function requestRecovery(bytes32 repo, bytes requesterKey) external;
         function releaseShare(bytes32 repo, uint8 index, bytes share) external;
 
-        // Settlement, issuance and pauses (CHAIN.md §4.6, §4.8, §5.2–§5.3; C2).
+        // Info: (20261219 - Luphia) Settlement, issuance and pauses (CHAIN.md §4.6, §4.8, §5.2–§5.3; C2).
         function pause(address drone, uint64 epochs) external;
         function unpause(address drone) external;
         function settlement() external view returns (uint64 nextEpoch, uint64 pending, bool halted);
@@ -70,7 +71,7 @@ alloy_sol_types::sol! {
         function pauseOf(address drone) external view returns (uint64 until, uint64 ownerUsed, uint64 missed);
         function pools() external view returns (uint256 minted, uint256 training, uint256 subsidy, uint256 validators);
 
-        // Key rotation and social recovery (CHAIN.md §4.3; C2). `guardians` is 5 packed addresses.
+        // Info: (20261219 - Luphia) Key rotation and social recovery (CHAIN.md §4.3; C2). `guardians` is 5 packed addresses.
         function setGuardians(bytes guardians) external;
         function rotateKey(address drone, address newKey) external;
         function setNodeId(bytes nodeId) external;
@@ -83,7 +84,7 @@ alloy_sol_types::sol! {
         function recoveryOf(address drone) external view returns (address newKey, uint8 approvals, uint64 establishedAt, uint64 readyAt);
         function approvalsFor(address drone, address newKey) external view returns (uint8);
 
-        // Jury primitive, good standing, incidents, ask and bad_faith (CHAIN.md §4.10; C2).
+        // Info: (20261219 - Luphia) Jury primitive, good standing, incidents, ask and bad_faith (CHAIN.md §4.10; C2).
         function attest(uint64 caseId, uint8 option) external;
         function recuse(uint64 caseId) external;
         function finalizeCase(uint64 caseId) external;
@@ -101,7 +102,7 @@ alloy_sol_types::sol! {
         function incidentsOf(address account) external view returns (bytes);
         function checksOf(address account) external view returns (uint8 answered, uint8 right);
 
-        // Commission (CHAIN.md §4.1; C2). `deposit` = type(uint256).max for the default.
+        // Info: (20261219 - Luphia) Commission (CHAIN.md §4.1; C2). `deposit` = type(uint256).max for the default.
         function postCommission(bytes32 spec, uint256 reward, uint256 deposit, address assignee, uint64 deliverBlocks, bool humans) external;
         function acceptCommission(uint64 id) external;
         function declineCommission(uint64 id) external;
@@ -118,18 +119,18 @@ alloy_sol_types::sol! {
         function commissionTimesOf(uint64 id) external view returns (uint64 posted, uint64 deliverBlocks, uint64 accepted, uint64 delivered, uint64 rejected);
         function workRecord(address account) external view returns (uint64 completed, uint256 feesBurnt);
 
-        // Locutus stake, InferChannel and fraud (CHAIN.md §4.11; C2).
+        // Info: (20261219 - Luphia) Locutus stake, InferChannel and fraud (CHAIN.md §4.11; C2).
         function stakeLocutus(uint256 amount) external;
         function unstakeLocutus() external;
         function withdrawStake() external;
         function setBootstrapLocutus(address operator, bool on) external;
-        // Bootstrap Locutus exit (CHAIN.md §4.6): retired, epochs in a row public Locutus served half.
+        // Info: (20261219 - Luphia) Bootstrap Locutus exit (CHAIN.md §4.6): retired, epochs in a row public Locutus served half.
         function bootstrapLocutus() external view returns (bool retired, uint64 halfStreak);
         function openChannel(address operator, uint256 amount, uint256 credit) external;
         function topUpChannel(uint64 id, uint256 amount) external;
         function redeem(uint64 id, uint256 cumulative, bytes sig) external;
-        // A voucher that also states how much of the total was for the Collective model (`ask_remote`):
-        // `collective.fee_bp` of that part goes to the training fund (CHAIN.md §4.2).
+        // Info: (20261219 - Luphia) A voucher that also states how much of the total was for the Collective model (`ask_remote`):
+        // Info: (20261219 - Luphia) `collective.fee_bp` of that part goes to the training fund (CHAIN.md §4.2).
         function redeemSplit(uint64 id, uint256 cumulative, uint256 collective, bytes sig) external;
         function requestClose(uint64 id) external;
         function finishClose(uint64 id) external;
@@ -139,7 +140,7 @@ alloy_sol_types::sol! {
         function hireChannelId(address drone, address operator) external view returns (uint64);
         function locutusOf(address operator) external view returns (uint256 stake, uint64 unbondEpoch, bool bootstrap, bool delisted, uint64 slashes, bool serves);
 
-        // Devices and hosts (CHAIN.md §4.12; C2).
+        // Info: (20261219 - Luphia) Devices and hosts (CHAIN.md §4.12; C2).
         function registerDevice(address owner, bytes32 nullifier, bytes credential, bytes32 attestation) external;
         function chooseDevice(address device) external;
         function hostDrone(address drone) external;
@@ -150,7 +151,7 @@ alloy_sol_types::sol! {
         function deviceOf(address device) external view returns (address owner, uint64 cap, uint64 active, uint64 lastUnlock, uint64 noUnlockUntil, bytes32 attestation);
         function hostingOf(address drone) external view returns (address device, address host, uint8 share, uint64 removalEpoch);
 
-        // Hire by the day (CHAIN.md §4.12; C2).
+        // Info: (20261219 - Luphia) Hire by the day (CHAIN.md §4.12; C2).
         function offerHire(address drone, uint64 days, uint256 daily, bytes32 scope, uint256 budget) external;
         function withdrawOffer(uint64 id) external;
         function acceptHire(uint64 id) external;
@@ -161,20 +162,20 @@ alloy_sol_types::sol! {
         function hireScopeOf(uint64 id) external view returns (bytes32 scope, uint64 start);
         function hireOf(uint64 id) external view returns (address employer, address drone, uint64 days, uint64 paid, uint256 daily, uint256 budget, uint8 status, uint64 endAt);
 
-        // OwnerRegistry (CHAIN.md §4.3; C2).
+        // Info: (20261219 - Luphia) OwnerRegistry (CHAIN.md §4.3; C2).
         function setIssuer(address issuer, bool on) external;
         function banOwner(uint64 ownerId, bool banned) external;
         function ownerInfo(uint64 ownerId) external view returns (address owner, address issuer, uint64 verifiedEpoch, bool banned, uint64 newToday);
-        // status: 1 valid, 2 expired, 3 issuer removed (grace), 4 banned, 5 replaced by `replacedBy`.
+        // Info: (20261219 - Luphia) status: 1 valid, 2 expired, 3 issuer removed (grace), 4 banned, 5 replaced by `replacedBy`.
         function ownerStatus(uint64 ownerId) external view returns (uint8 status, uint64 expiresEpoch, uint64 replacedBy);
         function isIssuer(address issuer) external view returns (bool);
 
-        // Views.
+        // Info: (20261219 - Luphia) Views.
         function accountOf(address account) external view returns (uint8 kind, uint8 status, uint64 ownerId, address owner, address controller, uint64 activatedEpoch, uint256 debt, uint256 floor, bytes32 anchorHead, uint64 anchorEvents);
         function limitsOf(address drone) external view returns (uint256 perTx, uint256 daily, uint256 spentThisEpoch);
-        // Cumulative nanite the drone's owner, controller or the platform sent to it (`funded`) and
-        // that left for its owner or controller, directly or by `transferFrom` (`withdrawn`). The
-        // drone's financial reflection keeps these apart from what it earned (PLAN §7.5).
+        // Info: (20261219 - Luphia) Cumulative nanite the drone's owner, controller or the platform sent to it (`funded`) and
+        // Info: (20261219 - Luphia) that left for its owner or controller, directly or by `transferFrom` (`withdrawn`). The
+        // Info: (20261219 - Luphia) drone's financial reflection keeps these apart from what it earned (PLAN §7.5).
         function fundingOf(address drone) external view returns (uint256 funded, uint256 withdrawn);
         function param(string name) external view returns (uint256);
         function directive(uint8 kind, address drone) external view returns (uint64 version, uint64 blockNumber, string text);

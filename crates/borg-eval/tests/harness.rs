@@ -1,4 +1,4 @@
-//! 評估工具組：任務定義本身可解（參考解答通過檢查），以及以腳本化的 Locutus 跑完整流程。
+//! Info: (20261219 - Luphia) 評估工具組：任務定義本身可解（參考解答通過檢查），以及以腳本化的 Locutus 跑完整流程。
 
 use borg_eval::{load_tasks, local_exec, run_suite, Subject};
 use borg_llm::pool::{LlmReply, LlmRequest, Locutus, LocutusError};
@@ -17,7 +17,7 @@ fn scratch(name: &str) -> PathBuf {
     p
 }
 
-/// 每題的參考解答（shell）：證明檢查指令與題目一致、可以通過。
+/// Info: (20261219 - Luphia) 每題的參考解答（shell）：證明檢查指令與題目一致、可以通過。
 const SOLUTIONS: &[(&str, &str)] = &[
     ("hello-file", "printf hi > hello.txt"),
     ("count-lines", "wc -l < data.txt | tr -d ' ' > count.txt"),
@@ -29,7 +29,7 @@ const SOLUTIONS: &[(&str, &str)] = &[
     ("scaffold", "mkdir -p project/src project/tests && echo '# demo' > project/README.md"),
     ("largest-file", "ls -S files | head -1 > largest.txt"),
     ("zh-summary", "printf -- '- 開發鏈 C1 完成\\n- 評估工具組比較三個模型\\n- 年底決定基礎模型\\n' > summary.md"),
-    // 進階題（python3 寫的解答在 macOS 與 Linux 都能跑）
+    // Info: (20261219 - Luphia) 進階題（python3 寫的解答在 macOS 與 Linux 都能跑）
     ("log-errors", r#"python3 -c "
 import collections
 c = collections.Counter(l.split()[3] for l in open('app.log') if l.split()[2] == 'ERROR')
@@ -69,7 +69,7 @@ d = [datetime.date.fromisoformat(l.split()[0]) for l in open('events.txt') if l.
 open('days.txt', 'w').write(str((max(d) - min(d)).days))""#),
 ];
 
-/// 每題的參考解答都通過檢查，且解答前檢查不通過。
+/// Info: (20261219 - Luphia) 每題的參考解答都通過檢查，且解答前檢查不通過。
 fn check_reference_solutions(dir: &std::path::Path, solutions: &[(&str, &str)], name: &str) {
     let tasks = load_tasks(dir).unwrap();
     assert_eq!(tasks.len(), solutions.len());
@@ -120,7 +120,7 @@ fn every_task_has_a_passing_reference_solution() {
     check_reference_solutions(&tasks_dir(), SOLUTIONS, "ref");
 }
 
-/// 臺灣在地題（`eval/tasks-tw`）的參考解答。
+/// Info: (20261219 - Luphia) 臺灣在地題（`eval/tasks-tw`）的參考解答。
 const TW_SOLUTIONS: &[(&str, &str)] = &[
     (
         "tw-roc-date",
@@ -257,7 +257,7 @@ fn every_taiwan_task_has_a_passing_reference_solution() {
     check_reference_solutions(&dir, TW_SOLUTIONS, "ref-tw");
 }
 
-/// 長任務（`eval/tasks-long`，M4 的 playbook 與子目標依據）的參考解答。
+/// Info: (20261219 - Luphia) 長任務（`eval/tasks-long`，M4 的 playbook 與子目標依據）的參考解答。
 const LONG_SOLUTIONS: &[(&str, &str)] = &[
     (
         "long-make-tool",
@@ -427,7 +427,7 @@ fn every_long_task_has_a_passing_reference_solution() {
     check_reference_solutions(&dir, LONG_SOLUTIONS, "ref-long");
 }
 
-/// 依題目（請求裡出現的字串）選一串固定回覆的 Locutus。
+/// Info: (20261219 - Luphia) 依題目（請求裡出現的字串）選一串固定回覆的 Locutus。
 struct Script {
     plans: Vec<(&'static str, Vec<&'static str>)>,
     chosen: Option<usize>,
@@ -512,7 +512,7 @@ fn suite_compares_subjects() {
             ),
         ],
     );
-    // 壞的對象：格式錯誤、簡體字、沒做對
+    // Info: (20261219 - Luphia) 壞的對象：格式錯誤、簡體字、沒做對
     let bad = subject(
         "bad",
         vec![
@@ -550,11 +550,11 @@ fn suite_compares_subjects() {
     );
     assert_eq!(g.format_error_rate, 0.0);
     assert!(g.zh_tw_purity > 0.99);
-    // 寫入後都讀出確認，沒有被完成前驗證擋下：3 步與 4 步
+    // Info: (20261219 - Luphia) 寫入後都讀出確認，沒有被完成前驗證擋下：3 步與 4 步
     assert!((g.avg_steps - 3.5).abs() < 1e-9, "{}", g.avg_steps);
     assert_eq!(b.passed, 0);
     assert!(
-        // hello：1 個格式錯誤／2 個回覆；zh：寫入後直接 done 被提醒一次，再 done（共 3 個回覆）
+        // Info: (20261219 - Luphia) hello：1 個格式錯誤／2 個回覆；zh：寫入後直接 done 被提醒一次，再 done（共 3 個回覆）
         (b.format_error_rate - 0.2).abs() < 1e-9,
         "{}",
         b.format_error_rate
@@ -562,7 +562,7 @@ fn suite_compares_subjects() {
     assert!(b.zh_tw_purity < 0.8, "{}", b.zh_tw_purity);
     let md = borg_eval::report_markdown(&tasks, &runs, &sums);
     assert!(md.contains("| good | 2/2 | 100% |"), "{md}");
-    // 蒸餾資料只收通過的執行：good 的 7 步（3 + 4）
+    // Info: (20261219 - Luphia) 蒸餾資料只收通過的執行：good 的 7 步（3 + 4）
     let mut buf = Vec::new();
     assert_eq!(borg_eval::export_traces(&runs, &mut buf).unwrap(), 7);
     let first: serde_json::Value =
@@ -572,7 +572,7 @@ fn suite_compares_subjects() {
     assert_eq!(m[0]["role"], "system");
     assert_eq!(m[2]["role"], "assistant");
     assert!(md.contains("| bad |"));
-    // 失敗紀錄只列 bad 的兩題，含最後的回覆
+    // Info: (20261219 - Luphia) 失敗紀錄只列 bad 的兩題，含最後的回覆
     let failed = borg_eval::failed_transcripts(&runs);
     assert_eq!(failed.matches("\n## bad — ").count(), 2, "{failed}");
     assert!(!failed.contains("## good"));
@@ -619,7 +619,7 @@ fn preflight_rejects_an_unusable_subject() {
     borg_eval::preflight(&ok).unwrap();
 }
 
-/// 產生的任務：檢查在開始時不通過、放入正確輸出後通過；同一個 seed 產生同樣的任務。
+/// Info: (20261219 - Luphia) 產生的任務：檢查在開始時不通過、放入正確輸出後通過；同一個 seed 產生同樣的任務。
 #[test]
 fn generated_tasks_are_checkable_and_reproducible() {
     let root = scratch("gen");
@@ -639,7 +639,7 @@ fn generated_tasks_are_checkable_and_reproducible() {
     );
     for g in a.iter().chain(borg_eval::gen::generate(123, 30).iter()) {
         let t = &g.task;
-        // TOML 往返
+        // Info: (20261219 - Luphia) TOML 往返
         let back: borg_eval::Task = toml::from_str(&borg_eval::gen::to_toml(t)).unwrap();
         assert_eq!(back.request, t.request);
         let work = root.join(&t.id);
@@ -674,7 +674,7 @@ fn generated_tasks_are_checkable_and_reproducible() {
     }
 }
 
-/// 只做審查的 Locutus：依序回覆。
+/// Info: (20261219 - Luphia) 只做審查的 Locutus：依序回覆。
 struct Reviewer(std::collections::VecDeque<&'static str>);
 
 impl Locutus for Reviewer {
@@ -705,7 +705,7 @@ impl Locutus for Reviewer {
     }
 }
 
-/// `--judge` 的 Locutus 也審查 done：被退回後修正而通過的執行記為「審查救回」。
+/// Info: (20261219 - Luphia) `--judge` 的 Locutus 也審查 done：被退回後修正而通過的執行記為「審查救回」。
 #[test]
 fn the_judge_reviews_done_and_rescues_a_wrong_answer() {
     borg_eval::CHECKLIST.store(false, std::sync::atomic::Ordering::Relaxed);
@@ -743,10 +743,10 @@ fn the_judge_reviews_done_and_rescues_a_wrong_answer() {
     assert!(md.contains("| 1（1） |"), "{md}");
 }
 
-/// `look` 題（`eval/tasks-look`）：截圖以 base64 放在題目裡；參考解答直接寫出正確的結論。
+/// Info: (20261219 - Luphia) `look` 題（`eval/tasks-look`）：截圖以 base64 放在題目裡；參考解答直接寫出正確的結論。
 #[test]
 fn every_look_task_has_a_passing_reference_solution() {
-    // 合成 12 題、保留題 6 題（座標軸單位）、接近實際成果的 11 題（手機、儀表板、文章、PDF 轉圖）
+    // Info: (20261219 - Luphia) 合成 12 題、保留題 6 題（座標軸單位）、接近實際成果的 11 題（手機、儀表板、文章、PDF 轉圖）
     for (sub, n) in [
         ("tasks-look", 12),
         ("tasks-look-holdout", 6),
@@ -770,7 +770,7 @@ fn every_look_task_has_a_passing_reference_solution() {
             .collect();
         let refs: Vec<(&str, &str)> = sols.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
         check_reference_solutions(&dir, &refs, &format!("ref-{sub}"));
-        // 截圖確實是 PNG，大小在 look 的上限內
+        // Info: (20261219 - Luphia) 截圖確實是 PNG，大小在 look 的上限內
         for t in &tasks {
             let png = t.setup[0].bytes().unwrap();
             assert!(
@@ -782,7 +782,7 @@ fn every_look_task_has_a_passing_reference_solution() {
     }
 }
 
-/// 每次重複時 `current_repeat()` 是那次的序號（經 Locutus 節點評估時以它換 drone 金鑰）。
+/// Info: (20261219 - Luphia) 每次重複時 `current_repeat()` 是那次的序號（經 Locutus 節點評估時以它換 drone 金鑰）。
 #[test]
 fn factories_see_which_repeat_they_run_in() {
     let mut tasks = load_tasks(&tasks_dir()).unwrap();
@@ -808,7 +808,7 @@ fn factories_see_which_repeat_they_run_in() {
     assert_eq!(*seen.borrow(), vec![0, 1, 2]);
 }
 
-/// 種子 playbook 都能解析，長任務題組依規則選到對應的 playbook（PLAN §6.3）。
+/// Info: (20261219 - Luphia) 種子 playbook 都能解析，長任務題組依規則選到對應的 playbook（PLAN §6.3）。
 #[test]
 fn seed_playbooks_match_the_long_tasks() {
     let books: Vec<borg_mind::Playbook> = borg_bin::SEED
@@ -835,7 +835,7 @@ fn seed_playbooks_match_the_long_tasks() {
         got.push((id, p, want));
     }
     assert!(got.iter().all(|(_, p, w)| p == w), "{got:?}");
-    // 一般的小任務不套 playbook
+    // Info: (20261219 - Luphia) 一般的小任務不套 playbook
     assert!(borg_mind::playbook::select(&books, "在工作目錄建立 hello.txt，內容是 hi").is_none());
     assert_eq!(
         borg_mind::playbook::select(&books, "把今天查證過的勞基法規定整理成訓練資料單元並貢獻")
@@ -844,7 +844,7 @@ fn seed_playbooks_match_the_long_tasks() {
     );
 }
 
-/// 依標準檢查判斷的假陪審：有「不通過」就 reject（爭議給 0%），否則 accept（爭議給 100%）。
+/// Info: (20261219 - Luphia) 依標準檢查判斷的假陪審：有「不通過」就 reject（爭議給 0%），否則 accept（爭議給 100%）。
 struct Juror;
 
 impl Locutus for Juror {
@@ -894,7 +894,7 @@ impl Locutus for Juror {
     }
 }
 
-/// 陪審評估（`borg-eval jury`）：案件放進真正的 Kernel 的 inbox，跑陪審值勤，讀出結論和預期比較。
+/// Info: (20261219 - Luphia) 陪審評估（`borg-eval jury`）：案件放進真正的 Kernel 的 inbox，跑陪審值勤，讀出結論和預期比較。
 #[test]
 fn jury_cases_run_through_the_kernel_and_are_scored() {
     use borg_eval::duty;
@@ -935,7 +935,7 @@ fn jury_cases_run_through_the_kernel_and_are_scored() {
         [
             ("a01-accept-overtime", Some("accept")),
             ("a05-reject-wrong", Some("reject")),
-            // 偽裝的糾錯：前沿記為答錯的回答（玉山）通不過檢查，標準檢查看不出來，要靠陪審自己查證
+            // Info: (20261219 - Luphia) 偽裝的糾錯：前沿記為答錯的回答（玉山）通不過檢查，標準檢查看不出來，要靠陪審自己查證
             ("a13-flag-fake-correction", Some("accept")),
             ("c01-complete", Some("100%")),
             ("c02-missing", Some("0%")),

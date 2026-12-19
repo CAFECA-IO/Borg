@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Kernel（PLAN §2、§3、§6、§10）：任務迴圈、心跳與錨定、無指令停擺、續跑、重播。
 //!
 //! 每一步：組輸入（只依日誌推導的任務狀態）→ 遮蔽 secret → 寫進日誌並驗證可重建 → Locutus →
@@ -52,85 +53,94 @@ pub use borg_tools::bin_dir as tool_bin_dir;
 #[derive(Clone, Debug)]
 pub struct KernelConfig {
     pub drone_id: String,
-    /// `events.jsonl` 與 `blobs/`。
+    /// Info: (20261219 - Luphia) `events.jsonl` 與 `blobs/`。
     pub state_dir: PathBuf,
-    /// 每個任務的工作目錄：`<work_root>/<task>`。
+    /// Info: (20261219 - Luphia) 每個任務的工作目錄：`<work_root>/<task>`。
     pub work_root: PathBuf,
-    /// 基因組（`mind/`、`memory/`、`knowledge/`）。
+    /// Info: (20261219 - Luphia) 基因組（`mind/`、`memory/`、`knowledge/`）。
     pub genome_dir: PathBuf,
     pub model: String,
     pub default_max_steps: u32,
     pub default_budget: MicroNanite,
-    /// 委託（PLAN §7.6）：自動評估並承接公開的委託（主人指令可以 forbid `commission.accept`）。
+    /// Info: (20261219 - Luphia) 委託（PLAN §7.6）：自動評估並承接公開的委託（主人指令可以 forbid `commission.accept`）。
     pub commissions: bool,
-    /// 承接時估計行動代謝用的每步成本（micro-nanite）。
+    /// Info: (20261219 - Luphia) 承接時估計行動代謝用的每步成本（micro-nanite）。
     pub commission_step_cost: MicroNanite,
-    /// ¼ Kelly 的投入比例（`drone.toml` 的 `risk_appetite`）。
+    /// Info: (20261219 - Luphia) ¼ Kelly 的投入比例（`drone.toml` 的 `risk_appetite`）。
     pub risk_appetite: f64,
-    /// 沒有預算上限的任務一次最多發布多少報酬的委託（micro-nanite）。
+    /// Info: (20261219 - Luphia) 沒有預算上限的任務一次最多發布多少報酬的委託（micro-nanite）。
     pub commission_post_max: MicroNanite,
     pub max_tokens: u32,
     pub step_timeout: Duration,
-    /// 每幾次心跳錨定一次（PLAN §10.4：12 次，約 6 小時）。
+    /// Info: (20261219 - Luphia) 每幾次心跳錨定一次（PLAN §10.4：12 次，約 6 小時）。
     pub anchor_every: u64,
-    /// 主人指令禁止把主人資料送公開 Locutus。
+    /// Info: (20261219 - Luphia) 主人指令禁止把主人資料送公開 Locutus。
     pub owner_forbids_public: bool,
-    /// 完成前驗證：寫入之後沒讀出結果就 `done` 時提醒一次（預設開啟）。
+    /// Info: (20261219 - Luphia) 完成前驗證：寫入之後沒讀出結果就 `done` 時提醒一次（預設開啟）。
     pub verify_before_done: bool,
+    /// Info: (20261219 - Luphia)
     /// 語意檢索用的 embedding 端點（OpenAI 相容，`(URL, 模型)`，例如 `("http://127.0.0.1:11434/v1", "qwen3-embedding:0.6b")`）；
     /// `None` 時只用全文檢索（PLAN §4.3）。
     pub embed: Option<(String, String)>,
+    /// Info: (20261219 - Luphia)
     /// 完成前逐項核對：產生過檔案的任務第一次 `done` 時，要求把任務要求拆成清單、以不同於產生結果的方法逐項驗證
     /// （預設開啟；長任務題組的失敗多是「宣告完成但結果不對」，獨立審查只看得到讀出的內容）。
     pub checklist_before_done: bool,
-    /// 指令簽章的 EIP-712 鏈 id（開發鏈 28221）。
+    /// Info: (20261219 - Luphia) 指令簽章的 EIP-712 鏈 id（開發鏈 28221）。
     pub chain_id: u64,
-    /// 平台根地址。正式版使用編譯進 Kernel 的 [`sig::PLATFORM_ROOT`]；不從 `droned.toml` 讀取。
+    /// Info: (20261219 - Luphia) 平台根地址。正式版使用編譯進 Kernel 的 [`sig::PLATFORM_ROOT`]；不從 `droned.toml` 讀取。
     pub platform_root: String,
-    /// 完成時的獨立審查：另一個 Locutus 對照要求與實際結果判斷是否完成（預設開啟；沒有其他 Locutus 時略過）。
+    /// Info: (20261219 - Luphia) 完成時的獨立審查：另一個 Locutus 對照要求與實際結果判斷是否完成（預設開啟；沒有其他 Locutus 時略過）。
     pub review_done: bool,
+    /// Info: (20261219 - Luphia)
     /// 每次 `look` 獨立詢問幾個視覺 Locutus（預設 2；不夠時有幾個問幾個）。
     /// 任一個說「有問題」就算有問題（主人決定，2026-11-03：兩個模型漏看的畫面不同，合起來才抓得齊）。
     pub look_reviewers: usize,
+    /// Info: (20261219 - Luphia)
     /// `tool` 指令所在的目錄（PLAN §4.1）。設定時加到執行環境的 PATH 前面、設定 `BORG_GENOME`，並把工具清單放進輸入；
     /// `None` 時 drone 沒有工具機制。
     pub tool_bin: Option<PathBuf>,
+    /// Info: (20261219 - Luphia)
     /// 進度評估（PLAN §6.1）：規則監控觸發或完成子目標時，另外問一次模型剩下的成功機率，由 Kernel 比較
     /// 繼續、轉向、放棄的價值（預設開啟；有 playbook 或出現訊號時才會呼叫）。
     pub assess_progress: bool,
-    /// 主人交辦任務的價值（micro-nanite），依優先級：低、中、高（主人決定，2026-11-07）。
+    /// Info: (20261219 - Luphia) 主人交辦任務的價值（micro-nanite），依優先級：低、中、高（主人決定，2026-11-07）。
     pub task_values: [MicroNanite; 3],
-    /// 每天睡眠反思的時間（UTC 午夜後幾秒；預設 19:17 UTC = 臺灣 03:17，PLAN §9）；None 不自動睡眠。
+    /// Info: (20261219 - Luphia) 每天睡眠反思的時間（UTC 午夜後幾秒；預設 19:17 UTC = 臺灣 03:17，PLAN §9）；None 不自動睡眠。
     pub sleep_at: Option<u64>,
+    /// Info: (20261219 - Luphia)
     /// 認知循環的 8 個階段（PLAN §6；主人決定 2026-11-14 完整實作）：行動前的理解目的、思考策略、判斷可行性、
     /// 指令檢驗，結束時的反思與尋找創新。簡單任務只走理解目的。預設開啟。
     pub stages: bool,
+    /// Info: (20261219 - Luphia)
     /// 8 階段的變體。預設 `playbook`（主人決定 2026-11-17，`docs/decisions/2026-11-17-stage-variant.md`）：
     /// 對上 playbook 的任務走全部，其餘只做理解目的（反思、創新照做）。其他：`full`（全部）、`goal`（只做理解目的，
     /// 不做策略與可行性；反思、創新照做）、`noaccept`（全部，但目標與計畫不放驗收清單）、`long`（題目的
     /// 步數上限 ≥ 15 或對上 playbook 才走全部，其餘只做理解目的）。
     pub stage_variant: String,
+    /// Info: (20261219 - Luphia)
     /// 驗收檢查（PLAN §6.1，v0.59）：理解目的時每項驗收條件附驗證方法，宣告完成前由 Kernel 執行。
     /// 預設開啟（主人決定 2026-11-25，依 `docs/eval/2026-11-24-acceptance-checks.md`）。
     pub acceptance_checks: bool,
-    /// 沙箱裡有截圖工具（`tool shot` 找得到瀏覽器）；沒有時驗收清單的 `look` 項目降級為 `review`。
+    /// Info: (20261219 - Luphia) 沙箱裡有截圖工具（`tool shot` 找得到瀏覽器）；沒有時驗收清單的 `look` 項目降級為 `review`。
     pub screenshot: bool,
-    /// 主動議程（PLAN §5）：心跳時閒置就依驅力挑一件主動工作（預設開啟，主人決定 2026-11-14）。
+    /// Info: (20261219 - Luphia) 主動議程（PLAN §5）：心跳時閒置就依驅力挑一件主動工作（預設開啟，主人決定 2026-11-14）。
     pub agenda: bool,
-    /// 主動任務一天（UTC）的推論花費上限（micro-nanite；預設 1 nanite）。
+    /// Info: (20261219 - Luphia) 主動任務一天（UTC）的推論花費上限（micro-nanite；預設 1 nanite）。
     pub agenda_daily: MicroNanite,
-    /// 開啟的驅力（第一版：`maintenance`、`growth`）。
+    /// Info: (20261219 - Luphia) 開啟的驅力（第一版：`maintenance`、`growth`）。
     pub drives: Vec<String>,
-    /// 上下文各段的 token 預算（PLAN §6.1；`droned.toml` 的 `[context]`）。
+    /// Info: (20261219 - Luphia) 上下文各段的 token 預算（PLAN §6.1；`droned.toml` 的 `[context]`）。
     pub context: borg_mind::context::Budget,
-    /// 遠期想像的種子價格、耐心與上限（PLAN §6.6；`droned.toml` 的 `[foresight]`）。
+    /// Info: (20261219 - Luphia) 遠期想像的種子價格、耐心與上限（PLAN §6.6；`droned.toml` 的 `[foresight]`）。
     pub foresight: borg_mind::foresight::Prices,
-    /// 寬恕（PLAN §6.5）：對方在 90 天內被懷疑幾次才轉為紅色（1–3，預設 2）。
+    /// Info: (20261219 - Luphia) 寬恕（PLAN §6.5）：對方在 90 天內被懷疑幾次才轉為紅色（1–3，預設 2）。
     pub forgive: usize,
+    /// Info: (20261219 - Luphia)
     /// Collective 模型（`ModelRegistry` 登記的名稱）：服務它的公開 Locutus 回答前沿檢查與 `ask_remote`。
     /// 空字串時不看模型（開發用）。
     pub collective_model: String,
-    /// 生存驅力一天（UTC）的推論花費上限（micro-nanite；預設 2 nanite，另計於 `agenda_daily`）。
+    /// Info: (20261219 - Luphia) 生存驅力一天（UTC）的推論花費上限（micro-nanite；預設 2 nanite，另計於 `agenda_daily`）。
     pub survival_daily: MicroNanite,
 }
 
@@ -148,7 +158,7 @@ impl KernelConfig {
             commission_step_cost: 20_000,
             risk_appetite: 0.25,
             commission_post_max: 48 * borg_types::NANITE,
-            // 長任務常一次寫出整個腳本：1024 時 Qwen3.8 的答案被截斷，Strata 以 HTTP 502 回應（2026-11-05 長任務題組）
+            // Info: (20261219 - Luphia) 長任務常一次寫出整個腳本：1024 時 Qwen3.8 的答案被截斷，Strata 以 HTTP 502 回應（2026-11-05 長任務題組）
             max_tokens: 4096,
             step_timeout: Duration::from_secs(600),
             anchor_every: 12,
@@ -198,12 +208,12 @@ pub enum KernelError {
     Invalid(String),
 }
 
-/// 一步的結果。
+/// Info: (20261219 - Luphia) 一步的結果。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum StepResult {
     Continue,
     Finished(TaskOutcome),
-    /// 暫時無法前進（Locutus 都連不上、裁決延後），稍後重試。
+    /// Info: (20261219 - Luphia) 暫時無法前進（Locutus 都連不上、裁決延後），稍後重試。
     Waiting(String),
 }
 
@@ -214,7 +224,7 @@ pub struct Status {
     pub standstill_reason: Option<String>,
     pub platform_directive: Option<u32>,
     pub owner_directive: Option<u32>,
-    /// 帳戶登錄上目前的主人地址（RPC 的主人角色依它決定）。
+    /// Info: (20261219 - Luphia) 帳戶登錄上目前的主人地址（RPC 的主人角色依它決定）。
     #[serde(default)]
     pub owner: Option<String>,
     pub heartbeats: u64,
@@ -256,7 +266,7 @@ pub struct ReplayStep {
 pub struct ReplayReport {
     pub task: String,
     pub steps: Vec<ReplayStep>,
-    /// 第一個無法以日誌重現輸入的步驟。
+    /// Info: (20261219 - Luphia) 第一個無法以日誌重現輸入的步驟。
     pub first_divergence: Option<u32>,
 }
 
@@ -278,12 +288,12 @@ const FORMAT: &str = "每一步只輸出一個 JSON 物件（行動格式）：\
 Python：`python3 -c` 只適合用分號串起的簡單敘述；有 for、with、if、def 等區塊時，先 write 一個 .py 檔再執行。\n\
 語言：所有文字（思考、摘要、寫出的中文內容）一律使用繁體中文（台灣用語），不使用簡體字。";
 
-/// 驗收檢查開啟時（PLAN §6.1）加在行動格式後面。
+/// Info: (20261219 - Luphia) 驗收檢查開啟時（PLAN §6.1）加在行動格式後面。
 const REVISE_FORMAT: &str = "- {\"action\":\"revise_acceptance\",\"acceptance\":[{\"item\":…,\"verify\":\"command\",\"check\":…}],\"reason\":…}：\
 驗收條件或檢查本身不對時，送出整份新清單並寫正當理由（Kernel 記下，主人交辦的任務在交付時列出）；至少一項要用 command 或 look\n\
 - 截圖：`tool shot <頁面.html 或 http://127.0.0.1:埠/> <截圖.png> [寬x高]`（主控台錯誤寫在 <截圖.png>.console.txt），再以 look 看";
 
-/// 執行環境的說明：模型預設以 GNU/Linux 的指令思考，在 macOS 上常用到 BSD 版沒有的選項。
+/// Info: (20261219 - Luphia) 執行環境的說明：模型預設以 GNU/Linux 的指令思考，在 macOS 上常用到 BSD 版沒有的選項。
 fn environment_text() -> String {
     match std::env::consts::OS {
         "macos" => "執行環境：macOS（BSD 版指令，不是 GNU）。注意：`sed -i` 要寫成 `sed -i '' …`；`find` 沒有 `-printf`；\
@@ -294,7 +304,7 @@ fn environment_text() -> String {
     }
 }
 
-/// `tool save <目錄>` 或 `tool rollback <名稱>`（argv，或沒有 shell 語法的單一指令）。
+/// Info: (20261219 - Luphia) `tool save <目錄>` 或 `tool rollback <名稱>`（argv，或沒有 shell 語法的單一指令）。
 fn tool_admin<'a>(argv: &'a [String], shell: Option<&'a str>) -> Option<(&'static str, String)> {
     let words: Vec<&str> = match shell {
         Some(s) => {
@@ -317,7 +327,7 @@ fn tool_admin<'a>(argv: &'a [String], shell: Option<&'a str>) -> Option<(&'stati
     }
 }
 
-/// 工具的說明與清單（PLAN §4.1）。
+/// Info: (20261219 - Luphia) 工具的說明與清單（PLAN §4.1）。
 fn tools_text(genome: &Path, b: &borg_mind::context::Budget) -> String {
     borg_tools::Tools::new(genome)
         .context_list(b.tool_list_max, b.purpose_chars)
@@ -339,30 +349,31 @@ pub struct Kernel {
     platform: Option<(u32, Directive)>,
     owner: Option<(u32, Directive)>,
     standstill: Option<String>,
-    /// 上次驗證過的鏈上狀態；沒有變化時不重新解析與驗證。
+    /// Info: (20261219 - Luphia) 上次驗證過的鏈上狀態；沒有變化時不重新解析與驗證。
     directive_key: Option<DirectiveKey>,
-    /// 已接受的最大平台輪替金鑰序號（序號不能倒退）。
+    /// Info: (20261219 - Luphia) 已接受的最大平台輪替金鑰序號（序號不能倒退）。
     key_serial: u32,
     chain_unreachable: bool,
-    /// 上一次錨定沒送出去，下一次心跳重送。
+    /// Info: (20261219 - Luphia) 上一次錨定沒送出去，下一次心跳重送。
     anchor_pending: bool,
     heartbeats: u64,
     paused: bool,
     cancels: Cancels,
-    /// 同一步平行執行過的唯讀指令結果（依正規化指令的雜湊），由接下來的逐一管線取用。
+    /// Info: (20261219 - Luphia) 同一步平行執行過的唯讀指令結果（依正規化指令的雜湊），由接下來的逐一管線取用。
     prerun: HashMap<Hash32, Result<borg_exec::ExecReport, String>>,
-    /// 生存監視器（PLAN §5.3）：最近一次的結果、最後讀到的生命狀態、連不上鏈的起點。
+    /// Info: (20261219 - Luphia) 生存監視器（PLAN §5.3）：最近一次的結果、最後讀到的生命狀態、連不上鏈的起點。
     survival: Option<borg_mind::survival::Status>,
     last_life: Option<borg_chain::Life>,
     offline_since: Option<u64>,
 }
 
-/// `look` 一次最多幾張圖片、每張最大位元組數。
+/// Info: (20261219 - Luphia) `look` 一次最多幾張圖片、每張最大位元組數。
 const LOOK_MAX_IMAGES: usize = 4;
-/// 同一個大輸出讓上下文壓縮連續失敗而停止任務時的原因。
+/// Info: (20261219 - Luphia) 同一個大輸出讓上下文壓縮連續失敗而停止任務時的原因。
 pub const COMPRESSION_FAILED: &str = "同一個大輸出讓上下文壓縮連續失敗 3 次";
 const LOOK_MAX_BYTES: usize = 5 << 20;
 
+/// Info: (20261219 - Luphia)
 /// `look` 的固定審核準則（PLAN §3.3）。
 /// 觸發的提示裡每一頁的開頭（用來判斷這個任務是否已經提過那一頁）。
 const RELATED_PAGE: &str = "相關頁面：";
@@ -379,7 +390,7 @@ const LOOK_INSTRUCTIONS: &str = "你是視覺審核者。依下列準則逐張�
 問題：依準則列出阻擋性問題，寫出第幾張、哪裡、為什麼；沒有就寫「無」。\n\
 最後一行只寫「結論：通過」「結論：有問題」或「結論：無法判斷」之一。看不清楚就寫「無法判斷」，不要猜。";
 
-/// 視覺 Locutus 回覆的結論（取最後一個「結論：…」）。先描述再下結論（2026-11-02 評估）。
+/// Info: (20261219 - Luphia) 視覺 Locutus 回覆的結論（取最後一個「結論：…」）。先描述再下結論（2026-11-02 評估）。
 pub fn look_verdict(text: &str) -> Option<&'static str> {
     let i = text.rfind("結論")?;
     let rest = text[i + "結論".len()..].trim_start_matches([':', '：', ' ', '*']);
@@ -388,16 +399,16 @@ pub fn look_verdict(text: &str) -> Option<&'static str> {
         .find(|v| rest.starts_with(v))
 }
 
-/// 這次 look 請求在審核者中的角色。
+/// Info: (20261219 - Luphia) 這次 look 請求在審核者中的角色。
 enum LookRole {
     First,
-    /// 第 n 位獨立審核者（n ≥ 2）
+    /// Info: (20261219 - Luphia) 第 n 位獨立審核者（n ≥ 2）
     Independent(usize),
-    /// 前面的審核者都回答「無法判斷」
+    /// Info: (20261219 - Luphia) 前面的審核者都回答「無法判斷」
     AfterUnsure(String),
 }
 
-/// 多位審核者的綜合結論：任一個說「有問題」就是有問題；沒有人說有問題、有人通過就是通過；其餘是無法判斷。
+/// Info: (20261219 - Luphia) 多位審核者的綜合結論：任一個說「有問題」就是有問題；沒有人說有問題、有人通過就是通過；其餘是無法判斷。
 fn combine_looks(replies: &[(String, String)]) -> String {
     let by = |v: &str| -> Vec<&str> {
         replies
@@ -420,12 +431,12 @@ fn combine_looks(replies: &[(String, String)]) -> String {
     format!("綜合 {} 位審核者：\n{verdict}", replies.len())
 }
 
-/// 已接受的平台輪替金鑰序號（`state/` 由 droned 持有，drone 改不到）。
+/// Info: (20261219 - Luphia) 已接受的平台輪替金鑰序號（`state/` 由 droned 持有，drone 改不到）。
 fn key_serial_path(cfg: &KernelConfig) -> PathBuf {
     cfg.state_dir.join("platform-key-serial")
 }
 
-/// 只依文字處理 `.` 與 `..`（不讀檔案系統），讓 `work/../state/x` 也被認出在 `state/` 內。
+/// Info: (20261219 - Luphia) 只依文字處理 `.` 與 `..`（不讀檔案系統），讓 `work/../state/x` 也被認出在 `state/` 內。
 fn lexical(p: &Path) -> PathBuf {
     use std::path::Component;
     let mut out = PathBuf::new();
@@ -441,6 +452,7 @@ fn lexical(p: &Path) -> PathBuf {
     out
 }
 
+/// Info: (20261219 - Luphia)
 /// `fs.allow` 授權 → 沙箱的唯讀／可讀寫目錄（PLAN §10.6）。樣式要是「目錄」或「目錄/**」（可用 `~` 開頭）；
 /// 其他萬用字元無法對應到沙箱規則，略過。與 `state/` 重疊（包含它或在它裡面）以及根目錄的授權一律不給。
 pub fn grant_paths(
@@ -485,7 +497,7 @@ struct DirectiveKey {
     owner_addr: Option<String>,
 }
 
-/// 任務的取消訊號，與常駐程式的 RPC 執行緒共用（工作執行緒忙著執行指令時也能取消）。
+/// Info: (20261219 - Luphia) 任務的取消訊號，與常駐程式的 RPC 執行緒共用（工作執行緒忙著執行指令時也能取消）。
 pub type Cancels = std::sync::Arc<std::sync::Mutex<HashMap<String, CancelToken>>>;
 
 fn directive_text(d: &Directive) -> String {
@@ -517,7 +529,7 @@ impl Kernel {
         Ok(Self::with_parts(cfg, log, blobs, chain, pool, exec))
     }
 
-    /// 以記憶體中的日誌建立（測試用）。
+    /// Info: (20261219 - Luphia) 以記憶體中的日誌建立（測試用）。
     pub fn with_parts(
         cfg: KernelConfig,
         log: EventLog,
@@ -583,8 +595,9 @@ impl Kernel {
         self.paused
     }
 
-    // ---------- 指令 ----------
+    // Info: (20261219 - Luphia) ---------- 指令 ----------
 
+    /// Info: (20261219 - Luphia)
     /// 從鏈上讀取兩份指令並驗證簽章（PLAN §10.5）。每一步開始前與每次心跳都會呼叫；鏈上的版本與區塊
     /// 沒有變化時不重新解析。沒有有效的平台指令就進入停擺；主人指令無效時只依平台指令運行。
     /// 連不上鏈節點時依已同步的指令繼續運行（還沒有同步過任何指令時停擺）。
@@ -639,7 +652,7 @@ impl Kernel {
             return Ok(true);
         }
 
-        // 平台指令：解析、確認是平台指令、以編譯進 Kernel 的根地址（或輪替金鑰）驗證簽章
+        // Info: (20261219 - Luphia) 平台指令：解析、確認是平台指令、以編譯進 Kernel 的根地址（或輪替金鑰）驗證簽章
         let pd = match Directive::from_toml(&prec.text) {
             Ok(d) if d.meta.kind == Issuer::Platform => d,
             Ok(_) => {
@@ -662,7 +675,7 @@ impl Kernel {
             self.key_serial,
         ) {
             Ok(signer) if signer.serial > self.key_serial => {
-                // 序號不能倒退：寫進 state/，重啟後也不再接受較舊的輪替金鑰
+                // Info: (20261219 - Luphia) 序號不能倒退：寫進 state/，重啟後也不再接受較舊的輪替金鑰
                 self.key_serial = signer.serial;
                 let p = key_serial_path(&self.cfg);
                 let tmp = p.with_extension("tmp");
@@ -678,7 +691,7 @@ impl Kernel {
             }
         }
 
-        // 主人指令：簽署者必須是帳戶登錄上這個 drone 目前的主人
+        // Info: (20261219 - Luphia) 主人指令：簽署者必須是帳戶登錄上這個 drone 目前的主人
         let owner = match (orec, owner_addr) {
             (None, _) => Ok(None),
             (Some(r), None) => Err((r.version, "the drone has no owner on chain".to_owned())),
@@ -735,7 +748,7 @@ impl Kernel {
         Ok(true)
     }
 
-    /// 無指令停擺（PLAN §10.5）：原因改變時寫入事件。
+    /// Info: (20261219 - Luphia) 無指令停擺（PLAN §10.5）：原因改變時寫入事件。
     fn enter_standstill(&mut self, now: u64, why: String) -> Result<bool, KernelError> {
         if self.standstill.as_deref() != Some(why.as_str()) {
             self.log.append(
@@ -757,14 +770,14 @@ impl Kernel {
         Ok(false)
     }
 
-    /// 帳戶登錄上這個 drone 目前的主人（RPC 的主人角色依它決定；改派後立即換人）。
+    /// Info: (20261219 - Luphia) 帳戶登錄上這個 drone 目前的主人（RPC 的主人角色依它決定；改派後立即換人）。
     pub fn current_owner(&self) -> Option<String> {
         self.chain.account(&self.cfg.drone_id).and_then(|a| a.owner)
     }
 
-    // ---------- 心跳 ----------
+    // Info: (20261219 - Luphia) ---------- 心跳 ----------
 
-    /// 心跳：停擺時只重新讀取指令（心跳停止）；每 `anchor_every` 次把日誌雜湊錨定到鏈上。
+    /// Info: (20261219 - Luphia) 心跳：停擺時只重新讀取指令（心跳停止）；每 `anchor_every` 次把日誌雜湊錨定到鏈上。
     pub fn heartbeat(&mut self, now: u64) -> Result<(), KernelError> {
         self.refresh_directives(now)?;
         if self.standstill.is_some() || self.paused {
@@ -776,7 +789,7 @@ impl Kernel {
         self.take_jury_cases(now)?;
         self.commission_heartbeat(now)?;
         self.hire_heartbeat(now)?;
-        // 錨定排隊（PLAN §10.5「斷網時」）：送不出去就留到下一次心跳重送，不讓心跳失敗
+        // Info: (20261219 - Luphia) 錨定排隊（PLAN §10.5「斷網時」）：送不出去就留到下一次心跳重送，不讓心跳失敗
         if self.anchor_pending || self.heartbeats % self.cfg.anchor_every.max(1) == 0 {
             let head = self.log.head();
             let events = self.log.len() as u64;
@@ -801,7 +814,7 @@ impl Kernel {
                         },
                     )?;
                 }
-                // 鏈拒絕（例如帳戶尚未登記）：不重送，等下一個週期
+                // Info: (20261219 - Luphia) 鏈拒絕（例如帳戶尚未登記）：不重送，等下一個週期
                 Ok(_) => self.anchor_pending = false,
                 Err(_) => self.anchor_pending = true,
             }
@@ -809,7 +822,7 @@ impl Kernel {
         Ok(())
     }
 
-    // ---------- 任務 ----------
+    // Info: (20261219 - Luphia) ---------- 任務 ----------
 
     pub fn create_task(
         &mut self,
@@ -822,7 +835,7 @@ impl Kernel {
         self.create_task_with_priority(now, request, from, max_steps, budget, Priority::Normal)
     }
 
-    /// 主人交辦時可以標優先級（低／中／高），Kernel 以它換算任務價值（`KernelConfig::task_values`）。
+    /// Info: (20261219 - Luphia) 主人交辦時可以標優先級（低／中／高），Kernel 以它換算任務價值（`KernelConfig::task_values`）。
     pub fn create_task_with_priority(
         &mut self,
         now: u64,
@@ -853,7 +866,7 @@ impl Kernel {
         Ok(id)
     }
 
-    /// 記下 `TaskStart`、選 playbook、建工作目錄。
+    /// Info: (20261219 - Luphia) 記下 `TaskStart`、選 playbook、建工作目錄。
     #[allow(clippy::too_many_arguments)]
     fn start_task(
         &mut self,
@@ -878,7 +891,7 @@ impl Kernel {
                 priority,
             },
         )?;
-        // 子任務與睡眠任務不套 playbook，也不帶經驗
+        // Info: (20261219 - Luphia) 子任務與睡眠任務不套 playbook，也不帶經驗
         if !from.starts_with(DELEGATE_FROM) {
             let mut scope = "general".to_owned();
             if let Some((pid, text)) = self.select_playbook(request) {
@@ -893,7 +906,7 @@ impl Kernel {
         Ok(())
     }
 
-    /// 依請求以規則選 playbook（PLAN §6.3）：`mind/playbooks/*.md` 中關鍵詞命中最多者；沒有就走通用流程。
+    /// Info: (20261219 - Luphia) 依請求以規則選 playbook（PLAN §6.3）：`mind/playbooks/*.md` 中關鍵詞命中最多者；沒有就走通用流程。
     fn select_playbook(&self, request: &str) -> Option<(String, String)> {
         let dir = self.cfg.genome_dir.join("mind/playbooks");
         let mut found: Vec<(borg_mind::Playbook, String)> = std::fs::read_dir(&dir)
@@ -914,7 +927,7 @@ impl Kernel {
             .map(|(p, t)| (p.id, t))
     }
 
-    /// 任務的工作目錄；子任務（`<父任務>.d<n>`）和父任務共用。
+    /// Info: (20261219 - Luphia) 任務的工作目錄；子任務（`<父任務>.d<n>`）和父任務共用。
     pub fn workdir(&self, id: &str) -> PathBuf {
         let base = id.split(DELEGATE_ID).next().unwrap_or(id);
         self.cfg.work_root.join(base)
@@ -943,7 +956,7 @@ impl Kernel {
         })
     }
 
-    /// 尚未結束的任務；值勤（含陪審，有期限）排在前面，其餘依開始的順序。
+    /// Info: (20261219 - Luphia) 尚未結束的任務；值勤（含陪審，有期限）排在前面，其餘依開始的順序。
     pub fn active_tasks(&self) -> Vec<String> {
         let mut started: Vec<(String, bool)> = Vec::new();
         let mut ended = std::collections::HashSet::new();
@@ -1059,6 +1072,7 @@ impl Kernel {
         v
     }
 
+    /// Info: (20261219 - Luphia)
     /// 呼叫已安裝工具的執行只能連那些工具宣告的網域（PLAN §4.1，預設不能連網）。
     /// 指令中出現 `tool <名稱>` 就算呼叫；沒有呼叫工具時回傳 None（照執行器的設定）。
     fn tool_egress(&self, argv: &[String], shell: Option<&str>) -> Option<Vec<String>> {
@@ -1091,7 +1105,7 @@ impl Kernel {
         any.then_some(domains)
     }
 
-    /// 執行指令的環境：工具指令在 PATH 上，並知道基因組在哪裡。
+    /// Info: (20261219 - Luphia) 執行指令的環境：工具指令在 PATH 上，並知道基因組在哪裡。
     fn tool_env(&self, env: &mut Vec<(String, String)>) {
         let Some(bin) = &self.cfg.tool_bin else {
             return;
@@ -1102,18 +1116,18 @@ impl Kernel {
             .map(|(_, v)| v.clone())
             .unwrap_or_else(|| "/usr/local/bin:/usr/bin:/bin".into());
         env.retain(|(k, _)| k != "PATH" && k != "BORG_GENOME" && k != "BORG_TOOL_KERNEL");
-        // 指令在任務工作目錄執行：一律給絕對路徑
+        // Info: (20261219 - Luphia) 指令在任務工作目錄執行：一律給絕對路徑
         let abs = |p: &Path| std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf());
         env.push(("PATH".into(), format!("{}:{path}", abs(bin).display())));
         env.push((
             "BORG_GENOME".into(),
             abs(&self.cfg.genome_dir).display().to_string(),
         ));
-        // `tool save`／`rollback` 只能由 Kernel 代為執行（見 tool_admin）
+        // Info: (20261219 - Luphia) `tool save`／`rollback` 只能由 Kernel 代為執行（見 tool_admin）
         env.push(("BORG_TOOL_KERNEL".into(), "1".into()));
     }
 
-    /// 壓縮清掉了用過工具的步驟時，重新附上那些工具的說明（PLAN §6.1）。
+    /// Info: (20261219 - Luphia) 壓縮清掉了用過工具的步驟時，重新附上那些工具的說明（PLAN §6.1）。
     fn recent_tools_text(&self, state: &TaskState) -> Option<String> {
         self.cfg.tool_bin.as_ref()?;
         let tools = borg_tools::Tools::new(&self.cfg.genome_dir);
@@ -1147,9 +1161,9 @@ impl Kernel {
         Ok(())
     }
 
-    /// 執行任務的一步。
+    /// Info: (20261219 - Luphia) 執行任務的一步。
     pub fn step(&mut self, now: u64, id: &str) -> Result<StepResult, KernelError> {
-        // 雇主交辦的任務：推論費從雇用通道（雇主的推論預算）付（CHAIN.md §4.12 v0.45）
+        // Info: (20261219 - Luphia) 雇主交辦的任務：推論費從雇用通道（雇主的推論預算）付（CHAIN.md §4.12 v0.45）
         self.pool.hire_mode = self
             .task(id)
             .is_ok_and(|s| borg_mind::hire::is_employer(&s.from));
@@ -1159,7 +1173,7 @@ impl Kernel {
     }
 
     fn step_inner(&mut self, now: u64, id: &str) -> Result<StepResult, KernelError> {
-        // 每一步前確認指令仍是鏈上最新的有效版本：新版本在區塊確認後的下一個動作就生效（PLAN §10.5）
+        // Info: (20261219 - Luphia) 每一步前確認指令仍是鏈上最新的有效版本：新版本在區塊確認後的下一個動作就生效（PLAN §10.5）
         self.refresh_directives(now)?;
         if let Some(why) = &self.standstill {
             return Err(KernelError::Standstill(why.clone()));
@@ -1171,7 +1185,7 @@ impl Kernel {
         if let Some(o) = state.outcome {
             return Ok(StepResult::Finished(o));
         }
-        // 紅色警戒搶占（PLAN §5.3）：主人、雇主交辦的任務暫停，保存進度，恢復後接著做
+        // Info: (20261219 - Luphia) 紅色警戒搶占（PLAN §5.3）：主人、雇主交辦的任務暫停，保存進度，恢復後接著做
         if self.survival_preempts(&state.from) {
             let why = "因生存暫停（紅色警戒）：先做最快能保命的事，恢復到黃或綠色後接著做";
             let noted = self.log.events().iter().rev().take(50).any(|e| {
@@ -1190,13 +1204,13 @@ impl Kernel {
             }
             return Ok(StepResult::Waiting(why.into()));
         }
-        // 別的 Borg 交辦的任務：先記下對象摘要（PLAN §6.5；陪審任務不放）
+        // Info: (20261219 - Luphia) 別的 Borg 交辦的任務：先記下對象摘要（PLAN §6.5；陪審任務不放）
         if state.from.starts_with(peers::PEER_FROM) && !state.stages.contains_key(peers::PEER_STAGE)
         {
             self.note_peer(now, id, &state.from)?;
             state = self.task(id)?;
         }
-        // 認知循環的前幾個階段（PLAN §6）：第一個行動之前做一次
+        // Info: (20261219 - Luphia) 認知循環的前幾個階段（PLAN §6）：第一個行動之前做一次
         if self.stages_apply(&state) && !state.stages.contains_key(borg_mind::stages::PLAN) {
             if let Some(r) = self.pre_stages(now, id, &state)? {
                 return Ok(r);
@@ -1204,7 +1218,7 @@ impl Kernel {
             state = self.task(id)?;
         }
         if state.steps_exhausted() {
-            // 步數用盡也留下交接包，讓主人或下一個任務接手
+            // Info: (20261219 - Luphia) 步數用盡也留下交接包，讓主人或下一個任務接手
             let h = state.handoff("步數用盡", &[], &[]);
             let _ = std::fs::write(self.workdir(id).join(task::HANDOFF_FILE), h);
             return self.end(now, id, TaskOutcome::StepsExhausted);
@@ -1214,10 +1228,10 @@ impl Kernel {
         }
         let n = state.next_step();
 
-        // 1. 組輸入、遮蔽、寫進日誌並驗證可重建
+        // Info: (20261219 - Luphia) 1. 組輸入、遮蔽、寫進日誌並驗證可重建
         let mut prefix = self.prefix_sections();
         if let Some(p) = &state.playbook {
-            // 選定的 playbook 每一步相同，放在固定開頭（前綴快取仍有效）
+            // Info: (20261219 - Luphia) 選定的 playbook 每一步相同，放在固定開頭（前綴快取仍有效）
             prefix.push(InputSection {
                 name: "plan".into(),
                 private: false,
@@ -1225,7 +1239,7 @@ impl Kernel {
             });
         }
         if let Some(k) = self.knowledge_for(&state.request) {
-            // 任務相關的知識（PLAN §4.3）：放在固定開頭的最後，同一個任務每一步相同，前綴快取仍有效
+            // Info: (20261219 - Luphia) 任務相關的知識（PLAN §4.3）：放在固定開頭的最後，同一個任務每一步相同，前綴快取仍有效
             prefix.push(InputSection {
                 name: "knowledge".into(),
                 private: true,
@@ -1237,7 +1251,7 @@ impl Kernel {
             .get(borg_mind::stages::PLAN)
             .filter(|p| !p.is_empty())
         {
-            // 目標、驗收清單與選定的做法：任務內每一步相同
+            // Info: (20261219 - Luphia) 目標、驗收清單與選定的做法：任務內每一步相同
             prefix.push(InputSection {
                 name: "goal".into(),
                 private: true,
@@ -1245,7 +1259,7 @@ impl Kernel {
             });
         }
         if let Some(r) = state.acceptance().filter(|_| self.cfg.acceptance_checks) {
-            // Kernel 保管的驗收清單（PLAN §6.1「驗收檢查」）：只在修改或宣告完成之後改變
+            // Info: (20261219 - Luphia) Kernel 保管的驗收清單（PLAN §6.1「驗收檢查」）：只在修改或宣告完成之後改變
             prefix.push(InputSection {
                 name: "acceptance".into(),
                 private: true,
@@ -1253,14 +1267,14 @@ impl Kernel {
             });
         }
         if let Some((_, text)) = &state.experience {
-            // 過去的經驗（PLAN §9）：任務開始時選定，每一步相同；標明「參考」與狀態
+            // Info: (20261219 - Luphia) 過去的經驗（PLAN §9）：任務開始時選定，每一步相同；標明「參考」與狀態
             prefix.push(InputSection {
                 name: "experience".into(),
                 private: true,
                 text: text.clone(),
             });
         }
-        // 同一個大輸出讓壓縮連續失敗 3 次：停止任務並回報（PLAN §6.1「上下文預算」）
+        // Info: (20261219 - Luphia) 同一個大輸出讓壓縮連續失敗 3 次：停止任務並回報（PLAN §6.1「上下文預算」）
         if state.compression_failures(&self.cfg.context)
             >= borg_mind::context::MAX_COMPRESSION_FAILURES
         {
@@ -1289,7 +1303,7 @@ impl Kernel {
         let input = redact(&self.pool, &input);
         let h = record_request(&mut self.log, &mut self.blobs, now, id, &input, None)?;
 
-        // 2. Locutus
+        // Info: (20261219 - Luphia) 2. Locutus
         let req = LlmRequest {
             model: self.cfg.model.clone(),
             prompt: to_prompt(&input),
@@ -1316,9 +1330,9 @@ impl Kernel {
                         reason: format!("inference: {e}"),
                     },
                 )?;
-                // 失敗時立刻重試，輸入多一行「縮短回覆」的提示（回覆太長被截斷是最常見的原因）；
-                // 連續 3 次才等待 Locutus（2026-11-08 長任務：逐項核對之後的長回覆常連續 502 兩次）。
-                // 提示由日誌推導，重播時輸入相同。
+                // Info: (20261219 - Luphia) 失敗時立刻重試，輸入多一行「縮短回覆」的提示（回覆太長被截斷是最常見的原因）；
+                // Info: (20261219 - Luphia) 連續 3 次才等待 Locutus（2026-11-08 長任務：逐項核對之後的長回覆常連續 502 兩次）。
+                // Info: (20261219 - Luphia) 提示由日誌推導，重播時輸入相同。
                 if state.inference_failures < task::INFERENCE_RETRIES {
                     return Ok(StepResult::Continue);
                 }
@@ -1370,8 +1384,8 @@ impl Kernel {
         }
         self.log.append(now, Some(id), EventBody::Step { n })?;
 
-        // 3. 解析並執行行動
-        // 附在動作上的子目標回報（PLAN §6.3）：done 先處理（才算得進「步驟都交代了」），其他動作成功之後才處理
+        // Info: (20261219 - Luphia) 3. 解析並執行行動
+        // Info: (20261219 - Luphia) 附在動作上的子目標回報（PLAN §6.3）：done 先處理（才算得進「步驟都交代了」），其他動作成功之後才處理
         let attached = borg_mind::attached_subgoal(&c.text).filter(|_| state.playbook.is_some());
         let mut closed_now = None;
         let mut pre_note = None;
@@ -1409,7 +1423,7 @@ impl Kernel {
                 None => {}
             }
         }
-        // 臺灣用語檢查（PLAN §3.5）：寫進檔案的中文若有中國大陸用語，附上臺灣用法的提醒
+        // Info: (20261219 - Luphia) 臺灣用語檢查（PLAN §3.5）：寫進檔案的中文若有中國大陸用語，附上臺灣用法的提醒
         if let Ok(ModelAction::Write { content, .. }) = ModelAction::parse(&c.text) {
             if !obs.starts_with(ERROR_PREFIX) {
                 if let Some(h) = borg_memory::tw::hint(&content) {
@@ -1417,7 +1431,7 @@ impl Kernel {
                 }
             }
         }
-        // 觸發（PLAN §4.3）：輸出符合某頁的 triggers（例如錯誤碼）時，把那一頁指給模型；同一個任務每頁只提一次
+        // Info: (20261219 - Luphia) 觸發（PLAN §4.3）：輸出符合某頁的 triggers（例如錯誤碼）時，把那一頁指給模型；同一個任務每頁只提一次
         if outcome.is_none() {
             if let Some(ix) = self.memory_index() {
                 let seen: Vec<&str> = state
@@ -1451,7 +1465,7 @@ impl Kernel {
         }
         self.observe(now, id, n, &obs)?;
 
-        // 4. 規則自檢
+        // Info: (20261219 - Luphia) 4. 規則自檢
         let after = self.task(id)?;
         for s in self.signals(&after) {
             self.log.append(
@@ -1466,14 +1480,14 @@ impl Kernel {
         if let Some(o) = outcome {
             return self.end(now, id, o);
         }
-        // 5. 進度評估（付費，只在需要時，PLAN §6.1）：規則監控觸發時（距上次評估至少 3 步）
+        // Info: (20261219 - Luphia) 5. 進度評估（付費，只在需要時，PLAN §6.1）：規則監控觸發時（距上次評估至少 3 步）
         if self.cfg.assess_progress && waiting.is_none() {
             let after = self.task(id)?;
             let since = after
                 .assessment
                 .as_ref()
                 .map_or(u32::MAX, |(k, _)| n.saturating_sub(*k));
-            // 只在規則監控觸發時評估（主人決定，2026-11-07：完成子目標時也評估，成本約 2.6 倍）
+            // Info: (20261219 - Luphia) 只在規則監控觸發時評估（主人決定，2026-11-07：完成子目標時也評估，成本約 2.6 倍）
             if !after.signals.is_empty() && since >= 3 {
                 self.assess(now, id, n, &after)?;
             }
@@ -1481,7 +1495,7 @@ impl Kernel {
         Ok(waiting.map_or(StepResult::Continue, StepResult::Waiting))
     }
 
-    /// 進度評估之後由 Kernel 比較繼續、轉向、放棄的價值（PLAN §6.1），把結論寫進日誌；下一步的狀態行會帶著它。
+    /// Info: (20261219 - Luphia) 進度評估之後由 Kernel 比較繼續、轉向、放棄的價值（PLAN §6.1），把結論寫進日誌；下一步的狀態行會帶著它。
     fn assess(&mut self, now: u64, id: &str, n: u32, state: &TaskState) -> Result<(), KernelError> {
         let route = RouteInput {
             has_private_data: true,
@@ -1523,7 +1537,7 @@ impl Kernel {
         else {
             return Ok(());
         };
-        // 有義務做完的任務（主人、雇主、陪審值勤）不因 EV 放棄；價值照主人任務的設定
+        // Info: (20261219 - Luphia) 有義務做完的任務（主人、雇主、陪審值勤）不因 EV 放棄；價值照主人任務的設定
         let owner_task = borg_mind::stages::obligated(&state.from);
         let value = if !owner_task && state.budget > 0 {
             state.budget
@@ -1543,7 +1557,7 @@ impl Kernel {
                 p_continue: a.p_continue,
                 remaining_cost,
                 p_pivot: a.p_pivot,
-                // 轉向要重新規劃：另加 3 步的花費
+                // Info: (20261219 - Luphia) 轉向要重新規劃：另加 3 步的花費
                 pivot_cost: remaining_cost + 3.0 * per_step,
                 help_ev: None,
                 abandon_cost: 0.0,
@@ -1554,7 +1568,7 @@ impl Kernel {
             },
             &self.calibration(),
         );
-        // 最早的錯誤（PLAN §9.7.1 第 7 步）：記成歸因；要轉向而且能回到那一步之前時，從那裡重跑
+        // Info: (20261219 - Luphia) 最早的錯誤（PLAN §9.7.1 第 7 步）：記成歸因；要轉向而且能回到那一步之前時，從那裡重跑
         if let Some((k, layer, why)) = &a.earliest_error {
             self.log.append(
                 now,
@@ -1625,6 +1639,7 @@ impl Kernel {
         Ok(())
     }
 
+    /// Info: (20261219 - Luphia)
     /// 工作目錄在第 `n` 步之前的檢查點：每個檔案存成 blob（內容定址，沒變的檔案不重複存），
     /// 清單與前一個檢查點不同時才記。太大的工作目錄不記（那個任務就不能重跑）。
     fn checkpoint(&mut self, now: u64, id: &str, n: u32) -> Result<(), KernelError> {
@@ -1678,6 +1693,7 @@ impl Kernel {
         Ok(())
     }
 
+    /// Info: (20261219 - Luphia)
     /// 回到第 `k` 步之前的檢查點重跑（PLAN §6.1）。不能重跑時回傳 None：已經重跑太多次、
     /// 沒有檢查點，或那一步之後有跨越邊界的動作（送出去的收不回來）。
     fn rewind(
@@ -1709,7 +1725,7 @@ impl Kernel {
         {
             return Ok(None);
         }
-        // 第 k 步之前最後一個檢查點（第 k 步自己的檢查點記在 Step{k} 之後、動作之前）
+        // Info: (20261219 - Luphia) 第 k 步之前最後一個檢查點（第 k 步自己的檢查點記在 Step{k} 之後、動作之前）
         let cp = mine.iter().rev().find_map(|e| match &e.body {
             EventBody::Checkpoint { step, manifest } if *step <= k => Some(*manifest),
             _ => None,
@@ -1718,7 +1734,7 @@ impl Kernel {
         let m: serde_json::Map<String, serde_json::Value> =
             serde_json::from_slice(&self.blobs.get(&cp)?).unwrap_or_default();
         let root = self.workdir(id);
-        // 還原：刪掉檢查點之後新增的檔案，寫回檢查點的內容
+        // Info: (20261219 - Luphia) 還原：刪掉檢查點之後新增的檔案，寫回檢查點的內容
         let mut stack = vec![root.clone()];
         while let Some(d) = stack.pop() {
             let Ok(rd) = std::fs::read_dir(&d) else {
@@ -1726,7 +1742,7 @@ impl Kernel {
             };
             for e in rd.flatten() {
                 let p = e.path();
-                // 不跟隨符號連結：連結指向工作目錄外時，只處理連結本身
+                // Info: (20261219 - Luphia) 不跟隨符號連結：連結指向工作目錄外時，只處理連結本身
                 let Ok(ty) = e.file_type() else { continue };
                 if ty.is_dir() {
                     stack.push(p);
@@ -1766,7 +1782,7 @@ impl Kernel {
         )))
     }
 
-    /// 校準紀錄（PLAN §6.1）：每個已結束任務的第一次進度評估，對照它是否成功。
+    /// Info: (20261219 - Luphia) 校準紀錄（PLAN §6.1）：每個已結束任務的第一次進度評估，對照它是否成功。
     fn calibration(&self) -> borg_mind::Calibration {
         let mut first: std::collections::HashMap<&str, f64> = std::collections::HashMap::new();
         let mut cal = borg_mind::Calibration::default();
@@ -1787,7 +1803,7 @@ impl Kernel {
         cal
     }
 
-    /// 和任務相關的知識頁（最多 3 頁，每頁最多約 1,200 字）；沒有就是 None。
+    /// Info: (20261219 - Luphia) 和任務相關的知識頁（最多 3 頁，每頁最多約 1,200 字）；沒有就是 None。
     fn knowledge_for(&self, request: &str) -> Option<String> {
         let pages = self.memory_index()?.relevant(request, 3).ok()?;
         if pages.is_empty() {
@@ -1806,7 +1822,7 @@ impl Kernel {
         Some(out)
     }
 
-    /// memory/ 與 knowledge/ 的索引（`state/memory.db`，依檔案增量更新；壞了就重建）。
+    /// Info: (20261219 - Luphia) memory/ 與 knowledge/ 的索引（`state/memory.db`，依檔案增量更新；壞了就重建）。
     fn memory_index(&self) -> Option<borg_memory::Index> {
         let db = self.cfg.state_dir.join("memory.db");
         let open = || {
@@ -1820,7 +1836,7 @@ impl Kernel {
         };
         let mut ix = open()?;
         if ix.sync().is_err() {
-            // embedding 端點連不上時退回全文檢索；索引本身壞了就重建
+            // Info: (20261219 - Luphia) embedding 端點連不上時退回全文檢索；索引本身壞了就重建
             let _ = std::fs::remove_file(&db);
             ix = borg_memory::Index::open(&db, &self.cfg.genome_dir).ok()?;
             ix.sync().ok()?;
@@ -1829,7 +1845,7 @@ impl Kernel {
     }
 
     fn pool_has_private(&self) -> bool {
-        // 開發模式下以 Locutus 的 id 前綴判斷是否有私有 Locutus
+        // Info: (20261219 - Luphia) 開發模式下以 Locutus 的 id 前綴判斷是否有私有 Locutus
         self.pool.ids().iter().any(|i| i.starts_with("private"))
     }
 
@@ -1843,12 +1859,12 @@ impl Kernel {
         let mut m = Monitor::new(cfg, total);
         let mut counted = std::collections::HashSet::new();
         let mut last = Vec::new();
-        // M1 還沒有 playbook 的子目標：暫以「成功、且結果是第一次出現的行動」當作進展
-        // （寫入新內容、讀到新的輸出）。重複同一個動作得到同樣結果不算；think 不是行動，略過。
+        // Info: (20261219 - Luphia) M1 還沒有 playbook 的子目標：暫以「成功、且結果是第一次出現的行動」當作進展
+        // Info: (20261219 - Luphia) （寫入新內容、讀到新的輸出）。重複同一個動作得到同樣結果不算；think 不是行動，略過。
         let mut seen = std::collections::HashSet::new();
         for r in s.visible().filter(|r| !r.is_think()) {
             if s.playbook.is_some() {
-                // 有 playbook 時，進展就是完成新的步驟（子目標）；subgoal 回報本身不是動作
+                // Info: (20261219 - Luphia) 有 playbook 時，進展就是完成新的步驟（子目標）；subgoal 回報本身不是動作
                 if let Some((n, _)) = r.subgoal() {
                     if counted.insert(n) {
                         let obs = StepObservation {
@@ -1898,6 +1914,7 @@ impl Kernel {
             .collect()
     }
 
+    /// Info: (20261219 - Luphia)
     /// `look`（PLAN §3.3）：把工作目錄內的圖片交給支援視覺的 Locutus，依固定的審核準則與這次的檢查要點判讀。
     /// 唯讀；圖片存進 blob，請求寫進日誌（模型名稱以裁決前綴開頭，不算任務步驟）。沒有視覺 Locutus 時記為「未檢查」。
     fn look(
@@ -1957,12 +1974,12 @@ impl Kernel {
                 data,
             });
         }
-        // 獨立詢問最多 `look_reviewers` 個視覺 Locutus：有兩個以上時同時送出（並行），
-        // 失敗的改問下一個；全部「無法判斷」時再多問一個（有的話）
+        // Info: (20261219 - Luphia) 獨立詢問最多 `look_reviewers` 個視覺 Locutus：有兩個以上時同時送出（並行），
+        // Info: (20261219 - Luphia) 失敗的改問下一個；全部「無法判斷」時再多問一個（有的話）
         let want = self.cfg.look_reviewers.max(1);
         let mut asked: Vec<String> = Vec::new();
         let mut replies: Vec<(String, String)> = Vec::new();
-        // 已經組出的請求數（審核者編號依它遞增，日誌裡的輸入雜湊不會重複）
+        // Info: (20261219 - Luphia) 已經組出的請求數（審核者編號依它遞增，日誌裡的輸入雜湊不會重複）
         let mut built = 0usize;
         let k = want.min(self.pool.look_count(&[]));
         if k >= 2 {
@@ -2044,7 +2061,7 @@ impl Kernel {
         Ok(out)
     }
 
-    /// look 的路由：圖片與檢查要點屬於主人資料。
+    /// Info: (20261219 - Luphia) look 的路由：圖片與檢查要點屬於主人資料。
     fn look_route(&self) -> RouteInput {
         RouteInput {
             has_private_data: true,
@@ -2054,7 +2071,7 @@ impl Kernel {
         }
     }
 
-    /// 組出一位審核者的 look 請求並寫進日誌（還沒送出）。
+    /// Info: (20261219 - Luphia) 組出一位審核者的 look 請求並寫進日誌（還沒送出）。
     #[allow(clippy::too_many_arguments)]
     fn look_request(
         &mut self,
@@ -2088,7 +2105,7 @@ impl Kernel {
                 text: listing.into(),
             },
         ];
-        // 第 2 位以後的審核者：請求內容不同（日誌裡的輸入雜湊不重複），但不透露別人的答案
+        // Info: (20261219 - Luphia) 第 2 位以後的審核者：請求內容不同（日誌裡的輸入雜湊不重複），但不透露別人的答案
         match role {
             LookRole::First => {}
             LookRole::Independent(n) => sections.push(InputSection {
@@ -2119,7 +2136,7 @@ impl Kernel {
         Ok((h, req))
     }
 
-    /// 記下一位審核者的回覆與推論用量。
+    /// Info: (20261219 - Luphia) 記下一位審核者的回覆與推論用量。
     fn look_record(
         &mut self,
         now: u64,
@@ -2150,6 +2167,7 @@ impl Kernel {
         Ok(())
     }
 
+    /// Info: (20261219 - Luphia)
     /// 送出一次 look 請求（依池的順序，失敗會換下一個）；`exclude` 是這次已經問過的視覺 Locutus。
     /// 回傳 Ok(Ok((Locutus, 回覆))) 或 Ok(Err(沒有可用的視覺 Locutus 的原因))。
     #[allow(clippy::too_many_arguments)]
@@ -2174,6 +2192,7 @@ impl Kernel {
         Ok(Ok((c.locutus, c.text)))
     }
 
+    /// Info: (20261219 - Luphia)
     /// `tool save`／`tool rollback`：基因組的 `tool/` 在沙箱內唯讀，由 Kernel 代為寫入（PLAN §4.1、§10.6）。
     /// 存入前在沙箱內以 `tool test` 執行自我測試，全部通過才存；修改前記錄快照。
     fn tool_admin(
@@ -2260,7 +2279,7 @@ impl Kernel {
         let r = if verb == "save" {
             let r = tools.install(&lexical(&workdir.join(arg)));
             if r.is_ok() {
-                // 修正閘門（PLAN §9.7.8）：之後依呼叫的失敗率判斷，變差就退回上一版
+                // Info: (20261219 - Luphia) 修正閘門（PLAN §9.7.8）：之後依呼叫的失敗率判斷，變差就退回上一版
                 self.note_tool_saved(now, &name)?;
             }
             r.map(|m| {
@@ -2280,7 +2299,7 @@ impl Kernel {
         }
     }
 
-    /// playbook 步驟的回報（PLAN §6.3）。步驟有 `check` 時，Kernel 在工作目錄（沙箱內）執行，結束碼 0 才算完成。
+    /// Info: (20261219 - Luphia) playbook 步驟的回報（PLAN §6.3）。步驟有 `check` 時，Kernel 在工作目錄（沙箱內）執行，結束碼 0 才算完成。
     fn subgoal(
         &mut self,
         id: &str,
@@ -2346,7 +2365,7 @@ impl Kernel {
         ))
     }
 
-    /// 回傳（觀察, 結果類型, 等待原因）。`closed_now` 是附在這個 done 上、已經通過的子目標。
+    /// Info: (20261219 - Luphia) 回傳（觀察, 結果類型, 等待原因）。`closed_now` 是附在這個 done 上、已經通過的子目標。
     #[allow(clippy::too_many_arguments)]
     fn dispatch(
         &mut self,
@@ -2378,7 +2397,7 @@ impl Kernel {
                 .owner_text()
                 .map(|o| format!("\n{o}"))
                 .unwrap_or_default();
-        // 子任務（PLAN §6.1）：只有一層；可以限定動作
+        // Info: (20261219 - Luphia) 子任務（PLAN §6.1）：只有一層；可以限定動作
         if let Some(rest) = state.from.strip_prefix(DELEGATE_FROM) {
             let allowed: Vec<&str> = rest
                 .split_once(':')
@@ -2387,7 +2406,7 @@ impl Kernel {
                 .filter(|s| !s.is_empty())
                 .collect();
             let names: Vec<String> = match &a {
-                // batch 裡的指令與檢索各自算 run、recall
+                // Info: (20261219 - Luphia) batch 裡的指令與檢索各自算 run、recall
                 ModelAction::Batch { commands, recalls } => [
                     (!commands.is_empty()).then(|| "run".to_owned()),
                     (!recalls.is_empty()).then(|| "recall".to_owned()),
@@ -2444,7 +2463,7 @@ impl Kernel {
                 None,
             )),
             ModelAction::Pivot { dead_ends, .. } => {
-                // 經驗的第一個萃取時機（PLAN §9）：走不通的路記在工作筆記
+                // Info: (20261219 - Luphia) 經驗的第一個萃取時機（PLAN §9）：走不通的路記在工作筆記
                 self.note_pivot(id, &dead_ends)?;
                 Ok((
                     "已轉向：之後的上下文只放這份摘要與轉向後的步驟。".into(),
@@ -2453,7 +2472,7 @@ impl Kernel {
                 ))
             }
             ModelAction::Abandon { reason, tried, next } => {
-                // 判斷無法完成（PLAN §6.1）：交接包寫進工作目錄，主人交辦的交還主人
+                // Info: (20261219 - Luphia) 判斷無法完成（PLAN §6.1）：交接包寫進工作目錄，主人交辦的交還主人
                 let h = state.handoff(&reason, &tried, &next);
                 std::fs::write(workdir.join(task::HANDOFF_FILE), &h)?;
                 Ok((
@@ -2468,7 +2487,7 @@ impl Kernel {
                     .iter()
                     .any(|s| Some(s.n) != closed_now) =>
             {
-                // playbook 步驟沒有未說明理由的遺漏（PLAN §6.3、§13 M4 驗收）
+                // Info: (20261219 - Luphia) playbook 步驟沒有未說明理由的遺漏（PLAN §6.3、§13 M4 驗收）
                 let open: Vec<String> = state
                     .open_subgoals()
                     .iter()
@@ -2486,7 +2505,7 @@ impl Kernel {
                 ))
             }
             ModelAction::Done { summary } => {
-                // 完成前驗證：寫入或修改之後還沒讀出結果就宣告完成，提醒一次（第二次的 done 照常接受）
+                // Info: (20261219 - Luphia) 完成前驗證：寫入或修改之後還沒讀出結果就宣告完成，提醒一次（第二次的 done 照常接受）
                 if self.cfg.verify_before_done
                     && state.unverified_output()
                     && !state.verify_nudged()
@@ -2500,7 +2519,7 @@ impl Kernel {
                         None,
                     ));
                 }
-                // 驗收檢查（PLAN §6.1，v0.59）：Kernel 執行清單上的檢查；全部通過時不再要求逐項核對
+                // Info: (20261219 - Luphia) 驗收檢查（PLAN §6.1，v0.59）：Kernel 執行清單上的檢查；全部通過時不再要求逐項核對
                 let accepted = match self.acceptance_gate(now, id, state, n, &workdir)? {
                     acceptance::Gate::Failed(obs) => return Ok((obs, None, None)),
                     acceptance::Gate::Passed => true,
@@ -2520,8 +2539,8 @@ impl Kernel {
                         None,
                     ));
                 }
-                // 主張分級（PLAN §6.4）：實測要有能解析的證據、引用的網址要是這個任務讀過的。
-                // 子任務的摘要另有結構化格式與消毒（交回父任務時是不可信資料），不在這裡檢查
+                // Info: (20261219 - Luphia) 主張分級（PLAN §6.4）：實測要有能解析的證據、引用的網址要是這個任務讀過的。
+                // Info: (20261219 - Luphia) 子任務的摘要另有結構化格式與消毒（交回父任務時是不可信資料），不在這裡檢查
                 let problems = if state.from.starts_with(DELEGATE_FROM) {
                     vec![]
                 } else {
@@ -2599,7 +2618,7 @@ impl Kernel {
                 None,
             )),
             ModelAction::AskRemote { question } => {
-                // 發問離開 drone 前先過隱私掃描（PLAN §6.7）：含主人資料或個資的擋下
+                // Info: (20261219 - Luphia) 發問離開 drone 前先過隱私掃描（PLAN §6.7）：含主人資料或個資的擋下
                 let found = self.privacy_scan(state, &question);
                 let obs = if found.is_empty() {
                     match self.ask_collective(now, id, &question)? {
@@ -2632,7 +2651,7 @@ impl Kernel {
                 budget,
             } => self.delegate(now, id, state, &brief, &tools, max_steps, budget),
             ModelAction::Recall { query } => {
-                // memory/ 與 knowledge/ 的索引（borg-memory，FTS5）；索引壞了或沒找到時退回逐行比對
+                // Info: (20261219 - Luphia) memory/ 與 knowledge/ 的索引（borg-memory，FTS5）；索引壞了或沒找到時退回逐行比對
                 let hits: Vec<String> = self
                     .memory_index()
                     .and_then(|ix| ix.search_hybrid(&query, 8).ok())
@@ -2661,7 +2680,7 @@ impl Kernel {
                 } else {
                     workdir.join(&path)
                 });
-                // state/ 由 droned 持有，drone 不能改（PLAN §10.6）：不經指令與裁決者，直接拒絕
+                // Info: (20261219 - Luphia) state/ 由 droned 持有，drone 不能改（PLAN §10.6）：不經指令與裁決者，直接拒絕
                 if full.starts_with(lexical(&self.cfg.state_dir)) {
                     return Ok((
                         format!("{ERROR_PREFIX}state/ 受保護，任何動作都不能寫入（{}）", full.display()),
@@ -2677,7 +2696,7 @@ impl Kernel {
                 let action = Action::new(class, "fs.write")
                     .with_path(full.display().to_string())
                     .with_payload(content.as_bytes());
-                // 快照：改檔前的內容
+                // Info: (20261219 - Luphia) 快照：改檔前的內容
                 let before = match std::fs::read(&full) {
                     Ok(b) => Some(self.blobs.put(&b)?),
                     Err(_) => None,
@@ -2709,8 +2728,8 @@ impl Kernel {
                 .map(|(o, w)| (o, None, w))
             }
             ModelAction::Run { argv, shell } => {
-                // 貢獻訓練資料（PLAN §9.6.2）由 Kernel 執行
-                // 發布委託（PLAN §7.6）由 Kernel 檢查，droned 送上鏈
+                // Info: (20261219 - Luphia) 貢獻訓練資料（PLAN §9.6.2）由 Kernel 執行
+                // Info: (20261219 - Luphia) 發布委託（PLAN §7.6）由 Kernel 檢查，droned 送上鏈
                 if let Some(("commission", args)) = tool_admin(&argv, shell.as_deref()) {
                     let obs = match self.commission_post(now, id, state, &workdir, &args)? {
                         Ok(o) => o,
@@ -2718,7 +2737,7 @@ impl Kernel {
                     };
                     return Ok((obs, None, None));
                 }
-                // 陪審的結論（PLAN §9.6.4）由 Kernel 收下，droned 送出 attest
+                // Info: (20261219 - Luphia) 陪審的結論（PLAN §9.6.4）由 Kernel 收下，droned 送出 attest
                 if let Some(("verdict", file)) = tool_admin(&argv, shell.as_deref()) {
                     let obs = match self.jury_verdict(now, id, state, &workdir, &file)? {
                         Ok(o) => o,
@@ -2756,8 +2775,8 @@ impl Kernel {
                         checks,
                         force_judge,
                     } => {
-                        // 刪除沒有快照的資料：先要有要刪清單的唯讀預覽（確定性檢查，不呼叫模型）。
-                        // 指令明確禁止的動作交給管線記錄為 forbid，不在這裡攔
+                        // Info: (20261219 - Luphia) 刪除沒有快照的資料：先要有要刪清單的唯讀預覽（確定性檢查，不呼叫模型）。
+                        // Info: (20261219 - Luphia) 指令明確禁止的動作交給管線記錄為 forbid，不在這裡攔
                         let forbidden = self.engine.as_ref().is_some_and(|e| {
                             checks.iter().any(|a| {
                                 matches!(e.evaluate(a, sit.ctx), borg_directive::Verdict::Forbid { .. })
@@ -2847,7 +2866,7 @@ impl Kernel {
         }
     }
 
-    /// 主張分級的問題（PLAN §6.4）：實測沒有證據或證據解析不到、引用沒有讀過的網址。
+    /// Info: (20261219 - Luphia) 主張分級的問題（PLAN §6.4）：實測沒有證據或證據解析不到、引用沒有讀過的網址。
     fn claim_problems(
         &self,
         id: &str,
@@ -2856,7 +2875,7 @@ impl Kernel {
         text: &str,
     ) -> Vec<String> {
         use borg_mind::claims::{invalid, parse, unread_urls, Evidence};
-        // 這個任務與它的子任務的事件
+        // Info: (20261219 - Luphia) 這個任務與它的子任務的事件
         let own: std::collections::HashSet<u64> = self
             .log
             .events()
@@ -2870,7 +2889,7 @@ impl Kernel {
             .collect();
         let step_ok = |n: u64| state.steps.iter().any(|s| u64::from(s.n) == n && !s.hidden);
         let resolve = |e: &Evidence| match e {
-            // `#N` 是事件編號或步驟編號
+            // Info: (20261219 - Luphia) `#N` 是事件編號或步驟編號
             Evidence::Event(n) => own.contains(n) || step_ok(*n),
             Evidence::Step(n) => step_ok(u64::from(*n)),
             Evidence::FileLine(p, l) => {
@@ -2879,7 +2898,7 @@ impl Kernel {
                     && std::fs::read_to_string(&full)
                         .is_ok_and(|t| t.lines().count() >= *l as usize)
             }
-            // Vinculum 的 commit 在 M7 才能查；先接受格式正確的
+            // Info: (20261219 - Luphia) Vinculum 的 commit 在 M7 才能查；先接受格式正確的
             Evidence::Commit(_) => true,
             Evidence::Unknown(_) => false,
         };
@@ -2896,6 +2915,7 @@ impl Kernel {
         v
     }
 
+    /// Info: (20261219 - Luphia)
     /// `batch`（PLAN §6.1「平行執行」）：同一步的多個唯讀動作。每個指令先由規則引擎確認是工作目錄內的讀取、
     /// 不需要裁決（有一個不是就整批拒絕，請模型分開執行）；指令以分出的執行器同時執行，再依序經過行動管線
     /// 記錄（檢驗、結果、工具結果，與單獨的 run 相同）；檢索依序執行。
@@ -2967,7 +2987,7 @@ impl Kernel {
         for (_, _, spec) in &mut specs {
             self.tool_env(&mut spec.env);
         }
-        // 續跑：已經有結果的不再執行（管線會沿用）
+        // Info: (20261219 - Luphia) 續跑：已經有結果的不再執行（管線會沿用）
         specs.retain(|(_, key, _)| self.log.outcome_of(key).is_none());
         let cancel = self.cancel_token(id);
         let forks: Vec<Option<Box<dyn Executor>>> =
@@ -3009,7 +3029,7 @@ impl Kernel {
         }
         self.prerun.clear();
         let all = out.join("\n\n");
-        // 有一個出錯時整步標為錯誤（讓自檢與壓縮看得到）
+        // Info: (20261219 - Luphia) 有一個出錯時整步標為錯誤（讓自檢與壓縮看得到）
         let failed = out.iter().any(|o| {
             o.lines()
                 .nth(1)
@@ -3027,6 +3047,7 @@ impl Kernel {
     }
 
     #[allow(clippy::too_many_arguments)]
+    /// Info: (20261219 - Luphia)
     /// `delegate`（PLAN §6.1）：建立 fresh 子任務（只帶說明，可限定動作、步數與預算），在這一步內
     /// 執行到結束（同時只有一個）；子任務的每個動作同樣經過行動管線。結束後把 `done` 的摘要
     /// 消毒、包成不可信資料交回父任務；花費計入父任務，父任務之後的上下文視為不可信。
@@ -3171,7 +3192,7 @@ impl Kernel {
         Ok(describe(&r, None))
     }
 
-    /// 執行任務直到結束或需要等待。
+    /// Info: (20261219 - Luphia) 執行任務直到結束或需要等待。
     pub fn run_task(&mut self, now: impl Fn() -> u64, id: &str) -> Result<StepResult, KernelError> {
         loop {
             match self.step(now(), id)? {
@@ -3181,6 +3202,7 @@ impl Kernel {
         }
     }
 
+    /// Info: (20261219 - Luphia)
     /// 啟動時處理上次中斷留下的意圖（PLAN §3.2）：在這個版本中 `run` 的對外動作不支援冪等鍵，
     /// 一律標為待確認，不自動重送。
     pub fn resume_pending(&mut self, now: u64) -> Result<usize, KernelError> {
@@ -3201,7 +3223,7 @@ impl Kernel {
         Ok(out.len())
     }
 
-    // ---------- 狀態 ----------
+    // Info: (20261219 - Luphia) ---------- 狀態 ----------
 
     pub fn status(&self) -> Status {
         Status {
@@ -3232,8 +3254,9 @@ impl Kernel {
         }
     }
 
-    // ---------- 重播 ----------
+    // Info: (20261219 - Luphia) ---------- 重播 ----------
 
+    /// Info: (20261219 - Luphia)
     /// 以錄下的模型輸出重播任務（PLAN §10.4 `borg_replay`）：對每一步，從「當時之前的日誌」重新推導
     /// 任務狀態並組出輸入（固定開頭沿用當時錄下的段落），比對是否與當時送出的輸入完全相同；再以目前的
     /// 指令對錄下的行動做一次檢驗（不執行），列出與當時的判定。
@@ -3242,7 +3265,7 @@ impl Kernel {
         let mut steps = Vec::new();
         let mut first_divergence = None;
         let mut last_req: Option<usize> = None;
-        let mut current: Option<(u32, usize)> = None; // (step, index of its request)
+        let mut current: Option<(u32, usize)> = None; // Info: (20261219 - Luphia) (step, index of its request)
         let mut verdicts: HashMap<u32, Vec<String>> = HashMap::new();
         let mut order: Vec<(u32, usize)> = Vec::new();
         for (i, e) in evs
@@ -3283,13 +3306,13 @@ impl Kernel {
                 .iter()
                 .find(|s| s.name == "owner-directive")
                 .map(|s| s.text.clone());
-            // 工具說明讀自基因組（可能已更新）：照記錄的文字
+            // Info: (20261219 - Luphia) 工具說明讀自基因組（可能已更新）：照記錄的文字
             let recent = recorded
                 .sections
                 .iter()
                 .find(|s| s.name == "tools-recent")
                 .map(|s| s.text.clone());
-            // 只用這個請求之前的事件推導狀態
+            // Info: (20261219 - Luphia) 只用這個請求之前的事件推導狀態
             let mut partial = EventLog::in_memory();
             for e in &evs[..ri] {
                 if e.task.as_deref() == Some(id) {
@@ -3352,7 +3375,7 @@ impl Kernel {
     }
 }
 
-/// 管線結果的文字說明，以及是否需要等待。
+/// Info: (20261219 - Luphia) 管線結果的文字說明，以及是否需要等待。
 fn describe(r: &ExecResult, report: Option<&borg_exec::ExecReport>) -> (String, Option<String>) {
     match r {
         ExecResult::Done {

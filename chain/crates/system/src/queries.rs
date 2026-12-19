@@ -1,4 +1,4 @@
-//! Read-only queries against committed state (for the node: committees, validator records).
+//! Info: (20261219 - Luphia) Read-only queries against committed state (for the node: committees, validator records).
 
 use crate::{abi::*, addresses::*, committee::Committee};
 use alloy_primitives::{Address, B256, Bytes, U256, keccak256};
@@ -7,15 +7,15 @@ use borgchain_exec::{BlockInput, ViewError, view_call};
 use borgchain_primitives::bls::BlsPublicKey;
 use revm::{DatabaseRef, database::WrapDatabaseRef};
 
-/// Why a query failed.
+/// Info: (20261219 - Luphia) Why a query failed.
 #[derive(Debug, thiserror::Error)]
 pub enum QueryError {
-    /// The call failed (reverted, database error, bad return data).
+    /// Info: (20261219 - Luphia) The call failed (reverted, database error, bad return data).
     #[error("query {0}: {1}")]
     Call(Address, String),
 }
 
-/// Runs a view call with raw calldata against `db`; returns the raw output.
+/// Info: (20261219 - Luphia) Runs a view call with raw calldata against `db`; returns the raw output.
 pub fn call_raw<D: DatabaseRef>(
     db: D,
     chain_id: u64,
@@ -46,7 +46,7 @@ where
     })
 }
 
-/// Runs a view call against `db`.
+/// Info: (20261219 - Luphia) Runs a view call against `db`.
 pub fn call<D: DatabaseRef, C: SolCall>(
     db: D,
     chain_id: u64,
@@ -80,20 +80,20 @@ where
     C::abi_decode_returns(&out).map_err(|e| QueryError::Call(to, e.to_string()))
 }
 
-/// A committee with its members' keys.
+/// Info: (20261219 - Luphia) A committee with its members' keys.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EpochCommittee {
-    /// Epoch.
+    /// Info: (20261219 - Luphia) Epoch.
     pub epoch: u64,
-    /// Members, weights, seats.
+    /// Info: (20261219 - Luphia) Members, weights, seats.
     pub committee: Committee,
-    /// BLS public key of each member.
+    /// Info: (20261219 - Luphia) BLS public key of each member.
     pub pubkeys: Vec<BlsPublicKey>,
-    /// Fee recipient of each member.
+    /// Info: (20261219 - Luphia) Fee recipient of each member.
     pub fee_recipients: Vec<Address>,
 }
 
-/// The committee of `epoch`, if the state has it (written at the first block of `epoch - 1`).
+/// Info: (20261219 - Luphia) The committee of `epoch`, if the state has it (written at the first block of `epoch - 1`).
 pub fn committee_at<D: DatabaseRef + Copy>(
     db: D,
     chain_id: u64,
@@ -117,7 +117,7 @@ where
     Ok(Some(EpochCommittee { epoch, committee, pubkeys, fee_recipients: keys.recipients }))
 }
 
-/// Validator id registered for a BLS key (0 if none).
+/// Info: (20261219 - Luphia) Validator id registered for a BLS key (0 if none).
 pub fn validator_id<D: DatabaseRef>(
     db: D,
     chain_id: u64,
@@ -129,7 +129,7 @@ where
     call(db, chain_id, STAKING, IStakingManager::idOfPubkeyCall { h: keccak256(pubkey) })
 }
 
-/// Circulating supply.
+/// Info: (20261219 - Luphia) Circulating supply.
 pub fn supply<D: DatabaseRef>(db: D, chain_id: u64) -> Result<U256, QueryError>
 where
     D::Error: std::fmt::Debug,
@@ -137,7 +137,7 @@ where
     call(&db, chain_id, REWARDS, IRewardDistributor::supplyCall {})
 }
 
-/// Consensus phase (PoW or PoS, ADR 0007).
+/// Info: (20261219 - Luphia) Consensus phase (PoW or PoS, ADR 0007).
 pub fn phase<D: DatabaseRef>(db: D, chain_id: u64) -> Result<crate::Phase, QueryError>
 where
     D::Error: std::fmt::Debug,
@@ -151,7 +151,7 @@ where
     })
 }
 
-/// Consensus phase in the state of a block being executed.
+/// Info: (20261219 - Luphia) Consensus phase in the state of a block being executed.
 pub(crate) fn phase_in<D: DatabaseRef>(
     exec: &mut borgchain_exec::BlockExecutor<D>,
 ) -> Result<crate::Phase, borgchain_exec::block::BlockError<D::Error>>

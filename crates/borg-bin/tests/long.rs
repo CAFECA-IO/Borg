@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! M6 的長時間驗收（PLAN §13 M6；`docs/decisions/2026-11-20-m6-scope.md`：長時間的驗收以開發鏈加速）。
 //!
 //! - `ten_drones_commission_each_other`：10 隻 drone 連續 7 期環狀互相委託（報酬交替 5 與 60，60 的要押 20% 保證金）；
@@ -37,7 +38,7 @@ impl Drop for Kill {
 
 const EPOCH_SLOTS: u64 = 16;
 
-/// 依提示內容回覆的假模型：主人交辦「請 Borg 0x… 寫問候（報酬 N）」就外包給那一隻；可行性判斷做得到；委託工作寫檔。
+/// Info: (20261219 - Luphia) 依提示內容回覆的假模型：主人交辦「請 Borg 0x… 寫問候（報酬 N）」就外包給那一隻；可行性判斷做得到；委託工作寫檔。
 struct Fake;
 
 fn spec() -> String {
@@ -65,7 +66,7 @@ impl Locutus for Fake {
             .prefix()
             .iter()
             .chain(req.prompt.rest())
-            // 經驗與知識會把前一件的內容帶進來：只看任務與過程
+            // Info: (20261219 - Luphia) 經驗與知識會把前一件的內容帶進來：只看任務與過程
             .filter(|s| s.name != "experience" && s.name != "knowledge")
             .map(|s| s.text.as_str())
             .collect::<Vec<_>>()
@@ -85,7 +86,7 @@ impl Locutus for Fake {
             }
         } else if let Some(i) = all.find("請 Borg 0x") {
             let who = &all[i + "請 Borg ".len()..i + "請 Borg ".len() + 42];
-            // 這一件的期與報酬（請求那一行；經驗會把前一件的內容帶進上下文，所以檔名每期不同）
+            // Info: (20261219 - Luphia) 這一件的期與報酬（請求那一行；經驗會把前一件的內容帶進上下文，所以檔名每期不同）
             let line = all[i..].lines().next().unwrap_or("");
             let reward = if line.contains("報酬 60") {
                 "60"
@@ -313,13 +314,13 @@ fn ten_drones_commission_each_other() {
         .map(|d| d.chain.address_hex().to_lowercase())
         .collect();
     let epoch = || platform.life_of(&platform.address()).unwrap().epoch;
-    // 轉出下限在成熟期後一期歸 0
+    // Info: (20261219 - Luphia) 轉出下限在成熟期後一期歸 0
     let t0 = Instant::now();
     while epoch() < 3 {
         assert!(t0.elapsed() < Duration::from_secs(60));
         std::thread::sleep(Duration::from_millis(500));
     }
-    // 7 批（每批跨一期以上）：每隻發一件給下一隻；第 10 隻在第 3、4 批斷網
+    // Info: (20261219 - Luphia) 7 批（每批跨一期以上）：每隻發一件給下一隻；第 10 隻在第 3、4 批斷網
     let first = epoch();
     let batches = 7u64;
     let offline = |b: u64| (2..=3).contains(&b);
@@ -359,13 +360,13 @@ fn ten_drones_commission_each_other() {
                 )
                 .unwrap();
         }
-        // 這一批（除了發給斷網那隻的）都結案才下一批
+        // Info: (20261219 - Luphia) 這一批（除了發給斷網那隻的）都結案才下一批
         let waiting_for_offline = |b: u64| if offline(b) { 1 } else { 0 };
         loop {
             now += 10;
             for (i, d) in drones.iter_mut().enumerate() {
                 if i == n - 1 && offline(b) {
-                    continue; // 斷網：不同步、不心跳
+                    continue; // Info: (20261219 - Luphia) 斷網：不同步、不心跳
                 }
                 d.round(&url, now);
             }
@@ -401,7 +402,7 @@ fn ten_drones_commission_each_other() {
             }
         }
     }
-    // 斷網的那隻回來後，發給它的也都結案
+    // Info: (20261219 - Luphia) 斷網的那隻回來後，發給它的也都結案
     while unclosed(&drones) > 0 {
         now += 10;
         for d in drones.iter_mut() {
@@ -415,7 +416,7 @@ fn ten_drones_commission_each_other() {
     }
     assert!(epoch() >= first + batches - 1, "spans at least 7 epochs");
 
-    // 沒有 drone 死亡
+    // Info: (20261219 - Luphia) 沒有 drone 死亡
     for d in &drones {
         assert_eq!(
             d.chain.life_of(&d.chain.address()).unwrap().status,
@@ -424,7 +425,7 @@ fn ten_drones_commission_each_other() {
             d.chain.address_hex()
         );
     }
-    // 鏈上的工作紀錄與各自的事件日誌一致
+    // Info: (20261219 - Luphia) 鏈上的工作紀錄與各自的事件日誌一致
     let mut total = 0;
     for (i, d) in drones.iter().enumerate() {
         let (done, burnt) = platform.work_record(&d.chain.address()).unwrap();
@@ -462,7 +463,7 @@ fn ten_drones_commission_each_other() {
         assert_eq!(received, paid, "drone {i}: rewards in the event log");
         total += completed.len();
     }
-    // 7 批 × 10 隻，扣掉斷網那隻沒發布的 2 件
+    // Info: (20261219 - Luphia) 7 批 × 10 隻，扣掉斷網那隻沒發布的 2 件
     assert_eq!(total, 7 * n - 2, "completed commissions");
     eprintln!("completed {total} commissions; ran {:?}", t0.elapsed());
 }
@@ -498,7 +499,7 @@ fn a_reference_drone_breaks_even() {
         PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("even-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    // 預設的再生費、思考津貼與成熟期；加速的是門檻、暫留、結算延遲與轉出下限遞減
+    // Info: (20261219 - Luphia) 預設的再生費、思考津貼與成熟期；加速的是門檻、暫留、結算延遲與轉出下限遞減
     let g = genesis(
         &bin,
         &dir,
@@ -539,7 +540,7 @@ fn a_reference_drone_breaks_even() {
             Err(e) => panic!("devnet did not start: {e}"),
         }
     };
-    // 引導 Locutus（付費）
+    // Info: (20261219 - Luphia) 引導 Locutus（付費）
     let op_key = "07".repeat(32);
     let op = connect(&url, &op_key);
     fund(&url, &platform, &op.address_hex(), 10 * NANITE, "fund-op");
@@ -570,7 +571,7 @@ fn a_reference_drone_breaks_even() {
         .unwrap();
     assert!(r.ok, "{}", r.detail);
 
-    // 參考設備上的 drone：主人只在一開始撥 100（bootstrap），之後不撥款
+    // Info: (20261219 - Luphia) 參考設備上的 drone：主人只在一開始撥 100（bootstrap），之後不撥款
     let key = "e1".repeat(32);
     bootstrap_devnet(&url, &key, "0x00000000000000000000000000000000000e7e11").unwrap();
     let d = connect(&url, &key);
@@ -611,7 +612,7 @@ fn a_reference_drone_breaks_even() {
         assert_eq!(l.status, 2, "alive at epoch {seen}: {l:?}");
         assert_eq!(l.debt, 0, "no debt at epoch {seen}: {l:?}");
         by_epoch.push((seen, l.balance as i128));
-        // 這一期的貢獻與基本推論
+        // Info: (20261219 - Luphia) 這一期的貢獻與基本推論
         submit_unit(&root, &url, &key, &format!("第 {seen} 期的練習"));
         let v = ch
             .charge(
@@ -628,7 +629,7 @@ fn a_reference_drone_breaks_even() {
             redeemed = v.cumulative;
         }
     }
-    // 成熟期（14 期）與暫留（1 期）之後：每期 +0.25（領 48.25、付 48）
+    // Info: (20261219 - Luphia) 成熟期（14 期）與暫留（1 期）之後：每期 +0.25（領 48.25、付 48）
     let m = start.epoch + 14 + 2;
     let deltas: Vec<i128> = by_epoch
         .windows(2)
@@ -642,6 +643,6 @@ fn a_reference_drone_breaks_even() {
     for x in &deltas {
         assert_eq!(*x, 250_000, "settlement after maturation: {by_epoch:?}");
     }
-    // 基本推論 0.2 < 0.25：打平；Locutus 也真的兌付到了
+    // Info: (20261219 - Luphia) 基本推論 0.2 < 0.25：打平；Locutus 也真的兌付到了
     assert!(redeemed >= 200_000 * 5, "redeemed {redeemed}");
 }

@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Deterministic discrete-event simulator for the consensus engine.
 //!
 //! Every scenario is reproducible from its seed. The simulator models message delays, drops and
@@ -28,63 +29,64 @@ use std::{
     collections::{BTreeMap, BinaryHeap, HashMap},
 };
 
-/// Byzantine behaviours.
+/// Info: (20261219 - Luphia) Byzantine behaviours.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Byzantine {
-    /// Never sends anything.
+    /// Info: (20261219 - Luphia) Never sends anything.
     Silent,
-    /// As leader, sends conflicting proposals to different halves of the network.
+    /// Info: (20261219 - Luphia) As leader, sends conflicting proposals to different halves of the network.
     Equivocate,
-    /// Votes for every proposal it sees, ignoring the rules, and times out at random.
+    /// Info: (20261219 - Luphia) Votes for every proposal it sees, ignoring the rules, and times out at random.
     VoteForAll,
-    /// Proposes blocks that fail validation (bad data).
+    /// Info: (20261219 - Luphia) Proposes blocks that fail validation (bad data).
     InvalidBlocks,
+    /// Info: (20261219 - Luphia)
     /// Colluding attacker aimed at the locking rule: as a leader it sends its proposal (and so the
     /// QC it carries) to a single honest validator only, and after a timeout it proposes a fork
     /// from genesis justified by the TC, hoping honest validators forget what they locked on.
     Adversarial,
 }
 
-/// A scenario.
+/// Info: (20261219 - Luphia) A scenario.
 #[derive(Debug, Clone)]
 pub struct Scenario {
-    /// Seed (everything random derives from it).
+    /// Info: (20261219 - Luphia) Seed (everything random derives from it).
     pub seed: u64,
-    /// Validators.
+    /// Info: (20261219 - Luphia) Validators.
     pub n: usize,
-    /// Byzantine validators and their behaviour.
+    /// Info: (20261219 - Luphia) Byzantine validators and their behaviour.
     pub byzantine: Vec<(ValidatorIndex, Byzantine)>,
-    /// Honest validators that crash at `at_ms` and optionally recover.
+    /// Info: (20261219 - Luphia) Honest validators that crash at `at_ms` and optionally recover.
     pub crashes: Vec<(ValidatorIndex, u64, Option<u64>)>,
-    /// Global stabilisation time.
+    /// Info: (20261219 - Luphia) Global stabilisation time.
     pub gst_ms: u64,
-    /// Message loss probability before GST.
+    /// Info: (20261219 - Luphia) Message loss probability before GST.
     pub drop_before_gst: f64,
-    /// Network partition before GST: nodes are split into two sides by index parity.
+    /// Info: (20261219 - Luphia) Network partition before GST: nodes are split into two sides by index parity.
     pub partition_until_ms: u64,
-    /// Message delay range after GST (before GST delays can be up to 10x).
+    /// Info: (20261219 - Luphia) Message delay range after GST (before GST delays can be up to 10x).
     pub delay_ms: (u64, u64),
-    /// Base round timeout.
+    /// Info: (20261219 - Luphia) Base round timeout.
     pub timeout_ms: u64,
-    /// Simulated duration.
+    /// Info: (20261219 - Luphia) Simulated duration.
     pub duration_ms: u64,
-    /// Blocks per epoch (`u64::MAX`: a single epoch).
+    /// Info: (20261219 - Luphia) Blocks per epoch (`u64::MAX`: a single epoch).
     pub epoch_len: u64,
-    /// Committee of each epoch (the last one repeats).
+    /// Info: (20261219 - Luphia) Committee of each epoch (the last one repeats).
     pub committees: Vec<SimCommittee>,
 }
 
-/// A committee: which nodes sit on it and the leader order over its seats.
+/// Info: (20261219 - Luphia) A committee: which nodes sit on it and the leader order over its seats.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SimCommittee {
-    /// Node id of each member (member index = position).
+    /// Info: (20261219 - Luphia) Node id of each member (member index = position).
     pub members: Vec<usize>,
-    /// Member index of each seat, in leader order.
+    /// Info: (20261219 - Luphia) Member index of each seat, in leader order.
     pub seats: Vec<ValidatorIndex>,
 }
 
 impl SimCommittee {
-    /// All `n` nodes, one seat each.
+    /// Info: (20261219 - Luphia) All `n` nodes, one seat each.
     pub fn all(n: usize) -> Self {
         Self { members: (0..n).collect(), seats: (0..n as ValidatorIndex).collect() }
     }
@@ -99,7 +101,7 @@ impl SimCommittee {
 }
 
 impl Scenario {
-    /// Nodes that count as faulty for liveness: byzantine, or crashed and not recovered by GST.
+    /// Info: (20261219 - Luphia) Nodes that count as faulty for liveness: byzantine, or crashed and not recovered by GST.
     fn faulty(&self) -> Vec<usize> {
         let mut f: Vec<usize> = self.byzantine.iter().map(|(b, _)| *b as usize).collect();
         f.extend(
@@ -111,12 +113,12 @@ impl Scenario {
         f
     }
 
-    /// Committee of `epoch`.
+    /// Info: (20261219 - Luphia) Committee of `epoch`.
     pub fn committee(&self, epoch: u64) -> &SimCommittee {
         &self.committees[(epoch as usize).min(self.committees.len() - 1)]
     }
 
-    /// Whether liveness must hold: in every committee, faulty seats are under a third.
+    /// Info: (20261219 - Luphia) Whether liveness must hold: in every committee, faulty seats are under a third.
     pub fn expects_liveness(&self) -> bool {
         let faulty = self.faulty();
         self.committees.iter().all(|c| {
@@ -126,17 +128,17 @@ impl Scenario {
         })
     }
 
-    /// Random scenario for `seed`.
+    /// Info: (20261219 - Luphia) Random scenario for `seed`.
     pub fn random(seed: u64) -> Self {
         let mut rng = StdRng::seed_from_u64(seed);
         let n = rng.random_range(4..=10);
         let f = (n - 1) / 3;
-        // Up to f byzantine; sometimes more faults than f (safety-only scenarios, via crashes).
+        // Info: (20261219 - Luphia) Up to f byzantine; sometimes more faults than f (safety-only scenarios, via crashes).
         let nbyz = rng.random_range(0..=f);
         let mut idx: Vec<ValidatorIndex> = (0..n as ValidatorIndex).collect();
         let colluding = nbyz >= 1 && rng.random_bool(0.35);
         if colluding {
-            // Consecutive leaders, so the attacker controls back-to-back rounds.
+            // Info: (20261219 - Luphia) Consecutive leaders, so the attacker controls back-to-back rounds.
             let start = rng.random_range(0..n);
             idx = (0..n).map(|k| ((start + k) % n) as ValidatorIndex).collect();
         } else {
@@ -177,7 +179,7 @@ impl Scenario {
             })
             .collect();
         let dmin = rng.random_range(1..60);
-        // Half the scenarios change committees every few blocks.
+        // Info: (20261219 - Luphia) Half the scenarios change committees every few blocks.
         let (epoch_len, committees) = if rng.random_bool(0.5) {
             let len = rng.random_range(3..=12);
             let committees = (0..8)
@@ -195,8 +197,8 @@ impl Scenario {
                             seats.push(m as ValidatorIndex);
                         }
                     }
-                    // BFT safety assumes byzantine seats below 1/3 in every committee (crashes
-                    // do not matter for safety): top up honest members until that holds.
+                    // Info: (20261219 - Luphia) BFT safety assumes byzantine seats below 1/3 in every committee (crashes
+                    // Info: (20261219 - Luphia) do not matter for safety): top up honest members until that holds.
                     let is_byz = |m: usize| byzantine.iter().any(|(b, _)| *b as usize == nodes[m]);
                     let honest: Vec<usize> = (0..size).filter(|m| !is_byz(*m)).collect();
                     loop {
@@ -238,20 +240,20 @@ impl Scenario {
     }
 }
 
-/// Outcome of a scenario.
+/// Info: (20261219 - Luphia) Outcome of a scenario.
 #[derive(Debug, Clone, Default)]
 pub struct Report {
-    /// Safety violations (should always be empty).
+    /// Info: (20261219 - Luphia) Safety violations (should always be empty).
     pub safety_violations: Vec<String>,
-    /// Lowest committed height among honest, up nodes at the end.
+    /// Info: (20261219 - Luphia) Lowest committed height among honest, up nodes at the end.
     pub min_honest_height: u64,
-    /// Committed height reached by honest nodes at GST.
+    /// Info: (20261219 - Luphia) Committed height reached by honest nodes at GST.
     pub height_at_gst: u64,
-    /// Whether liveness was required and achieved.
+    /// Info: (20261219 - Luphia) Whether liveness was required and achieved.
     pub liveness_ok: bool,
-    /// Messages delivered.
+    /// Info: (20261219 - Luphia) Messages delivered.
     pub messages: u64,
-    /// Highest epoch any honest node reached.
+    /// Info: (20261219 - Luphia) Highest epoch any honest node reached.
     pub max_epoch: u64,
 }
 
@@ -293,9 +295,9 @@ struct Node {
     engine: Engine<MockScheme>,
     byz: Option<Byzantine>,
     up: bool,
-    /// height -> hash committed by this node.
+    /// Info: (20261219 - Luphia) height -> hash committed by this node.
     committed: BTreeMap<u64, B256>,
-    /// Messages for epochs this node has not reached yet.
+    /// Info: (20261219 - Luphia) Messages for epochs this node has not reached yet.
     future: Vec<Message<MockScheme>>,
 }
 
@@ -316,10 +318,10 @@ fn engine_for(sc: &Scenario, node: usize, epoch: u64, anchor: BlockInfo) -> Engi
     )
 }
 
-/// Epoch proofs published by nodes (the announcement path), by epoch.
+/// Info: (20261219 - Luphia) Epoch proofs published by nodes (the announcement path), by epoch.
 type Proofs = BTreeMap<u64, (BlockInfo, CommitProof<MockScheme>)>;
 
-/// Moves `node` into the next epoch(s) using published proofs; returns the start actions.
+/// Info: (20261219 - Luphia) Moves `node` into the next epoch(s) using published proofs; returns the start actions.
 fn catch_up(
     sc: &Scenario,
     node: &mut Node,
@@ -331,7 +333,7 @@ fn catch_up(
     let mut out = Vec::new();
     while let Some((block, proof)) = proofs.get(&node.engine.config().epoch) {
         let cfg = node.engine.config().clone();
-        // Verify as a real node would (committee of that epoch, its anchor).
+        // Info: (20261219 - Luphia) Verify as a real node would (committee of that epoch, its anchor).
         if proof.verify(&MockScheme, &cfg.validators, 1337, &cfg.anchor.hash) != Some(block.hash)
             || block.height != cfg.end_height
         {
@@ -378,7 +380,7 @@ fn record_commit(
     node.committed.insert(b.height, b.hash);
 }
 
-/// Runs one scenario.
+/// Info: (20261219 - Luphia) Runs one scenario.
 pub fn run(sc: &Scenario) -> Report {
     let genesis = keccak256(b"sim-genesis");
     let anchor = BlockInfo { hash: genesis, parent: B256::ZERO, round: 0, height: 0 };
@@ -428,7 +430,7 @@ pub fn run(sc: &Scenario) -> Report {
     let trace_all = std::env::var("SIM_TRACE_ALL").is_ok();
     let mut now = 0u64;
     loop {
-        // Apply actions produced at `now`.
+        // Info: (20261219 - Luphia) Apply actions produced at `now`.
         while let Some((i, t, acts)) = pending_actions.pop() {
             for a in acts {
                 handle_action(
@@ -480,8 +482,8 @@ pub fn run(sc: &Scenario) -> Report {
             Event::Crash { node } => nodes[node].up = false,
             Event::Recover { node } => {
                 nodes[node].up = true;
-                // A recovered node re-arms its timer; state was kept (crash-recovery with durable
-                // consensus state, which the node persists).
+                // Info: (20261219 - Luphia) A recovered node re-arms its timer; state was kept (crash-recovery with durable
+                // Info: (20261219 - Luphia) consensus state, which the node persists).
                 let r = nodes[node].engine.round();
                 pending_actions.push((
                     node,
@@ -507,7 +509,7 @@ pub fn run(sc: &Scenario) -> Report {
                     && let Message::Proposal(p) = &msg
                     && let Some(me) = nodes[to].engine.config().me.first().copied()
                 {
-                    // Vote for anything, ignoring the rules.
+                    // Info: (20261219 - Luphia) Vote for anything, ignoring the rules.
                     let v = borgchain_consensus::Vote {
                         epoch,
                         round: p.block.round,
@@ -542,7 +544,7 @@ pub fn run(sc: &Scenario) -> Report {
                 }
                 let acts = nodes[node].engine.on_timeout(round);
                 pending_actions.push((node, now, acts));
-                // A node stuck in an old epoch picks up the published proof (announcement path).
+                // Info: (20261219 - Luphia) A node stuck in an old epoch picks up the published proof (announcement path).
                 if proofs.contains_key(&nodes[node].engine.config().epoch) {
                     let acts =
                         catch_up(sc, &mut nodes[node], node, &proofs, &mut canonical, &mut report);
@@ -594,7 +596,7 @@ pub fn run(sc: &Scenario) -> Report {
     if sc.gst_ms >= sc.duration_ms {
         report.height_at_gst = report.min_honest_height;
     }
-    // Liveness: after GST, every honest node that is up keeps finalizing blocks.
+    // Info: (20261219 - Luphia) Liveness: after GST, every honest node that is up keeps finalizing blocks.
     let window_ok = report.min_honest_height >= report.height_at_gst + 2;
     report.liveness_ok = !sc.expects_liveness() || window_ok;
     report
@@ -654,15 +656,15 @@ fn handle_action(
     match action {
         Action::Broadcast(msg) => {
             if let (Some(Byzantine::Equivocate), Message::Proposal(p)) = (nodes[from].byz, &msg) {
-                // Conflicting twin with a different hash, signed properly by this node.
+                // Info: (20261219 - Luphia) Conflicting twin with a different hash, signed properly by this node.
                 let mut twin = p.clone();
                 twin.block.hash = keccak256([p.block.hash.as_slice(), b"twin"].concat());
                 twin.sig = MockScheme.sign(
                     p.proposer,
                     &proposal_msg(1337, p.epoch, twin.block.round, &twin.block.hash, &twin.payload),
                 );
-                // Half the network gets one version; everyone gets the other too, later or
-                // earlier at random, so honest validators see both.
+                // Info: (20261219 - Luphia) Half the network gets one version; everyone gets the other too, later or
+                // Info: (20261219 - Luphia) earlier at random, so honest validators see both.
                 for to in 0..nodes.len() {
                     let (a, b) = if to % 2 == 0 {
                         (msg.clone(), Message::Proposal(twin.clone()))
@@ -679,7 +681,7 @@ fn handle_action(
             if let (Some(Byzantine::Adversarial), Message::Proposal(p)) = (nodes[from].byz, &msg)
                 && p.tc.is_none()
             {
-                // Withhold: one honest validator and the fellow attackers see the proposal.
+                // Info: (20261219 - Luphia) Withhold: one honest validator and the fellow attackers see the proposal.
                 let honest: Vec<usize> =
                     (0..nodes.len()).filter(|i| nodes[*i].byz.is_none()).collect();
                 if !honest.is_empty() {
@@ -697,7 +699,7 @@ fn handle_action(
             }
         }
         Action::SendTo(to, msg) => {
-            // The index refers to the committee of the message's epoch (the node may have moved on).
+            // Info: (20261219 - Luphia) The index refers to the committee of the message's epoch (the node may have moved on).
             let node = sc.committee(msg.epoch()).members[to as usize];
             send(rng, node, msg, push)
         }
@@ -714,7 +716,7 @@ fn handle_action(
                 && tc.is_some()
                 && nodes[from].engine.config().epoch == epoch
             {
-                // Fork from the epoch's anchor, justified only by the TC.
+                // Info: (20261219 - Luphia) Fork from the epoch's anchor, justified only by the TC.
                 let a = &nodes[from].engine.config().anchor;
                 qc = borgchain_consensus::Qc::anchor(epoch, a.hash, a.height);
             }
@@ -734,7 +736,7 @@ fn handle_action(
             );
             let block = BlockInfo { hash, parent: qc.block, round, height: qc.height + 1 };
             archive.insert(hash, block.clone());
-            // An equivocator's twin is published too.
+            // Info: (20261219 - Luphia) An equivocator's twin is published too.
             archive.insert(
                 keccak256([hash.as_slice(), b"twin"].concat()),
                 BlockInfo { hash: keccak256([hash.as_slice(), b"twin"].concat()), ..block.clone() },
@@ -760,15 +762,15 @@ fn handle_action(
             later.push((from, now, acts));
         }
         Action::FetchBlock(hash) => {
-            // Blocks are content-addressed and published to IPFS when built, so any block that was
-            // ever proposed can be fetched.
+            // Info: (20261219 - Luphia) Blocks are content-addressed and published to IPFS when built, so any block that was
+            // Info: (20261219 - Luphia) ever proposed can be fetched.
             if let Some(b) = archive.get(&hash).cloned() {
                 push(now + rng.random_range(20..=200), Event::Fetched { node: from, block: b });
             }
         }
         Action::ScheduleTimeout { round, after_ms } => {
             if nodes[from].byz == Some(Byzantine::VoteForAll) && rng.random_bool(0.3) {
-                // Times out early at random.
+                // Info: (20261219 - Luphia) Times out early at random.
                 push(now + after_ms / 4, Event::Timer { node: from, round });
             } else {
                 push(now + after_ms, Event::Timer { node: from, round });
@@ -777,26 +779,26 @@ fn handle_action(
     }
 }
 
-/// Summary over many scenarios.
+/// Info: (20261219 - Luphia) Summary over many scenarios.
 #[derive(Debug, Default)]
 pub struct Summary {
-    /// Scenarios run.
+    /// Info: (20261219 - Luphia) Scenarios run.
     pub scenarios: u64,
-    /// Scenarios where liveness was required.
+    /// Info: (20261219 - Luphia) Scenarios where liveness was required.
     pub liveness_required: u64,
-    /// Liveness failures (seeds).
+    /// Info: (20261219 - Luphia) Liveness failures (seeds).
     pub liveness_failures: Vec<u64>,
-    /// Safety violations.
+    /// Info: (20261219 - Luphia) Safety violations.
     pub safety_violations: Vec<String>,
-    /// Messages delivered in total.
+    /// Info: (20261219 - Luphia) Messages delivered in total.
     pub messages: u64,
-    /// Scenarios with committee rotation.
+    /// Info: (20261219 - Luphia) Scenarios with committee rotation.
     pub multi_epoch: u64,
-    /// Epoch transitions completed (highest honest epoch, summed over scenarios).
+    /// Info: (20261219 - Luphia) Epoch transitions completed (highest honest epoch, summed over scenarios).
     pub epoch_transitions: u64,
 }
 
-/// Runs scenarios `first..first + count` and aggregates.
+/// Info: (20261219 - Luphia) Runs scenarios `first..first + count` and aggregates.
 pub fn run_many(first: u64, count: u64) -> Summary {
     let mut s = Summary::default();
     for seed in first..first + count {
@@ -868,7 +870,7 @@ mod tests {
 
     #[test]
     fn committees_rotate_every_few_blocks() {
-        // 6 nodes; each epoch (5 blocks) a different committee with uneven seats.
+        // Info: (20261219 - Luphia) 6 nodes; each epoch (5 blocks) a different committee with uneven seats.
         let committees = vec![
             SimCommittee { members: vec![0, 1, 2, 3], seats: vec![0, 1, 2, 3] },
             SimCommittee { members: vec![2, 3, 4, 5], seats: vec![0, 0, 1, 2, 3] },
@@ -913,7 +915,7 @@ mod tests {
 
 #[cfg(test)]
 mod debug {
-    /// `SIM_SEED=<n> cargo test -p borgchain-sim debug_seed -- --ignored --nocapture`
+    /// Info: (20261219 - Luphia) `SIM_SEED=<n> cargo test -p borgchain-sim debug_seed -- --ignored --nocapture`
     #[test]
     #[ignore]
     fn debug_seed() {

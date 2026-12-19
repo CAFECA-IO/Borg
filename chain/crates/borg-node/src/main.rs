@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! `borg-chain`: the Borg chain node. BorgChain with the Borg protocol installed
 //! (`docs/design/CHAIN-C0.md`).
 //!
@@ -30,6 +31,7 @@ use clap::{Parser, Subcommand};
 #[derive(Debug, Parser)]
 #[command(name = "borg-chain", version, about = "Borg chain node (BorgChain + Borg protocol)")]
 struct Cli {
+    // Info: (20261219 - Luphia)
     /// Keystore password sealed to this machine's TPM (`seal-password`). Without it encrypted
     /// keys are asked for on the terminal.
     #[arg(long, global = true)]
@@ -40,86 +42,110 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
+    // Info: (20261219 - Luphia)
     /// Writes a development genesis with the Borg protocol state.
     Genesis(GenesisArgs),
+    // Info: (20261219 - Luphia)
     /// Runs a single-producer development chain with the Borg protocol.
     Devnet(borgchain::devnet::DevnetArgs),
+    // Info: (20261219 - Luphia)
     /// Prints the development platform and issuer keys (insecure, public).
     DevKeys,
+    // Info: (20261219 - Luphia)
     /// Prints the address of an account key (a keystore, or a plain hex file / value).
     Address { key: String },
+    // Info: (20261219 - Luphia)
     /// Makes a random keystore password, seals it to this machine's TPM and writes FILE. Use it
     /// with `--seal FILE`; the sealed file opens on no other machine.
     SealPassword {
         #[arg(long)]
         out: std::path::PathBuf,
     },
+    // Info: (20261219 - Luphia)
     /// Encrypts a plain account key (hex) or beacon share (`INDEX:HEX`, with `--beacon`) into a
     /// v3 keystore. BLS keys: `keys encrypt`. Delete the plain file once the node runs with it.
     EncryptKey {
+        // Info: (20261219 - Luphia)
         /// Plain key file.
         #[arg(long = "in")]
         input: std::path::PathBuf,
         #[arg(long)]
         out: std::path::PathBuf,
+        // Info: (20261219 - Luphia)
         /// The file holds a beacon share `INDEX:HEX`.
         #[arg(long)]
         beacon: bool,
     },
+    // Info: (20261219 - Luphia)
     /// Prints the libp2p peer id of a node key (creating the key if missing), for `--bootnode`.
     NodeId {
         #[arg(long)]
         node_key: std::path::PathBuf,
     },
+    // Info: (20261219 - Luphia)
     /// BLS validator keys (`new`, `show`, …), as `borgchain keys`.
     #[command(subcommand)]
     Keys(borgchain::keys::KeysCmd),
+    // Info: (20261219 - Luphia)
     /// Writes a new random account key (secp256k1; a v3 keystore, 0600) and prints its address
     /// and its compressed public key (for `setEscrowKeys`).
     AccountNew {
         #[arg(long)]
         out: std::path::PathBuf,
+        // Info: (20261219 - Luphia)
         /// Write plain hex instead (development chains only).
         #[arg(long)]
         plain: bool,
     },
+    // Info: (20261219 - Luphia)
     /// Platform administration on a running node (signed with the platform's key).
     Admin {
+        // Info: (20261219 - Luphia)
         /// Platform account key (a keystore; plain hex on development chains).
         #[arg(long)]
         key: String,
+        // Info: (20261219 - Luphia)
         /// JSON-RPC of a node.
         #[arg(long, default_value = "http://127.0.0.1:8545")]
         rpc: String,
         #[command(subcommand)]
         cmd: AdminCmd,
     },
+    // Info: (20261219 - Luphia)
     /// Signs an owner credential: with the development issuer key, or with `--issuer-key FILE` (a
     /// registered issuer's keystore, opened with `--seal`; e.g. the testnet issuer on .147).
     Credential {
+        // Info: (20261219 - Luphia)
         /// Issuer keystore (default: the development issuer key, development chains only).
         #[arg(long)]
         issuer_key: Option<String>,
+        // Info: (20261219 - Luphia)
         /// Drone address.
         #[arg(long)]
         drone: Address,
+        // Info: (20261219 - Luphia)
         /// Owner address (zero for an unowned drone).
         #[arg(long, default_value_t = Address::ZERO)]
         owner: Address,
+        // Info: (20261219 - Luphia)
         /// Identity nullifier (any 32 bytes on development chains).
         #[arg(long)]
         nullifier: B256,
+        // Info: (20261219 - Luphia)
         /// Chain id.
         #[arg(long, default_value_t = DEV_CHAIN_ID)]
         chain_id: u64,
+        // Info: (20261219 - Luphia)
         /// Version 2: valid up to this block. Prints 73 bytes (the signature, then the block as
         /// 8 big-endian bytes), as `register`, `reassignOwner` and `droned` take it.
         #[arg(long)]
         expires_block: Option<u64>,
     },
+    // Info: (20261219 - Luphia)
     /// Deals threshold-BLS beacon shares (bootstrap: the platform is the dealer). Prints JSON for
     /// `setBeaconCommittee` and each member's secret share.
     BeaconDeal {
+        // Info: (20261219 - Luphia)
         /// Secret seed of the dealing.
         #[arg(long)]
         seed: String,
@@ -128,11 +154,14 @@ enum Command {
         #[arg(long, default_value_t = 3)]
         threshold: usize,
     },
+    // Info: (20261219 - Luphia)
     /// Runs a validator (HotStuff, several nodes) with the Borg protocol, Vinculum object hosting,
     /// and the Borg sidecar: inclusion receipts and automatic beacon shares (C1.5).
     Validator(Box<BorgValidatorArgs>),
+    // Info: (20261219 - Luphia)
     /// Signs a member's beacon share for an epoch (submit it with `beaconShare`).
     BeaconSign {
+        // Info: (20261219 - Luphia)
         /// The member's secret share (hex).
         #[arg(long)]
         share: String,
@@ -141,14 +170,18 @@ enum Command {
         #[arg(long, default_value_t = DEV_CHAIN_ID)]
         chain_id: u64,
     },
+    // Info: (20261219 - Luphia)
     /// Signs a validator's inclusion receipt for a Vinculum transaction.
     ReceiptSign {
+        // Info: (20261219 - Luphia)
         /// The validator's account key (hex).
         #[arg(long)]
         key: String,
+        // Info: (20261219 - Luphia)
         /// Transaction hash.
         #[arg(long)]
         tx: B256,
+        // Info: (20261219 - Luphia)
         /// Head block when the transaction was seen.
         #[arg(long)]
         seen_block: u64,
@@ -159,19 +192,25 @@ enum Command {
 
 #[derive(Debug, Subcommand)]
 enum AdminCmd {
+    // Info: (20261219 - Luphia)
     /// `setBeaconCommittee` from a `beacon-deal` JSON file.
     BeaconCommittee {
         #[arg(long)]
         deal: std::path::PathBuf,
     },
+    // Info: (20261219 - Luphia)
     /// `setEscrowKeys`: the platform's compressed key, then validators' (from `account-new`).
     EscrowKeys { keys: Vec<String> },
+    // Info: (20261219 - Luphia)
     /// `setParam NAME VALUE`.
     Param { name: String, value: String },
+    // Info: (20261219 - Luphia)
     /// Sends nanite from the platform to an account (e.g. a Locutus node, for its fees).
     Fund { to: Address, nanite: u64 },
+    // Info: (20261219 - Luphia)
     /// `setCollectiveModel NAME` (the model served for frontier checks, CHAIN.md §4.2).
     CollectiveModel { model: String },
+    // Info: (20261219 - Luphia)
     /// `setBootstrapLocutus OPERATOR`: a platform bootstrap Locutus serves paid channels without the
     /// public stake (CHAIN.md §4.11), until the bootstrap exit retires it. `--off` withdraws it.
     BootstrapLocutus {
@@ -179,6 +218,7 @@ enum AdminCmd {
         #[arg(long)]
         off: bool,
     },
+    // Info: (20261219 - Luphia)
     /// `setIssuer ISSUER`: adds an owner-credential issuer (bootstrap phase, CHAIN.md §4.3); its
     /// credentials register owners from the next block. `--off` removes it: owners it verified
     /// enter the grace period.
@@ -187,6 +227,7 @@ enum AdminCmd {
         #[arg(long)]
         off: bool,
     },
+    // Info: (20261219 - Luphia)
     /// `reassignOwner DRONE OWNER`: gives a drone a new owner with an issuer's credential for that
     /// pair (`borg-chain credential`); the previous owner's control ends. OWNER 0x0 leaves it ownerless.
     ReassignOwner {
@@ -197,6 +238,7 @@ enum AdminCmd {
         #[arg(long)]
         credential: alloy_primitives::Bytes,
     },
+    // Info: (20261219 - Luphia)
     /// `publishDirective`: a platform directive already signed with `borg directive sign`.
     PlatformDirective {
         #[arg(long)]
@@ -206,6 +248,7 @@ enum AdminCmd {
     },
 }
 
+// Info: (20261219 - Luphia)
 /// Signs and sends a protocol call; waits for the receipt and fails when it reverted.
 fn admin_send(rpc: &str, key: &[u8; 32], data: Vec<u8>) -> Result<()> {
     admin_send_to(rpc, key, borg_protocol::PROTOCOL, alloy_primitives::U256::ZERO, data)
@@ -271,20 +314,24 @@ fn admin_send_to(
 struct BorgValidatorArgs {
     #[command(flatten)]
     v: borgchain::validator::ValidatorArgs,
+    // Info: (20261219 - Luphia)
     /// The validator's account key (hex, or a file holding it): signs inclusion receipts and pays
     /// for `reportOmission` and `beaconShare`. Development chains: `dev-keys` prints them. Without
     /// it the node validates blocks but takes no part in receipts or the beacon.
     #[arg(long)]
     account_key: Option<String>,
+    // Info: (20261219 - Luphia)
     /// This node's beacon share, `INDEX:HEX` (from `beacon-deal`, index from 1). Development
     /// chains only: elsewhere use `--beacon-share-file`.
     #[arg(long)]
     beacon_share: Option<String>,
+    // Info: (20261219 - Luphia)
     /// This node's beacon share as a keystore (`encrypt-key --beacon`).
     #[arg(long, conflicts_with = "beacon_share")]
     beacon_share_file: Option<std::path::PathBuf>,
 }
 
+// Info: (20261219 - Luphia)
 /// Loads a 32-byte key: a keystore file (opened with the sealed password or the terminal), or —
 /// on development chains (`plaintext_ok`) — a plain hex file or a hex value.
 fn key_arg(s: &str, seal: Option<&std::path::Path>, plaintext_ok: bool) -> Result<[u8; 32]> {
@@ -306,6 +353,7 @@ fn plaintext_ok(chain_id: u64) -> bool {
     borg_keystore::allow_plaintext(chain_id)
 }
 
+// Info: (20261219 - Luphia)
 /// A beacon share keystore: the v3 secret plus `beaconIndex`.
 fn beacon_share_file(
     p: &std::path::Path,
@@ -334,6 +382,7 @@ fn beacon_share_file(
     Ok((i, s.as_slice().try_into().context("a 32-byte share")?))
 }
 
+// Info: (20261219 - Luphia)
 /// Writes a v3 keystore of `secret` (password from `--seal` or the terminal).
 fn write_keystore(
     out: &std::path::Path,
@@ -372,7 +421,7 @@ fn main() -> Result<()> {
     let seal = cli.seal.clone();
     let seal = seal.as_deref();
     if let Some(s) = seal {
-        // BLS keystores (upstream loader) open with the unsealed password too.
+        // Info: (20261219 - Luphia) BLS keystores (upstream loader) open with the unsealed password too.
         borgchain::keystore::set_password(
             borg_keystore::SealedPassword::open(s).map_err(anyhow::Error::msg)?.to_string(),
         );
@@ -390,7 +439,7 @@ fn main() -> Result<()> {
             borg_protocol::install();
             borg_node::index::set_datadir(args.datadir.clone());
             borg_node::explorer::install();
-            // Vinculum objects (C1.5): `borgchain_hostBlocks` / `borgchain_getBlocks` on this node.
+            // Info: (20261219 - Luphia) Vinculum objects (C1.5): `borgchain_hostBlocks` / `borgchain_getBlocks` on this node.
             let objects = borg_node::objects::ObjectStore::open(&args.datadir.join("objects"))?;
             args.host = Some(std::sync::Arc::new(objects));
             borgchain::raise_open_file_limit();

@@ -1,4 +1,4 @@
-//! `borg` 命令列的整合測試；同時確保 docs/spec/examples 的範例與實作一致。
+//! Info: (20261219 - Luphia) `borg` 命令列的整合測試；同時確保 docs/spec/examples 的範例與實作一致。
 
 use borg_events::{EventBody, EventLog};
 use borg_types::sha256;

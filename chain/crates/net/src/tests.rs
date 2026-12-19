@@ -68,7 +68,7 @@ async fn peers_on_other_rules_are_dropped() {
         let peers = a.peers().await;
         if peers.contains(&same.peer_id()) && !peers.contains(&other.peer_id()) {
             ok = true;
-            // stays disconnected
+            // Info: (20261219 - Luphia) stays disconnected
             tokio::time::sleep(Duration::from_millis(500)).await;
             if a.peers().await.contains(&other.peer_id()) {
                 ok = false;
@@ -99,7 +99,7 @@ async fn announce_fetch_and_forward() {
     let (b, mut b_rx, _b_mem) =
         node(Some(a_id), addrs(&a).await, identity::Keypair::generate_ed25519()).await;
 
-    // A holds two blocks, one of them larger than a gossip message.
+    // Info: (20261219 - Luphia) A holds two blocks, one of them larger than a gossip message.
     let small = b"small block".to_vec();
     let big = vec![7u8; 900 * 1024];
     let (c1, c2) = (
@@ -109,7 +109,7 @@ async fn announce_fetch_and_forward() {
     a_mem.0.write().insert(c1, small.clone());
     a_mem.0.write().insert(c2, big.clone());
 
-    // Wait until the gossipsub mesh has B subscribed, then announce.
+    // Info: (20261219 - Luphia) Wait until the gossipsub mesh has B subscribed, then announce.
     let ann = Announce {
         height: 1,
         root: c1,
@@ -136,7 +136,7 @@ async fn announce_fetch_and_forward() {
     assert!(got.1.at > 0, "the network stamps the publication time");
     assert_eq!(Announce { at: 0, ..got.1 }, ann);
 
-    // B fetches both blocks from A over bitswap.
+    // Info: (20261219 - Luphia) B fetches both blocks from A over bitswap.
     let t = std::time::Instant::now();
     let blocks = b.fetch(&[c1, c2], &[a_id]).await.unwrap();
     println!("fetched {} KiB in {:?}", (small.len() + big.len()) / 1024, t.elapsed());
@@ -157,11 +157,11 @@ async fn announce_fetch_and_forward() {
     assert_eq!(blocks[&c1], small);
     assert_eq!(blocks[&c2], big);
 
-    // Unknown blocks time out instead of hanging.
+    // Info: (20261219 - Luphia) Unknown blocks time out instead of hanging.
     let missing = borgchain_ipld::sha256_cid(borgchain_ipld::RAW, b"nobody has this");
     assert!(b.fetch(&[missing], &[a_id]).await.is_err());
 
-    // B forwards a transaction to A; A answers.
+    // Info: (20261219 - Luphia) B forwards a transaction to A; A answers.
     let fwd = tokio::spawn({
         let b = b.clone();
         async move { b.forward_tx(a_id, vec![0xde, 0xad]).await }
@@ -213,6 +213,7 @@ fn mainnet_bootnodes_are_dnsaddr() {
     assert_eq!(b[8].to_string(), "/dnsaddr/node009.cafeca.io");
 }
 
+/// Info: (20261219 - Luphia)
 /// A node with no listen address of its own (as if behind NAT) becomes reachable through a relay
 /// and serves blocks over the relayed connection.
 #[tokio::test(flavor = "multi_thread")]
@@ -253,7 +254,7 @@ async fn relayed_node_serves_blocks() {
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     };
-    // B listens nowhere except through the relay.
+    // Info: (20261219 - Luphia) B listens nowhere except through the relay.
     let (b, _b_rx, b_mem) = start_node(vec![], vec![relay_addr.clone()], false).await;
     tokio::time::sleep(Duration::from_millis(500)).await;
     b.listen(relay_addr.clone().with(Protocol::P2pCircuit)).await.unwrap();
@@ -261,7 +262,7 @@ async fn relayed_node_serves_blocks() {
     let cid = borgchain_ipld::sha256_cid(borgchain_ipld::RAW, &data);
     b_mem.0.write().insert(cid, data.clone());
     let circuit = relay_addr.clone().with(Protocol::P2pCircuit).with(Protocol::P2p(b.peer_id()));
-    // C dials B only through the relay, then fetches the block from it.
+    // Info: (20261219 - Luphia) C dials B only through the relay, then fetches the block from it.
     let (c, _c_rx, _) = start_node(tcp_local(), vec![], false).await;
     let mut got = None;
     for _ in 0..50 {
@@ -277,7 +278,7 @@ async fn relayed_node_serves_blocks() {
     assert_eq!(got, Some(data), "block fetched over the relayed connection");
 }
 
-/// TCP sockets of this process that are ESTABLISHED (from /proc/net/tcp*).
+/// Info: (20261219 - Luphia) TCP sockets of this process that are ESTABLISHED (from /proc/net/tcp*).
 fn established_tcp() -> usize {
     let mut inodes = std::collections::HashSet::new();
     for f in ["/proc/net/tcp", "/proc/net/tcp6"] {
@@ -330,9 +331,9 @@ async fn connections_do_not_accumulate() {
         }
         nodes.push(h);
     }
-    // AutoNAT probes every 60 s until each node knows it is reachable; every probe used to leave
-    // an extra connection open for good (8 more sockets a minute here, about 1,000 open files
-    // per testnet node after a week).
+    // Info: (20261219 - Luphia) AutoNAT probes every 60 s until each node knows it is reachable; every probe used to leave
+    // Info: (20261219 - Luphia) an extra connection open for good (8 more sockets a minute here, about 1,000 open files
+    // Info: (20261219 - Luphia) per testnet node after a week).
     let mut counts = Vec::new();
     for t in 0..10 {
         tokio::time::sleep(Duration::from_secs(30)).await;
@@ -340,12 +341,12 @@ async fn connections_do_not_accumulate() {
         eprintln!("t={}s established tcp sockets: {n}", (t + 1) * 30);
         counts.push(n);
     }
-    // 4 nodes, at most one connection per pair (2 sockets each in this process).
+    // Info: (20261219 - Luphia) 4 nodes, at most one connection per pair (2 sockets each in this process).
     let last = *counts.last().unwrap();
     assert!(last <= 12, "connections accumulate: {counts:?}");
 }
 
-/// The census: A–B–C in a line; A learns C (not connected) from C's heartbeat, with versions.
+/// Info: (20261219 - Luphia) The census: A–B–C in a line; A learns C (not connected) from C's heartbeat, with versions.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn nodes_learn_each_other_from_heartbeats() {
     let start_node = |boot: Vec<Multiaddr>, agent: &str| {

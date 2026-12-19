@@ -51,14 +51,14 @@ fn admission_rules() {
     let fee = 10 * u128::from(MIN_FEE);
     p.add(tx(&k, 0, 1, fee), &st).unwrap();
     assert_eq!(p.add(tx(&k, 0, 1, fee), &st), Err(AddError::AlreadyKnown));
-    // Replacement needs a 10% bump on both tip and fee cap.
+    // Info: (20261219 - Luphia) Replacement needs a 10% bump on both tip and fee cap.
     assert_eq!(p.add(tx(&k, 0, 1, fee + 1), &st), Err(AddError::Underpriced));
     p.add(tx(&k, 0, 2, fee * 2), &st).unwrap();
     assert_eq!(p.len(), 1);
     assert_eq!(p.add(tx(&k, 0, 1, u128::from(MIN_FEE) - 1), &st), Err(AddError::FeeTooLow));
     assert_eq!(p.add(tx(&k, 16, 1, fee), &st), Err(AddError::NonceTooHigh));
 
-    // Wrong chain id and unprotected legacy transactions.
+    // Info: (20261219 - Luphia) Wrong chain id and unprotected legacy transactions.
     let mut wrong =
         TxEip1559 { chain_id: 8017, gas_limit: 21_000, max_fee_per_gas: fee, ..Default::default() };
     let sig = k.sign_transaction_sync(&mut wrong).unwrap();
@@ -68,7 +68,7 @@ fn admission_rules() {
     let sig = k.sign_transaction_sync(&mut legacy).unwrap();
     assert_eq!(p.add(legacy.into_signed(sig).into(), &st), Err(AddError::Unprotected));
 
-    // Poor sender.
+    // Info: (20261219 - Luphia) Poor sender.
     let poor = PrivateKeySigner::random();
     assert_eq!(p.add(tx(&poor, 0, 1, fee), &st), Err(AddError::InsufficientFunds));
     assert_eq!(p.add_raw(&[0xde, 0xad], &st), Err(AddError::Decode));
@@ -82,14 +82,14 @@ fn best_orders_by_tip_and_respects_nonces() {
     let fee = 100 * u128::from(MIN_FEE);
     p.add(tx(&a, 0, 5, fee), &st).unwrap();
     p.add(tx(&a, 1, 50, fee), &st).unwrap();
-    p.add(tx(&a, 3, 99, fee), &st).unwrap(); // gap: not executable
+    p.add(tx(&a, 3, 99, fee), &st).unwrap(); // Info: (20261219 - Luphia) gap: not executable
     p.add(tx(&b, 0, 20, fee), &st).unwrap();
     let best = p.best(MIN_FEE, &st);
     let order: Vec<(Address, u64)> = best.iter().map(|(t, s)| (*s, t.nonce())).collect();
     assert_eq!(order, vec![(b.address(), 0), (a.address(), 0), (a.address(), 1)]);
     assert_eq!(p.pending_nonce(&a.address(), 0), 2);
 
-    // After a block includes a:0 and b:0, those drop out.
+    // Info: (20261219 - Luphia) After a block includes a:0 and b:0, those drop out.
     let mut st2 = rich(&[&a, &b]);
     st2.0.get_mut(&a.address()).unwrap().0 = 1;
     st2.0.get_mut(&b.address()).unwrap().0 = 1;
@@ -126,12 +126,12 @@ fn calldata_floor_and_intrinsic_gas_are_checked_at_admission() {
         TxEnvelope::from(t.into_signed(sig))
     };
     let call = TxKind::Call(Address::repeat_byte(1));
-    // 2,000 non-zero bytes: intrinsic 21,000 + 32,000 = 53,000, but the EIP-7623 floor is
-    // 21,000 + 10 * 8,000 = 101,000.
+    // Info: (20261219 - Luphia) 2,000 non-zero bytes: intrinsic 21,000 + 32,000 = 53,000, but the EIP-7623 floor is
+    // Info: (20261219 - Luphia) 21,000 + 10 * 8,000 = 101,000.
     let data = vec![0xab; 2000];
     assert_eq!(p.add(with(60_000, data.clone(), call), &st), Err(AddError::IntrinsicGas(101_000)));
     p.add(with(101_000, data, call), &st).unwrap();
-    // Contract creation: 53,000 plus calldata and initcode words.
+    // Info: (20261219 - Luphia) Contract creation: 53,000 plus calldata and initcode words.
     let code = vec![0u8; 64];
     assert!(matches!(
         p.add(with(53_000, code.clone(), TxKind::Create), &st),
@@ -145,19 +145,19 @@ fn stuck_transactions_are_evicted_so_the_sender_can_continue() {
     let p = pool();
     let mut st = rich(&[&k]);
     let fee = 2 * MIN_FEE as u128;
-    // 16 queued behind a head transaction that never executes: the next nonce is refused
+    // Info: (20261219 - Luphia) 16 queued behind a head transaction that never executes: the next nonce is refused
     for n in 0..16 {
         p.add(tx(&k, n, 1, fee), &st).unwrap();
     }
     assert_eq!(p.add(tx(&k, 16, 1, fee), &st), Err(AddError::NonceTooHigh));
     assert_eq!(p.pending_nonce(&k.address(), 0), 16);
 
-    // too old: everything goes, and the pending nonce is the account nonce again
+    // Info: (20261219 - Luphia) too old: everything goes, and the pending nonce is the account nonce again
     p.evict(&st, Instant::now() + p.cfg.max_age + Duration::from_secs(1));
     assert!(p.is_empty());
     assert_eq!(p.pending_nonce(&k.address(), 0), 0);
 
-    // the next transaction is no longer affordable: it goes, later ones wait behind the gap
+    // Info: (20261219 - Luphia) the next transaction is no longer affordable: it goes, later ones wait behind the gap
     for n in 0..3 {
         p.add(tx(&k, n, 1, fee), &st).unwrap();
     }

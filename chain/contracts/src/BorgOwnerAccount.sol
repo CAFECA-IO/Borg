@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.30;
 
-/// @title Borg owner account (reference): an owner whose address is a contract (ERC-1271).
-/// @notice Borg decision 2026-12-10: a drone's owner may be a contract on BorgChain. The drone
+/// @title Info: (20261219 - Luphia) Borg owner account (reference): an owner whose address is a contract (ERC-1271).
+/// @notice Info: (20261219 - Luphia) Borg decision 2026-12-10: a drone's owner may be a contract on BorgChain. The drone
 /// checks the owner's RPC signatures with `isValidSignature`, and the owner acts on chain (owner
 /// directive, limits, `fund`, `transferFrom` as controller) through `execute`, which anyone may
 /// relay since the signature authorises it.
@@ -26,7 +26,7 @@ contract BorgOwnerAccount {
     address internal constant P256VERIFY = address(0x100);
     uint8 internal constant KIND_WEBAUTHN = 1;
     uint8 internal constant KIND_SESSION = 2;
-    /// User present and user verified (WebAuthn authenticator data flags).
+    /// Info: (20261219 - Luphia) User present and user verified (WebAuthn authenticator data flags).
     bytes1 internal constant UP_UV = 0x05;
 
     struct Passkey {
@@ -36,7 +36,7 @@ contract BorgOwnerAccount {
 
     mapping(bytes32 => Passkey) public passkeys;
     uint256 public passkeyCount;
-    /// Session key → expiry (unix seconds); 0 = none.
+    /// Info: (20261219 - Luphia) Session key → expiry (unix seconds); 0 = none.
     mapping(address => uint64) public sessionKeys;
     uint256 public nonce;
 
@@ -62,7 +62,7 @@ contract BorgOwnerAccount {
         _;
     }
 
-    // ------------------------------------------------------------------ administration
+    // Info: (20261219 - Luphia) ------------------------------------------------------------------ administration
 
     function addPasskey(bytes32 id, uint256 x, uint256 y) external onlySelf {
         _addPasskey(id, x, y);
@@ -76,7 +76,7 @@ contract BorgOwnerAccount {
         emit PasskeyRemoved(id);
     }
 
-    /// Sets (or, with expiry 0, revokes) a session key.
+    /// Info: (20261219 - Luphia) Sets (or, with expiry 0, revokes) a session key.
     function setSessionKey(address key, uint64 expiry) external onlySelf {
         sessionKeys[key] = expiry;
         emit SessionKeySet(key, expiry);
@@ -88,15 +88,15 @@ contract BorgOwnerAccount {
         emit PasskeyAdded(id, x, y);
     }
 
-    // ------------------------------------------------------------------ ERC-1271
+    // Info: (20261219 - Luphia) ------------------------------------------------------------------ ERC-1271
 
     function isValidSignature(bytes32 hash, bytes calldata sig) external view returns (bytes4) {
         return _valid(hash, sig, true) ? MAGIC : bytes4(0xffffffff);
     }
 
-    // ------------------------------------------------------------------ execution
+    // Info: (20261219 - Luphia) ------------------------------------------------------------------ execution
 
-    /// The digest a passkey signs to authorise one call.
+    /// Info: (20261219 - Luphia) The digest a passkey signs to authorise one call.
     function executeDigest(address to, uint256 value, bytes calldata data, uint256 n, uint64 deadline)
         public
         view
@@ -107,7 +107,7 @@ contract BorgOwnerAccount {
         );
     }
 
-    /// Runs one call signed by a passkey; anyone may submit it (and pay the gas).
+    /// Info: (20261219 - Luphia) Runs one call signed by a passkey; anyone may submit it (and pay the gas).
     function execute(address to, uint256 value, bytes calldata data, uint64 deadline, bytes calldata sig)
         external
         returns (bytes memory)
@@ -122,7 +122,7 @@ contract BorgOwnerAccount {
         return out;
     }
 
-    // ------------------------------------------------------------------ verification
+    // Info: (20261219 - Luphia) ------------------------------------------------------------------ verification
 
     function _valid(bytes32 hash, bytes calldata sig, bool sessionOk) internal view returns (bool) {
         (uint8 kind, bytes memory data) = abi.decode(sig, (uint8, bytes));
@@ -146,7 +146,7 @@ contract BorgOwnerAccount {
             v := byte(0, mload(add(s65, 96)))
         }
         if (v < 27) v += 27;
-        // low-s only (EIP-2)
+        // Info: (20261219 - Luphia) low-s only (EIP-2)
         if (uint256(s) > 0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF5D576E7357A4501DDFE92F46681B20A0) return address(0);
         return ecrecover(hash, v, r, s);
     }
@@ -173,7 +173,7 @@ contract BorgOwnerAccount {
         return ok && out.length == 32 && uint256(bytes32(out)) == 1;
     }
 
-    /// Whether `needle` occurs in `hay` at `i`.
+    /// Info: (20261219 - Luphia) Whether `needle` occurs in `hay` at `i`.
     function _at(bytes memory hay, uint256 i, bytes memory needle) internal pure returns (bool) {
         if (i + needle.length > hay.length) return false;
         for (uint256 j = 0; j < needle.length; j++) {
@@ -182,7 +182,7 @@ contract BorgOwnerAccount {
         return true;
     }
 
-    /// base64url without padding.
+    /// Info: (20261219 - Luphia) base64url without padding.
     function _base64url(bytes memory b) internal pure returns (bytes memory out) {
         bytes memory t = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
         uint256 n = b.length;

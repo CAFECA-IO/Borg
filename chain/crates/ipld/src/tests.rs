@@ -35,7 +35,7 @@ fn header_cid_digest_is_block_hash() {
     let b = bundle(&h, &[], None, vec![]);
     assert_eq!(b.envelope.block_hash(), Some(h.hash_slow()));
     assert_eq!(b.envelope.header.codec(), ETH_BLOCK);
-    // CIDv1 base32 string starts with 'b'; eth-block + keccak-256 is the standard encoding.
+    // Info: (20261219 - Luphia) CIDv1 base32 string starts with 'b'; eth-block + keccak-256 is the standard encoding.
     assert!(b.envelope.header.to_string().starts_with("bagiacgza"), "{}", b.envelope.header);
 }
 
@@ -57,7 +57,7 @@ fn roundtrip_small_and_large_bodies() {
         let d = decode_block(env, |c| store.get(c).cloned()).unwrap();
         assert_eq!(d.header, h);
         assert_eq!(d.transactions, t);
-        // Deterministic: same input, same root.
+        // Info: (20261219 - Luphia) Deterministic: same input, same root.
         assert_eq!(bundle(&h, &t, parent, vec![1, 2, 3]).root, b.root);
     }
 }
@@ -78,7 +78,7 @@ fn tampering_is_detected() {
         decode_block(b.envelope.clone(), |c| store.get(c).cloned()),
         Err(IpldError::Missing(chunk))
     );
-    // Unsupported hash/codec combinations are rejected outright.
+    // Info: (20261219 - Luphia) Unsupported hash/codec combinations are rejected outright.
     let odd = Cid::new_v1(RAW, mh(KECCAK_256, &[0u8; 32]));
     assert_eq!(verify(&odd, b"x"), Err(IpldError::Unsupported(odd)));
 }
@@ -122,7 +122,7 @@ fn snapshot_chunks_are_deterministic_and_split_big_storage() {
         let mut blocks = Vec::new();
         for i in 0..50u8 {
             let slots: Vec<([u8; 32], [u8; 32])> = if i == 7 {
-                // an account with more storage than one chunk holds
+                // Info: (20261219 - Luphia) an account with more storage than one chunk holds
                 (0..20_000u32)
                     .map(|k| {
                         let mut s = [0u8; 32];

@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 按天雇用在 Kernel 的部分（PLAN §7.6「指定與雇用」；CHAIN.md §4.12；規則在 `borg_mind::hire`；M6 第 4 段）。
 //! droned 負責鏈、雇用通道與 RPC 的雇主角色（`borg-bin::hire`），兩邊以 `state/hire/` 的檔案交接。
 //!
@@ -42,7 +43,7 @@ impl Kernel {
         self.cfg.state_dir.join("hire").join(sub)
     }
 
-    /// 雇用中的邀約（`active.toml`）。
+    /// Info: (20261219 - Luphia) 雇用中的邀約（`active.toml`）。
     pub fn active_hire(&self) -> Option<Offer> {
         std::fs::read_to_string(self.hire_dir("active.toml"))
             .ok()
@@ -146,7 +147,7 @@ impl Kernel {
         if st == pm::Stance::Red {
             return Err(format!("雇主 {} 的互動姿態是紅", o.employer));
         }
-        // 機會成本：近 7 天承接委託實際收到的，每日平均
+        // Info: (20261219 - Luphia) 機會成本：近 7 天承接委託實際收到的，每日平均
         let since = now.saturating_sub(7 * 86_400);
         let earned: u64 = self
             .log
@@ -163,7 +164,7 @@ impl Kernel {
         hm::decide(o, earned / 7)
     }
 
-    /// 上一次報告之後，雇主交辦的任務的報告。
+    /// Info: (20261219 - Luphia) 上一次報告之後，雇主交辦的任務的報告。
     fn hire_report(&mut self, now: u64, id: u64, epoch: u64) -> Result<(), KernelError> {
         let employer = self
             .active_hire()

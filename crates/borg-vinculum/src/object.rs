@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Git objects and their two hash formats.
 //!
 //! Vinculum stores SHA-256 git objects (`CHAIN.md` §4.5); everyday repositories are SHA-1. An
@@ -9,7 +10,7 @@
 use sha1::Digest as _;
 use std::collections::HashMap;
 
-/// Object id formats.
+/// Info: (20261219 - Luphia) Object id formats.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Format {
     Sha1,
@@ -17,7 +18,7 @@ pub enum Format {
 }
 
 impl Format {
-    /// Raw id length.
+    /// Info: (20261219 - Luphia) Raw id length.
     pub fn id_len(self) -> usize {
         match self {
             Format::Sha1 => 20,
@@ -47,7 +48,7 @@ impl Format {
         }
     }
 
-    /// Id of a full object (`type len\0body`).
+    /// Info: (20261219 - Luphia) Id of a full object (`type len\0body`).
     pub fn id(self, full: &[u8]) -> Vec<u8> {
         match self {
             Format::Sha1 => sha1::Sha1::digest(full).to_vec(),
@@ -56,7 +57,7 @@ impl Format {
     }
 }
 
-/// Object kinds.
+/// Info: (20261219 - Luphia) Object kinds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Blob,
@@ -86,14 +87,14 @@ impl Kind {
     }
 }
 
-/// `type len\0body`.
+/// Info: (20261219 - Luphia) `type len\0body`.
 pub fn full(kind: Kind, body: &[u8]) -> Vec<u8> {
     let mut out = format!("{} {}\0", kind.name(), body.len()).into_bytes();
     out.extend_from_slice(body);
     out
 }
 
-/// Splits a full object.
+/// Info: (20261219 - Luphia) Splits a full object.
 pub fn split(full: &[u8]) -> Result<(Kind, &[u8]), String> {
     let nul = full
         .iter()
@@ -109,7 +110,7 @@ pub fn split(full: &[u8]) -> Result<(Kind, &[u8]), String> {
     Ok((kind, body))
 }
 
-/// The ids an object names directly (children first for translation).
+/// Info: (20261219 - Luphia) The ids an object names directly (children first for translation).
 pub fn children(kind: Kind, body: &[u8], f: Format) -> Result<Vec<Vec<u8>>, String> {
     let mut out = Vec::new();
     match kind {
@@ -158,10 +159,10 @@ fn header(body: &[u8]) -> impl Iterator<Item = &[u8]> {
     body[..end].split(|c| *c == b'\n').filter(|l| !l.is_empty())
 }
 
-/// Maps an object id to the other format.
+/// Info: (20261219 - Luphia) Maps an object id to the other format.
 pub type IdFn<'a> = dyn Fn(&[u8]) -> Result<Vec<u8>, String> + 'a;
 
-/// Rewrites the ids an object names from format `from` with `map`.
+/// Info: (20261219 - Luphia) Rewrites the ids an object names from format `from` with `map`.
 pub fn translate(kind: Kind, body: &[u8], from: Format, map: &IdFn<'_>) -> Result<Vec<u8>, String> {
     match kind {
         Kind::Blob => Ok(body.to_vec()),
@@ -221,7 +222,7 @@ pub fn translate(kind: Kind, body: &[u8], from: Format, map: &IdFn<'_>) -> Resul
     }
 }
 
-/// Pairs of ids, SHA-256 ↔ SHA-1.
+/// Info: (20261219 - Luphia) Pairs of ids, SHA-256 ↔ SHA-1.
 #[derive(Debug, Default, Clone)]
 pub struct IdMap {
     to1: HashMap<Vec<u8>, Vec<u8>>,
@@ -234,7 +235,7 @@ impl IdMap {
         self.to256.insert(s1, s256);
     }
 
-    /// The id of the same object in format `to`, given an id in the other format.
+    /// Info: (20261219 - Luphia) The id of the same object in format `to`, given an id in the other format.
     pub fn get(&self, id: &[u8], to: Format) -> Option<&Vec<u8>> {
         match to {
             Format::Sha1 => self.to1.get(id),
@@ -308,7 +309,7 @@ mod tests {
             Ok(map.get(id, Format::Sha256).unwrap().clone())
         })
         .unwrap();
-        // The message is not touched.
+        // Info: (20261219 - Luphia) The message is not touched.
         assert!(String::from_utf8(c256)
             .unwrap()
             .ends_with(&format!("msg with tree {} inside\n", hex::encode(&t1))));

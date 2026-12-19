@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Storage providers without stake (ADR 0012): free signed registration, rewards that build a
 //! bond, and a burned bond share plus deactivation on a failed audit.
 
@@ -18,7 +19,7 @@ fn evm() -> Evm {
     evm
 }
 
-/// Registers `who` through a relayer from its signature; returns the id.
+/// Info: (20261219 - Luphia) Registers `who` through a relayer from its signature; returns the id.
 fn register(evm: &mut Evm, who: &PrivateKeySigner, peer: &[u8]) -> u32 {
     let deadline = U256::from(evm.timestamp + 3600);
     let peer = Bytes::copy_from_slice(peer);
@@ -44,7 +45,7 @@ fn register(evm: &mut Evm, who: &PrivateKeySigner, peer: &[u8]) -> u32 {
     id
 }
 
-/// One audit task on `provider` in `epoch`, decided `ok`.
+/// Info: (20261219 - Luphia) One audit task on `provider` in `epoch`, decided `ok`.
 fn audit(evm: &mut Evm, epoch: u64, provider: u32, ok: bool) {
     evm.system(
         SWARM,
@@ -73,7 +74,7 @@ fn a_provider_without_nanite_registers_earns_and_builds_a_bond() {
         vec![id]
     );
 
-    // A passed audit earns the epoch's storage reward (here 14,400 nanite for the only pass).
+    // Info: (20261219 - Luphia) A passed audit earns the epoch's storage reward (here 14,400 nanite for the only pass).
     audit(&mut evm, 5, id, true);
     let emission = nanite(14_400);
     let paid = evm.view(REWARDS, IRewardDistributor::previewStorageCall { epoch: 5, emission });
@@ -83,7 +84,7 @@ fn a_provider_without_nanite_registers_earns_and_builds_a_bond() {
     evm.system(REWARDS, IRewardDistributor::settleStorageCall { epoch: 5, emission });
     assert_eq!(evm.view(REWARDS, IRewardDistributor::supplyCall {}), supply + emission);
 
-    // Anyone claims for it: 20% goes to the bond, capped at 64 nanite; the rest to the account.
+    // Info: (20261219 - Luphia) Anyone claims for it: 20% goes to the bond, capped at 64 nanite; the rest to the account.
     evm.call(Address::repeat_byte(0xa1), REWARDS, U256::ZERO, IRewardDistributor::claimCall { id });
     let p = evm.view(SWARM, ISwarmStorage::storageProviderCall { id });
     assert_eq!(p.bond, nanite(64));
@@ -110,7 +111,7 @@ fn a_failed_audit_burns_part_of_the_bond_and_deactivates() {
     assert!(evm.view(SWARM, ISwarmStorage::activeStorageProvidersCall {}).is_empty());
     assert_eq!(evm.view(REWARDS, IRewardDistributor::supplyCall {}), supply - nanite(2));
 
-    // The rest of the bond comes back after the exit delay.
+    // Info: (20261219 - Luphia) The rest of the bond comes back after the exit delay.
     let before = evm.balance(who.address());
     assert!(!evm.try_call(
         who.address(),
@@ -137,6 +138,6 @@ fn only_the_account_moves_or_exits_its_provider() {
     assert!(!evm.try_call(other, SWARM, U256::ZERO, ISwarmStorage::exitStorageCall { id }));
     evm.call(who.address(), SWARM, U256::ZERO, ISwarmStorage::exitStorageCall { id });
     assert!(!evm.view(SWARM, ISwarmStorage::storageProviderCall { id }).active);
-    // Earnings enter only through RewardDistributor (which keeps the bond accounting honest).
+    // Info: (20261219 - Luphia) Earnings enter only through RewardDistributor (which keeps the bond accounting honest).
     assert!(!evm.try_call(other, SWARM, nanite(1), ISwarmStorage::depositEarningsCall { id }));
 }

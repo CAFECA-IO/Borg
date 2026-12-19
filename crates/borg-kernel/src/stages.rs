@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! 認知循環的 8 個階段在 Kernel 的部分（PLAN §6；規則在 `borg_mind::stages`）。
 //!
 //! - **行動前**（第一個行動之前一次）：理解目的 → 思考策略 → 判斷可行性（模型列出能力、資源與風險，
@@ -22,7 +23,7 @@ use borg_mind::stages::{self as sg, Go};
 use borg_types::NANITE;
 
 impl Kernel {
-    /// 這個任務走不走認知循環的前後階段。
+    /// Info: (20261219 - Luphia) 這個任務走不走認知循環的前後階段。
     pub(crate) fn stages_apply(&self, state: &TaskState) -> bool {
         self.cfg.stages && !state.from.starts_with(DELEGATE_FROM) && !state.from.starts_with("jury")
     }
@@ -46,7 +47,7 @@ impl Kernel {
         Ok(())
     }
 
-    /// 問一次模型（不算步驟，照常記錄與計費）。拿不到回覆時 None。
+    /// Info: (20261219 - Luphia) 問一次模型（不算步驟，照常記錄與計費）。拿不到回覆時 None。
     fn stage_call(
         &mut self,
         now: u64,
@@ -118,6 +119,7 @@ impl Kernel {
         Ok(Some(c.text))
     }
 
+    /// Info: (20261219 - Luphia)
     /// 這個決定有沒有長期後果（PLAN §6.6）：主人交辦的不算；別人交辦的（雇主、其他 Borg）、學習的練習、
     /// 價值 ≥ 1 × `regen.fee` 的才算。
     pub(crate) fn foresight_applies(&self, state: &TaskState) -> bool {
@@ -130,7 +132,7 @@ impl Kernel {
             || self.task_value_nanite(state) >= self.cfg.foresight.regen_fee
     }
 
-    /// 計算長期項需要的事實：餘額、交辦者過去實際的花費、學習議程的通過率。
+    /// Info: (20261219 - Luphia) 計算長期項需要的事實：餘額、交辦者過去實際的花費、學習議程的通過率。
     pub(crate) fn foresight_facts(&self, state: &TaskState) -> fs::Facts {
         let balance = self
             .chain
@@ -153,7 +155,7 @@ impl Kernel {
         }
     }
 
-    /// 給模型的後果表說明與事實。
+    /// Info: (20261219 - Luphia) 給模型的後果表說明與事實。
     fn foresight_context(&self, state: &TaskState) -> String {
         let f = self.foresight_facts(state);
         let rates = f
@@ -175,7 +177,7 @@ impl Kernel {
         )
     }
 
-    /// 任務的價值（nanite）：主人交辦的依優先級，其他依預算。
+    /// Info: (20261219 - Luphia) 任務的價值（nanite）：主人交辦的依優先級，其他依預算。
     fn task_value_nanite(&self, state: &TaskState) -> f64 {
         let v = if state.from != "owner" && state.budget > 0 {
             state.budget
@@ -189,6 +191,7 @@ impl Kernel {
         v as f64 / NANITE as f64
     }
 
+    /// Info: (20261219 - Luphia)
     /// 驗收檢查（PLAN §6.1）：檢查驗證方法的規則，不合時請模型重寫一次，仍不合的項目改由獨立審查；
     /// 有可執行的檢查時把清單交給 Kernel 保管（`Stage` 事件 `acceptance`），「目標與計畫」就不再重複列出
     /// （清單另外放在上下文，附驗證方法與最近的結果）。
@@ -225,7 +228,7 @@ impl Kernel {
             items = ac::salvage(items);
         }
         if !ac::gated(&items) {
-            // 沒有可執行的檢查：照原本的流程（驗收清單放在目標與計畫裡，完成前逐項核對）
+            // Info: (20261219 - Luphia) 沒有可執行的檢查：照原本的流程（驗收清單放在目標與計畫裡，完成前逐項核對）
             return Ok(sg::Understanding {
                 acceptance: items.iter().map(|i| i.item.clone()).collect(),
                 items,
@@ -245,7 +248,7 @@ impl Kernel {
         })
     }
 
-    /// 行動前的階段。任務因此結束時回傳結果。
+    /// Info: (20261219 - Luphia) 行動前的階段。任務因此結束時回傳結果。
     pub(crate) fn pre_stages(
         &mut self,
         now: u64,
@@ -253,17 +256,17 @@ impl Kernel {
         state: &TaskState,
     ) -> Result<Option<StepResult>, KernelError> {
         let request = format!("交辦者：{}\n\n{}", state.from, state.request);
-        // 1. 理解目的
+        // Info: (20261219 - Luphia) 1. 理解目的
         let u = self
             .stage_call(now, id, sg::UNDERSTAND, vec![("task", request.clone())])?
             .and_then(|t| sg::parse_understanding(&t));
         let Some(u) = u else {
-            // 拿不到可用的結果：不擋任務，照一般流程
+            // Info: (20261219 - Luphia) 拿不到可用的結果：不擋任務，照一般流程
             self.record_stage(now, id, sg::PLAN, "")?;
             return Ok(None);
         };
         let variant = self.cfg.stage_variant.as_str();
-        // 有長期後果的決定（遠期想像）一律走完整的階段
+        // Info: (20261219 - Luphia) 有長期後果的決定（遠期想像）一律走完整的階段
         let foresight = self.foresight_applies(state);
         let only_goal = !foresight
             && (variant == "goal"
@@ -294,7 +297,7 @@ impl Kernel {
                 .collect::<Vec<_>>()
                 .join("\n")
         );
-        // 2. 思考策略
+        // Info: (20261219 - Luphia) 2. 思考策略
         let strategies = self
             .stage_call(
                 now,
@@ -304,7 +307,7 @@ impl Kernel {
             )?
             .map(|t| sg::parse_strategies(&t))
             .unwrap_or_default();
-        // 3. 判斷可行性：模型列出能力、資源、風險；Kernel 以 EV 決定
+        // Info: (20261219 - Luphia) 3. 判斷可行性：模型列出能力、資源、風險；Kernel 以 EV 決定
         let listed = strategies
             .iter()
             .enumerate()
@@ -348,7 +351,7 @@ impl Kernel {
                 .map(|t| sg::parse_feasibility(&t, strategies.len()))
                 .unwrap_or_else(|| sg::parse_feasibility("", strategies.len()))
         };
-        // 遠期想像：模型填的表由 Kernel 計算長期項（主人交辦的任務不參與）
+        // Info: (20261219 - Luphia) 遠期想像：模型填的表由 Kernel 計算長期項（主人交辦的任務不參與）
         let mut long = 0.0;
         if let Some(t) = &table {
             let prices = fs::Prices {
@@ -357,12 +360,12 @@ impl Kernel {
             };
             let v = fs::evaluate(t, &prices, &self.foresight_facts(state));
             long = v.long;
-            // 後果表放進上下文標頭（PLAN §6.1），不放在目標與計畫
+            // Info: (20261219 - Luphia) 後果表放進上下文標頭（PLAN §6.1），不放在目標與計畫
             self.record_stage(now, id, sg::FORESIGHT, &fs::summary(t, &v))?;
         }
-        // 4. 指令檢驗：選定做法中寫出的指令，違反指令的做法換掉
+        // Info: (20261219 - Luphia) 4. 指令檢驗：選定做法中寫出的指令，違反指令的做法換掉
         let value = self.task_value_nanite(state);
-        // 主人、雇主交辦與陪審值勤：有義務做完，EV 不是正的也做
+        // Info: (20261219 - Luphia) 主人、雇主交辦與陪審值勤：有義務做完，EV 不是正的也做
         let owner_task = sg::obligated(&state.from);
         let workdir = self.workdir(id);
         std::fs::create_dir_all(&workdir)?;
@@ -391,7 +394,7 @@ impl Kernel {
                         .ok_or_else(|| KernelError::Standstill("no engine".into()))?;
                     let forbidden: Vec<String> = sg::commands(s)
                         .into_iter()
-                        // 只看條文明確禁止的；寫在步驟裡、無法解析的片段（檔名、說明）不算
+                        // Info: (20261219 - Luphia) 只看條文明確禁止的；寫在步驟裡、無法解析的片段（檔名、說明）不算
                         .filter(|c| match plan_run(&[], Some(c), &workdir) {
                             RunPlan::Refused(_) => false,
                             RunPlan::Check { checks, .. } => checks.iter().any(|a| {
@@ -430,7 +433,7 @@ impl Kernel {
         Ok(None)
     }
 
-    /// 結束時的階段：反思與尋找創新（簡單任務、沒有計畫的任務不做）。
+    /// Info: (20261219 - Luphia) 結束時的階段：反思與尋找創新（簡單任務、沒有計畫的任務不做）。
     pub(crate) fn post_stages(
         &mut self,
         now: u64,
@@ -445,7 +448,7 @@ impl Kernel {
         {
             return Ok(());
         }
-        // 5. 反思：Kernel 先對帳
+        // Info: (20261219 - Luphia) 5. 反思：Kernel 先對帳
         let chosen = state
             .stages
             .get(sg::DECISION)
@@ -503,7 +506,7 @@ impl Kernel {
             self.log
                 .append(now, Some(id), EventBody::ExperienceDraft { id: eid })?;
         }
-        // 6. 尋找創新
+        // Info: (20261219 - Luphia) 6. 尋找創新
         let reply = self.stage_call(
             now,
             id,
@@ -529,5 +532,5 @@ impl Kernel {
     }
 }
 
-/// 驗收清單的 `Stage` 事件名稱（PLAN §6.1「驗收檢查」）。
+/// Info: (20261219 - Luphia) 驗收清單的 `Stage` 事件名稱（PLAN §6.1「驗收檢查」）。
 pub(crate) const ACCEPTANCE: &str = "acceptance";

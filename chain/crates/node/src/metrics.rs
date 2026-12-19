@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Operations: a Prometheus endpoint (`--metrics <addr>`: `/metrics`, `/health`) and a status
 //! line in the log every minute, so testnet operators see what their node is doing.
 
@@ -8,32 +9,32 @@ use borgchain_primitives::metrics;
 use borgchain_txpool::TxPool;
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
-/// Node state sampled for gauges.
+/// Info: (20261219 - Luphia) Node state sampled for gauges.
 #[derive(Debug, Clone, Default, serde::Serialize)]
 pub struct Status {
-    /// Head block.
+    /// Info: (20261219 - Luphia) Head block.
     pub head: u64,
-    /// Seconds since the head's timestamp.
+    /// Info: (20261219 - Luphia) Seconds since the head's timestamp.
     pub head_age_secs: u64,
-    /// Latest block final by stake (0 before phase B).
+    /// Info: (20261219 - Luphia) Latest block final by stake (0 before phase B).
     pub finalized: u64,
-    /// "mining", "checkpoints" or "pos" (for the next block).
+    /// Info: (20261219 - Luphia) "mining", "checkpoints" or "pos" (for the next block).
     pub phase: &'static str,
-    /// Difficulty of the head (0 under PoS).
+    /// Info: (20261219 - Luphia) Difficulty of the head (0 under PoS).
     pub difficulty: f64,
-    /// Connected peers.
+    /// Info: (20261219 - Luphia) Connected peers.
     pub peers: u64,
-    /// Pooled transactions.
+    /// Info: (20261219 - Luphia) Pooled transactions.
     pub pool: usize,
-    /// First block with local state history and body (0 unless started from a snapshot).
+    /// Info: (20261219 - Luphia) First block with local state history and body (0 unless started from a snapshot).
     pub base: u64,
-    /// Latest local snapshot.
+    /// Info: (20261219 - Luphia) Latest local snapshot.
     pub snapshot: u64,
-    /// Chain id.
+    /// Info: (20261219 - Luphia) Chain id.
     pub chain_id: u64,
 }
 
-/// Samples the node's state.
+/// Info: (20261219 - Luphia) Samples the node's state.
 pub fn status(chain: &Chain, pool: Option<&TxPool>) -> Status {
     let mut s = Status {
         chain_id: chain.config().chain_id,
@@ -61,7 +62,7 @@ pub fn status(chain: &Chain, pool: Option<&TxPool>) -> Status {
     s
 }
 
-/// Serves `/metrics` (Prometheus text) and `/health` (JSON) on `addr`.
+/// Info: (20261219 - Luphia) Serves `/metrics` (Prometheus text) and `/health` (JSON) on `addr`.
 pub async fn start(
     addr: SocketAddr,
     chain: Arc<Chain>,
@@ -102,6 +103,7 @@ pub async fn start(
     Ok(bound)
 }
 
+/// Info: (20261219 - Luphia)
 /// Keeps the peer gauge current and logs a status line every minute (with the miner's
 /// hashrate when mining).
 pub fn spawn_status(chain: Arc<Chain>, net: NetHandle, pool: Option<Arc<TxPool>>) {

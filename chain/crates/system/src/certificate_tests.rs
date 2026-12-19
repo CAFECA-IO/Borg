@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Evidence certificates (ADR 0016): the Merkle root of the files, codes, the storage deal the fee
 //! pays for, and what cannot be done twice.
 
@@ -47,7 +48,7 @@ fn setup(providers: u8) -> (Evm, Address) {
     (evm, user)
 }
 
-/// The same tree in Rust: prefixed leaves, prefixed nodes, lone node carried up.
+/// Info: (20261219 - Luphia) The same tree in Rust: prefixed leaves, prefixed nodes, lone node carried up.
 fn root_of(files: &[(B256, B256, u64)]) -> B256 {
     let mut layer: Vec<B256> = files
         .iter()
@@ -90,7 +91,7 @@ fn issue_call(files: &[(B256, B256, u64)], salt: u8, deal_root: &[u8]) -> ICerti
     }
 }
 
-/// 1 MiB at 1 nanite per GiB for 3 copies and 100 epochs.
+/// Info: (20261219 - Luphia) 1 MiB at 1 nanite per GiB for 3 copies and 100 epochs.
 fn cost() -> U256 {
     (U256::from(GIB_PRICE) + U256::from(1023)) / U256::from(1024) * U256::from(300)
 }
@@ -110,7 +111,7 @@ fn the_root_matches_and_a_certificate_pays_its_deal() {
 
     let f = files(3);
     let root = root_of(&f);
-    // The same values are checked in the explorer's verify.js tests.
+    // Info: (20261219 - Luphia) The same values are checked in the explorer's verify.js tests.
     assert_eq!(
         root,
         alloy_primitives::b256!("375eda9e3fe392f99312159cfa518829c276e41b43cad1f60542ee22d31b3e72")
@@ -136,7 +137,7 @@ fn the_root_matches_and_a_certificate_pays_its_deal() {
         "the issuer is not the deal owner"
     );
 
-    // Anyone can extend the deal.
+    // Info: (20261219 - Luphia) Anyone can extend the deal.
     let other = Address::repeat_byte(0xd1);
     evm.fund(other, nanite(10));
     let per_epoch = cost() / U256::from(300) * U256::from(3);
@@ -155,16 +156,16 @@ fn what_cannot_be_issued() {
     let (mut evm, user) = setup(4);
     let f = files(2);
     assert!(evm.try_call(user, CERTS, cost(), issue_call(&f, 1, b"root-a")));
-    // Same files, issuer and salt: same code.
+    // Info: (20261219 - Luphia) Same files, issuer and salt: same code.
     assert!(!evm.try_call(user, CERTS, cost(), issue_call(&f, 1, b"root-b")), "code taken");
-    // A deal index can back only one certificate.
+    // Info: (20261219 - Luphia) A deal index can back only one certificate.
     assert!(!evm.try_call(user, CERTS, cost(), issue_call(&f, 2, b"root-a")), "deal root reused");
-    // Too little for the deal.
+    // Info: (20261219 - Luphia) Too little for the deal.
     assert!(
         !evm.try_call(user, CERTS, cost() - U256::from(1), issue_call(&f, 3, b"root-c")),
         "underpaid"
     );
-    // No files, too many files, mismatched arrays.
+    // Info: (20261219 - Luphia) No files, too many files, mismatched arrays.
     assert!(!evm.try_call(user, CERTS, cost(), issue_call(&[], 4, b"root-d")));
     assert!(!evm.try_call(
         user,
@@ -175,10 +176,10 @@ fn what_cannot_be_issued() {
     let mut bad = issue_call(&f, 5, b"root-f");
     bad.sizes.pop();
     assert!(!evm.try_call(user, CERTS, cost(), bad));
-    // Not enough storage providers for 3 copies.
+    // Info: (20261219 - Luphia) Not enough storage providers for 3 copies.
     let (mut evm2, user2) = setup(2);
     assert!(!evm2.try_call(user2, CERTS, cost(), issue_call(&f, 1, b"root-a")), "no providers");
-    // Unknown code cannot be extended.
+    // Info: (20261219 - Luphia) Unknown code cannot be extended.
     assert!(!evm.try_call(
         user,
         CERTS,

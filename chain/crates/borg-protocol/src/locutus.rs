@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Locutus staking, `InferChannel` and fraud slashing (CHAIN.md §4.11; C2 part ③).
 //!
 //! - **Stake**: a public Locutus serves paid channels with at least `locutus.stake` staked (or
@@ -38,6 +39,7 @@ fn of_key(payer: Address, op: Address) -> U256 {
     slot("ch.of", &[payer.as_slice(), op.as_slice()])
 }
 
+/// Info: (20261219 - Luphia)
 /// The hire channel of `payer` to `op` (v0.45): funded from a hire's inference budget, beside the
 /// drone's own channel to the same Locutus; refunds go to the employer.
 pub(crate) fn hire_key(payer: Address, op: Address) -> U256 {
@@ -48,7 +50,7 @@ fn key_of(payer: Address, op: Address, refund_to: Address) -> U256 {
     if refund_to.is_zero() { of_key(payer, op) } else { hire_key(payer, op) }
 }
 
-/// Voucher digest the payer signs: the channel's cumulative total.
+/// Info: (20261219 - Luphia) Voucher digest the payer signs: the channel's cumulative total.
 pub fn voucher_digest(chain_id: u64, channel: u64, cumulative: U256) -> B256 {
     let mut b = b"BORG-VOUCHER\0".to_vec();
     b.extend_from_slice(&chain_id.to_be_bytes());
@@ -57,7 +59,7 @@ pub fn voucher_digest(chain_id: u64, channel: u64, cumulative: U256) -> B256 {
     keccak256(b)
 }
 
-/// Digest of a voucher that also states the cumulative Collective-model part (`redeemSplit`).
+/// Info: (20261219 - Luphia) Digest of a voucher that also states the cumulative Collective-model part (`redeemSplit`).
 pub fn split_voucher_digest(
     chain_id: u64,
     channel: u64,
@@ -72,7 +74,7 @@ pub fn split_voucher_digest(
     keccak256(b)
 }
 
-/// Signs a split voucher (off chain; tests and clients).
+/// Info: (20261219 - Luphia) Signs a split voucher (off chain; tests and clients).
 pub fn sign_split_voucher(
     key: &[u8; 32],
     chain_id: u64,
@@ -83,7 +85,7 @@ pub fn sign_split_voucher(
     crate::sign_digest(key, split_voucher_digest(chain_id, channel, cumulative, collective))
 }
 
-/// Signs a voucher (off chain; tests and clients).
+/// Info: (20261219 - Luphia) Signs a voucher (off chain; tests and clients).
 pub fn sign_voucher(
     key: &[u8; 32],
     chain_id: u64,
@@ -97,7 +99,7 @@ fn registered(st: &mut Store<'_>, op: Address) -> Result<bool, String> {
     Ok(st.get_u64(slot("loc.index", &[op.as_slice()]))? != 0)
 }
 
-/// A public, not delisted Locutus that may serve paid channels now.
+/// Info: (20261219 - Luphia) A public, not delisted Locutus that may serve paid channels now.
 pub(crate) fn serves(st: &mut Store<'_>, op: Address) -> Result<bool, String> {
     if !registered(st, op)?
         || !st.get(slot("loc.private", &[op.as_slice()]))?.is_zero()
@@ -113,7 +115,7 @@ pub(crate) fn serves(st: &mut Store<'_>, op: Address) -> Result<bool, String> {
         || st.get(lk(op, "stake"))? >= param(st, "locutus.stake")?)
 }
 
-/// Staked public Locutus other than `accused` (fraud jurors).
+/// Info: (20261219 - Luphia) Staked public Locutus other than `accused` (fraud jurors).
 pub(crate) fn auditors(st: &mut Store<'_>, accused: Address) -> Result<Vec<Address>, String> {
     let n = st.get_u64(slot("loc.len", &[]))?;
     let mut out = Vec::new();
@@ -130,7 +132,7 @@ pub(crate) fn auditors(st: &mut Store<'_>, accused: Address) -> Result<Vec<Addre
     Ok(out)
 }
 
-/// A closed fraud case: slash on a mismatch.
+/// Info: (20261219 - Luphia) A closed fraud case: slash on a mismatch.
 pub(crate) fn fraud_result(
     st: &mut Store<'_>,
     reporter: Address,
@@ -164,7 +166,7 @@ fn close_channel(st: &mut Store<'_>, id: u64) -> Result<(), String> {
     let redeemed = st.get(ck(id, "redeemed"))?;
     let credit = st.get(ck(id, "credit"))?;
     let rest = locked - redeemed;
-    // Credit is spent first; what is left of it is burnt and becomes available again.
+    // Info: (20261219 - Luphia) Credit is spent first; what is left of it is burnt and becomes available again.
     let credit_unused = credit.saturating_sub(redeemed).min(rest);
     if !credit_unused.is_zero() {
         crate::burn_from_protocol(st, credit_unused)?;
@@ -175,7 +177,7 @@ fn close_channel(st: &mut Store<'_>, id: u64) -> Result<(), String> {
     }
     let refund = rest - credit_unused;
     if st.acct_u64(payer, Field::Status)? == STATUS_DEAD as u64 {
-        crate::burn_from_protocol(st, refund)?; // a dead payer's vouchers are void
+        crate::burn_from_protocol(st, refund)?; // Info: (20261219 - Luphia) a dead payer's vouchers are void
     } else {
         let to = st.get_addr(ck(id, "refundTo"))?;
         let to = if to.is_zero() { payer } else { to };
@@ -188,7 +190,7 @@ fn close_channel(st: &mut Store<'_>, id: u64) -> Result<(), String> {
     Ok(())
 }
 
-/// Opens a channel funded from `amount` already moved into the protocol (and `credit` minted).
+/// Info: (20261219 - Luphia) Opens a channel funded from `amount` already moved into the protocol (and `credit` minted).
 pub(crate) fn open_channel(
     st: &mut Store<'_>,
     payer: Address,
@@ -220,6 +222,7 @@ pub(crate) fn open_channel(
     Ok(id)
 }
 
+/// Info: (20261219 - Luphia)
 /// Adds `amount` (already in custody, from a hire budget) to the open hire channel `id` whose
 /// refunds go to `employer`.
 pub(crate) fn top_up_hire(
@@ -235,7 +238,7 @@ pub(crate) fn top_up_hire(
     st.set(ck(id, "locked"), l + amount)
 }
 
-/// Moves `amount` of `a`'s nanite into custody (not a transfer: no floor, but no debt).
+/// Info: (20261219 - Luphia) Moves `amount` of `a`'s nanite into custody (not a transfer: no floor, but no debt).
 pub(crate) fn lock(st: &mut Store<'_>, a: Address, amount: U256) -> Result<(), String> {
     if !st.acct(a, Field::Debt)?.is_zero() {
         return Err("account is in debt".into());
@@ -243,6 +246,7 @@ pub(crate) fn lock(st: &mut Store<'_>, a: Address, amount: U256) -> Result<(), S
     st.state().transfer(a, Some(PROTOCOL), amount).map_err(|e| format!("insufficient balance: {e}"))
 }
 
+/// Info: (20261219 - Luphia)
 /// Redeems a voucher. `collective` is the cumulative part paid for the Collective model: of what
 /// is new since the last redemption, `collective.fee_bp` goes to the training fund (CHAIN.md §4.2).
 #[allow(clippy::too_many_arguments)]
@@ -287,8 +291,8 @@ fn redeem(
     let boot = st.get_u64(lk(me, "bootstrap"))? != 0
         && st.get(lk(me, "stake"))? < param(st, "locutus.stake")?;
     if boot {
-        // A bootstrap Locutus earns at most `bootstrap.locutus_share` a day; the rest of the
-        // voucher stays redeemable on later days.
+        // Info: (20261219 - Luphia) A bootstrap Locutus earns at most `bootstrap.locutus_share` a day; the rest of the
+        // Info: (20261219 - Luphia) voucher stays redeemable on later days.
         let k = slot("loc.bootEarned", &[me.as_slice(), &e.to_be_bytes()]);
         let earned = st.get(k)?;
         let cap = param(st, "bootstrap.locutus_share")?;
@@ -298,13 +302,13 @@ fn redeem(
         amount = amount.min(cap - earned);
         st.set(k, earned + amount)?;
     }
-    // Service volume per epoch, for the bootstrap exit
+    // Info: (20261219 - Luphia) Service volume per epoch, for the bootstrap exit
     let sk = slot(if boot { "loc.servedBoot" } else { "loc.servedPublic" }, &[&e.to_be_bytes()]);
     let served = st.get(sk)?;
     st.set(sk, served + amount)?;
     st.set(ck(id, "redeemed"), redeemed + amount)?;
     st.set_u64(ck(id, "lastEpoch"), e + 1)?;
-    // The Collective-model part not yet taxed, within what this redemption pays
+    // Info: (20261219 - Luphia) The Collective-model part not yet taxed, within what this redemption pays
     let ck_done = ck(id, "collective");
     let done = st.get(ck_done)?;
     let new_coll = collective.saturating_sub(done).min(amount);
@@ -489,6 +493,7 @@ pub fn write(
     }))
 }
 
+/// Info: (20261219 - Luphia)
 /// Default parameters (CHAIN.md §5.3).
 /// Epoch end: once public Locutus have redeemed at least half of the network's inference volume
 /// for `bootstrap.locutus_exit_days` epochs in a row, the bootstrap Locutus retire (CHAIN.md §4.6):
@@ -509,12 +514,12 @@ pub(crate) fn settle(st: &mut Store<'_>, ended: u64) -> Result<(), String> {
 pub(crate) fn default_param(name: &str) -> Option<U256> {
     Some(match name {
         "locutus.unbond" => U256::from(14),
-        // 24 hours of 6-second slots
+        // Info: (20261219 - Luphia) 24 hours of 6-second slots
         "channel.close_delay" => U256::from(14_400),
-        // likelihood audit (LOCUTUS §6): share of output tokens outside the top 5, in basis points,
-        // above which a reply mismatches; jurors read it
+        // Info: (20261219 - Luphia) likelihood audit (LOCUTUS §6): share of output tokens outside the top 5, in basis points,
+        // Info: (20261219 - Luphia) above which a reply mismatches; jurors read it
         "locutus.fraud_ratio" => U256::from(500),
-        // active audit: requests per public Locutus per epoch
+        // Info: (20261219 - Luphia) active audit: requests per public Locutus per epoch
         "locutus.audit" => U256::from(20),
         _ => return None,
     })

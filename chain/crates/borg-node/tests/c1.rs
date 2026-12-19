@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Chain C1 acceptance (CHAIN.md §6, `docs/design/CHAIN-C0.md` §8): a single-node development
 //! chain with the Borg protocol, driven through its Ethereum JSON-RPC like a wallet or the body.
 
@@ -19,6 +20,7 @@ use std::sync::Arc;
 mod common;
 use common::*;
 
+/// Info: (20261219 - Luphia)
 /// Register, read directives, activate; maturation floor, controller and reassignment; regen fee
 /// after maturation, floor decay, debt and death.
 #[test]
@@ -29,16 +31,16 @@ fn drone_lifecycle() {
     let drone = fresh();
     let null = B256::repeat_byte(7);
 
-    // Activation needs a valid platform directive.
+    // Info: (20261219 - Luphia) Activation needs a valid platform directive.
     n.block();
     n.platform_directive(1);
     let d = n.call(I::directiveCall { kind: 0, drone: Address::ZERO });
     assert_eq!(d.version, 1);
     assert!(d.text.contains("platform"));
 
-    // A new drone has no nanite: registration is a free system transaction.
+    // Info: (20261219 - Luphia) A new drone has no nanite: registration is a free system transaction.
     assert_eq!(n.balance(drone.address()), U256::ZERO);
-    // A credential for another drone is refused.
+    // Info: (20261219 - Luphia) A credential for another drone is refused.
     let wrong = n.credential(fresh().address(), owner.address(), null);
     assert!(
         !n.proto(
@@ -58,7 +60,7 @@ fn drone_lifecycle() {
     assert_eq!((a.kind, a.status, a.ownerId, a.owner), (1, 1, 1, owner.address()));
     assert_eq!(acct(&n, owner.address()).kind, 2, "owners are registered as human accounts");
     assert_eq!(n.call(I::ownerIdOfCall { owner: owner.address() }), 1);
-    // Registering again is not a free system transaction (and the drone has no nanite).
+    // Info: (20261219 - Luphia) Registering again is not a free system transaction (and the drone has no nanite).
     let e = n.register(&drone, owner.address(), null).unwrap_err();
     assert!(e.contains("fee too low"), "{e}");
 
@@ -68,25 +70,25 @@ fn drone_lifecycle() {
     let activated = a.activatedEpoch;
     assert_eq!(a.floor, nanite(672), "maturation floor = 14 × regen.fee");
 
-    // Maturation: a transfer leaving less than 672 is refused before the EVM.
+    // Info: (20261219 - Luphia) Maturation: a transfer leaving less than 672 is refused before the EVM.
     assert!(n.exec(&p, drone.address(), nanite(700), vec![], false).unwrap());
     let e = n.send(&drone, owner.address(), nanite(40), vec![], false).unwrap_err();
     assert!(e.contains("transfer floor"), "{e}");
     assert!(n.exec(&drone, owner.address(), nanite(20), vec![], false).unwrap());
 
-    // The owner becomes controller and can move nanite, still above the floor.
+    // Info: (20261219 - Luphia) The owner becomes controller and can move nanite, still above the floor.
     assert!(
         !n.proto(&drone, I::setControllerCall { controller: fresh().address() }, false).unwrap()
     );
     assert!(n.proto(&drone, I::setControllerCall { controller: owner.address() }, false).unwrap());
     assert_eq!(acct(&n, drone.address()).controller, owner.address());
-    n.exec(&p, owner.address(), nanite(1), vec![], false).unwrap(); // gas for the owner
+    n.exec(&p, owner.address(), nanite(1), vec![], false).unwrap(); // Info: (20261219 - Luphia) gas for the owner
     let take = |amount| I::transferFromCall { drone: drone.address(), to: owner.address(), amount };
     assert!(n.proto(&owner, take(nanite(3)), false).unwrap());
     assert!(!n.proto(&owner, take(nanite(10)), false).unwrap(), "controller is bound by the floor");
-    // Owner funding and withdrawals are kept apart from what the drone earns: the platform sent
-    // 700; 20 went to the owner directly and 3 through the controller. A stranger's payment is
-    // not funding.
+    // Info: (20261219 - Luphia) Owner funding and withdrawals are kept apart from what the drone earns: the platform sent
+    // Info: (20261219 - Luphia) 700; 20 went to the owner directly and 3 through the controller. A stranger's payment is
+    // Info: (20261219 - Luphia) not funding.
     let stranger = fresh();
     n.exec(&p, stranger.address(), nanite(5), vec![], false).unwrap();
     assert!(n.exec(&stranger, drone.address(), nanite(2), vec![], false).unwrap());
@@ -94,7 +96,7 @@ fn drone_lifecycle() {
     let f = n.call(I::fundingOfCall { drone: drone.address() });
     assert_eq!((f.funded, f.withdrawn), (nanite(700) + nanite(1) / U256::from(2), nanite(23)));
 
-    // Reassignment: the old owner's control ends immediately.
+    // Info: (20261219 - Luphia) Reassignment: the old owner's control ends immediately.
     let owner2 = fresh();
     let null2 = B256::repeat_byte(9);
     let cred = n.credential(drone.address(), owner2.address(), null2);
@@ -110,13 +112,13 @@ fn drone_lifecycle() {
     assert_eq!((a.ownerId, a.owner, a.controller), (2, owner2.address(), Address::ZERO));
     assert!(!n.proto(&owner, take(nanite(1)), false).unwrap());
 
-    // No regen fee during maturation.
+    // Info: (20261219 - Luphia) No regen fee during maturation.
     let before = n.balance(drone.address());
     n.until_epoch(activated + 14);
     assert_eq!(n.balance(drone.address()), before);
     assert_eq!(acct(&n, drone.address()).floor, nanite(672));
 
-    // First settlement after maturation: 48 burnt; the floor decays linearly over 28 epochs.
+    // Info: (20261219 - Luphia) First settlement after maturation: 48 burnt; the floor decays linearly over 28 epochs.
     n.until_epoch(activated + 15);
     assert_eq!(n.balance(drone.address()), before - nanite(48));
     assert_eq!(acct(&n, drone.address()).floor, nanite(672) * U256::from(27) / U256::from(28));
@@ -124,7 +126,7 @@ fn drone_lifecycle() {
     assert_eq!(n.balance(drone.address()), before - nanite(96));
     assert_eq!(n.call(I::burnedCall {}), nanite(96));
 
-    // Balance runs out → debt; death once the debt exceeds 144 after a settlement.
+    // Info: (20261219 - Luphia) Balance runs out → debt; death once the debt exceeds 144 after a settlement.
     let mut e = activated + 16;
     loop {
         e += 1;
@@ -142,6 +144,7 @@ fn drone_lifecycle() {
     assert!(err.contains("dead"), "{err}");
 }
 
+/// Info: (20261219 - Luphia)
 /// After maturation and 28 epochs of decay the floor is gone; a drone that covers its fee can
 /// move everything above the next fee.
 #[test]
@@ -181,6 +184,7 @@ fn floor_reaches_zero_after_decay() {
     assert!(n.exec(&drone, p.address(), all, vec![], false).unwrap());
 }
 
+/// Info: (20261219 - Luphia)
 /// A human account is an ordinary Ethereum account: a MetaMask-style EIP-1559 transfer works and
 /// the standard read methods answer.
 #[test]
@@ -197,14 +201,14 @@ fn human_account_uses_ordinary_transactions() {
     assert_eq!(est, json!("0x5208"));
     assert!(n.exec(&h, to, nanite(5), vec![], false).unwrap());
     assert_eq!(n.balance(to), nanite(5));
-    // Not registered: no protocol account, no floor.
+    // Info: (20261219 - Luphia) Not registered: no protocol account, no floor.
     assert_eq!(acct(&n, h.address()).kind, 0);
-    // Zero-fee transactions are only for the system quota.
+    // Info: (20261219 - Luphia) Zero-fee transactions are only for the system quota.
     let e = n.send(&h, to, nanite(1), vec![], true).unwrap_err();
     assert!(e.contains("fee too low"), "{e}");
 }
 
-/// Changing `regen.fee` moves every default linked to it; explicit values stay.
+/// Info: (20261219 - Luphia) Changing `regen.fee` moves every default linked to it; explicit values stay.
 #[test]
 fn params_follow_regen_fee() {
     let n = Net::new(GenesisArgs::dev(4));
@@ -234,7 +238,7 @@ fn params_follow_regen_fee() {
     assert!(n.call_err(I::paramCall { name: "no.such".into() }).contains("unknown parameter"));
 }
 
-/// Directives: platform and owner, monotonic versions, revocation, authorisation.
+/// Info: (20261219 - Luphia) Directives: platform and owner, monotonic versions, revocation, authorisation.
 #[test]
 fn directive_registry() {
     let n = Net::new(GenesisArgs::dev(4));
@@ -267,7 +271,7 @@ fn directive_registry() {
     assert!(publish(&owner, 1, drone.address(), 2));
 }
 
-/// A Locutus registers its endpoint and models; dev chains run in free mode.
+/// Info: (20261219 - Luphia) A Locutus registers its endpoint and models; dev chains run in free mode.
 #[test]
 fn locutus_registry() {
     let n = Net::new(GenesisArgs::dev(4));
@@ -341,12 +345,12 @@ fn locutus_registry() {
         ("qwen2.5:7b", U256::from(100), U256::from(10), U256::from(300), 300)
     );
 
-    // Without free mode, public Locutus need staking (C2).
+    // Info: (20261219 - Luphia) Without free mode, public Locutus need staking (C2).
     assert!(
         n.proto(&p, I::setParamCall { name: "locutus.free".into(), value: U256::ZERO }, false)
             .unwrap()
     );
-    // C2: anyone registers; without a stake a public Locutus serves no paid channels.
+    // Info: (20261219 - Luphia) C2: anyone registers; without a stake a public Locutus serves no paid channels.
     let op2 = fresh();
     n.exec(&p, op2.address(), nanite(1), vec![], false).unwrap();
     assert!(
@@ -368,7 +372,7 @@ fn locutus_registry() {
     );
 }
 
-/// Idempotency keys, spending limits and the free-transaction quota.
+/// Info: (20261219 - Luphia) Idempotency keys, spending limits and the free-transaction quota.
 #[test]
 fn idempotency_limits_and_quota() {
     let n =
@@ -378,15 +382,15 @@ fn idempotency_limits_and_quota() {
     let drone = fresh();
     n.block();
     n.platform_directive(1);
-    assert!(n.register(&drone, owner.address(), B256::repeat_byte(4)).unwrap()); // free 1
-    assert!(n.proto(&drone, I::activateCall {}, true).unwrap()); // free 2
+    assert!(n.register(&drone, owner.address(), B256::repeat_byte(4)).unwrap()); // Info: (20261219 - Luphia) free 1
+    assert!(n.proto(&drone, I::activateCall {}, true).unwrap()); // Info: (20261219 - Luphia) free 2
 
-    // The same idempotency key executes once; the second is refused with the first's hash.
+    // Info: (20261219 - Luphia) The same idempotency key executes once; the second is refused with the first's hash.
     let key = B256::repeat_byte(0xab);
     let anchor = I::anchorCall { head: B256::repeat_byte(1), events: 12 }.abi_encode();
     let h1 = n
         .send(&drone, PROTOCOL, U256::ZERO, borg_protocol::with_idem(anchor.clone(), key), true)
-        .unwrap(); // free 3
+        .unwrap(); // Info: (20261219 - Luphia) free 3
     n.block();
     assert_eq!(n.call(I::idemTxCall { sender: drone.address(), key }), h1);
     assert_eq!(acct(&n, drone.address()).anchorEvents, 12);
@@ -395,17 +399,17 @@ fn idempotency_limits_and_quota() {
         .unwrap_err();
     assert!(e.contains("duplicate idempotency key") && e.contains(&h1.to_string()), "{e}");
 
-    // Quota of 3 used: the next zero-fee transaction is refused; a paid one works.
+    // Info: (20261219 - Luphia) Quota of 3 used: the next zero-fee transaction is refused; a paid one works.
     let e = n.send(&drone, PROTOCOL, U256::ZERO, anchor.clone(), true).unwrap_err();
     assert!(e.contains("fee too low"), "{e}");
     n.exec(&p, drone.address(), nanite(1000), vec![], false).unwrap();
     assert!(n.exec(&drone, PROTOCOL, U256::ZERO, anchor.clone(), false).unwrap());
-    // The quota is per epoch.
+    // Info: (20261219 - Luphia) The quota is per epoch.
     let e0 = n.epoch();
     n.until_epoch(e0 + 1);
     assert!(n.exec(&drone, PROTOCOL, U256::ZERO, anchor, true).unwrap());
 
-    // Spending limits: the lower of platform's and owner's (all within one epoch).
+    // Info: (20261219 - Luphia) Spending limits: the lower of platform's and owner's (all within one epoch).
     n.exec(&p, owner.address(), nanite(1), vec![], false).unwrap();
     n.until_epoch(n.epoch() + 1);
     let lim = |per_tx: u64, daily: u64| I::setLimitsCall {
@@ -426,20 +430,21 @@ fn idempotency_limits_and_quota() {
     assert_eq!((l.perTx, l.daily, l.spentThisEpoch), (nanite(50), nanite(140), nanite(100)));
 }
 
+/// Info: (20261219 - Luphia)
 /// The precompile cannot be reached by DELEGATECALL (it would act for someone else's caller),
 /// refuses value, and refuses writes in a static call.
 #[test]
 fn precompile_call_rules() {
     let n = Net::new(GenesisArgs::dev(4));
     let h = human();
-    // Value is refused.
+    // Info: (20261219 - Luphia) Value is refused.
     assert!(!n.exec(&h, PROTOCOL, U256::from(1), I::activateCall {}.abi_encode(), false).unwrap());
-    // A contract that DELEGATECALLs the protocol with its calldata: forwarder runtime
-    //   CALLDATASIZE 0 0 CALLDATACOPY; 0 0 CALLDATASIZE 0 PUSH20 proto GAS DELEGATECALL; ...
+    // Info: (20261219 - Luphia) A contract that DELEGATECALLs the protocol with its calldata: forwarder runtime
+    // Info: (20261219 - Luphia)   CALLDATASIZE 0 0 CALLDATACOPY; 0 0 CALLDATASIZE 0 PUSH20 proto GAS DELEGATECALL; ...
     let mut rt =
         vec![0x36, 0x60, 0x00, 0x60, 0x00, 0x37, 0x60, 0x00, 0x60, 0x00, 0x36, 0x60, 0x00, 0x73];
     rt.extend_from_slice(PROTOCOL.as_slice());
-    rt.extend_from_slice(&[0x5a, 0xf4, 0x60, 0x00, 0x52, 0x60, 0x20, 0x60, 0x00, 0xf3]); // return success flag
+    rt.extend_from_slice(&[0x5a, 0xf4, 0x60, 0x00, 0x52, 0x60, 0x20, 0x60, 0x00, 0xf3]); // Info: (20261219 - Luphia) return success flag
     let mut init = vec![
         0x60,
         rt.len() as u8,

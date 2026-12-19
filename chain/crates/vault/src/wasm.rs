@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Browser / Node.js bindings (`wasm-bindgen`). Build:
 //!
 //! ```sh
@@ -27,7 +28,7 @@ fn block(b: &crate::Block) -> Object {
     o
 }
 
-/// A new X25519 key pair: `{ secretKey, publicKey }` (32 bytes each).
+/// Info: (20261219 - Luphia) A new X25519 key pair: `{ secretKey, publicKey }` (32 bytes each).
 #[wasm_bindgen(js_name = generateKeyPair)]
 pub fn generate_key_pair() -> Object {
     let (sk, pk) = SecretKey::generate();
@@ -37,7 +38,7 @@ pub fn generate_key_pair() -> Object {
     o
 }
 
-/// Public key of a secret key.
+/// Info: (20261219 - Luphia) Public key of a secret key.
 #[wasm_bindgen(js_name = publicKeyOf)]
 pub fn public_key_of(secret_key: &[u8]) -> Result<Uint8Array, JsError> {
     Ok(Uint8Array::from(
@@ -45,12 +46,13 @@ pub fn public_key_of(secret_key: &[u8]) -> Result<Uint8Array, JsError> {
     ))
 }
 
-/// CID (CIDv1, raw, sha2-256) of a block.
+/// Info: (20261219 - Luphia) CID (CIDv1, raw, sha2-256) of a block.
 #[wasm_bindgen(js_name = cidOf)]
 pub fn cid_of(bytes: &[u8]) -> String {
     Cid::of(bytes).to_string()
 }
 
+/// Info: (20261219 - Luphia)
 /// Seals a file for `recipients` (array of 32-byte public keys). Returns
 /// `{ envelope, manifest, shards: [...], contentKey }`; store every block, share the envelope CID.
 #[wasm_bindgen]
@@ -80,7 +82,7 @@ pub fn seal(
     Ok(o)
 }
 
-/// Opens an envelope with a recipient's secret key: `{ manifestCid, contentKey }`.
+/// Info: (20261219 - Luphia) Opens an envelope with a recipient's secret key: `{ manifestCid, contentKey }`.
 #[wasm_bindgen(js_name = openEnvelope)]
 pub fn open_envelope(envelope: &[u8], secret_key: &[u8]) -> Result<Object, JsError> {
     let e = crate::parse_envelope(envelope).map_err(err)?;
@@ -91,7 +93,7 @@ pub fn open_envelope(envelope: &[u8], secret_key: &[u8]) -> Result<Object, JsErr
     Ok(o)
 }
 
-/// Decrypts the manifest: `{ name, mime, size, chunk, chunks, k, m, shards: [cid, ...] }`.
+/// Info: (20261219 - Luphia) Decrypts the manifest: `{ name, mime, size, chunk, chunks, k, m, shards: [cid, ...] }`.
 #[wasm_bindgen(js_name = openManifest)]
 pub fn open_manifest(
     envelope: &[u8],
@@ -107,6 +109,7 @@ pub fn open_manifest(
     Ok(o)
 }
 
+/// Info: (20261219 - Luphia)
 /// Reassembles the file. `shards` has one entry per manifest shard: `Uint8Array`, or `null` when
 /// it could not be fetched. `manifest_json` is the `json` field returned by `openManifest`.
 #[wasm_bindgen]
@@ -127,7 +130,7 @@ pub fn recover(
     Ok(Uint8Array::from(data.as_slice()))
 }
 
-/// A new envelope that also lets `public_key` read the file (after a job is matched).
+/// Info: (20261219 - Luphia) A new envelope that also lets `public_key` read the file (after a job is matched).
 #[wasm_bindgen(js_name = addRecipient)]
 pub fn add_recipient(
     envelope: &[u8],

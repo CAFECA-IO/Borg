@@ -1,6 +1,9 @@
-// Borg pages of the explorer (docs/spec/explorer-borg.md, phases 1–3). Loaded as /ext.js before the
-// explorer's own script: this file only registers; the pages run later and use the explorer's
-// helpers ($app, api, esc, tr, num, nanite, short, copyBtn, kv, every, ago, bLink).
+/**
+ * Info: (20261219 - Luphia)
+ * Borg pages of the explorer (docs/spec/explorer-borg.md, phases 1–3). Loaded as /ext.js before the
+ * explorer's own script: this file only registers; the pages run later and use the explorer's
+ * helpers ($app, api, esc, tr, num, nanite, short, copyBtn, kv, every, ago, bLink).
+ */
 (() => {
   const ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="1.5"/><path d="M4 9.3h16M4 14.7h16M9.3 4v16M14.7 4v16"/></svg>`;
   EXT.nav.push({ page: "borg", href: "/borg", icon: ICON, zh: "Borg", en: "Borg" });
@@ -78,13 +81,13 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
     return `<nav class="bg-tabs" aria-label="Borg">${t.map(([p, zh, en]) => `<a href="/borg${p ? "/" + p : ""}" class="${on === p ? "on" : ""}">${tr(zh, en)}</a>`).join("")}</nav>`;
   }
 
-  // ---------- labels (borg_protocol: commission, hire, jury) ----------
+  // Info: (20261219 - Luphia) ---------- labels (borg_protocol: commission, hire, jury) ----------
   const COMMISSION = { 1: ["acc", "公開", "open"], 2: ["warn", "已承接", "taken"], 3: ["warn", "已交付", "delivered"], 4: ["ok", "已驗收", "completed"], 5: ["bad", "已退件", "rejected"], 6: ["bad", "爭議中", "disputed"], 7: ["", "已取消", "cancelled"], 8: ["ok", "已裁定", "resolved"] };
   const HIRE = { 1: ["acc", "邀約中", "offered"], 2: ["ok", "雇用中", "active"], 3: ["", "已結束", "ended"], 4: ["", "已撤回", "withdrawn"] };
   const CASE_KIND = { 1: ["抽樣審核", "audit"], 2: ["委託爭議", "commission dispute"], 3: ["惡意指控", "bad faith"], 4: ["檢舉", "report"], 5: ["Locutus 詐欺", "Locutus fraud"] };
   const CASE_STATUS = { 1: ["warn", "審理中", "open"], 2: ["acc", "已裁定（可上訴）", "decided"], 3: ["ok", "結案", "closed"] };
   const INCIDENT = { 1: ["標記", "flag"], 2: ["惡意", "bad faith"], 3: ["詐欺", "fraud"] };
-  // What each option means, by case kind (jury.rs): a commission dispute gives the provider 0–100%.
+  // Info: (20261219 - Luphia) What each option means, by case kind (jury.rs): a commission dispute gives the provider 0–100%.
   const outcomeText = (kind, o) => {
     if (!o) return tr("沒有結論", "no finding");
     if (kind === 2) return `${tr("承接方得", "provider gets")} ${(o - 1) * 25}%`;
@@ -104,11 +107,11 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
   const hash = (h) => (/^0x0+$/.test(h || "") ? `<span class="muted">—</span>` : `<span class="mono break">${esc(h)}</span>`);
   const empty = (t) => `<div class="empty">${t || "—"}</div>`;
   const pager = (base, page, d) => (d.total > d.perPage ? `<div class="bg-note">${page > 0 ? `<a href="${base}page=${page - 1}">‹ ${tr("上一頁", "Previous")}</a> ` : ""}${(page + 1) * d.perPage < d.total ? `<a href="${base}page=${page + 1}">${tr("下一頁", "Next")} ›</a>` : ""}</div>` : "");
-  // Before a case closes only the number of jurors who voted is shown (owner's decision 2026-12-08).
+  // Info: (20261219 - Luphia) Before a case closes only the number of jurors who voted is shown (owner's decision 2026-12-08).
   const votes = (c) => (c.status === 3 ? outcomeText(c.kind, c.finalOutcome || c.outcome) : `${c.voted} / ${c.jurors.length} ${tr("已投票", "voted")}`);
   const head = (on, title, sub) => `${tabs(on)}<h1>${title}</h1>${sub ? `<p class="muted" style="margin:-8px 0 16px">${sub}</p>` : ""}`;
 
-  // ---------- overview ----------
+  // Info: (20261219 - Luphia) ---------- overview ----------
   const EVENT = {
     Registered: ["acc", "登記", "registered", (e) => `${dLink(e.subject)} ${tr("以主人編號", "with owner")} ${e.data.ownerId}`],
     Activated: ["ok", "啟動", "activated", (e) => `${dLink(e.subject)} ${tr("於第", "in epoch")} ${e.data.epoch} ${tr("期", "")}`],
@@ -174,7 +177,7 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
     every(30000, overview);
   }
 
-  // ---------- directory ----------
+  // Info: (20261219 - Luphia) ---------- directory ----------
   function droneTable(rows, withOwner) {
     if (!rows.length) return `<div class="empty">—</div>`;
     return `<div class="bg-scroll"><table class="tbl"><thead><tr><th>drone</th>${withOwner ? `<th class="bg-hide">${tr("主人", "Owner")}</th>` : ""}<th>${tr("狀態", "Status")}</th><th class="r">${tr("本期貢獻", "Score")}</th><th class="r bg-hide">${tr("淨值", "Net")}</th><th class="r bg-hide">${tr("續航", "Runway")}</th><th class="r bg-hide">${tr("推論押金（未兌付）", "Deposit (not redeemed)")}</th>${withOwner ? "" : `<th class="r">${tr("建議撥款", "Suggested")}</th><th></th>`}</tr></thead><tbody>
@@ -204,7 +207,7 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
     };
   }
 
-  // ---------- drone ----------
+  // Info: (20261219 - Luphia) ---------- drone ----------
   async function drone(a) {
     const d = await api("borg/drone/" + encodeURIComponent(a));
     if (d.kind === 0) {
@@ -264,7 +267,7 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
     }).catch(() => { document.getElementById("bg-ev").innerHTML = `<div class="empty">—</div>`; });
   }
 
-  // Sub-tabs inside a page (the drone page): buttons toggle <section data-t>; the choice is kept in the URL hash.
+  // Info: (20261219 - Luphia) Sub-tabs inside a page (the drone page): buttons toggle <section data-t>; the choice is kept in the URL hash.
   const count = (n) => (n ? `<span class="badge">${num(n)}</span>` : "");
   const subTabs = (list) => `<div class="bg-sub" role="tablist">${list.map(([k, zh, en]) => `<button type="button" role="tab" data-t="${k}">${en === undefined ? zh : tr(zh, en)}</button>`).join("")}</div>`;
   function bindSubTabs() {
@@ -320,8 +323,11 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
     <div class="card"><div class="card-h"><h2>${tr("倉庫", "Repos")}</h2></div>${d.vinculum.repos.length ? `<div class="list">${d.vinculum.repos.map((r) => `<div class="row"><div class="main">${rLink(r)}</div></div>`).join("")}</div>` : empty()}</div>
     <div class="card" style="margin-top:16px"><div class="card-h"><h2>${tr("最近的單元", "Recent units")}</h2><a href="/borg/vinculum?contributor=${d.address}">${tr("全部", "All")} ›</a></div>${unitTable(d.vinculum.recent, false)}</div>`;
 
-  // A directive's text shown clause by clause: a TOML directive ([[article]] tables, Kernel's format)
-  // as a table of articles; numbered lines as a list; anything else as written.
+  /**
+   * Info: (20261219 - Luphia)
+   * A directive's text shown clause by clause: a TOML directive ([[article]] tables, Kernel's format)
+   * as a table of articles; numbered lines as a list; anything else as written.
+   */
   const EFFECT = { forbid: ["bad", "禁止", "forbid"], judge: ["warn", "須經裁決", "judge"], allow: ["ok", "允許", "allow"], require: ["acc", "必須", "require"] };
   function tomlArticles(text) {
     if (!/^\s*\[\[article\]\]/m.test(text)) return null;
@@ -359,7 +365,7 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
     return `<pre class="bg-text">${esc(text)}</pre>`;
   }
 
-  // ---------- owner ----------
+  // Info: (20261219 - Luphia) ---------- owner ----------
   async function owner(a) {
     const o = await api("borg/owner/" + encodeURIComponent(a));
     const OWNER = { 1: ["ok", "憑證有效", "valid"], 2: ["warn", "憑證過期", "expired"], 3: ["warn", "發行者已移除（寬限期）", "issuer removed (grace)"], 4: ["bad", "已停權", "banned"], 5: ["", "已換新身分", "replaced"] };
@@ -381,7 +387,7 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
       </div>`;
   }
 
-  // ---------- economy ----------
+  // Info: (20261219 - Luphia) ---------- economy ----------
   async function economy() {
     const e = await api("borg/economy");
     const eps = e.epochs.slice().sort((x, y) => x.epoch - y.epoch);
@@ -408,7 +414,7 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
       </div>`;
   }
 
-  // ---------- Locutus ----------
+  // Info: (20261219 - Luphia) ---------- Locutus ----------
   const price = (w) => nanite(w, 2).replace(" BOLT", "");
   async function locutus(op) {
     const l = await api(op ? "borg/locutus/" + encodeURIComponent(op) : "borg/locutus");
@@ -430,7 +436,7 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
         <div class="bg-note muted">${tr("付款人在轉出下限期間（成熟期與之後 28 天）簽的憑證，要等下限降為 0 才能兌付，所以引導期的 Locutus 收到的憑證會大於已兌付。", "Vouchers a payer signs while it has a transfer floor (maturation and 28 days after) redeem once the floor is 0, so a bootstrap Locutus holds more vouchers than it has redeemed.")}</div></div>` : ""}`;
   }
 
-  // ---------- events ----------
+  // Info: (20261219 - Luphia) ---------- events ----------
   async function events(q) {
     const type = q.get("type") || "", page = Number(q.get("page") || 0);
     const e = await api(`borg/events?type=${encodeURIComponent(type)}&page=${page}`);
@@ -442,7 +448,7 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
     document.getElementById("bg-t").onchange = (ev) => { history.pushState(null, "", `/borg/events?type=${ev.target.value}`); route(); };
   }
 
-  // ---------- commissions and hires ----------
+  // Info: (20261219 - Luphia) ---------- commissions and hires ----------
   async function market(q) {
     const status = q.get("status") || "", page = Number(q.get("page") || 0);
     const [c, h] = await Promise.all([api(`borg/commissions?status=${encodeURIComponent(status)}&page=${page}`), api("borg/hires")]);
@@ -456,7 +462,7 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
 
   async function commission(id) {
     const c = await api("borg/commission/" + encodeURIComponent(id));
-    // The flow (spec §4.7); a rejected or disputed commission takes the lower branch.
+    // Info: (20261219 - Luphia) The flow (spec §4.7); a rejected or disputed commission takes the lower branch.
     const steps = [[1, "發布", "posted"], [2, "承接", "taken"], [3, "交付", "delivered"]];
     const end = c.status === 4 ? [[4, "驗收", "completed"]] : c.status === 7 ? [[7, "取消", "cancelled"]] : c.status >= 5 ? [[5, "退件", "rejected"], [6, "爭議", "disputed"], [8, "結案", "resolved"]] : [[4, "驗收", "completed"]];
     const order = [1, 2, 3, 5, 6, 8, 4, 7];
@@ -502,7 +508,7 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
       <div class="card" style="margin-top:16px"><div class="card-h"><h2>${tr("事件", "Events")}</h2></div><div class="list">${h.events.length ? h.events.map(eventRow).join("") : empty()}</div></div>`;
   }
 
-  // ---------- jury ----------
+  // Info: (20261219 - Luphia) ---------- jury ----------
   async function jury(q) {
     const kind = q.get("kind") || "", status = q.get("status") || "", page = Number(q.get("page") || 0);
     const c = await api(`borg/cases?kind=${encodeURIComponent(kind)}&status=${encodeURIComponent(status)}&page=${page}`);
@@ -538,7 +544,7 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
       <div class="card" style="margin-top:16px"><div class="card-h"><h2>${tr("事件", "Events")}</h2></div><div class="list">${c.events.length ? c.events.map(eventRow).join("") : empty()}</div></div>`;
   }
 
-  // ---------- directives ----------
+  // Info: (20261219 - Luphia) ---------- directives ----------
   async function directives() {
     const d = await api("borg/directives");
     const p = d.platform;
@@ -552,7 +558,7 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
         ${d.owners.length ? `<div class="bg-scroll"><table class="tbl"><thead><tr><th>drone</th><th>${tr("目前版本", "Current")}</th><th class="r">${tr("版本數", "Versions")}</th><th>${tr("發布於", "Published")}</th></tr></thead><tbody>${d.owners.map((o) => `<tr><td>${dLink(o.drone)}</td><td>${o.version ? `<a href="/borg/directive/${o.drone}/${o.version}">v${o.version}</a>` : `<span class="muted">${tr("已撤回", "revoked")}</span>`}</td><td class="r">${o.versions}</td><td>${o.block ? bLink(o.block) : "—"}</td></tr>`).join("")}</tbody></table></div>` : empty(tr("還沒有主人發布指令", "No owner has published a directive"))}</div>`;
   }
 
-  // Line diff (longest common subsequence); directives are at most 64 KiB.
+  // Info: (20261219 - Luphia) Line diff (longest common subsequence); directives are at most 64 KiB.
   function diff(a, b) {
     const x = a.split("\n"), y = b.split("\n");
     if (x.length * y.length > 4e6) return null;
@@ -580,7 +586,7 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
         ${lines ? `<div class="bg-diff">${lines.map(([c, l]) => `<div class="${c}">${c === "add" ? "+ " : c === "del" ? "− " : "  "}${esc(l) || "&nbsp;"}</div>`).join("")}</div>` : empty(tr("讀不到其中一版的全文，或文字太長", "One of the texts is not available, or too long to compare"))}</div>` : ""}`;
   }
 
-  // ---------- Vinculum ----------
+  // Info: (20261219 - Luphia) ---------- Vinculum ----------
   async function vinculumPage(q) {
     const who = q.get("contributor") || "", fr = q.get("frontier") || "", page = Number(q.get("page") || 0);
     const [v, u, r] = await Promise.all([api("borg/vinculum"), api(`borg/units?contributor=${encodeURIComponent(who)}&frontier=${fr}&page=${page}`), api("borg/repos")]);
@@ -655,7 +661,7 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
       </div>`;
   }
 
-  // Global search: drones, owners, Locutus and `commission 3` / `case 7` / `hire 2` land on the Borg pages.
+  // Info: (20261219 - Luphia) Global search: drones, owners, Locutus and `commission 3` / `case 7` / `hire 2` land on the Borg pages.
   EXT.search = async (q) => {
     if (!/^0x[0-9a-fA-F]{40}$/.test(q) && !/^0x[0-9a-fA-F]{64}$/.test(q) && !/^(commission|case|hire|委託|案件|雇用)\s*[#:]?\s*\d+$/i.test(q)) return null;
     try { return (await api("borg/search?q=" + encodeURIComponent(q))).path; } catch (_) { return null; }
@@ -664,7 +670,7 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
   EXT.pages.borg = async (parts, q) => {
     style();
     await page(parts, q);
-    // On a phone the tab strip scrolls sideways: bring the current tab into view.
+    // Info: (20261219 - Luphia) On a phone the tab strip scrolls sideways: bring the current tab into view.
     const on = $app.querySelector(".bg-tabs a.on");
     if (on) on.parentElement.scrollLeft = on.offsetLeft - on.parentElement.offsetLeft - 16;
   };

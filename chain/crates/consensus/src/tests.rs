@@ -37,18 +37,18 @@ fn bls_qc_and_tc_verify() {
     let scheme = BlsScheme::new(pks.clone(), &[]);
     let qc = qc_for(&sks, &scheme, 2, 3, block, 2, &[0, 1, 3]);
     assert!(qc.verify(&scheme, &set, 8017, 2, &g));
-    // Other epoch: rounds restart each epoch, so signatures are epoch-bound.
+    // Info: (20261219 - Luphia) Other epoch: rounds restart each epoch, so signatures are epoch-bound.
     assert!(!qc.verify(&scheme, &set, 8017, 3, &g));
     let mut relabeled = qc.clone();
     relabeled.epoch = 3;
     assert!(!relabeled.verify(&scheme, &set, 8017, 3, &g));
-    // Two signers are not a quorum of four.
+    // Info: (20261219 - Luphia) Two signers are not a quorum of four.
     let mut weak = qc.clone();
     weak.signers = bitmap::encode(&[0, 1], 4);
     assert!(!weak.verify(&scheme, &set, 8017, 2, &g));
-    // Wrong chain id.
+    // Info: (20261219 - Luphia) Wrong chain id.
     assert!(!qc.verify(&scheme, &set, 1, 2, &g));
-    // Anchor certificates only for the anchor.
+    // Info: (20261219 - Luphia) Anchor certificates only for the anchor.
     assert!(Qc::<BlsScheme>::anchor(2, g, 10).verify(&scheme, &set, 8017, 2, &g));
     assert!(!Qc::<BlsScheme>::anchor(2, block, 10).verify(&scheme, &set, 8017, 2, &g));
 
@@ -59,13 +59,13 @@ fn bls_qc_and_tc_verify() {
     let tc = Tc { epoch: 2, round: 4, high_qc: qc.clone(), entries };
     assert!(tc.verify(&scheme, &set, 8017, 2, &g));
     let mut lying = tc.clone();
-    lying.entries[0].1 = 2; // claims a lower QC than it signed
+    lying.entries[0].1 = 2; // Info: (20261219 - Luphia) claims a lower QC than it signed
     assert!(!lying.verify(&scheme, &set, 8017, 2, &g));
 }
 
 #[test]
 fn weighted_seats_set_quorum_and_leaders() {
-    // member 0 holds 3 seats, members 1 and 2 one each
+    // Info: (20261219 - Luphia) member 0 holds 3 seats, members 1 and 2 one each
     let set = ValidatorSet::from_seats(3, vec![0, 1, 0, 2, 0]);
     assert_eq!(set.weights, vec![3, 1, 1]);
     assert!(set.is_quorum(set.weight_of(&[0, 1])), "4 of 5 seats");
@@ -81,7 +81,7 @@ fn commit_proofs_real_and_nil_children() {
     let set = ValidatorSet::equal(4);
     let anchor = B256::repeat_byte(9);
     let scheme = BlsScheme::new(pks, &[]);
-    // Real child: header binds it to the parent.
+    // Info: (20261219 - Luphia) Real child: header binds it to the parent.
     let parent = B256::repeat_byte(5);
     let child = alloy_consensus::Header { parent_hash: parent, number: 8, ..Default::default() };
     let rlp = alloy_rlp::encode(&child);
@@ -99,7 +99,7 @@ fn commit_proofs_real_and_nil_children() {
     gap.child_qc = qc_for(&sks, &scheme, 1, 8, child_hash, 8, &[1, 2, 3]);
     assert_eq!(gap.verify(&scheme, &set, 8017, &anchor), None, "rounds must be consecutive");
 
-    // Epoch end at height 10 (X): nil n1 (round 12) on X, nil n2 (round 13) on n1.
+    // Info: (20261219 - Luphia) Epoch end at height 10 (X): nil n1 (round 12) on X, nil n2 (round 13) on n1.
     let x = B256::repeat_byte(0x10);
     let n1 = nil_hash(1, &x, 12);
     let n2 = nil_hash(1, &n1, 13);
@@ -119,7 +119,7 @@ fn commit_proofs_real_and_nil_children() {
         None,
         "nil chain must hang off the committed block"
     );
-    // X directly certified, nil child in the next round.
+    // Info: (20261219 - Luphia) X directly certified, nil child in the next round.
     let n = nil_hash(1, &x, 11);
     let direct = CommitProof {
         qc: qc_for(&sks, &scheme, 1, 10, x, 10, &[0, 1, 2]),
@@ -131,7 +131,7 @@ fn commit_proofs_real_and_nil_children() {
     };
     assert_eq!(direct.verify(&scheme, &set, 8017, &anchor), Some(x));
 
-    // Certificates round-trip and expose their votes.
+    // Info: (20261219 - Luphia) Certificates round-trip and expose their votes.
     let cert = Cert::Epoch(direct.clone());
     let bytes = encode_cert(&cert);
     assert_eq!(decode_cert::<BlsScheme>(&bytes).map(|c| encode_cert(&c)), Some(bytes.clone()));
@@ -165,6 +165,7 @@ fn bitmap_roundtrip() {
     assert_eq!(bitmap::encode(&s, 512).len(), 64);
 }
 
+/// Info: (20261219 - Luphia)
 /// The next leader checks a quorum of votes as one aggregate; a forged vote costs it the
 /// fallback to per-vote checks but neither blocks the QC nor gets into it, even when the forgery
 /// arrives before the genuine vote of the same signer.
@@ -184,13 +185,13 @@ fn votes_are_checked_as_one_aggregate_and_forgeries_are_dropped() {
         Message::Vote(Vote { epoch: 0, round: 1, block, height: 1, signer, sig })
     };
     let others: Vec<u16> = (0..4u16).filter(|i| *i != leader2).collect();
-    // A forgery for the first signer arrives first (signed with the wrong key).
+    // Info: (20261219 - Luphia) A forgery for the first signer arrives first (signed with the wrong key).
     let forged = sks[others[1] as usize].sign(&msg);
     let _ = engine.on_message(vote(others[0], forged));
     let _ = engine.on_message(vote(others[1], sks[others[1] as usize].sign(&msg)));
     let _ = engine.on_message(vote(others[2], sks[others[2] as usize].sign(&msg)));
     assert_eq!(engine.high_qc().round, 0, "the forged vote kept this from being a quorum");
-    // The genuine vote of the same signer still counts.
+    // Info: (20261219 - Luphia) The genuine vote of the same signer still counts.
     let _ = engine.on_message(vote(others[0], sks[others[0] as usize].sign(&msg)));
     let qc = engine.high_qc().clone();
     assert_eq!((qc.round, qc.block), (1, block));
@@ -200,6 +201,7 @@ fn votes_are_checked_as_one_aggregate_and_forgeries_are_dropped() {
     assert!(check.verify_aggregate(&signers, &msg, qc.sig.as_ref().unwrap()));
 }
 
+/// Info: (20261219 - Luphia)
 /// Runs a single engine that holds every seat until `done` or `steps` actions; returns whether
 /// it asked to fetch a block.
 fn drive(
@@ -233,6 +235,7 @@ fn drive(
     fetched
 }
 
+/// Info: (20261219 - Luphia)
 /// A restarted validator keeps committing: the blocks above its last committed one are part of
 /// its persisted state, so a new certificate can be walked back to it. (Phase B checkpoint rounds
 /// are not in mined headers, so a node that forgot them could not fetch them back.)
@@ -260,7 +263,7 @@ fn resumed_engine_commits_without_refetching_uncommitted_blocks() {
     assert!(!fetched, "nothing had to be fetched");
     assert!(resumed.committed().height > committed + 2);
 
-    // State written by the previous release (no `blocks`): the same walk needs a fetch.
+    // Info: (20261219 - Luphia) State written by the previous release (no `blocks`): the same walk needs a fetch.
     let mut old = saved.clone();
     old.blocks.clear();
     let mut forgetful = Engine::resume(cfg(), BlsScheme::new(pks, &sks), old);

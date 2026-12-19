@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! History (ADR 0009): epoch indexes recorded on chain, audit tasks, panel certificates, storage
 //! rewards and penalties, on a dev chain with genesis validators (keys `dev_key(0..7)`).
 
@@ -17,7 +18,7 @@ fn chain_with_history() -> (tempfile::TempDir, Chain, Genesis) {
     (d, c, g)
 }
 
-/// Votes of the whole panel of `epoch` on task `task`.
+/// Info: (20261219 - Luphia) Votes of the whole panel of `epoch` on task `task`.
 fn certify(chain: &Chain, epoch: u64, task: u16, passed: bool) -> Vec<u8> {
     let a = view(chain, SWARM, ISwarmStorage::auditsCall { epoch });
     let votes: Vec<AuditVote> = a
@@ -32,7 +33,7 @@ fn certify(chain: &Chain, epoch: u64, task: u16, passed: bool) -> Vec<u8> {
 #[test]
 fn epoch_indexes_audits_and_storage_rewards() {
     let (_d, chain, _g) = chain_with_history();
-    // Epoch 0 = blocks 1..4; block 5 records its index.
+    // Info: (20261219 - Luphia) Epoch 0 = blocks 1..4; block 5 records its index.
     while chain.head().unwrap().number < L + 1 {
         produce(&chain, vec![]);
     }
@@ -48,7 +49,7 @@ fn epoch_indexes_audits_and_storage_rewards() {
     assert_eq!(group, expected, "the index lists the epoch's envelopes in order");
     drop(r);
 
-    // Block 9 starts epoch 2: epoch 0 is older than the 1-epoch window, so audits are drawn.
+    // Info: (20261219 - Luphia) Block 9 starts epoch 2: epoch 0 is older than the 1-epoch window, so audits are drawn.
     while chain.head().unwrap().number < 2 * L + 1 {
         produce(&chain, vec![]);
     }
@@ -60,7 +61,7 @@ fn epoch_indexes_audits_and_storage_rewards() {
     assert!(a.panel.iter().all(|id| committee.ids.contains(id)));
     assert!(a.states.iter().all(|s| *s == 0));
 
-    // Pass on task 0, fail on the first task whose provider differs.
+    // Info: (20261219 - Luphia) Pass on task 0, fail on the first task whose provider differs.
     let pass_provider = a.providers[0];
     let fail_task = a.providers.iter().position(|p| *p != pass_provider).unwrap_or(1) as u16;
     let fail_provider = a.providers[fail_task as usize];
@@ -68,7 +69,7 @@ fn epoch_indexes_audits_and_storage_rewards() {
         view(&chain, STAKING, IStakingManager::validatorCall { id: fail_provider }).stake;
     chain.add_audit_cert(certify(&chain, 2, 0, true));
     chain.add_audit_cert(certify(&chain, 2, fail_task, false));
-    chain.add_audit_cert(vec![1, 2, 3]); // garbage: a producer just drops it
+    chain.add_audit_cert(vec![1, 2, 3]); // Info: (20261219 - Luphia) garbage: a producer just drops it
     let h = produce(&chain, vec![]);
     let a = view(&chain, SWARM, ISwarmStorage::auditsCall { epoch: 2 });
     assert_eq!(a.states[0], 1, "passed");
@@ -76,7 +77,7 @@ fn epoch_indexes_audits_and_storage_rewards() {
     let v = view(&chain, STAKING, IStakingManager::validatorCall { id: fail_provider });
     assert_eq!(v.stake, stake_before - stake_before / U256::from(100), "1% penalty");
     assert!(matches!(v.status, IStakingManager::Status::Active), "no forced exit");
-    // The same certificates again are ignored (already decided).
+    // Info: (20261219 - Luphia) The same certificates again are ignored (already decided).
     let r = chain.store().reader().unwrap();
     let env = borgchain_ipld::Envelope::decode(
         &r.ipld(&r.envelope_root(h.number).unwrap().unwrap()).unwrap().unwrap(),
@@ -93,7 +94,7 @@ fn epoch_indexes_audits_and_storage_rewards() {
     assert!(env2.audits.is_empty());
     drop(r);
 
-    // Block 13 settles epoch 2: the storage reward (1 nanite per block of the epoch) goes to the pass.
+    // Info: (20261219 - Luphia) Block 13 settles epoch 2: the storage reward (1 nanite per block of the epoch) goes to the pass.
     let before = view(&chain, REWARDS, IRewardDistributor::rewardsCall { id: pass_provider });
     let supply = view(&chain, REWARDS, IRewardDistributor::supplyCall {});
     while chain.head().unwrap().number < 3 * L + 1 {
@@ -130,14 +131,14 @@ fn received_blocks_must_carry_only_valid_audit_certificates() {
         drop(r);
         b.import_final(&h, vec![], None, Certs::of(&env)).unwrap();
     }
-    // Producer A includes a valid certificate; B imports it with the envelope's certificates...
+    // Info: (20261219 - Luphia) Producer A includes a valid certificate; B imports it with the envelope's certificates...
     a.add_audit_cert(certify(&a, 2, 3, true));
     let h = produce(&a, vec![]);
     let r = a.store().reader().unwrap();
     let root = r.envelope_root(h.number).unwrap().unwrap();
     let env = borgchain_ipld::Envelope::decode(&r.ipld(&root).unwrap().unwrap()).unwrap();
     drop(r);
-    // ...but not with a forged one in its place.
+    // Info: (20261219 - Luphia) ...but not with a forged one in its place.
     let mut forged = Certs::of(&env);
     let mut c = AuditCert::decode(&forged.audits[0]).unwrap();
     c.passed = false;
@@ -150,7 +151,7 @@ fn received_blocks_must_carry_only_valid_audit_certificates() {
     let _ = cert_for;
 }
 
-/// Copies IPFS blocks from one node's blockstore to another's (what Bitswap does).
+/// Info: (20261219 - Luphia) Copies IPFS blocks from one node's blockstore to another's (what Bitswap does).
 fn copy_blocks(from: &Chain, to: &Chain, cids: &[borgchain_ipld::Cid]) {
     let r = from.store().reader().unwrap();
     let w = to.store().writer().unwrap();
@@ -177,7 +178,7 @@ fn a_new_node_starts_from_a_snapshot_and_follows() {
         nonce += 1;
         vec![call_tx(&s, nonce - 1, Address::repeat_byte(to), nanite(1), vec![])]
     };
-    // Epochs 0 and 1 (blocks 1..=8), with transfers so bodies have chunks.
+    // Info: (20261219 - Luphia) Epochs 0 and 1 (blocks 1..=8), with transfers so bodies have chunks.
     while a.head().unwrap().number < 2 * L {
         let n = a.head().unwrap().number as u8;
         produce(&a, transfer(n + 1));
@@ -191,7 +192,7 @@ fn a_new_node_starts_from_a_snapshot_and_follows() {
     .unwrap();
     let trusted = a.store().reader().unwrap().block_hash(number).unwrap().unwrap();
 
-    // A fresh node receives the snapshot, the checkpoint block and its ancestors' envelopes.
+    // Info: (20261219 - Luphia) A fresh node receives the snapshot, the checkpoint block and its ancestors' envelopes.
     let d = tempfile::tempdir().unwrap();
     let b = Chain::open(d.path(), &g).unwrap();
     let mut cids = vec![root];
@@ -200,7 +201,7 @@ fn a_new_node_starts_from_a_snapshot_and_follows() {
         cids.extend(block_cids(&a, n));
     }
     copy_blocks(&a, &b, &cids);
-    // A wrong trusted hash is refused.
+    // Info: (20261219 - Luphia) A wrong trusted hash is refused.
     assert!(b.import_checkpoint(&root, &B256::repeat_byte(1)).is_err());
     let h = b.import_checkpoint(&root, &trusted).unwrap();
     assert_eq!(h.hash_slow(), trusted);
@@ -208,7 +209,7 @@ fn a_new_node_starts_from_a_snapshot_and_follows() {
     assert_eq!(b.finalized().unwrap(), Some((number, trusted)));
     assert_eq!(b.store().reader().unwrap().base().unwrap(), number);
 
-    // It follows the chain from there: blocks 9.. (block 9 records epoch 1's index).
+    // Info: (20261219 - Luphia) It follows the chain from there: blocks 9.. (block 9 records epoch 1's index).
     while a.head().unwrap().number < 3 * L + 2 {
         let n = a.head().unwrap().number as u8;
         let h = produce(&a, transfer(n + 1));
@@ -221,7 +222,7 @@ fn a_new_node_starts_from_a_snapshot_and_follows() {
         assert_eq!(b.head().unwrap().hash_slow(), h.hash_slow());
     }
 
-    // Pruning epoch 0 on A: bodies and chunks go, headers and envelopes stay.
+    // Info: (20261219 - Luphia) Pruning epoch 0 on A: bodies and chunks go, headers and envelopes stay.
     assert!(a.missing_epoch_data(0).unwrap().is_empty());
     let saved: Vec<(borgchain_ipld::Cid, Vec<u8>)> = {
         let r = a.store().reader().unwrap();
@@ -231,7 +232,7 @@ fn a_new_node_starts_from_a_snapshot_and_follows() {
     let missing = a.missing_epoch_data(0).unwrap();
     assert_eq!(missing.len() as u64, L, "one chunk per block");
     assert!(a.store().reader().unwrap().header(1).unwrap().is_some());
-    // Restoring the chunks (from a peer) completes the epoch again.
+    // Info: (20261219 - Luphia) Restoring the chunks (from a peer) completes the epoch again.
     let w = a.store().writer().unwrap();
     for (c, d) in &saved {
         w.put_ipld(c, d).unwrap();
@@ -239,7 +240,7 @@ fn a_new_node_starts_from_a_snapshot_and_follows() {
     w.commit().unwrap();
     assert!(a.missing_epoch_data(0).unwrap().is_empty());
 
-    // Snapshots are kept up to KEEP_SNAPSHOTS.
+    // Info: (20261219 - Luphia) Snapshots are kept up to KEEP_SNAPSHOTS.
     while a.head().unwrap().number < 4 * L {
         produce(&a, vec![]);
     }

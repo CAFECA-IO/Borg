@@ -1,15 +1,16 @@
+//! Info: (20261219 - Luphia)
 //! Embedding（語意檢索）：OpenAI 相容的 `/v1/embeddings`（Ollama、llama.cpp 伺服器…）。PLAN §1 的 embedding
 //! 留在身上：drone 的記憶與知識不必送出去；M0 選定模型後由 `borg-host` 或內嵌的模型提供同一個介面。
 
 use crate::Page;
 
-/// 一個 embedding 模型。
+/// Info: (20261219 - Luphia) 一個 embedding 模型。
 pub trait Embedder: Send {
     fn model(&self) -> &str;
     fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, String>;
 }
 
-/// 頁面送去 embedding 的文字：標題、適用情境、問題，再加內文開頭。
+/// Info: (20261219 - Luphia) 頁面送去 embedding 的文字：標題、適用情境、問題，再加內文開頭。
 pub fn page_text(p: &Page) -> String {
     let body: String = p.body.chars().take(1500).collect();
     format!(
@@ -45,14 +46,14 @@ pub fn cosine(a: &[f32], b: &[f32]) -> f32 {
     }
 }
 
-/// OpenAI 相容的 embeddings 端點。
+/// Info: (20261219 - Luphia) OpenAI 相容的 embeddings 端點。
 pub struct Http {
     url: String,
     model: String,
 }
 
 impl Http {
-    /// `url` 例如 `http://127.0.0.1:11434/v1`。
+    /// Info: (20261219 - Luphia) `url` 例如 `http://127.0.0.1:11434/v1`。
     pub fn new(url: &str, model: &str) -> Http {
         Http {
             url: url.trim_end_matches('/').to_owned(),
@@ -98,7 +99,7 @@ impl Embedder for Http {
 mod tests {
     use super::*;
 
-    /// 不需要網路的假模型：用字元二元組的雜湊當向量（只用來測試流程）。
+    /// Info: (20261219 - Luphia) 不需要網路的假模型：用字元二元組的雜湊當向量（只用來測試流程）。
     pub struct Fake;
     impl Embedder for Fake {
         fn model(&self) -> &str {

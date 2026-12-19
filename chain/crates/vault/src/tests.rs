@@ -53,7 +53,7 @@ fn outsiders_see_only_ciphertext_and_a_size_bucket() {
             "plaintext leaked into a block"
         );
     }
-    // 4,600 bytes pad to 4 chunks of 4 KiB (any size up to 16 KiB looks the same).
+    // Info: (20261219 - Luphia) 4,600 bytes pad to 4 chunks of 4 KiB (any size up to 16 KiB looks the same).
     assert_eq!(s.shards.len(), DEFAULT_K + DEFAULT_M);
     assert!(s.shards.iter().all(|b| b.data.len() == MIN_CHUNK + TAG));
 }
@@ -61,7 +61,7 @@ fn outsiders_see_only_ciphertext_and_a_size_bucket() {
 #[test]
 fn any_m_shards_per_stripe_may_be_lost() {
     let (sk, pk) = SecretKey::generate();
-    let data = sample(2 * DEFAULT_K * MAX_CHUNK + 1000); // 3 stripes
+    let data = sample(2 * DEFAULT_K * MAX_CHUNK + 1000); // Info: (20261219 - Luphia) 3 stripes
     let s = seal(&data, "f", "application/octet-stream", &[pk], &Options::default()).unwrap();
     let env = parse_envelope(&s.envelope.data).unwrap();
     let key = open_key(&env, &sk).unwrap();
@@ -69,8 +69,8 @@ fn any_m_shards_per_stripe_may_be_lost() {
     assert_eq!(m.stripes(), 3);
     let per = DEFAULT_K + DEFAULT_M;
     let mut shards: Vec<Option<Vec<u8>>> = s.shards.iter().map(|b| Some(b.data.clone())).collect();
-    // Stripe 0 loses two data shards, stripe 1 a data and a parity shard, stripe 2 gets a
-    // tampered shard plus a missing one.
+    // Info: (20261219 - Luphia) Stripe 0 loses two data shards, stripe 1 a data and a parity shard, stripe 2 gets a
+    // Info: (20261219 - Luphia) tampered shard plus a missing one.
     shards[0] = None;
     shards[2] = None;
     shards[per + 1] = None;
@@ -78,7 +78,7 @@ fn any_m_shards_per_stripe_may_be_lost() {
     shards[2 * per + 3].as_mut().unwrap()[10] ^= 1;
     shards[2 * per] = None;
     assert_eq!(recover(&m, &key, &shards).unwrap(), data);
-    // A third loss in one stripe is too many.
+    // Info: (20261219 - Luphia) A third loss in one stripe is too many.
     shards[1] = None;
     assert!(matches!(
         recover(&m, &key, &shards),
@@ -106,11 +106,11 @@ fn tampering_is_detected() {
     let (sk, pk) = SecretKey::generate();
     let s = seal(&sample(10_000), "f", "x", &[pk], &Options { k: 4, m: 0 }).unwrap();
     let mut blocks = store(&s);
-    // Without parity a changed shard cannot be repaired: it is refused, not returned.
+    // Info: (20261219 - Luphia) Without parity a changed shard cannot be repaired: it is refused, not returned.
     let c = s.shards[1].cid;
     blocks.get_mut(&c).unwrap()[0] ^= 0xff;
     assert!(open(&s.envelope.data, &sk, |c| blocks.get(c).cloned()).is_err());
-    // A swapped manifest is refused.
+    // Info: (20261219 - Luphia) A swapped manifest is refused.
     let env = parse_envelope(&s.envelope.data).unwrap();
     let key = open_key(&env, &sk).unwrap();
     let mut forged = s.manifest.data.clone();
@@ -127,7 +127,7 @@ fn keys_and_cids_round_trip() {
     assert_eq!(SecretKey::from_bytes(&sk.to_bytes()).unwrap().public_key(), pk);
     assert_eq!(PublicKey::from_bytes(&pk.to_bytes()).unwrap(), pk);
     let c = Cid::of(b"hello");
-    // Same string `ipfs add --raw-leaves --cid-version 1` prints for "hello".
+    // Info: (20261219 - Luphia) Same string `ipfs add --raw-leaves --cid-version 1` prints for "hello".
     assert_eq!(c.to_string(), "bafkreibm6jg3ux5qumhcn2b3flc3tyu6dmlb4xa7u5bf44yegnrjhc4yeq");
     assert_eq!(c.to_string().parse::<Cid>().unwrap(), c);
 }

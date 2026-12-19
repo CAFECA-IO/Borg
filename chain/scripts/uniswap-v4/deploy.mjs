@@ -1,20 +1,23 @@
-// Deploys Uniswap v4 to a BorgChain network, then runs a smoke test: a native nanite / tUSD pool
-// is created, liquidity is added through PositionManager and swaps go through UniversalRouter.
-//
-//   npm install
-//   RPC=http://127.0.0.1:8545 WALLET=~/.borgchain-testnet/wallet.json node deploy.mjs
-//
-// Environment:
-//   RPC          JSON-RPC endpoint (default http://127.0.0.1:8545)
-//   WALLET       `borgchain wallet new` key file (encrypted: BORGCHAIN_PASSWORD_FILE or BORGCHAIN_PASSWORD), or PRIVATE_KEY=0x...
-//   LIQUIDITY    liquidity of the smoke-test position, in units of 1e18 (default 100)
-//   SKIP_SMOKE   set to skip the pool / liquidity / swap test
-//
-// Addresses are written to deployments/<chainId>.json; a re-run reuses contracts that already
-// have code there, so an interrupted deployment can simply be restarted.
-//
-// Uniswap v4 core is BUSL-1.1: non-production use (testnets) is allowed; production use on a new
-// chain needs an Additional Use Grant from Uniswap (see README.md).
+/**
+ * Info: (20261219 - Luphia)
+ * Deploys Uniswap v4 to a BorgChain network, then runs a smoke test: a native nanite / tUSD pool
+ * is created, liquidity is added through PositionManager and swaps go through UniversalRouter.
+ *
+ *   npm install
+ *   RPC=http://127.0.0.1:8545 WALLET=~/.borgchain-testnet/wallet.json node deploy.mjs
+ *
+ * Environment:
+ *   RPC          JSON-RPC endpoint (default http://127.0.0.1:8545)
+ *   WALLET       `borgchain wallet new` key file (encrypted: BORGCHAIN_PASSWORD_FILE or BORGCHAIN_PASSWORD), or PRIVATE_KEY=0x...
+ *   LIQUIDITY    liquidity of the smoke-test position, in units of 1e18 (default 100)
+ *   SKIP_SMOKE   set to skip the pool / liquidity / swap test
+ *
+ * Addresses are written to deployments/<chainId>.json; a re-run reuses contracts that already
+ * have code there, so an interrupted deployment can simply be restarted.
+ *
+ * Uniswap v4 core is BUSL-1.1: non-production use (testnets) is allowed; production use on a new
+ * chain needs an Additional Use Grant from Uniswap (see README.md).
+ */
 
 import { ethers } from "ethers";
 import solc from "solc";
@@ -27,8 +30,11 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const nm = (p) => path.join(here, "node_modules", p);
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 
-// ---------------------------------------------------------------------------------------------
-// Artifacts
+/**
+ * Info: (20261219 - Luphia)
+ * ---------------------------------------------------------------------------------------------
+ * Artifacts
+ */
 
 function foundry(p) {
   const j = JSON.parse(fs.readFileSync(nm(p), "utf8"));
@@ -50,13 +56,16 @@ const ART = {
   ),
 };
 
-// WNANITE and the test token are compiled from source (contracts/TestContracts.sol, solmate).
-//
-// Permit2 is deployed from its canonical runtime code (the build shipped with v4-periphery, which
-// is what Ethereum and other chains run). Its only chain-specific parts are two immutables its
-// constructor sets: the chain id and the EIP-712 domain separator (which includes the contract's
-// own address). A 13-byte init code returns the canonical runtime with those two words filled in
-// for this chain and address, i.e. exactly what the canonical creation code would leave behind.
+/**
+ * Info: (20261219 - Luphia)
+ * WNANITE and the test token are compiled from source (contracts/TestContracts.sol, solmate).
+ *
+ * Permit2 is deployed from its canonical runtime code (the build shipped with v4-periphery, which
+ * is what Ethereum and other chains run). Its only chain-specific parts are two immutables its
+ * constructor sets: the chain id and the EIP-712 domain separator (which includes the contract's
+ * own address). A 13-byte init code returns the canonical runtime with those two words filled in
+ * for this chain and address, i.e. exactly what the canonical creation code would leave behind.
+ */
 const PERMIT2_DIR = nm("@uniswap/v4-periphery/lib/permit2");
 
 function solcCompile(sources, read, remappings = []) {
@@ -113,8 +122,8 @@ function compileLocal() {
   return res;
 }
 
-const PERMIT2_CHAIN_ID_AT = 6945; // PUSH32 after CHAINID in the canonical runtime
-const PERMIT2_SEPARATOR_AT = 6983; // PUSH32 of the cached domain separator
+const PERMIT2_CHAIN_ID_AT = 6945; // Info: (20261219 - Luphia) PUSH32 after CHAINID in the canonical runtime
+const PERMIT2_SEPARATOR_AT = 6983; // Info: (20261219 - Luphia) PUSH32 of the cached domain separator
 
 function canonicalPermit2Runtime() {
   const src = fs.readFileSync(path.join(PERMIT2_DIR, "test/utils/DeployPermit2.sol"), "utf8");
@@ -143,7 +152,7 @@ function permit2InitCode(chainId, address) {
   code.set(ethers.getBytes(ethers.toBeHex(chainId, 32)), PERMIT2_CHAIN_ID_AT);
   code.set(ethers.getBytes(permit2Separator(chainId, address)), PERMIT2_SEPARATOR_AT);
   const len = code.length.toString(16).padStart(4, "0");
-  // PUSH2 len, DUP1, PUSH2 13, PUSH1 0, CODECOPY, PUSH1 0, RETURN
+  // Info: (20261219 - Luphia) PUSH2 len, DUP1, PUSH2 13, PUSH1 0, CODECOPY, PUSH1 0, RETURN
   return {
     init: "0x61" + len + "8061000d6000396000f3" + ethers.hexlify(code).slice(2),
     runtime: ethers.hexlify(code),
@@ -156,8 +165,11 @@ const PERMIT2_ABI = [
   "function allowance(address user, address token, address spender) view returns (uint160 amount, uint48 expiration, uint48 nonce)",
 ];
 
-// ---------------------------------------------------------------------------------------------
-// Wallet, network, bookkeeping
+/**
+ * Info: (20261219 - Luphia)
+ * ---------------------------------------------------------------------------------------------
+ * Wallet, network, bookkeeping
+ */
 
 async function signer(provider) {
   let key = process.env.PRIVATE_KEY;
@@ -166,7 +178,7 @@ async function signer(provider) {
     const text = fs.readFileSync(f, "utf8");
     const json = JSON.parse(text);
     if (json.crypto || json.Crypto) {
-      // Encrypted v3 keystore (`borgchain wallet new`): same password sources as borgchain.
+      // Info: (20261219 - Luphia) Encrypted v3 keystore (`borgchain wallet new`): same password sources as borgchain.
       const pw = process.env.BORGCHAIN_PASSWORD_FILE
         ? fs.readFileSync(process.env.BORGCHAIN_PASSWORD_FILE, "utf8").replace(/[\r\n]+$/, "")
         : process.env.BORGCHAIN_PASSWORD;
@@ -225,8 +237,11 @@ async function deploy(name, art, args = [], opts = {}) {
   return new ethers.Contract(addr, art.abi, wallet);
 }
 
-// ---------------------------------------------------------------------------------------------
-// Deployment
+/**
+ * Info: (20261219 - Luphia)
+ * ---------------------------------------------------------------------------------------------
+ * Deployment
+ */
 
 const local = compileLocal();
 const ZERO = ethers.ZeroAddress;
@@ -264,7 +279,7 @@ const descriptor = await deploy("PositionDescriptor", ART.PositionDescriptor, [
 const posm = await deploy("PositionManager", ART.PositionManager, [
   pm,
   await permit2.getAddress(),
-  300_000, // gas limit for unsubscribe notifications (as on Ethereum)
+  300_000, // Info: (20261219 - Luphia) gas limit for unsubscribe notifications (as on Ethereum)
   await descriptor.getAddress(),
   await wnanite.getAddress(),
 ]);
@@ -274,7 +289,7 @@ const router = await deploy("UniversalRouter", ART.UniversalRouter, [
   {
     permit2: await permit2.getAddress(),
     weth9: await wnanite.getAddress(),
-    v2Factory: ZERO, // no Uniswap v2 / v3 on BorgChain
+    v2Factory: ZERO, // Info: (20261219 - Luphia) no Uniswap v2 / v3 on BorgChain
     v3Factory: ZERO,
     pairInitCodeHash: ethers.ZeroHash,
     poolInitCodeHash: ethers.ZeroHash,
@@ -294,9 +309,12 @@ save();
 
 if (process.env.SKIP_SMOKE) process.exit(0);
 
-// ---------------------------------------------------------------------------------------------
-// Smoke test: native nanite / tUSD, 0.30 % fee, 1 nanite = 10 tUSD, full-range position, swaps both
-// ways through UniversalRouter, checked against V4Quoter.
+/**
+ * Info: (20261219 - Luphia)
+ * ---------------------------------------------------------------------------------------------
+ * Smoke test: native nanite / tUSD, 0.30 % fee, 1 nanite = 10 tUSD, full-range position, swaps both
+ * ways through UniversalRouter, checked against V4Quoter.
+ */
 
 const tusd = await deploy("tUSD", local.TestToken, ["Test USD", "tUSD", 18]);
 const T = await tusd.getAddress();
@@ -318,7 +336,7 @@ const isqrt = (n) => {
   return x;
 };
 const Q96 = 2n ** 96n;
-const sqrtPriceX96 = isqrt(10n * Q96 * Q96); // price = tUSD per nanite = 10
+const sqrtPriceX96 = isqrt(10n * Q96 * Q96); // Info: (20261219 - Luphia) price = tUSD per nanite = 10
 
 const MAX160 = 2n ** 160n - 1n;
 const MAX48 = 2n ** 48n - 1n;
@@ -346,7 +364,7 @@ const [slot0Price] = await stateView.getSlot0(poolId);
 if (slot0Price === 0n) await send("initialize pool", poolManager.initialize(key, sqrtPriceX96));
 else log("pool already initialized");
 
-// Add full-range liquidity: MINT_POSITION, SETTLE_PAIR, SWEEP (refund unused native nanite).
+// Info: (20261219 - Luphia) Add full-range liquidity: MINT_POSITION, SETTLE_PAIR, SWEEP (refund unused native nanite).
 const A = {
   MINT_POSITION: 0x02,
   SWAP_EXACT_IN_SINGLE: 0x06,
@@ -358,8 +376,8 @@ const A = {
 const actions = (...xs) => ethers.hexlify(Uint8Array.from(xs));
 const liquidity = ethers.parseEther(process.env.LIQUIDITY ?? "100");
 const tickLower = -887220,
-  tickUpper = 887220; // full range for tick spacing 60
-// Full range: amount0 ≈ L / sqrtP, amount1 ≈ L · sqrtP (sqrtP = √10 ≈ 3.16); 10 % headroom.
+  tickUpper = 887220; // Info: (20261219 - Luphia) full range for tick spacing 60
+// Info: (20261219 - Luphia) Full range: amount0 ≈ L / sqrtP, amount1 ≈ L · sqrtP (sqrtP = √10 ≈ 3.16); 10 % headroom.
 const max0 = (((liquidity * 1000n) / 3162n) * 11n) / 10n + 1n;
 const max1 = (((liquidity * 3163n) / 1000n) * 11n) / 10n + 1n;
 if (book.pools[POOL].smokePosition === undefined) {
@@ -396,7 +414,7 @@ if (book.pools[POOL].smokePosition === undefined) {
   save();
 } else log(`position #${book.pools[POOL].smokePosition} already added`);
 
-// Swaps through UniversalRouter (command V4_SWAP = 0x10).
+// Info: (20261219 - Luphia) Swaps through UniversalRouter (command V4_SWAP = 0x10).
 const EXACT_IN_T = `tuple(${KEY_T} poolKey,bool zeroForOne,uint128 amountIn,uint128 amountOutMinimum,bytes hookData)`;
 async function swap(zeroForOne, amountIn) {
   const [quoted] = await quoter.quoteExactInputSingle.staticCall({

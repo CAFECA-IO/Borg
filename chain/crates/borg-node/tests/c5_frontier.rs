@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! M5 step 2 (CHAIN.md §4.2, §4.6; PLAN §5.2): the Collective model, beacon-designated frontier
 //! Locutus, `claimFrontier` with template limits and the query subsidy, and the training-fund
 //! share of Collective-model fees (`redeemSplit`).
@@ -57,7 +58,7 @@ fn locutus(n: &Net, model: &str) -> PrivateKeySigner {
     op
 }
 
-/// Promises and pushes `unit`; returns (repo, commit).
+/// Info: (20261219 - Luphia) Promises and pushes `unit`; returns (repo, commit).
 fn prepare(n: &Net, d: &PrivateKeySigner, unit: B256) -> (B256, B256) {
     let repo = repo_id(d.address(), "units");
     assert!(
@@ -83,6 +84,7 @@ fn prepare(n: &Net, d: &PrivateKeySigner, unit: B256) -> (B256, B256) {
     (repo, commit)
 }
 
+/// Info: (20261219 - Luphia)
 /// Units need a frontier check by the designated Collective Locutus once the model is named; the
 /// template is limited and the query cost is reimbursed within the subsidy cap.
 #[test]
@@ -110,8 +112,8 @@ fn units_are_claimed_with_a_designated_frontier_check() {
         )
         .unwrap()
     );
-    n.until_epoch(n.epoch() + 2); // past maturation
-    // Without a Collective model, plain claims still work (dev chains)
+    n.until_epoch(n.epoch() + 2); // Info: (20261219 - Luphia) past maturation
+    // Info: (20261219 - Luphia) Without a Collective model, plain claims still work (dev chains)
     let u0 = keccak256(b"unit-0");
     let (repo, c0) = prepare(&n, &d, u0);
     assert!(
@@ -133,10 +135,10 @@ fn units_are_claimed_with_a_designated_frontier_check() {
     let mut got = des.clone();
     got.sort();
     assert_eq!(got, want, "the two Locutus serving qwen");
-    // Reproducible: the same commitment designates the same Locutus
+    // Info: (20261219 - Luphia) Reproducible: the same commitment designates the same Locutus
     assert_eq!(n.call(I::frontierLocutusCall { commitment: commitment(u0, d.address()) }), des);
 
-    // Subsidy pool
+    // Info: (20261219 - Luphia) Subsidy pool
     n.exec(&platform(), SUBSIDY_POOL, nanite(100), vec![], false).unwrap();
     let tpl = keccak256(b"template-1");
     let claim = |unit, commit, tpl, asked: Vec<Address>, cost| {
@@ -163,11 +165,11 @@ fn units_are_claimed_with_a_designated_frontier_check() {
     assert_eq!(n.call(I::scoreOfCall { account: d.address(), epoch: e }), 2);
     let f = n.call(I::unitFrontierCall { unit: u0 });
     assert_eq!((f.template, f.asked), (tpl, 2));
-    // 2 nanite a day at most
+    // Info: (20261219 - Luphia) 2 nanite a day at most
     assert_eq!(f.subsidy, nanite(2));
     assert!(n.balance(d.address()) + nanite(1) > before + nanite(2));
 
-    // Same template again the same epoch: refused; another template is fine but the subsidy is used up
+    // Info: (20261219 - Luphia) Same template again the same epoch: refused; another template is fine but the subsidy is used up
     let u1 = keccak256(b"unit-1");
     let (_, c1) = prepare(&n, &d, u1);
     let des1 = n.call(I::frontierLocutusCall { commitment: commitment(u1, d.address()) });
@@ -180,7 +182,7 @@ fn units_are_claimed_with_a_designated_frontier_check() {
     }
 }
 
-/// 10% of the Collective-model part of a voucher goes to the training fund.
+/// Info: (20261219 - Luphia) 10% of the Collective-model part of a voucher goes to the training fund.
 #[test]
 fn collective_fees_fund_training() {
     let n = net();
@@ -189,7 +191,7 @@ fn collective_fees_fund_training() {
     assert!(n.register(&d, fresh().address(), keccak256(d.address())).unwrap());
     assert!(n.proto(&d, I::activateCall {}, true).unwrap());
     n.exec(&platform(), d.address(), nanite(500), vec![], false).unwrap();
-    n.until_epoch(n.epoch() + 3); // floor back to 0
+    n.until_epoch(n.epoch() + 3); // Info: (20261219 - Luphia) floor back to 0
     assert!(
         n.proto(
             &d,

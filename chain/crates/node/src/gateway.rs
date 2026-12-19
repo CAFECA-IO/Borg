@@ -1,3 +1,4 @@
+//! Info: (20261219 - Luphia)
 //! Public read-only HTTP gateway (ADR 0009): a subset of the IPFS trustless gateway over the
 //! node's blockstore, so anyone can fetch and verify history without running a node.
 //!
@@ -18,20 +19,22 @@ use borgchain_system::{abi::ISwarmStorage, addresses::SWARM, queries};
 use std::{net::SocketAddr, sync::Arc};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-/// Starts the gateway; returns the bound address.
+/// Info: (20261219 - Luphia) Starts the gateway; returns the bound address.
 pub async fn start(addr: SocketAddr, chain: Arc<Chain>) -> Result<SocketAddr> {
     let bound = serve(addr, Arc::new(move |req: &str, _: &[u8]| respond(&chain, req))).await?;
     tracing::info!(%bound, "IPFS gateway listening");
     Ok(bound)
 }
 
+/// Info: (20261219 - Luphia)
 /// A request handler: raw request head and body in, (status, content type, body) out. Runs on
 /// a blocking thread.
 pub type Handler = Arc<dyn Fn(&str, &[u8]) -> Response + Send + Sync>;
 
-/// Largest request body accepted (the explorer's uploads send files in pieces of this size).
+/// Info: (20261219 - Luphia) Largest request body accepted (the explorer's uploads send files in pieces of this size).
 pub const MAX_BODY: usize = 8 << 20;
 
+/// Info: (20261219 - Luphia)
 /// Minimal HTTP/1.1 server (one request per connection, GET only in practice) shared by the
 /// gateway and the metrics endpoint.
 pub async fn serve(addr: SocketAddr, handler: Handler) -> Result<SocketAddr> {
@@ -43,9 +46,9 @@ pub async fn serve(addr: SocketAddr, handler: Handler) -> Result<SocketAddr> {
             let (mut sock, peer) = match listener.accept().await {
                 Ok(x) => x,
                 Err(e) => {
-                    // Out of file descriptors (or similar): accept fails at once while the
-                    // backlog stays full; without a pause this loop kept a core busy
-                    // (testnet, 2026-10-11).
+                    // Info: (20261219 - Luphia) Out of file descriptors (or similar): accept fails at once while the
+                    // Info: (20261219 - Luphia) backlog stays full; without a pause this loop kept a core busy
+                    // Info: (20261219 - Luphia) (testnet, 2026-10-11).
                     tracing::warn!(%bound, "accept failed: {e}");
                     tokio::time::sleep(std::time::Duration::from_millis(500)).await;
                     continue;
@@ -54,7 +57,7 @@ pub async fn serve(addr: SocketAddr, handler: Handler) -> Result<SocketAddr> {
             let handler = handler.clone();
             let limits = limits.clone();
             tokio::spawn(async move {
-                // Public endpoint: bound concurrent requests and each client's request rate.
+                // Info: (20261219 - Luphia) Public endpoint: bound concurrent requests and each client's request rate.
                 let permit = limits.busy.clone().try_acquire_owned();
                 let refusal = match (&permit, limits.allow(peer.ip())) {
                     (Err(_), _) => Some((503, "server busy, retry shortly")),
@@ -88,7 +91,7 @@ pub async fn serve(addr: SocketAddr, handler: Handler) -> Result<SocketAddr> {
                         break;
                     }
                 }
-                // Split off the head; read a POST body up to its Content-Length.
+                // Info: (20261219 - Luphia) Split off the head; read a POST body up to its Content-Length.
                 let head_end = buf[..n].windows(4).position(|w| w == b"\r\n\r\n").map(|i| i + 4);
                 let req = String::from_utf8_lossy(&buf[..head_end.unwrap_or(n)]).to_string();
                 let length = content_length(&req);
@@ -143,16 +146,16 @@ pub async fn serve(addr: SocketAddr, handler: Handler) -> Result<SocketAddr> {
     Ok(bound)
 }
 
-/// Request limits of the public HTTP endpoint.
+/// Info: (20261219 - Luphia) Request limits of the public HTTP endpoint.
 struct Limits {
-    /// Requests served at once.
+    /// Info: (20261219 - Luphia) Requests served at once.
     busy: Arc<tokio::sync::Semaphore>,
-    /// Token bucket per client address: (tokens, last refill).
+    /// Info: (20261219 - Luphia) Token bucket per client address: (tokens, last refill).
     buckets:
         parking_lot::Mutex<std::collections::HashMap<std::net::IpAddr, (f64, std::time::Instant)>>,
 }
 
-/// Sustained requests per second per client, and the burst allowed.
+/// Info: (20261219 - Luphia) Sustained requests per second per client, and the burst allowed.
 const RATE: f64 = 20.0;
 const BURST: f64 = 80.0;
 
@@ -184,6 +187,7 @@ impl Limits {
     }
 }
 
+/// Info: (20261219 - Luphia)
 /// Caching of a response: content-addressed blocks and versioned files (`?v=`) never change;
 /// everything else (pages, API answers) is revalidated, so proxies such as Cloudflare do not
 /// serve an old page or library.
@@ -196,7 +200,7 @@ fn cache_control(head: &str) -> &'static str {
     }
 }
 
-/// `Content-Length` of a request head, if any.
+/// Info: (20261219 - Luphia) `Content-Length` of a request head, if any.
 fn content_length(head: &str) -> Option<usize> {
     head.lines().find_map(|l| {
         let (k, v) = l.split_once(':')?;
@@ -218,15 +222,15 @@ fn reason(status: u16) -> &'static str {
     }
 }
 
-/// (status, content type, body).
+/// Info: (20261219 - Luphia) (status, content type, body).
 pub type Response = (u16, &'static str, Vec<u8>);
 
-/// A plain-text response.
+/// Info: (20261219 - Luphia) A plain-text response.
 pub fn text(status: u16, msg: impl Into<String>) -> Response {
     (status, "text/plain; charset=utf-8", msg.into().into_bytes())
 }
 
-/// Answers one request (`req` is the raw request head).
+/// Info: (20261219 - Luphia) Answers one request (`req` is the raw request head).
 pub fn respond(chain: &Chain, req: &str) -> Response {
     let mut lines = req.split("\r\n");
     let mut first = lines.next().unwrap_or_default().split_whitespace();
@@ -288,7 +292,7 @@ fn car_of(root: Cid, get: impl FnMut(&Cid) -> Option<Vec<u8>>) -> Response {
     }
 }
 
-/// Writes the CAR of epoch `epoch` from a datadir (offline export).
+/// Info: (20261219 - Luphia) Writes the CAR of epoch `epoch` from a datadir (offline export).
 pub fn export_epoch(chain: &Chain, epoch: u64) -> Result<Vec<u8>> {
     let (status, _, body) =
         respond(chain, &format!("GET /history/epoch/{epoch}.car HTTP/1.1\r\n\r\n"));
