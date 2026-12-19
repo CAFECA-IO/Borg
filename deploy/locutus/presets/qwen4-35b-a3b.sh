@@ -12,6 +12,7 @@
 # Info: (20261219 - Luphia) - STRATA_SET 的 vram-reserve-mib 是否經 `launch --set` 生效、40 GB 上限下的實際用量；
 # Info: (20261219 - Luphia) - CONTEXT 是每個槽位還是合計；PRESET_MIN_VRAM_MB 是估計值。
 HF=https://huggingface.co/strata-engine/Qwen4-35B-A3B-Strata/resolve/7075570aadec5c33168c9295521d032bc2b83c48
+PRESET_BACKEND_MODEL=qwen4-35b-a3b-ultra  # Info: (20261220 - Luphia) Strata model_key("Ultra")，查詢與推論共用
 PRESET_VISION=false          # Info: (20261219 - Luphia) Strata 有 Qwen4 的看圖檔（Vision.strata），驗證後再開
 PRESET_MAX_CONTEXT=524288    # Info: (20261219 - Luphia) .strata 檔位的上限
 PRESET_MIN_VRAM_MB=30000     # Info: (20261219 - Luphia) 估計：專家 23.27 GiB 加緩衝與上下文

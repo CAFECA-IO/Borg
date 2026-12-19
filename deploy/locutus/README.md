@@ -91,7 +91,7 @@ Strata 的要求（它的 Docker 說明）：
 ```yaml
 services:
   locutus:
-    image: ghcr.io/cafeca-io/borg-locutus:l004
+    image: ghcr.io/cafeca-io/borg-locutus:l006
     environment:
       LOCUTUS_HUB: ws://gateway:8080/locutus/link
       LOCUTUS_HUB_NAME: aihub.caloud.tw      # 集線器自稱的名稱；和位址的主機名稱相同時可以不寫
@@ -113,7 +113,7 @@ cp target/x86_64-unknown-linux-gnu/release/locutusd deploy/locutus/
 cp target/x86_64-unknown-linux-gnu/release/examples/mock_backend deploy/locutus/mock-backend
 cd deploy/locutus
 docker login ghcr.io          # GitHub 帳號，權杖要有 write:packages
-./build-push.sh l004
+./build-push.sh l006
 ```
 
 - 推送後到 GitHub 的 Packages 把 `borg-locutus` 設成 Public，Caloud 才拉得到。
@@ -126,3 +126,9 @@ docker login ghcr.io          # GitHub 帳號，權杖要有 write:packages
 - `CONTEXT` 是每個槽位還是合計；閒置時是否會卸載模型。
 - gVisor 內的 `nvidia-smi`、`memlock`、root。
 - 對真的 Strata：串流的 `usage`、思考 token 的計法、Anthropic 格式的預設思考等級。
+
+## l006 模型識別
+
+對外仍使用 `locutus/qwen4-35b-a3b`。Ultra 預設檔將 `backend_model` 設為 `qwen4-35b-a3b-ultra`，和 Strata v0.2.33 的 `qwen4_family.model_key("Ultra")` 一致。推論和模型比對共用此值。Strata 的 `/health` 回傳正常且模型已載入、`/v1/models` 也列出相符的就緒模型時才可接單。模型異動時可從節點日誌 `locutusd: model report` 查閱 expected、actual、state、engine 及 reason。
+
+`crates/borg-locutus/tests/fixtures/strata-ultra.json` 取自 l005 映像原版 serve/server.py（Strata v0.2.33，4f07a6b）搭配官方 q4s_mock_engine.py、本機 32768 上下文及 Ultra 模型名稱的 HTTP 實測。上限取決於執行環境，請勿將測試值寫入正式設定。

@@ -54,6 +54,16 @@ pub struct ModelInfo {
     pub reasoning_effort: Option<String>,
 }
 
+impl ModelInfo {
+    fn backend_id(&self) -> &str {
+        if self.backend.is_empty() {
+            &self.id
+        } else {
+            &self.backend
+        }
+    }
+}
+
 /// Info: (20261219 - Luphia) 後端是否就緒（`GET {backend_url}/models`；測試時換成假的）。
 pub type Ready = Arc<dyn Fn() -> bool + Send + Sync>;
 
@@ -319,6 +329,7 @@ async fn session(
     // Info: (20261219 - Luphia) 用獨立的阻塞工作查詢後端，慢回應不阻塞收據、取消與串流。
     let mut reports = tokio::time::interval(Duration::from_secs(8));
     let mut probe = None;
+    let mut previous = String::new();
     let jobs = Arc::new(Jobs::default());
     let mut tick = tokio::time::interval(TICK);
     let mut last_frame = tokio::time::Instant::now();
@@ -333,7 +344,12 @@ async fn session(
             result = async { probe.as_mut().unwrap().await }, if probe.is_some() => {
                 probe = None;
                 if draining.is_none() {
-                    tx.send(Message::text(result.map_err(|e| e.to_string())?)).await.map_err(|e| e.to_string())?;
+                    let snapshot = result.map_err(|e| e.to_string())?;
+                    if previous != snapshot.diagnostic {
+                        eprintln!("locutusd: model report {}", snapshot.diagnostic);
+                        previous = snapshot.diagnostic;
+                    }
+                    tx.send(Message::text(snapshot.frame)).await.map_err(|e| e.to_string())?;
                 }
             }
             _ = tick.tick() => {
@@ -533,13 +549,13 @@ fn forward(
     let url = format!("{}/{path}", cfg.backend_url.trim_end_matches('/'));
     // Info: (20261219 - Luphia) 平台用宣告的 id；後端的模型名稱不同時改寫，請求沒指定思考程度時加上節點的預設
     // Info: (20261219 - Luphia) （收據的請求雜湊仍是收到的原文）
-    let rename = !info.backend.is_empty() && info.backend != info.id;
+    let rename = info.backend_id() != info.id;
     let effort = info.reasoning_effort.as_ref();
     let rewritten;
     let body_out = if rename || effort.is_some() {
         let mut v: Value = serde_json::from_str(body).map_err(|e| e.to_string())?;
         if rename {
-            v["model"] = Value::String(info.backend.clone());
+            v["model"] = Value::String(info.backend_id().to_owned());
         }
         if let Some(e) = effort {
             default_effort(&mut v, path, e);

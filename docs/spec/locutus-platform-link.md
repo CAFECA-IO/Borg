@@ -166,3 +166,7 @@ address:<小寫地址>
 每次全量取代上一份宣告。節點只回報設定中能派送的模型，以 `backend_model`（空白時用模型 ID）精確比對後端 `/models` 的 `data[].id`。狀態為 `ready`、`loading`、`unloaded` 或 `unhealthy`。收尾時清空陣列，已派出的工作沿用原本的收據雜湊。AIHub 在首次回報前、超過 25 秒未收到新回報或節點離線時停止派送。
 
 輸出上限來自 `max_output_tokens`，上下文取節點設定與後端宣告的較小值。工具、平行工具、推理、指定工具及結構化輸出只採用後端明示的能力。欄位缺省代表未知。後端別名、金鑰及原始回應不送往集線器。
+
+### l006 狀態診斷
+
+Strata 讀取 `status.value`、`limit.context`、`limit.output`、`meta.llamaswap.max_output_tokens` 與 `architecture.input_modalities`。後端預期代號可直接符合模型 ID 或明列的 aliases。無法匹配時使用 `state=unhealthy` 和 `issue=id_mismatch`，明確卸載才使用 `unloaded`。可選欄位 `engine` 表示獨立的健康檢查結果（healthy 或 unhealthy），狀態逾時後失效。其他 issue 包含 probe_failed、empty_list、invalid_response、not_ready、model_failed。只在節點本機的狀態變更日誌輸出比對代號。
