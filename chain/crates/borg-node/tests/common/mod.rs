@@ -29,6 +29,8 @@ pub struct Net {
     pub chain: Arc<Chain>,
     pub pool: Arc<TxPool>,
     pub url: String,
+    // Info: (20261219 - Luphia) Reuse connections so large simulations do not exhaust local TCP ports.
+    agent: ureq::Agent,
     pub chain_id: u64,
     pub epoch_slots: u64,
 }
@@ -65,13 +67,16 @@ impl Net {
             chain,
             pool,
             url: format!("http://{addr}"),
+            agent: ureq::Agent::new(),
             chain_id: cfg.chain_id,
             epoch_slots: args.epoch_slots,
         }
     }
 
     pub fn rpc(&self, method: &str, params: Value) -> Result<Value, String> {
-        let r: Value = ureq::post(&self.url)
+        let r: Value = self
+            .agent
+            .post(&self.url)
             .send_json(json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}))
             .map_err(|e| e.to_string())?
             .into_json()

@@ -971,7 +971,10 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
                 )
                 .map_err(|e| format!("locutus {}: {e}", l.id))?;
                 if new {
-                    eprintln!("droned: Locutus {}: opened an AIHub key for this drone", l.id);
+                    eprintln!(
+                        "droned: Locutus {}: opened an AIHub key for this drone",
+                        l.id
+                    );
                 }
                 pool.vault.add("AIHUB_API_KEY", k.clone());
                 h = h.with_api_key(k);

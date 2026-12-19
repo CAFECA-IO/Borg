@@ -322,11 +322,15 @@ async fn mining_then_stake_finality_then_pos() {
     }
     assert!(matches!(refused, Some(ChainError::DeepReorg(_))), "{refused:?}");
     assert!(fin(&f0) >= f, "finality unchanged");
-    let mut outcome = None;
+    // Info: (20261219 - Luphia) An equal-difficulty hash tie-break can trigger the reorg before the last block.
+    let mut reorg_depths = Vec::new();
     for h in &branch {
-        outcome = Some(control.1.import_mined(h, vec![], None).unwrap());
+        if let MinedOutcome::Reorged { depth } = control.1.import_mined(h, vec![], None).unwrap() {
+            reorg_depths.push(depth);
+        }
     }
-    assert!(matches!(outcome, Some(MinedOutcome::Reorged { .. })), "{outcome:?}");
+    assert_eq!(reorg_depths, [control_head - fork]);
+    assert_eq!(control.1.head().unwrap().hash_slow(), lone.1.head().unwrap().hash_slow());
 
     // Info: (20261219 - Luphia) T2 held at blocks 41 and 49: PoS from epoch 8; the terminal block is 64.
     wait_until("PoS scheduled", 300, || c0.phase().unwrap().pos_epoch.is_some()).await;

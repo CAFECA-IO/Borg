@@ -203,7 +203,11 @@ impl Client {
     pub fn key_info(&self, key: &str) -> Result<KeyInfo, AihubError> {
         let v = self.get("/key", Some(key))?;
         // Info: (20261219 - Luphia) AIHub wraps answers in `data`; accept the bare object too.
-        let d = if v["data"].is_object() { &v["data"] } else { &v };
+        let d = if v["data"].is_object() {
+            &v["data"]
+        } else {
+            &v
+        };
         Ok(KeyInfo {
             name: text_of(d, "name"),
             prefix: text_of(d, "prefix"),
@@ -269,13 +273,22 @@ mod tests {
         let d = "aihub.caloud.tw";
         assert!(check_message(&message(d, ADDR), d, ADDR).is_ok());
         // Info: (20261219 - Luphia) the checksummed form of the address is the same address
-        assert!(check_message(&message(d, &ADDR.to_uppercase().replace("0X", "0x")), d, ADDR).is_ok());
+        assert!(check_message(
+            &message(d, &ADDR.to_uppercase().replace("0X", "0x")),
+            d,
+            ADDR
+        )
+        .is_ok());
         assert!(matches!(
             check_message(&message("evil.example", ADDR), d, ADDR),
             Err(AihubError::Message(_))
         ));
         assert!(matches!(
-            check_message(&message(d, "0x00000000000000000000000000000000000000b2"), d, ADDR),
+            check_message(
+                &message(d, "0x00000000000000000000000000000000000000b2"),
+                d,
+                ADDR
+            ),
             Err(AihubError::Message(_))
         ));
         assert!(matches!(
@@ -303,9 +316,14 @@ mod tests {
 
     #[test]
     fn errors_carry_aihubs_code() {
-        let e = Client::answer(409, r#"{"error":{"message":"20 active keys","code":"too_many_keys"}}"#)
-            .unwrap_err();
-        assert!(matches!(e, AihubError::Api { status: 409, ref code, .. } if code == "too_many_keys"));
+        let e = Client::answer(
+            409,
+            r#"{"error":{"message":"20 active keys","code":"too_many_keys"}}"#,
+        )
+        .unwrap_err();
+        assert!(
+            matches!(e, AihubError::Api { status: 409, ref code, .. } if code == "too_many_keys")
+        );
         assert!(Client::answer(201, r#"{"data":{"key":"sk-aihub-x"}}"#).is_ok());
     }
 }

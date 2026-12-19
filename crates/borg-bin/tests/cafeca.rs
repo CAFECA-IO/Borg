@@ -93,6 +93,8 @@ fn the_owner_messages_through_cafeca_and_hears_back() {
         .unwrap();
     let mut cfg = KernelConfig::new("drone-1", &root);
     cfg.stages = false;
+    // Info: (20261219 - Luphia) Scheduled reflection would add a second task_start after the daily cutoff.
+    cfg.sleep_at = None;
     let mut pool = Pool::new(Box::new(ApproxTokenizer));
     pool.add(Box::new(Done), None);
     let k = Kernel::open(cfg.clone(), Box::new(chain), pool, Box::new(LocalExecutor)).unwrap();

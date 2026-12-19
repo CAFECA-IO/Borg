@@ -5,6 +5,8 @@
 
 | 檔案 | 修改 | 原因 |
 |---|---|---|
+| `crates/net/src/tests.rs` | macOS 用 `lsof` 統計測試行程已建立的 TCP 連線，並確認有監聽中的通訊端 | macOS 沒有 Linux 的 `/proc/self/fd` |
+| `crates/node/tests/m46_finality.rs` | 檢查整段私有分支的重組次數、深度與最終鏈頭 | 同難度時，雜湊排序可能讓重組提早發生，最後一塊只延長新鏈 |
 | 上游程式、合約、腳本與設定的註解（2026-12-19） | 依 `../docs/DESIGN-LANGUAGE.md` §3.3 補上類型、日期與作者，保留 CLI 說明與工具指令 | 同步上游時另行套用註解格式，避免把純排版變更混入協定補丁 |
 | `crates/exec/src/hooks.rs`（新檔） | `ProtocolHooks` 介面、`install()`、`StateAccess`、precompile provider `BoltPrecompiles`、唯讀狀態 `ReadOnly`；`TxInfo.nonce`、`begin_block` 的 `BlockInfo`（出塊者、gas 上限、base fee） | 協定模組的唯一掛載點；Vinculum 收錄保證要知道每個區塊的出塊者與空間、每個 nonce 用在哪裡（C1.5） |
 | `crates/exec/src/lib.rs` | `pub mod hooks`；`transact()` 使用 `BoltPrecompiles` | 所有 EVM 都看得到協定 precompile |

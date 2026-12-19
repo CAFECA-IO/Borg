@@ -67,23 +67,39 @@ fn stand_in(address: String, hub: Arc<Mutex<Hub>>) -> String {
                 )
                 .unwrap_or_default();
                 if req["message"] != message || signer != address.to_ascii_lowercase() {
-                    (401, json!({"error": {"message": "bad signature", "code": "invalid_signature"}}))
+                    (
+                        401,
+                        json!({"error": {"message": "bad signature", "code": "invalid_signature"}}),
+                    )
                 } else {
                     let key = format!("sk-aihub-test-{}", h.issued.len() + 1);
                     h.issued.push(key.clone());
                     h.revoked = false;
-                    h.names.push(req["name"].as_str().unwrap_or_default().to_owned());
+                    h.names
+                        .push(req["name"].as_str().unwrap_or_default().to_owned());
                     h.limits.push(req["limit_usd"].clone());
-                    (201, json!({"data": {"key": key, "id": "k1", "name": req["name"], "prefix": "sk-aihub-test", "account": address, "limit_usd": req["limit_usd"], "created_account": true}}))
+                    (
+                        201,
+                        json!({"data": {"key": key, "id": "k1", "name": req["name"], "prefix": "sk-aihub-test", "account": address, "limit_usd": req["limit_usd"], "created_account": true}}),
+                    )
                 }
             } else if first.starts_with("GET /v1/key") {
                 if !h.revoked && h.issued.last() == Some(&bearer) {
-                    (200, json!({"data": {"name": "borg", "prefix": "sk-aihub-test", "account": address, "limit_usd": 5, "balance_usd": 95.0}}))
+                    (
+                        200,
+                        json!({"data": {"name": "borg", "prefix": "sk-aihub-test", "account": address, "limit_usd": 5, "balance_usd": 95.0}}),
+                    )
                 } else {
-                    (401, json!({"error": {"message": "invalid key", "code": "invalid_api_key"}}))
+                    (
+                        401,
+                        json!({"error": {"message": "invalid key", "code": "invalid_api_key"}}),
+                    )
                 }
             } else {
-                (404, json!({"error": {"message": "not found", "code": "not_found"}}))
+                (
+                    404,
+                    json!({"error": {"message": "not found", "code": "not_found"}}),
+                )
             };
             drop(h);
             let out = out.to_string();
@@ -96,7 +112,8 @@ fn stand_in(address: String, hub: Arc<Mutex<Hub>>) -> String {
 
 #[test]
 fn a_drone_opens_keeps_and_reopens_its_aihub_key() {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("aihub-{}", std::process::id()));
+    let dir =
+        PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("aihub-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let path = dir.join("state").join("aihub.key");
     let key = Key::generate().unwrap();
@@ -108,10 +125,18 @@ fn a_drone_opens_keeps_and_reopens_its_aihub_key() {
     assert!(new);
     assert_eq!(k1, "sk-aihub-test-1");
     assert_eq!(std::fs::read_to_string(&path).unwrap(), k1);
-    assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+    assert_eq!(
+        std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
     {
         let h = hub.lock().unwrap();
-        let short: String = key.address().trim_start_matches("0x").chars().take(8).collect();
+        let short: String = key
+            .address()
+            .trim_start_matches("0x")
+            .chars()
+            .take(8)
+            .collect();
         assert_eq!(h.names, vec![format!("borg-{short}")]);
         assert_eq!(h.limits, vec![json!(5)]);
     }
@@ -143,7 +168,8 @@ fn a_drone_opens_keeps_and_reopens_its_aihub_key() {
 
 #[test]
 fn a_key_on_disk_is_used_when_aihub_cannot_be_reached() {
-    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("aihub-off-{}", std::process::id()));
+    let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("aihub-off-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("aihub.key");

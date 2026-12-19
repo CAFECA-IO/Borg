@@ -278,7 +278,21 @@ async fn relayed_node_serves_blocks() {
     assert_eq!(got, Some(data), "block fetched over the relayed connection");
 }
 
+/// Info: (20261219 - Luphia) macOS has no procfs. Include listeners so zero established sockets is a valid sample.
+#[cfg(target_os = "macos")]
+fn established_tcp() -> usize {
+    let output = std::process::Command::new("/usr/sbin/lsof")
+        .args(["-nP", "-a", "-p", &std::process::id().to_string(), "-iTCP", "-FfT"])
+        .output()
+        .expect("run lsof for the test process");
+    assert!(output.status.success(), "lsof: {}", String::from_utf8_lossy(&output.stderr));
+    let states = std::str::from_utf8(&output.stdout).unwrap();
+    assert!(states.lines().any(|line| line == "TST=LISTEN"), "no TCP listeners: {states}");
+    states.lines().filter(|&line| line == "TST=ESTABLISHED").count()
+}
+
 /// Info: (20261219 - Luphia) TCP sockets of this process that are ESTABLISHED (from /proc/net/tcp*).
+#[cfg(not(target_os = "macos"))]
 fn established_tcp() -> usize {
     let mut inodes = std::collections::HashSet::new();
     for f in ["/proc/net/tcp", "/proc/net/tcp6"] {
