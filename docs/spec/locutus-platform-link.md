@@ -154,3 +154,15 @@ address:<小寫地址>
 - 平台的密鑰（廠商金鑰、hubSecret）不會送到節點；節點收到的只有用戶請求的內容。
 - 用戶的提示詞會被節點營運者看到，所以每個平台只開放自己登錄、自己信任的節點（§1）。
 - 開放第三方營運者之前，需要隱私政策、收益分潤與稽核（LOCUTUS §6 的交叉比對、似然稽核）。
+
+## 常駐模型即時回報（選用擴充）
+
+集線器在 challenge 附帶 `reports: true`，常駐節點在 hello 回覆相同欄位。雙方都同意後，節點收到 welcome 隨即查詢後端，再每 8 秒查詢一次。待命時會停機的 on-demand 節點沿用原本連線宣告。舊版集線器不會收到額外訊框。
+
+```json
+{"t":"report","models":[{"id":"example","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","formats":["openai"],"context":8192,"vision":false,"state":"ready","maxOutputTokens":2048,"tools":true,"responseFormat":"json_object"}]}
+```
+
+每次全量取代上一份宣告。節點只回報設定中能派送的模型，以 `backend_model`（空白時用模型 ID）精確比對後端 `/models` 的 `data[].id`。狀態為 `ready`、`loading`、`unloaded` 或 `unhealthy`。收尾時清空陣列，已派出的工作沿用原本的收據雜湊。AIHub 在首次回報前、超過 25 秒未收到新回報或節點離線時停止派送。
+
+輸出上限來自 `max_output_tokens`，上下文取節點設定與後端宣告的較小值。工具、平行工具、推理、指定工具及結構化輸出只採用後端明示的能力。欄位缺省代表未知。後端別名、金鑰及原始回應不送往集線器。

@@ -7,6 +7,9 @@
 //!
 //! 每個請求在自己的執行緒上讀後端（`ureq` 是阻塞式的），透過通道把訊框交給連線；連線本身在一條 tokio 執行緒上。
 
+#[path = "report.rs"]
+mod report;
+
 use crate::ondemand::Control;
 use crate::proto::{address_of, personal_sign};
 use futures::{SinkExt, StreamExt};
@@ -284,7 +287,9 @@ async fn session(
     }
     let ts = now_s();
     let sig = personal_sign(key, &hello_message(&hub, &nonce, &address, ts));
+    let reporting = ch["reports"] == true && ctl.is_none();
     let hello = json!({
+        "reports": reporting,
         "t": "hello", "v": 1, "address": address, "ts": ts, "sig": sig,
         "agent": cfg.agent, "slots": cfg.slots, "models": cfg.models,
     });
@@ -311,6 +316,9 @@ async fn session(
 
     // Info: (20261219 - Luphia) 2. 派單：工作執行緒經 `out` 送訊框，連線在這裡寫出
     let (out_tx, mut out_rx) = mpsc::unbounded_channel::<String>();
+    // Info: (20261219 - Luphia) 用獨立的阻塞工作查詢後端，慢回應不阻塞收據、取消與串流。
+    let mut reports = tokio::time::interval(Duration::from_secs(8));
+    let mut probe = None;
     let jobs = Arc::new(Jobs::default());
     let mut tick = tokio::time::interval(TICK);
     let mut last_frame = tokio::time::Instant::now();
@@ -318,6 +326,16 @@ async fn session(
     let mut draining: Option<tokio::time::Instant> = None;
     loop {
         tokio::select! {
+            _ = reports.tick(), if reporting && draining.is_none() && probe.is_none() => {
+                let config = cfg.clone();
+                probe = Some(tokio::task::spawn_blocking(move || report::snapshot(&config)));
+            }
+            result = async { probe.as_mut().unwrap().await }, if probe.is_some() => {
+                probe = None;
+                if draining.is_none() {
+                    tx.send(Message::text(result.map_err(|e| e.to_string())?)).await.map_err(|e| e.to_string())?;
+                }
+            }
             _ = tick.tick() => {
                 if last_frame.elapsed() > IDLE {
                     return Err("hub silent for 60 s".into());
@@ -327,6 +345,9 @@ async fn session(
                 }
                 if draining.is_none() && cfg.stop.load(Ordering::SeqCst) {
                     eprintln!("locutusd: stopping; {} request(s) in flight", jobs.len());
+                    if reporting {
+                        tx.send(Message::text(r#"{"t":"report","models":[]}"#)).await.map_err(|e| e.to_string())?;
+                    }
                     draining = Some(tokio::time::Instant::now() + cfg.grace);
                 }
                 if let Some(deadline) = draining {
