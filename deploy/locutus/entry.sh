@@ -35,6 +35,7 @@ case "$REASONING" in none|low|medium|high) ;; *) die "LOCUTUS_REASONING must be 
 [ -f "$PRESETS/$MODEL.sh" ] || die "no preset '$MODEL' (have: $(ls "$PRESETS" | sed 's/\.sh$//' | tr '\n' ' '))"
 PRESET_FILES=""; PRESET_VISION=false; PRESET_MAX_CONTEXT=0; PRESET_MIN_VRAM_MB=0; PRESET_READY_MATCH=""
 . "$PRESETS/$MODEL.sh"
+case "$PRESET_READY_MATCH" in *\'*) die "preset $MODEL: PRESET_READY_MATCH must not contain a single quote" ;; esac
 [ "$PRESET_MAX_CONTEXT" -eq 0 ] || [ "$CONTEXT" -le "$PRESET_MAX_CONTEXT" ] \
   || die "LOCUTUS_CONTEXT $CONTEXT is more than $MODEL supports ($PRESET_MAX_CONTEXT)"
 
@@ -124,7 +125,8 @@ unset pw
   echo "context = $CONTEXT"
   echo 'formats = ["openai", "anthropic"]'
   echo 'wait_ready = true'
-  [ -z "$PRESET_READY_MATCH" ] || echo "ready_match = \"$PRESET_READY_MATCH\""
+  # Info: (20261219 - Luphia) TOML 的單引號字串不解讀內容，值裡可以有雙引號（例如 "id"）
+  [ -z "$PRESET_READY_MATCH" ] || echo "ready_match = '$PRESET_READY_MATCH'"
   echo "stop_grace_s = $GRACE"
 } > "$NODE_DIR/locutus.toml"
 # Info: (20261219 - Luphia) 每次啟動都印出節點地址：管理者要把它登錄到平台後臺
@@ -160,6 +162,7 @@ while :; do
   sleep 2 & wait $! || true
   if ! kill -0 "$BACKEND" 2>/dev/null; then
     echo "locutus: the backend exited; stopping so the container restarts" >&2
+    if command -v preset_on_exit >/dev/null 2>&1; then preset_on_exit >&2 || true; fi
     kill -TERM "$NODE" 2>/dev/null || true; wait "$NODE" 2>/dev/null || true
     exit 1
   fi

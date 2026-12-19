@@ -45,6 +45,8 @@
 |---|---|---|
 | 2026-12-19 | CAFECA 測試停用排程反思，鏈模擬重用 RPC 連線。驗證整段分支的重組深度與鏈頭，macOS 以 `lsof` 計數 TCP 連線。整理 `borg-bin` 的 Rust 排版。 | 本次 |
 | 2026-12-19 | 採用 iSunFA 的 PR 範本與註解格式，既有註解統一署名 Luphia。多行文件與工具指令的寫法見 `DESIGN-LANGUAGE.md` §3.3。 | `3d2f54a` |
+| 2026-12-19 | 節點映像 `l003` 在 `cafeca-aihub-001` 下載完權重後，Strata 停在「could not be prepared for the engine」並讓容器重啟。查 Strata 0.2.33 的原始碼：以 `MODEL_PATH` 指定自己的檔案時它不下載 tokenizer，而 `tokenizer.json` 沒有內附的副本。`qwen4-35b-a3b` 預設檔加上 tokenizer 的四個檔案（sha256 與 Strata 固定的值相同），模型的 `sha256` 改為 `79878507…457d`；後端結束時把 Strata 安裝紀錄的結尾印到 log。`build-push.sh` 預設標籤 `l004`。**`l004` 還沒建置** | 本次 |
+| 2026-12-19 | 修正節點映像：`l002` 以 `qwen4-35b-a3b` 在 `cafeca-aihub-001` 啟動失敗（`locutus.toml` 第 19 行 `ready_match = ""id""`，啟動腳本沒有處理值裡的雙引號；`mock` 沒有這個設定所以沒測到）。`entry.sh` 改寫成 TOML 的單引號字串，並以真實預設檔的設定搭配假後端重跑通過；`build-push.sh` 預設標籤 `l003`。**`l003` 還沒建置** | 本次 |
 | 2026-12-18 | 節點映像的健康檢查改為存活檢查（主人要求）：下載權重與載入模型期間也回報 healthy，避免部署等待逾時；後端或 `locutusd` 結束才 unhealthy；就緒改看 log 的 `locutus: backend ready` 與節點是否連上集線器。`entry.sh`、`healthcheck.sh`、`Dockerfile`（start-period 30 秒）、`build-push.sh` 預設標籤 `l002`。以啟動腳本測過各階段（下載中、載入中、就緒、後端被殺）；**`l002` 還沒建置** | 本次 |
 | 2026-12-17 | 映像 `l001` 已設成 Public（匿名拉得到，摘要 `sha256:8ab3587b…99f9`）。主人在自己的 Mac 以 Docker 跑 `mock`（amd64 模擬）：`link_probe` 收到 hello、簽章正確，OpenAI 串流與非串流、Anthropic 串流三個請求的收據都正確。健康檢查與 `docker stop` 還沒回報 | 本次 |
 | 2026-12-17 | 主人建置並推送 `ghcr.io/cafeca-io/borg-locutus:l001`（推送當下匿名還拉不到，要在 GitHub 的 Packages 設成 Public）；給 AIHub 的回覆草稿 `docs/spec/aihub-reply-from-borg.md`（待主人確認） | 本次 |

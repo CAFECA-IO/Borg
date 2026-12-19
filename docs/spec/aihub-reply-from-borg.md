@@ -6,7 +6,7 @@
 
 ## 1. 映像
 
-- `ghcr.io/cafeca-io/borg-locutus:l002`（linux/amd64；`l001` 的健康檢查要等模型載入完成，第一次下載時部署會逾時，請不要用）。以 Strata 官方的 `ghcr.io/niko1221/strata:0.2.33-cuda13` 為基底，加上 `locutusd`、啟動腳本與測試用的假後端。
+- `ghcr.io/cafeca-io/borg-locutus:l004`（linux/amd64；`l001` 的健康檢查要等模型載入完成，第一次下載時部署會逾時，請不要用）。以 Strata 官方的 `ghcr.io/niko1221/strata:0.2.33-cuda13` 為基底，加上 `locutusd`、啟動腳本與測試用的假後端。
 - 協定不變。`locutusd` 這一版多了：後端就緒才連線、SIGTERM 收尾、取消後不再送訊框、集線器名稱的檢查（§3）。
 
 ## 2. 與需求不同的地方
@@ -41,7 +41,7 @@
 
 ## 4. 對需求 §5 六題的回覆
 
-1. **映像名稱、標籤、時間**：`ghcr.io/cafeca-io/borg-locutus:l002`。
+1. **映像名稱、標籤、時間**：`ghcr.io/cafeca-io/borg-locutus:l004`。
 2. **keystore 密碼的來源**（R5）：環境變數 `LOCUTUS_KEYSTORE_PASSWORD`。這是 Borg PLAN §11.5 的例外，只給不接 BorgChain 的節點（`docs/decisions/2026-12-16-locutus-keystore-password-env.md`）。
    - 第一次啟動自動產生金鑰；每次啟動 log 有一行 `locutus: node 0x…`，把這個地址登錄到後臺。
    - 備份：volume 裡的 `node/key.json`。它是加密的，可以直接複製保存；還原時放回原位，並用同一個密碼。volume 遺失又沒有備份，就是換一個地址。
@@ -65,8 +65,9 @@
   | `Qwen4-35B-A3B-Ultra.strata` | 28.08 GB | `63c6473c4e561457590e9b209ad6b0366011a60fdec12f6d74781e2bb2205438` |
   | `Qwen4-35B-A3B-PLE-Q8_0.gguf` | 21.76 GB | `d40e5a44c5859d1a9c215c219feb1108d212898f8f3b74565703e3147d7bbf56` |
   | `Qwen4-35B-A3B-MTP.strata` | 0.38 GB | `a88c15d27b271bb379ff03755c49bea761d5c17ec55ddb0b3ef36e1a3eebcbc2` |
+  | tokenizer 的四個檔案（`tokenizer.json` 等） | 約 13 MB | 見 `deploy/locutus/README.md` |
 
-- **hello 與收據裡的 `sha256` 是檔案清單的雜湊**：每個檔案一行 `<檔名> <sha256>`（一個空白、行尾換行），依檔名排序，整份文字的 sha256。這個模型是 `8fad4007831dc25c77bdb328873213bee0217c2f0cf89ec2b79c6c75e327596e`。
+- **hello 與收據裡的 `sha256` 是檔案清單的雜湊**：每個檔案一行 `<檔名> <sha256>`（一個空白、行尾換行），依檔名排序，整份文字的 sha256。這個模型是 `79878507444ed545b38fe628311e530db5e82fb0b63d0af75fec1a49fdd4457d`。
 - 宣告 `vision: false`。Strata 有 Qwen4 的看圖檔，驗證後另出標籤。
 
 ## 6. 建議的啟動順序

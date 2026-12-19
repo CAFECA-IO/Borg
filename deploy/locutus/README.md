@@ -28,6 +28,8 @@
 - 只有流程壞了才 unhealthy：啟動腳本沒在跑，或後端、`locutusd` 其中一個結束了（這時容器也會自己以非 0 結束）。
 - 就緒要看別的：後端就緒時 log 有一行 `locutus: backend ready`，節點這時才連集線器；平台後臺看到節點連線就是就緒。
 
+`l003` 的 `qwen4-35b-a3b` 也起不來：少了 tokenizer 的四個檔案（指定自己的模型檔時 Strata 不會自己下載 tokenizer），`l004` 加上，並在後端結束時把 Strata 安裝紀錄（`/data/state/strata/launch/docker.setup.log`）的結尾印到 log。`l002` 的 `qwen4-35b-a3b` 起不來：啟動腳本把就緒檢查的字串寫進 `locutus.toml` 時引號沒處理好（`mock` 沒有這個設定，所以沒測到），`l003` 修正。
+
 `l001` 的健康檢查要等模型載入完成才 healthy（最多等 2 小時），第一次下載約 50 GB 時部署會等到逾時。
 
 ## compose 要設的
@@ -73,8 +75,12 @@ Strata 的要求（它的 Docker 說明）：
 | `Qwen4-35B-A3B-Ultra.strata` | 28.08 GB | `63c6473c4e561457590e9b209ad6b0366011a60fdec12f6d74781e2bb2205438` |
 | `Qwen4-35B-A3B-PLE-Q8_0.gguf`（n-gram 嵌入表，放主機記憶體） | 21.76 GB | `d40e5a44c5859d1a9c215c219feb1108d212898f8f3b74565703e3147d7bbf56` |
 | `Qwen4-35B-A3B-MTP.strata`（草稿層） | 0.38 GB | `a88c15d27b271bb379ff03755c49bea761d5c17ec55ddb0b3ef36e1a3eebcbc2` |
+| `tokenizer.json` | 13.3 MB | `acfb8b5f1aefe5b6705cb33f4bd82e0525efcd6c26658f26a15397696983262e` |
+| `tokenizer_config.json` | 8.6 kB | `316eca8075beddb07a7b31357de252d0a208b9e550d44ec723459e46c8dafda9` |
+| `chat_template.jinja` | 11.9 kB | `33d8fe1cbc49b3320af4afe54b00b9cb14dbf26745e2284fa601bbf46eb958e0` |
+| `generation_config.json` | 201 B | `fd7aeda4b1c5c23c80381ab32a06bde66a1da9a0266a3ae75eff7395c83a09fc` |
 
-這份清單的雜湊，也就是節點宣告的模型 `sha256`：`8fad4007831dc25c77bdb328873213bee0217c2f0cf89ec2b79c6c75e327596e`。
+這份清單的雜湊，也就是節點宣告的模型 `sha256`：`79878507444ed545b38fe628311e530db5e82fb0b63d0af75fec1a49fdd4457d`。
 
 新增模型：加一個 `presets/<id>.sh`（檔案清單、最低顯示記憶體、最大上下文、`preset_start`），出新標籤。
 
@@ -85,7 +91,7 @@ Strata 的要求（它的 Docker 說明）：
 ```yaml
 services:
   locutus:
-    image: ghcr.io/cafeca-io/borg-locutus:l002
+    image: ghcr.io/cafeca-io/borg-locutus:l004
     environment:
       LOCUTUS_HUB: ws://gateway:8080/locutus/link
       LOCUTUS_HUB_NAME: aihub.caloud.tw      # 集線器自稱的名稱；和位址的主機名稱相同時可以不寫
@@ -107,7 +113,7 @@ cp target/x86_64-unknown-linux-gnu/release/locutusd deploy/locutus/
 cp target/x86_64-unknown-linux-gnu/release/examples/mock_backend deploy/locutus/mock-backend
 cd deploy/locutus
 docker login ghcr.io          # GitHub 帳號，權杖要有 write:packages
-./build-push.sh l002
+./build-push.sh l004
 ```
 
 - 推送後到 GitHub 的 Packages 把 `borg-locutus` 設成 Public，Caloud 才拉得到。

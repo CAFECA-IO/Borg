@@ -138,7 +138,7 @@
   - R1「以非 root 執行」：Strata 的映像以 root 執行（GPU 裝置與鎖定記憶體）。我們的做法是容器以 root 啟動，`locutusd` 降為使用者 `locutus`。
   - R6「Strata 只聽 127.0.0.1」：官方的啟動流程在容器內聽所有位址，並強制要金鑰。我們每次啟動隨機產生金鑰，只有後端與 `locutusd` 知道。
 - **compose 要多設**：`ulimits.memlock: -1`、`shm_size: 2g`、`stop_grace_period` 3 分鐘、不設記憶體上限；主機驅動 580 以上。
-- **檔案**（Hugging Face `strata-engine/Qwen4-35B-A3B-Strata`，版本 `7075570a`）：`Ultra.strata` 28.08 GB、`PLE-Q8_0.gguf` 21.76 GB（放主機記憶體）、`MTP.strata` 0.38 GB，合計約 50.2 GB。sha256 取自 Hugging Face 的 LFS 紀錄，與模型頁公布的一致。節點宣告的模型 `sha256`（清單的雜湊）是 `8fad4007831dc25c77bdb328873213bee0217c2f0cf89ec2b79c6c75e327596e`。
+- **檔案**（Hugging Face `strata-engine/Qwen4-35B-A3B-Strata`，版本 `7075570a`）：`Ultra.strata` 28.08 GB、`PLE-Q8_0.gguf` 21.76 GB（放主機記憶體）、`MTP.strata` 0.38 GB，合計約 50.2 GB。sha256 取自 Hugging Face 的 LFS 紀錄，與模型頁公布的一致。節點宣告的模型 `sha256`（清單的雜湊）是 `79878507444ed545b38fe628311e530db5e82fb0b63d0af75fec1a49fdd4457d`。
 - **顯示記憶體上限**：以 `STRATA_SET` 的 `vram-reserve-mib`（整張卡扣掉上限）傳給引擎。說明另有 `--vram-budget-gib`，但只列在別的引擎。哪個對 Qwen4 的引擎有效，要在機器上試。
 - **`locutusd`**：就緒檢查帶後端的金鑰（後端要金鑰時原本會被當成沒就緒）。
 - **仍然要在機器上確認**：`MODEL_PATH` 指到我們下載的資料夾時 Strata 是否還要另外下載東西、`CONTEXT` 是每個槽位還是合計、閒置時是否卸載模型、串流的 `usage` 與思考 token 的計法（說明裡查不到）。
