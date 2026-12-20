@@ -86,6 +86,31 @@ pub fn combine(shares: &[(u64, [u8; 96])]) -> Result<[u8; 96], String> {
     Ok(sigs.as_slice().mult(&scalars, 255).to_signature().compress())
 }
 
+/// Info: (20261220 - Luphia) Every triple must recover the same 3-of-4 key, no pair may recover it.
+pub fn validate_bootstrap(group: &[u8], shares: &[u8]) -> Result<(), String> {
+    if group.len() != 48 || shares.len() != 4 * 48 {
+        return Err("expected one beacon key and four share keys".into());
+    }
+    let group = PublicKey::key_validate(group).map_err(|_| "invalid beacon group")?;
+    let keys = shares
+        .chunks_exact(48)
+        .map(|k| PublicKey::key_validate(k).map_err(|_| "invalid beacon share key"))
+        .collect::<Result<Vec<_>, _>>()?;
+    for mask in 1u8..16 {
+        let xs: Vec<_> = (1..=4u64).filter(|i| mask & (1 << (i - 1)) != 0).collect();
+        if xs.len() == 4 {
+            continue;
+        }
+        let subset: Vec<_> = xs.iter().map(|i| keys[*i as usize - 1]).collect();
+        let scalars: Vec<_> = lagrange(&xs).iter().flat_map(|s| s.to_le_bytes::<32>()).collect();
+        let recovered = subset.as_slice().mult(&scalars, 255).to_public_key();
+        if (recovered == group) != (xs.len() == 3) {
+            return Err("inconsistent beacon public shares or wrong threshold".into());
+        }
+    }
+    Ok(())
+}
+
 /// Info: (20261219 - Luphia) The beacon value of a group signature.
 pub fn value(group_sig: &[u8; 96]) -> B256 {
     keccak256(group_sig)
@@ -216,6 +241,9 @@ pub fn write(
 ) -> Result<Option<u64>, String> {
     Ok(Some(match call {
         Call::setBeaconCommittee(r) => {
+            if st.get_u64(slot("borg.bootstrap", &[]))? != 0 && version(st)? > 0 {
+                return Err("bootstrap beacon is pinned by the release".into());
+            }
             if me != platform(st)? {
                 return Err("only the platform sets the bootstrap beacon committee".into());
             }

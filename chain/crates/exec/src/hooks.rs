@@ -131,6 +131,27 @@ pub enum CallResult {
 
 /// Info: (20261219 - Luphia) The protocol a chain installs.
 pub trait ProtocolHooks: Send + Sync + std::fmt::Debug {
+    /// Info: (20261220 - Luphia) Snapshot the actual previous committee before the system clears votes.
+    fn record_committee(
+        &self,
+        _state: &mut dyn StateAccess,
+        _epoch: u64,
+        _work: &[SeatWork],
+        _passes: &[u32],
+        _rewards: Address,
+    ) -> Result<U256, String> {
+        Err("bootstrap committee accounting not installed".into())
+    }
+
+    /// Info: (20261220 - Luphia) Reconcile the block against balance transitions and return circulating supply.
+    fn close_accounts(
+        &self,
+        _state: &mut dyn StateAccess,
+        _delta: &BlockDelta,
+    ) -> Result<U256, String> {
+        Err("bootstrap supply accounting not installed".into())
+    }
+
     /// Info: (20261219 - Luphia) Address of the protocol precompile.
     fn address(&self) -> Address;
     /// Info: (20261219 - Luphia) Runs a call to the precompile.
@@ -177,6 +198,27 @@ pub struct BlockInfo {
     pub gas_limit: u64,
     /// Info: (20261219 - Luphia) Base fee per gas.
     pub base_fee: u64,
+}
+
+/// Info: (20261220 - Luphia) Consensus observations, before multiplying votes by seat weight.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SeatWork {
+    pub id: u32,
+    pub recipient: Address,
+    pub weight: u16,
+    pub votes: u64,
+    pub eligible: bool,
+}
+
+/// Info: (20261220 - Luphia) Aggregate changed accounts once per block to exclude transfers and self-payments.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct BlockDelta {
+    pub before: U256,
+    pub after: U256,
+    pub fee_burn: U256,
+    pub tips: U256,
+    pub after_penalties: U256,
+    pub beneficiary: Address,
 }
 
 static HOOKS: OnceLock<&'static dyn ProtocolHooks> = OnceLock::new();

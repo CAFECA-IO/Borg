@@ -319,6 +319,20 @@ fn redeem(
     }
     st.state().transfer(PROTOCOL, Some(me), amount - fee)?;
     log(st, &I::Redeemed { id, amount });
+    if crate::rewards::markets(st)? {
+        log(
+            st,
+            &I::InferencePaid {
+                id,
+                operator: me,
+                payer,
+                gross: amount,
+                collective: new_coll,
+                training: fee,
+                net: amount - fee,
+            },
+        );
+    }
     Ok(G_WRITE * 3)
 }
 

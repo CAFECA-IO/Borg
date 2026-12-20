@@ -1195,11 +1195,14 @@
     check("block.receipts", lc(orderedTrieRoot(raw.receipts)) === lc(H.receiptsRoot), `receiptsRoot ${H.receiptsRoot}`);
     const ev = parseSignature(CERT_EVENT);
     const topic1 = toHex(concat(fromHex(cert.codeHex), new Uint8Array(22)));
-    let found = null;
+    // Info: (20261220 - Luphia) Require one successful issuance at the requested height, with a consistent code and file manifest.
+    check("cert.code", decodeCode(code) === lc(cert.codeHex) && decodeCode(cert.code) === lc(cert.codeHex), String(code));
+    check("cert.block", Number.isSafeInteger(cert.block) && cert.block === raw.number && BigInt(cert.issuedAt) === H.timestamp, String(cert.block));
+    let found = null, count = 0;
     for (const r of raw.receipts.map(decodeReceipt)) {
       if (!r.status) continue;
       for (const l of r.logs) {
-        if (lc(l.address) === lc(cert.contract) && lc(l.topics[0]) === ev.topic && lc(l.topics[1] || "") === lc(topic1)) found = l;
+        if (lc(l.address) === lc(cert.contract) && lc(l.topics[0]) === ev.topic && lc(l.topics[1] || "") === lc(topic1)) { found = l; count++; }
       }
     }
     if (!found) {
@@ -1208,7 +1211,9 @@
     }
     const d = decodeLog(ev, found).args;
     const files = Array.from({ length: d.keccak.length }, (_, i) => ({ keccak256: d.keccak[i], sha256: d.sha[i], size: Number(d.sizes[i]) }));
-    check("cert.event", true, `Issued event of ${found.address} in block ${cert.block}`);
+    check("cert.files", files.length > 0 && files.length <= 256 && files.length === cert.files && d.sha.length === files.length && d.sizes.length === files.length &&
+      files.every((f) => Number.isSafeInteger(f.size) && f.size >= 0) && cert.public === d.publicFiles, String(files.length));
+    check("cert.event", count === 1, `Issued event of ${found.address} in block ${cert.block}`);
     const root = certTree(files).root;
     check("cert.root", lc(root) === lc(d.root) && lc(root) === lc(cert.root), `Merkle root of ${files.length} file(s) = ${root}`);
     check("cert.issuer", lc(d.issuer) === lc(cert.issuer), `issuer ${d.issuer}`);

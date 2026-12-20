@@ -53,6 +53,16 @@ impl P2pArgs {
         let key_path = self.node_key.clone().unwrap_or_else(|| datadir.join("node.key"));
         let keypair = borgchain_net::load_or_create_key(&key_path)
             .with_context(|| format!("node key {}", key_path.display()))?;
+        self.start_with_identity(chain, producer, keypair).await
+    }
+
+    /// Info: (20261220 - Luphia) Use a previously authenticated identity without writing a plaintext node key.
+    pub async fn start_with_identity(
+        &self,
+        chain: Arc<borgchain_chain::Chain>,
+        producer: Option<PeerId>,
+        keypair: libp2p::identity::Keypair,
+    ) -> Result<(NetHandle, mpsc::Receiver<NetEvent>)> {
         let listen = vec![
             format!("/ip4/{}/udp/{}/quic-v1", self.p2p_host, self.p2p_port).parse()?,
             format!("/ip4/{}/tcp/{}", self.p2p_host, self.p2p_port).parse()?,

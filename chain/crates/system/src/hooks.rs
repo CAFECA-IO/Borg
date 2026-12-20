@@ -14,6 +14,8 @@ use revm::DatabaseRef;
 /// Info: (20261219 - Luphia) Epoch and phase rules for the hooks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EpochRules {
+    /// Info: (20261220 - Luphia) Unfunded bootstrap committee and single-source Borg issuance.
+    pub borg_bootstrap: bool,
     /// Info: (20261219 - Luphia) Blocks per epoch.
     pub epoch_slots: u64,
     /// Info: (20261219 - Luphia) Committee seats.
@@ -45,6 +47,7 @@ impl EpochRules {
         let (stakers, stake, streak) = c.pos_thresholds();
         let (cp_stakers, cp_stake) = c.checkpoint_thresholds();
         Self {
+            borg_bootstrap: !c.borg_bootstrap.is_empty(),
             epoch_slots: c.epoch_slots,
             committee_size: c.committee_size,
             checkpoint_min_stakers: cp_stakers as u64,
@@ -208,13 +211,18 @@ where
 {
     let number = exec.params().input.number;
     // Info: (20261219 - Luphia) 1. Burn accounting, block reward, participation.
-    let burned = U256::from(parent.base_fee_per_gas.unwrap_or(0)) * U256::from(parent.gas_used);
+    // Info: (20261220 - Luphia) Borg accounts for actual paid gas in the same block.
+    let burned = if rules.borg_bootstrap {
+        U256::ZERO
+    } else {
+        U256::from(parent.base_fee_per_gas.unwrap_or(0)) * U256::from(parent.gas_used)
+    };
     let mut minted = U256::ZERO;
     // Info: (20261219 - Luphia) ADR 0012: each block issues a consensus reward (31, 15, 7, 3, then 1 nanite, halving every 4
     // Info: (20261219 - Luphia) years of chain time) and a 1 nanite storage reward. Miners get the consensus reward at once
     // Info: (20261219 - Luphia) (60% of it in phase B); committees and storage are settled per epoch.
     let era = emission_era(rules.genesis_timestamp, exec.params().input.timestamp);
-    if producer != Producer::Committee {
+    if !rules.borg_bootstrap && producer != Producer::Committee {
         minted = consensus_reward(era);
         if producer == Producer::MinerWithCheckpoints {
             minted = share(minted, CHECKPOINT_MINER_BPS);
@@ -253,9 +261,34 @@ where
     if epoch >= 1 {
         // Info: (20261219 - Luphia) The previous epoch's blocks, at the reward of its last block (the parent): an epoch
         // Info: (20261219 - Luphia) straddling a halving is paid at the new rate, which a day's rounding never matters for.
+        let sponsored = if rules.borg_bootstrap {
+            let ended = epoch - 1;
+            let c = view(exec, CONSENSUS, IConsensusRegistry::committeeCall { epoch: ended })?;
+            let mut work = Vec::with_capacity(c.ids.len());
+            for (i, (&id, &weight)) in c.ids.iter().zip(&c.weights).enumerate() {
+                let v = view(exec, STAKING, IStakingManager::validatorCall { id })?;
+                let votes = view(
+                    exec,
+                    REWARDS,
+                    IRewardDistributor::votesOfCall { epoch: ended, index: U256::from(i) },
+                )?;
+                work.push(borgchain_exec::hooks::SeatWork {
+                    id,
+                    recipient: v.owner,
+                    weight,
+                    votes: votes.to::<u64>(),
+                    eligible: matches!(v.status, IStakingManager::Status::Active),
+                });
+            }
+            let passes = view(exec, SWARM, ISwarmStorage::passedCall { epoch: ended })?;
+            exec.record_committee(ended, &work, &passes, REWARDS)?
+        } else {
+            U256::ZERO
+        };
         let blocks = U256::from(rules.epoch_slots);
         let parent_era = emission_era(rules.genesis_timestamp, parent.timestamp);
-        let mut emission = consensus_reward(parent_era) * blocks;
+        let mut emission =
+            if rules.borg_bootstrap { U256::ZERO } else { consensus_reward(parent_era) * blocks };
         if before.is_checkpoint_epoch(epoch - 1) {
             emission = share(emission, 10_000 - CHECKPOINT_MINER_BPS);
         }
@@ -271,15 +304,23 @@ where
         }
         // Info: (20261219 - Luphia) Storage reward: 1 nanite per block of the previous epoch, in equal parts per audit pass
         // Info: (20261219 - Luphia) (ADR 0009, 0012); nothing is issued when no audit passed.
-        let storage = storage_reward() * blocks;
+        let storage = if rules.borg_bootstrap { sponsored } else { storage_reward() * blocks };
         let payout = view(
             exec,
             REWARDS,
             IRewardDistributor::previewStorageCall { epoch: epoch - 1, emission: storage },
         )?;
-        if !payout.is_zero() {
-            exec.credit(REWARDS, payout.to::<u128>())?;
-        }
+        let supply_before = if rules.borg_bootstrap {
+            if payout != sponsored {
+                return Err(BlockError::Evm("storage backing mismatch".into()));
+            }
+            Some(view(exec, REWARDS, IRewardDistributor::supplyCall {})?)
+        } else {
+            if !payout.is_zero() {
+                exec.credit(REWARDS, payout.to::<u128>())?;
+            }
+            None
+        };
         let paid = sys(
             exec,
             REWARDS,
@@ -287,6 +328,12 @@ where
         )?;
         if paid != payout {
             return Err(BlockError::Evm(format!("storage paid {paid}, preview said {payout}")));
+        }
+        // Info: (20261220 - Luphia) A sponsored payout increases claimable funds but creates no currency.
+        if let Some(supply) = supply_before
+            && !paid.is_zero()
+        {
+            exec.apply_irregular(REWARDS, None, &[(U256::ZERO, supply)])?;
         }
         // Info: (20261219 - Luphia) The previous epoch's index: the node built it from the envelopes of that epoch.
         let cid = history
@@ -336,7 +383,13 @@ where
     let first_of_phase =
         next == phase.firstCheckpointEpoch || (phase.scheduled && next == phase.firstPosEpoch);
     let min_age = if first_of_phase { rules.pos_streak } else { 0 };
-    let mut committee = sample(exec, rules, parent, next, min_age)?;
+    // Info: (20261220 - Luphia) A first deposit must never replace the entire bootstrap committee.
+    let mut committee = if rules.borg_bootstrap {
+        let c = view(exec, CONSENSUS, IConsensusRegistry::committeeCall { epoch })?;
+        Committee::from_parts(c.ids, c.weights, &c.seats)
+    } else {
+        sample(exec, rules, parent, next, min_age)?
+    };
     if committee.is_empty() && min_age > 0 {
         committee = sample(exec, rules, parent, next, 0)?;
     }

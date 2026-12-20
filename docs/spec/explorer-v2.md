@@ -1,8 +1,8 @@
-# BorgChain Explorer v2 設計規格 v1.0
+# BorgChain Explorer v2 設計規格 v1.1
 
-> 2026-12-20 · [已採納](../decisions/2026-12-20-explorer-v2.md) · [執行計畫](../MAINNET-EXECUTION-PLAN.md) · 以 Borg `ca2992c` 為基準。延續[原版規格](explorer-borg.md)與[既有決定](../decisions/2026-12-08-explorer-borg.md)，配合[主網計畫](../CALOUD-MAINNET-PLAN.md)和[四類收益方案](../BOLT-REWARDS-PLAN.md)。區塊、交易、收益與範例證書使用模擬資料。只有按下鏈上查驗或重新查驗最近證書時，才向指定的 Explorer 節點讀取證據。
+> 2026-12-20 · [已採納](../decisions/2026-12-20-explorer-v2.md) · [執行計畫](../MAINNET-EXECUTION-PLAN.md) · 以 Borg `ca2992c` 為設計基準。本機節點整合與驗收見[測試紀錄](../MAINNET-ACCEPTANCE.md)。延續[原版規格](explorer-borg.md)與[既有決定](../decisions/2026-12-08-explorer-borg.md)，配合[主網計畫](../CALOUD-MAINNET-PLAN.md)和[四類收益方案](../BOLT-REWARDS-PLAN.md)。區塊、交易、收益與範例證書使用模擬資料。只有按下鏈上查驗或重新查驗最近證書時，才向指定的 Explorer 節點讀取證據。
 
-[開啟互動稿](../design/explorer-v2.html) · [生態系與持有者](../images/explorer-v2-owner.png) · [淺色英文版](../images/explorer-v2-light.png) · [淺色手機版](../images/explorer-v2-light-mobile.png) · [算力明細](../images/explorer-v2-income.png)
+[全球節點與 1 BOLT](explorer-network.md) · [算力預覽](../design/explorer-v2.html#/network?tab=compute) · [開啟互動稿](../design/explorer-v2.html) · [生態系與持有者](../images/explorer-v2-owner.png) · [淺色英文版](../images/explorer-v2-light.png) · [淺色手機版](../images/explorer-v2-light-mobile.png) · [算力明細](../images/explorer-v2-income.png)
 
 在本機瀏覽器開啟設計稿。按 `/` 聚焦搜尋，輸入 `18248316`、`V-02`、`L-12` 或 `持有者`。點選交易可再查地址、區塊與交易雜湊。點選四類收益的任一列，從結算明細追到事件雜湊。按 Esc 關閉。右上角切換主題與語言。
 
@@ -17,8 +17,8 @@
 | 總覽 | 鏈正常出塊嗎？ | 最新與已確定高度、平均出塊時間、TPS、驗證者、交易趨勢、最近結算與最新活動 | 以鏈的已確定高度為結算依據，交易趨勢提供 24 小時、7 天、30 天三種時間窗 |
 | 區塊 | 這個區塊確定了嗎？ | 獨立區塊頁、確認狀態、提案者、手續費合計及完整交易列表 | 保留 `/blocks`、`/block/:height`、`/epoch/:id` 及原始資料驗證 |
 | 交易 | 誰付給誰、何時入塊？ | 全站交易、地址收發紀錄、交易明細與區塊互連，支援組合篩選及分頁 | 保留 `/tx/:hash`、`/address/:address`，區分執行成功與最終確定 |
-| 收益 | BOLT 是發行還是買方付款？ | 四類金額、計算基礎、結算對象、事件雜湊與當期發行 | 建議新增 `/borg/earnings/:role?epoch=…`。跳至來源交易、事件序號與受益地址，保留 `/borg/economy` |
-| 生態系 | 怎麼找到參與者與工作紀錄？ | drone、持有者（Owner）、Locutus、Vinculum、委託、陪審（Juror）及指令摘要 | 保留既有 `/borg/*`、驗證者、網路、ComputeMarket、TEE、證明驗證與工具頁深連結。原型未重畫所有次頁 |
+| 收益 | BOLT 是發行還是買方付款？ | 四類金額、計算基礎、結算對象、事件雜湊與當期發行 | 使用 `/income?kind=validator&epoch=…`。跳至來源交易、事件序號與受益地址，保留 `/borg/economy` |
+| 生態系 | 怎麼找到參與者與工作紀錄？ | drone、持有者（Owner）、Locutus、Vinculum、委託、陪審（Juror）及指令摘要 | 新增[全球節點與算力](explorer-network.md)。保留既有 `/borg/*`、驗證者、ComputeMarket、TEE、證明驗證與工具頁深連結。原型未重畫所有次頁 |
 | 存證 | 手中的檔案與證書紀錄一致嗎？ | 證書代碼查詢、最近查驗、證據明細、拖放與多檔比對、PDF 下載與 QR Code 查驗 | 沿用 `/verify`、`/cert/:code` 與 [ADR 0016](../../chain/docs/adr/0016-evidence-certificates.md) |
 
 ### 存證證書與檔案驗證
@@ -84,10 +84,29 @@
 | 算力服務 | 新增兌付 500，Collective 部分 140，訓練池收 14，供應者實收 486 | 只計通道累計憑證的實際新增兌付，拆出基金分成。以鏈上可驗證的資金轉移為準，AIHub 外部帳單不計入 |
 | 資料貢獻 | 資料委託 100，費用 2，實收 98 | 只納入有明確資料類型的委託。無法識別類型時保留在一般委託。貢獻分數、暫留身份獎勵與尚未啟用的模型分潤分欄顯示 |
 
-## 3. 落地順序
+## 3. 節點整合與驗收
 
 1. **先換導覽與首頁**。對照[主體 API](../../chain/crates/node/src/explorer.rs) 的 status、block、tx、address、validators、search 與 [Borg API](../../chain/crates/borg-node/src/explorer.rs) 的 overview、economy、locutus、vinculum。逐欄核對資料，另做交易分桶與狀態快照。保留無登入、雙語、深淺色和原網址。網路標示須用 chain ID 與創世雜湊核對，無法識別時標示未知網路。
 2. **再補收益索引**。沿用地址索引開關。按鏈、區塊雜湊、交易與事件序號去重，系統結算用期數與協定事件識別。處理重組回退、索引重建、分頁及最後同步高度。金額使用整數 wei 計算，顯示時轉 BOLT。四類分別與實際資金移動對帳。缺少受益人或分成證據時顯示「尚無明細」。
 3. **最後驗證正式狀態**。涵蓋同步中、索引未啟用、資料延遲、空結果、超時、重新整理、鍵盤與手機操作。索引未開時仍允許查單筆；不可用欄位顯示原因，禁止補零或套用模擬資料。前一時段不足時隱藏趨勢百分比。陪審結案前只顯示票數。禁止顯示 IP、私鑰、未公開委託內容。
 
-目前交付涵蓋互動稿、存證查驗與 PDF 原型。正式串接、全部生態系細節頁、共識與收益規則變更、主網部署另行實作。
+節點正式路由已串接。生態系沿用各工具和 Borg 的細節頁。實機手機、公開網域、外部節點、紙本 QR Code 與發布回復程序仍需在隔離演練驗收。
+
+## 4. 節點路由與欄位對照
+
+[節點版](../../chain/crates/borg-node/src/explorer/) 與互動稿共用地球、算力頁、PDF 輸出以及本機依賴。靜態頁僅供設計檢視。節點使用一般路徑與查詢字串，舊連結沿用主體路由。
+
+| 頁面與欄位 | GET 資料與來源 | 缺值處理 |
+|---|---|---|
+| 全站標頭、鏈別 | `/api/status` 的高度、已確定高度、chain ID 及創世雜湊，交叉比對 `/api/borg/identity` 與啟動時的 `--explorer-network` | 未認得的網路顯示未知，斷線明示離線，設定和創世不符拒絕啟動 |
+| `/` 趨勢、TPS、近期項目 | `/api/borg/activity?hours=24` 支援 24、168、720，分別 24、42、30 桶，TPS 取最近 60 秒。`/api/blocks`、`/api/borg/transactions?size=10`、`/api/borg/income` 與 `/api/nodes` | 歷史有缺口保留斷點，結算未完成不顯示全期實收 |
+| `/block/:height`、`/address/:address`、`/transactions` | `/api/block/:height` 與地址既有查詢，另讀 `/api/borg/transactions` 的 `total`、`txs`、`methods`、`page`、`pages`、`size`、`blockHash`、`blockComplete` 及 `coverage` | 交易列表與區塊雜湊不一致時重新取快照。無法查全量時提示原因，單筆交易和原有證明工具仍可用 |
+| `/income?kind=validator` 與其餘分頁 | `/api/borg/income?epoch=0&page=1`，省略期數取最近結算。`amounts`、`seats`、`history`、`totals` 與每頁 25 筆 `records`。市場類型用 `kind=storage`、`inference`、`data` | `unsettled`、`indexing`、`partial`、`settled` 依序辨識。`missing` 指出缺少證據的欄位，舊鏈沒有分帳事件時不得猜測實收 |
+| `/ecosystem`、`/network` | 既有 `/borg/*`、`/validators`、`/compute` 等。普查、已交付速率、1 BOLT 試算詳見[算力規格](explorer-network.md) | 未定位仍計數。缺報價、量測過期、用量資料未同步分別呈現 |
+| `/verify`、`/cert/:code` | 節點版固定使用同源查詢。依 §1 核對證據，另比對 `/api/borg/identity` 與 `/api/block/:height`。`/verify?mode=new` 建立，`/verify?mode=proof` 進階證明驗證 | 每次重新查驗先清除舊結果。列印與 PDF 下載前重驗。證據不足時撤下標章並停用比對及下載 |
+
+**交易快照**　`/api/borg/transactions?block=123&size=25&page=1` 可改以 `address=0x…` 限定地址。`direction=sent|received|self`、`status=success|failed`、`method`、`q` 先在全資料範圍求交集，再計數與分頁。舊地址 API 的 `before` 保留給既有查詢。新交易列表依高度遞減、區塊內序號遞增。自轉帳在「全部」只算一次，發送與接收各可找到。
+
+首查保存 `coverage.at` 和 `coverage.anchor`，往後成對回傳 `at` 與 `anchor`。快照可跨新區塊維持。回覆 400 代表條件無效，409 代表鏈已改變，503 代表索引未就緒、無法取得或查詢超時。`head`、`indexed`、`finalized`、`synced` 區分鏈頭、索引、確定性和進度。`hasGaps` 與 `from` 說明是否有缺口以及連續區間的起點。
+
+**索引復原**　[SQLite 索引](../../chain/crates/borg-node/src/catalog/mod.rs)依創世雜湊分檔，與地址索引一起啟用。首輪從區塊 1 開始，逐區塊關聯交易及收據。以高度、交易序號與日誌序號去重。重組時回退至共同祖先，一併移除孤塊明細。歷史區塊本體缺漏時記錄缺口並分批重試。需要重建時，先停用該跟隨節點，保留 `borg-index/v2-<創世雜湊>.sqlite` 和附屬檔的備份，將該組衍生檔移出索引目錄，重啟後核對索引高度與帳本。不可動到鏈資料庫或簽署狀態。

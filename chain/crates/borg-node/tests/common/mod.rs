@@ -37,8 +37,16 @@ pub struct Net {
 
 impl Net {
     pub fn new(args: GenesisArgs) -> Net {
+        Self::with_genesis(args, |_| {})
+    }
+
+    pub fn with_genesis(
+        args: GenesisArgs,
+        prepare: impl FnOnce(&mut borgchain_primitives::Genesis),
+    ) -> Net {
         borg_protocol::install();
-        let g = genesis_typed(&args).unwrap();
+        let mut g = genesis_typed(&args).unwrap();
+        prepare(&mut g);
         let dir = tempfile::tempdir().unwrap();
         let chain = Arc::new(Chain::open(dir.path(), &g).unwrap());
         let cfg = chain.config().clone();
@@ -308,4 +316,33 @@ pub fn fresh() -> PrivateKeySigner {
 
 pub fn acct(n: &Net, a: Address) -> I::accountOfReturn {
     n.call(I::accountOfCall { account: a })
+}
+
+pub fn send_with_gas(
+    n: &Net,
+    k: &alloy_signer_local::PrivateKeySigner,
+    to: Address,
+    value: U256,
+    data: Vec<u8>,
+    gas: u64,
+) -> B256 {
+    let mut tx = TxEip1559 {
+        chain_id: n.chain_id,
+        nonce: n.nonce(k.address()),
+        gas_limit: gas,
+        max_fee_per_gas: 1_000_000_000,
+        to: TxKind::Call(to),
+        value,
+        input: data.into(),
+        ..Default::default()
+    };
+    let sig = k.sign_transaction_sync(&mut tx).unwrap();
+    let tx: TxEnvelope = tx.into_signed(sig).into();
+    let raw = tx.encoded_2718();
+    n.rpc("eth_sendRawTransaction", json!([Bytes::from(raw)]))
+        .unwrap()
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap()
 }

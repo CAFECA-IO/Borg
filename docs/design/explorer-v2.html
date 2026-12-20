@@ -306,9 +306,13 @@
         margin-top: 13px;
         color: #96abcb;
       }
+      .examples { flex-wrap: wrap; }
+      .examples a,
       .examples button {
+        text-decoration:none;
         color: #c1d9ff;
       }
+      .examples a:hover,
       .examples button:hover {
         text-decoration: underline;
       }
@@ -1422,6 +1426,7 @@
         }
       }
     </style>
+    <link rel="stylesheet" href="../../chain/crates/borg-node/src/explorer/network.css" />
   </head>
   <body>
     <div id="app"></div>
@@ -1433,6 +1438,9 @@
     <script src="vendor/qrcode-1.5.4.min.js"></script>
     <script src="vendor/pdf-lib-1.17.1.min.js"></script>
     <script src="certificate-pdf.js"></script>
+    <script src="../../chain/crates/node/src/explorer/globe.js"></script>
+    <script src="../../chain/crates/borg-node/src/explorer/network.js"></script>
+    <script src="explorer-network-demo.js"></script>
     <script>
       // Info: (20261220 - Luphia) Standalone design preview. All records are synthetic.
       const $ = (s) => document.querySelector(s),
@@ -1644,6 +1652,8 @@
           search() +
           '<div class="examples">' +
           L("快速查詢", "Explore") +
+          '<a href="#/network">' + L("全球節點","Global nodes") + '</a>' +
+          '<a href="#/network?tab=compute">' + L("1 BOLT 算力","Compute per BOLT") + '</a>' +
           ["#18,248,316", "V-02", "L-12"]
             .map(
               (x) =>
@@ -2398,7 +2408,10 @@
         return (
           "<h1>" +
           L("Borg 生態系", "Borg ecosystem") +
-          '</h1><div class="panel wide">' +
+          '</h1><div class="panel wide"><a class="record" href="#/network">' +
+          mark("borg") + '<span class="grow"><b>' + L("全球節點與算力","Global network") +
+          '</b><small>' + L("節點分布、實測吞吐量與 1 BOLT 試算","Locations, benchmarks and compute per BOLT") +
+          '</small></span>' + icon("right") + '</a>' +
           eco()
             .map(
               ([n, a, id, v], i) =>
@@ -2946,7 +2959,7 @@
               (page === 3
                 ? earnings()
                 : page === 4
-                  ? ecosystem()
+                  ? (location.hash.startsWith("#/network") ? '<div id="bn-root"></div>' : ecosystem())
                   : page === 6
                     ? certificates()
                     : page === 5
@@ -2976,6 +2989,10 @@
           document.title =
             (evidence?.code || L("存證證書", "Certificates")) +
             " · BorgChain Explorer";
+        if ($("#bn-root")) {
+          document.title=L("全球節點與算力","Global network")+" · BorgChain Explorer";
+          networkPreview($("#bn-root"), filters, L, navigate, render);
+        }
         if (scope) drawList();
       }
       drawer.addEventListener("click", (e) => {
@@ -3030,7 +3047,7 @@
           page = 5;
           query = filters.get("q") || "";
         } else if (path === "/blocks") page = 1;
-        else if (path === "/ecosystem") page = 4;
+        else if (path === "/ecosystem" || path === "/network") page = 4;
         else if (blocks.some((b) => path === "/block/" + b.height)) {
           scope = path;
           page = 1;

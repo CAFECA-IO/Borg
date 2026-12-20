@@ -92,6 +92,10 @@ impl Society {
 
     /// Info: (20261219 - Luphia) `halt`: settlement halted after the setup; otherwise every drone keeps contributing.
     fn with(halt: bool) -> Society {
+        Self::for_market(halt, false)
+    }
+
+    fn for_market(halt: bool, markets_v2: bool) -> Society {
         let params = [
             "regen.maturation=2",
             "reward.min_score=1",
@@ -104,7 +108,7 @@ impl Society {
         ];
         let mut ps: Vec<String> = params.iter().map(|s| s.to_string()).collect();
         ps.push(format!("jury.bond={ONE}"));
-        let n = Net::new(GenesisArgs { params: ps, ..GenesisArgs::dev(48) });
+        let n = Net::new(GenesisArgs { params: ps, markets_v2, ..GenesisArgs::dev(48) });
         n.block();
         n.platform_directive(1);
         let drones: Vec<PrivateKeySigner> = (0..12).map(|_| active_drone(&n)).collect();
@@ -296,7 +300,16 @@ fn commissions_pay_record_reopen_and_respect_assignment() {
 /// its bonds; check cases give jurors an accuracy, and accurate jurors who agreed score 0.5.
 #[test]
 fn disputes_go_to_a_jury_and_appeals_escalate() {
-    let s = Society::new();
+    appeal(false);
+}
+
+#[test]
+fn disputed_data_reconciles_the_final_award_fees_and_refund() {
+    appeal(true);
+}
+
+fn appeal(data: bool) {
+    let s = Society::for_market(true, data);
     let n = &s.n;
     let (client, provider) = (&s.drones[0], &s.drones[1]);
     // Info: (20261219 - Luphia) A check case first: jurors who answer it right become "accurate".
@@ -326,8 +339,15 @@ fn disputes_go_to_a_jury_and_appeals_escalate() {
     };
     assert!(s.ok(client, post));
     let id = 1;
+    if data {
+        assert!(s.ok(
+            client,
+            I::dataTermsCall { id, source: keccak256("source"), license: keccak256("license") }
+        ));
+    }
+    let result = if data { keccak256("delivered") } else { B256::ZERO };
     assert!(s.ok(provider, I::acceptCommissionCall { id }));
-    assert!(s.ok(provider, I::deliverCommissionCall { id, result: B256::ZERO }));
+    assert!(s.ok(provider, I::deliverCommissionCall { id, result }));
     assert!(s.ok(client, I::rejectCommissionCall { id }));
     assert!(!s.ok(client, I::disputeCommissionCall { id }), "the provider disputes");
     assert!(s.ok(provider, I::disputeCommissionCall { id }));
@@ -384,6 +404,32 @@ fn disputes_go_to_a_jury_and_appeals_escalate() {
         let score = n.call(I::scoreOfCall { account: j.address(), epoch: e });
         let expect = (v == 2 && accurate.contains(&j.address())) as u64;
         assert_eq!(score, expect, "juror {}", j.address());
+    }
+    if data {
+        set_param(n, "settle.halt", U256::ZERO);
+        n.until_epoch(e + 2);
+        let db = borg_node::catalog::Catalog::open(None, n.chain.genesis_hash()).unwrap();
+        while db.step(&n.chain).unwrap() {}
+        let info = db
+            .request(
+                &n.chain,
+                "income",
+                &[("epoch".into(), e.to_string()), ("kind".into(), "data".into())].into(),
+            )
+            .unwrap();
+        let t = &info["totals"];
+        assert_eq!(info["count"], 3, "{info}");
+        assert_eq!(t["data.gross"], award.to_string());
+        assert_eq!(t["data.fee"], (award / U256::from(50)).to_string());
+        assert_eq!(t["data.net"], (nanite(833) / U256::from(100)).to_string());
+        assert_eq!(t["dataRefund.refund"], (nanite(59) / U256::from(2)).to_string());
+        assert_eq!(t["arbitration.clientPaid"], (nanite(1) / U256::from(2)).to_string());
+        assert_eq!(t["arbitration.providerPaid"], (nanite(3) / U256::from(2)).to_string());
+        assert_eq!(t["arbitration.jurorsPaid"], nanite(2).to_string());
+        assert_eq!(t["arbitration.burned"], "0");
+        for record in info["records"].as_array().unwrap() {
+            assert_eq!(record["data"]["terms"]["spec"], format!("{:#x}", keccak256(b"spec")));
+        }
     }
 }
 

@@ -2,6 +2,15 @@
 
 > 對照 `docs/design/CHAIN.md` §6 的 C2 列與 `docs/PHASE-4-PLAN.md`。C2 分三段，本文件隨進度更新。
 
+## 2026-12-20 引導網與 Explorer 整合
+
+| 範圍 | 本機結果 | 正式放行前 |
+|---|---|---|
+| 引導席與發行 | [專用創世](../chain/crates/borg-node/src/mainnet.rs)限定四席、零餘額、6 秒、每期 14,400 slots。兩個資料庫重播完整零放款期，供給及上游增發皆為零 | 確認鏈 ID、保管人、獨立重建及安全稽核 |
+| 當期結算 | [收益測試](../chain/crates/borg-protocol/src/rewards.rs)以當期席位及工作證據重算。100 個帳戶放款的驗證者份額為 240 BOLT。Python、Rust 和瀏覽器共用八組整數向量 | 核定分配參數及公共歷史預算。下方的平分方式保留於既有網路 |
+| 服務與資料 | [市場測試](../chain/crates/borg-node/tests/markets.rs)重播儲存、推論、資料委託，核對收據、提款與退款。[仲裁](../chain/crates/borg-node/tests/c2_jury.rs)核對上訴後各方所得 | 在隔離網以獨立帳戶及實際工作完成兩期對帳 |
+| Explorer | [整合測試](../chain/crates/borg-node/tests/explorer_v2.rs)涵蓋分頁、查驗、PDF、簽名量測與 1 BOLT 換算。公開競選和模型效益分潤維持離線試算 | 實機、外網、觀測授權與隔離演練見[驗收紀錄](MAINNET-ACCEPTANCE.md) |
+
 ## 第一段：結算、再生、發行、花費上限、換金鑰與社交復原、成熟期預支、冪等鍵
 
 | 項目 | 狀態 | 測試或說明 |

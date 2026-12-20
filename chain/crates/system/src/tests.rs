@@ -305,6 +305,35 @@ fn begin_epoch(evm: &mut Evm, epoch: u64) {
 }
 
 #[test]
+fn bootstrap_cannot_accept_stake_or_change_a_pinned_recipient() {
+    use IStakingManager as S;
+    let raw: serde_json::Value =
+        serde_json::from_str(include_str!("../../../genesis/borg-rehearsal.manifest.json"))
+            .unwrap();
+    let mut g = dev_genesis();
+    g.dev_validators.clear();
+    g.config.borg_bootstrap = serde_json::from_value(raw["validators"].clone()).unwrap();
+    let owner = g.config.borg_bootstrap[0].account;
+    let mut vm = Evm::from_genesis(&g);
+    assert_eq!(vm.view(STAKING, S::countCall {}), 4);
+    assert!(!register(&mut vm, 50, owner, nanite(64)));
+    assert!(!vm.try_call(owner, STAKING, nanite(1), S::depositCall { id: 1 }));
+    assert!(!vm.try_call(owner, STAKING, U256::ZERO, S::requestExitCall { id: 1 }));
+    assert!(!vm.try_call(owner, STAKING, U256::ZERO, S::withdrawCall { id: 1 }));
+    assert!(!vm.try_call(
+        owner,
+        STAKING,
+        U256::ZERO,
+        S::setFeeRecipientCall { id: 1, feeRecipient: Address::repeat_byte(9) }
+    ));
+    let seat = vm.view(STAKING, S::validatorCall { id: 1 });
+    assert_eq!(seat.feeRecipient, owner);
+    assert!(matches!(seat.status, S::Status::Active));
+    assert_eq!(vm.balance(STAKING), U256::ZERO);
+    assert_eq!(vm.view(STAKING, S::totalActiveStakeCall {}), U256::ZERO);
+}
+
+#[test]
 fn staking_register_exit_withdraw() {
     let mut evm = Evm::from_genesis(&dev_genesis());
     let alice = Address::repeat_byte(0xa1);

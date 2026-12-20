@@ -113,12 +113,12 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
 
   // Info: (20261219 - Luphia) ---------- overview ----------
   const EVENT = {
-    Registered: ["acc", "登記", "registered", (e) => `${dLink(e.subject)} ${tr("以主人編號", "with owner")} ${e.data.ownerId}`],
+    Registered: ["acc", "登記", "registered", (e) => `${dLink(e.subject)} ${tr("以持有者編號", "with owner")} ${e.data.ownerId}`],
     Activated: ["ok", "啟動", "activated", (e) => `${dLink(e.subject)} ${tr("於第", "in epoch")} ${e.data.epoch} ${tr("期", "")}`],
     Paused: ["warn", "暫停", "paused", (e) => `${dLink(e.subject)} ${tr("到第", "until epoch")} ${e.data.until} ${tr("期", "")}`],
     ChannelState: ["acc", "通道", "channel", (e) => `#${e.data.id} ${e.data.status === 1 ? tr("開啟", "opened") : e.data.status === 2 ? tr("關閉中", "closing") : tr("已關閉", "closed")}${e.subject ? " · " + dLink(e.subject) : ""}`],
     Redeemed: ["ok", "兌付", "redeemed", (e) => `#${e.data.id} · ${nn(e.data.amount)}`],
-    DirectivePublished: ["", "指令", "directive", (e) => `${e.data.kind === 0 ? tr("平台指令", "platform directive") : tr("主人指令", "owner directive")} v${e.data.version}${e.subject ? " · " + dLink(e.subject) : ""}`],
+    DirectivePublished: ["", "指令", "directive", (e) => `${e.data.kind === 0 ? tr("平台指令", "platform directive") : tr("持有者指令", "owner directive")} v${e.data.version}${e.subject ? " · " + dLink(e.subject) : ""}`],
     CommissionPosted: ["acc", "委託", "commission", (e) => `${cLink(e.data.id)} ${tr("發布", "posted")} · ${nn(e.data.reward)}${e.subject ? " · " + dLink(e.subject) : ""}`],
     CommissionState: ["", "委託", "commission", (e) => `${cLink(e.data.id)} → ${badge(COMMISSION, e.data.status)}`],
     CaseOpened: ["warn", "陪審", "jury", (e) => `${tr("案件", "case")} ${caseLink(e.data.caseId)} ${tr("開啟", "opened")} · ${caseKind(e.data.kind)}${e.data.level > 1 ? ` · ${tr("第", "level")} ${e.data.level} ${tr("層", "")}` : ""}`],
@@ -180,7 +180,7 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
   // Info: (20261219 - Luphia) ---------- directory ----------
   function droneTable(rows, withOwner) {
     if (!rows.length) return `<div class="empty">—</div>`;
-    return `<div class="bg-scroll"><table class="tbl"><thead><tr><th>drone</th>${withOwner ? `<th class="bg-hide">${tr("主人", "Owner")}</th>` : ""}<th>${tr("狀態", "Status")}</th><th class="r">${tr("本期貢獻", "Score")}</th><th class="r bg-hide">${tr("淨值", "Net")}</th><th class="r bg-hide">${tr("續航", "Runway")}</th><th class="r bg-hide">${tr("推論押金（未兌付）", "Deposit (not redeemed)")}</th>${withOwner ? "" : `<th class="r">${tr("建議撥款", "Suggested")}</th><th></th>`}</tr></thead><tbody>
+    return `<div class="bg-scroll"><table class="tbl"><thead><tr><th>drone</th>${withOwner ? `<th class="bg-hide">${tr("持有者（Owner）", "Owner")}</th>` : ""}<th>${tr("狀態", "Status")}</th><th class="r">${tr("本期貢獻", "Score")}</th><th class="r bg-hide">${tr("淨值", "Net")}</th><th class="r bg-hide">${tr("續航", "Runway")}</th><th class="r bg-hide">${tr("推論押金（未兌付）", "Deposit (not redeemed)")}</th>${withOwner ? "" : `<th class="r">${tr("建議撥款", "Suggested")}</th><th></th>`}</tr></thead><tbody>
       ${rows.map((r) => `<tr><td>${dLink(r.address)}</td>${withOwner ? `<td class="bg-hide">${oLink(r.owner)}</td>` : ""}<td>${statusBadge(r.status, r.maturing)}${r.missed ? ` <span class="badge warn">${tr("未達標", "missed")} ${r.missed}</span>` : ""}</td>
         <td class="r">${score(r.scoreHalf, r.scoreNeeded)}</td><td class="r bg-hide">${nn(r.net)}</td><td class="r bg-hide">${runway(r.runway)}</td><td class="r bg-hide">${deposit(r.deposit)}</td>
         ${withOwner ? "" : `<td class="r">${big(r.suggestedFunding) > 0n ? nn(r.suggestedFunding) : `<span class="muted">0</span>`}</td><td>${copyBtn(r.address)}</td>`}</tr>`).join("")}
@@ -225,7 +225,7 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
     const locked = live.reduce((s, c) => s + big(c.locked), 0n), redeemed = live.reduce((s, c) => s + big(c.redeemed), 0n);
     $app.innerHTML = `${head("drones", `drone <span class="mono" style="font-size:15px">${esc(d.address)}</span>${copyBtn(d.address)}`)}
       <p style="margin:-8px 0 16px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">${statusBadge(d.status, d.maturing)}${d.goodStanding ? `<span class="badge ok">good standing</span>` : ""}${d.missed ? `<span class="badge warn">${tr("連續未達標", "missed")} ${d.missed} ${tr("期", "")}</span>` : ""}${d.pausedUntil ? `<span class="badge bad">${tr("暫停到第", "paused until")} ${d.pausedUntil} ${tr("期", "")}</span>` : ""}
-        <span class="muted">${tr("主人", "Owner")} ${oLink(d.owner)}${d.ownerId ? ` (#${d.ownerId})` : ""} · ${tr("啟動於第", "activated in epoch")} ${d.activatedEpoch} ${tr("期", "")} · ${d.host ? `${tr("宿主", "host")} ${dLink(d.host.host)}` : tr("沒有宿主", "no host")} · <a href="/address/${esc(d.address)}">${tr("一般的地址頁", "Address page")} ↗</a></span></p>
+        <span class="muted">${tr("持有者（Owner）", "Owner")} ${oLink(d.owner)}${d.ownerId ? ` (#${d.ownerId})` : ""} · ${tr("啟動於第", "activated in epoch")} ${d.activatedEpoch} ${tr("期", "")} · ${d.host ? `${tr("宿主", "host")} ${dLink(d.host.host)}` : tr("沒有宿主", "no host")} · <a href="/address/${esc(d.address)}">${tr("一般的地址頁", "Address page")} ↗</a></span></p>
       <div class="grid stats">
         ${stat(tr("餘額 − 負債", "Balance − debt"), nn(net), `${tr("成熟期預支：可用", "credit available")} ${nn(d.creditAvailable, 0)}${SEP()}${tr("已用", "used")} ${nn(d.creditOwed, 0)}`)}
         ${stat(tr("自己的累計盈虧", "Own result"), `<span style="color:var(--${own < 0n ? "bad" : "ok"})">${own > 0n ? "+" : ""}${nn(own)}</span>`, `${tr("扣掉撥款", "less funding")} ${nn(d.funded, 0)}${SEP()}${tr("加回提領", "plus withdrawals")} ${nn(d.withdrawn, 0)}`)}
@@ -310,8 +310,8 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
       ${kv([[tr("最新的雜湊", "Latest head"), d.anchorEvents ? `<span class="mono break">${esc(d.anchorHead)}</span>` : `<span class="muted">${tr("還沒有", "none yet")}</span>`]])}
       ${d.anchors.length ? `<div class="bg-scroll"><table class="tbl"><thead><tr><th>${tr("區塊", "Block")}</th><th>${tr("時間", "Time")}</th><th class="r">${tr("累計事件", "Events")}</th><th>${tr("雜湊", "Head")}</th></tr></thead><tbody>${d.anchors.slice().reverse().map((x) => `<tr><td>${bLink(x.block)}</td><td>${ago(x.time)}</td><td class="r">${num(x.events)}</td><td class="mono">${esc(short(x.head, 10, 8))}</td></tr>`).join("")}</tbody></table></div>` : ""}
       <div class="bg-note muted">${tr("drone 每 12 次心跳把稽核紀錄的雜湊錨定到鏈上；這裡列最近 30 次（本節點開始索引之後）。紀錄內容在 drone 自己那裡，鏈上只有雜湊鏈的頭。", "A drone anchors the hash of its audit log every 12 heartbeats; the last 30 since this node started indexing are listed. The log stays with the drone; the chain holds only the head of the hash chain.")}</div></div>`;
-  const droneDirective = (d) => `<div class="card"><div class="card-h"><h2>${tr("主人指令", "Owner directive")}</h2>${d.directive ? `<span class="muted">v${d.directive.version} · ${bLink(d.directive.block)}</span>` : ""}</div>
-      ${d.directive ? directiveText(d.directive.text) : empty(d.directiveVersions.length ? tr("已撤回", "Revoked") : tr("主人沒有發布指令", "No owner directive"))}
+  const droneDirective = (d) => `<div class="card"><div class="card-h"><h2>${tr("持有者指令", "Owner directive")}</h2>${d.directive ? `<span class="muted">v${d.directive.version} · ${bLink(d.directive.block)}</span>` : ""}</div>
+      ${d.directive ? directiveText(d.directive.text) : empty(d.directiveVersions.length ? tr("已撤回", "Revoked") : tr("持有者沒有發布指令", "No owner directive"))}
       ${d.directiveVersions.length ? `<div class="bg-note">${tr("版本", "Versions")}：${d.directiveVersions.slice().reverse().map((v) => `<a href="/borg/directive/${d.address}/${v.version}">v${v.version}</a>`).join(SEP())}</div>` : ""}</div>`;
   function unitTable(rows, withWho) {
     if (!rows.length) return empty(tr("沒有單元", "No units"));
@@ -371,8 +371,8 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
     const OWNER = { 1: ["ok", "憑證有效", "valid"], 2: ["warn", "憑證過期", "expired"], 3: ["warn", "發行者已移除（寬限期）", "issuer removed (grace)"], 4: ["bad", "已停權", "banned"], 5: ["", "已換新身分", "replaced"] };
     const [c, zh, en] = OWNER[o.status] || ["", "?", "?"];
     const needs = o.drones.filter((r) => big(r.suggestedFunding) > 0n).length;
-    $app.innerHTML = `${head("drones", `${tr("主人", "Owner")} <span class="mono" style="font-size:15px">${esc(o.address)}</span>${copyBtn(o.address)}`)}
-      <p style="margin:-8px 0 16px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="badge ${c}">${tr(zh, en)}</span><span class="muted">${tr("主人編號", "owner")} #${o.ownerId} · ${tr("發行者", "issuer")} <span class="mono">${esc(short(o.issuer, 6, 4))}</span> · ${tr("驗證於第", "verified in epoch")} ${o.verifiedEpoch} ${tr("期", "")} · ${tr("今天新增", "new today")} ${o.newToday} / ${o.newPerDay} · ${tr("餘額", "balance")} ${nn(o.balance)} · <a href="/address/${esc(o.address)}">${tr("一般的地址頁", "Address page")} ↗</a></span></p>
+    $app.innerHTML = `${head("drones", `${tr("持有者（Owner）", "Owner")} <span class="mono" style="font-size:15px">${esc(o.address)}</span>${copyBtn(o.address)}`)}
+      <p style="margin:-8px 0 16px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="badge ${c}">${tr(zh, en)}</span><span class="muted">${tr("持有者編號", "owner")} #${o.ownerId} · ${tr("發行者", "issuer")} <span class="mono">${esc(short(o.issuer, 6, 4))}</span> · ${tr("驗證於第", "verified in epoch")} ${o.verifiedEpoch} ${tr("期", "")} · ${tr("今天新增", "new today")} ${o.newToday} / ${o.newPerDay} · ${tr("餘額", "balance")} ${nn(o.balance)} · <a href="/address/${esc(o.address)}">${tr("一般的地址頁", "Address page")} ↗</a></span></p>
       <div class="grid stats">
         ${stat(tr("名下的 drone", "Drones"), num(o.drones.length), `${tr("存活", "alive")} ${o.drones.filter((r) => r.status === 2).length}`)}
         ${stat(tr("合計淨值", "Total net"), nn(o.totals.net), tr("餘額 − 負債", "balance − debt"))}
@@ -415,7 +415,8 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
   }
 
   // Info: (20261219 - Luphia) ---------- Locutus ----------
-  const price = (w) => nanite(w, 2).replace(" BOLT", "");
+  // Info: (20261220 - Luphia) Model prices use micro-BOLT per million tokens.
+  const price = (w) => nanite(BigInt(w) * 1000000000000n, 6).replace(" BOLT", "");
   async function locutus(op) {
     const l = await api(op ? "borg/locutus/" + encodeURIComponent(op) : "borg/locutus");
     const mode = (x) => x.private ? `<span class="badge">${tr("私有", "private")}</span>` : x.bootstrap ? `<span class="badge acc">${tr("平台引導", "bootstrap")}</span>` : `<span class="badge">${tr("公開", "public")}</span>`;
@@ -534,7 +535,7 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
       </div>
       <div class="bg-split">
         <div class="card main"><div class="card-h"><h2>${tr("陪審", "Jurors")}</h2></div>
-          ${c.jurors.length ? `<div class="bg-scroll"><table class="tbl"><thead><tr><th>#</th><th>${tr("陪審", "Juror")}</th><th>${tr("投票", "Vote")}</th></tr></thead><tbody>${c.jurors.map((j, i) => `<tr><td>${i + 1}</td><td>${dLink(j.address)}</td><td>${closed ? (j.vote ? outcomeText(c.kind, j.vote) : `<span class="muted">${tr("未投票", "did not vote")}</span>`) : `<span class="muted">${tr("結案後公開", "shown once closed")}</span>`}</td></tr>`).join("")}</tbody></table></div>` : empty(tr("由平台裁定（沒有陪審）", "Ruled by the platform (no jurors)"))}
+          ${c.jurors.length ? `<div class="bg-scroll"><table class="tbl"><thead><tr><th>#</th><th>${tr("陪審（Juror）", "Juror")}</th><th>${tr("投票", "Vote")}</th></tr></thead><tbody>${c.jurors.map((j, i) => `<tr><td>${i + 1}</td><td>${dLink(j.address)}</td><td>${closed ? (j.vote ? outcomeText(c.kind, j.vote) : `<span class="muted">${tr("未投票", "did not vote")}</span>`) : `<span class="muted">${tr("結案後公開", "shown once closed")}</span>`}</td></tr>`).join("")}</tbody></table></div>` : empty(tr("由平台裁定（沒有陪審）", "Ruled by the platform (no jurors)"))}
           ${c.replaced.length ? `<div class="bg-note">${tr("迴避與替補", "Recusals")}：${c.replaced.map((r) => `${dLink(r.recused)} → ${dLink(r.juror)}`).join(SEP())}</div>` : ""}</div>
         <div class="card side"><div class="card-h"><h2>${tr("主題", "Subject")}</h2></div>${kv([
           [tr("種類", "Kind"), caseKind(c.kind)], [tr("主題", "Subject"), subject],
@@ -548,14 +549,14 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
   async function directives() {
     const d = await api("borg/directives");
     const p = d.platform;
-    $app.innerHTML = `${head("directives", tr("指令", "Directives"), tr("平台指令約束所有 drone；主人指令只約束自己名下的那一隻。版本只增不減，鏈上留著目前的全文，歷史版本取自發布的交易。", "The platform directive binds every drone; an owner directive binds that owner's drone. Versions only go up; the chain keeps the current text, and older versions come from the publishing transactions."))}
+    $app.innerHTML = `${head("directives", tr("指令", "Directives"), tr("平台指令約束所有 drone；持有者指令只約束自己名下的那一隻。版本只增不減，鏈上留著目前的全文，歷史版本取自發布的交易。", "The platform directive binds every drone; an owner directive binds that owner's drone. Versions only go up; the chain keeps the current text, and older versions come from the publishing transactions."))}
       <div class="bg-split">
         <div class="card main"><div class="card-h"><h2>${tr("平台指令", "Platform directive")}</h2>${p.version ? `<span class="muted">v${p.version} · ${bLink(p.block)}</span>` : ""}</div>${p.version ? directiveText(p.text) : empty(tr("沒有有效的平台指令", "No platform directive in force"))}</div>
         <div class="card side"><div class="card-h"><h2>${tr("歷史版本", "Versions")}</h2></div>
           ${p.versions.length ? `<div class="list">${p.versions.map((v) => `<div class="row"><div class="main"><a href="/borg/directive/platform/${v.version}">v${v.version}</a>${v.version === p.version ? ` <span class="badge ok">${tr("目前", "current")}</span>` : ""}<div class="muted" style="font-size:12px">${bLink(v.block)} · ${ago(v.time)}</div></div></div>`).join("")}</div>` : empty()}</div>
       </div>
-      <div class="card" style="margin-top:16px"><div class="card-h"><h2>${tr("主人指令", "Owner directives")} <span class="badge">${num(d.owners.length)}</span></h2></div>
-        ${d.owners.length ? `<div class="bg-scroll"><table class="tbl"><thead><tr><th>drone</th><th>${tr("目前版本", "Current")}</th><th class="r">${tr("版本數", "Versions")}</th><th>${tr("發布於", "Published")}</th></tr></thead><tbody>${d.owners.map((o) => `<tr><td>${dLink(o.drone)}</td><td>${o.version ? `<a href="/borg/directive/${o.drone}/${o.version}">v${o.version}</a>` : `<span class="muted">${tr("已撤回", "revoked")}</span>`}</td><td class="r">${o.versions}</td><td>${o.block ? bLink(o.block) : "—"}</td></tr>`).join("")}</tbody></table></div>` : empty(tr("還沒有主人發布指令", "No owner has published a directive"))}</div>`;
+      <div class="card" style="margin-top:16px"><div class="card-h"><h2>${tr("持有者指令", "Owner directives")} <span class="badge">${num(d.owners.length)}</span></h2></div>
+        ${d.owners.length ? `<div class="bg-scroll"><table class="tbl"><thead><tr><th>drone</th><th>${tr("目前版本", "Current")}</th><th class="r">${tr("版本數", "Versions")}</th><th>${tr("發布於", "Published")}</th></tr></thead><tbody>${d.owners.map((o) => `<tr><td>${dLink(o.drone)}</td><td>${o.version ? `<a href="/borg/directive/${o.drone}/${o.version}">v${o.version}</a>` : `<span class="muted">${tr("已撤回", "revoked")}</span>`}</td><td class="r">${o.versions}</td><td>${o.block ? bLink(o.block) : "—"}</td></tr>`).join("")}</tbody></table></div>` : empty(tr("還沒有持有者發布指令", "No owner has published a directive"))}</div>`;
   }
 
   // Info: (20261219 - Luphia) Line diff (longest common subsequence); directives are at most 64 KiB.
@@ -576,7 +577,7 @@ h1 .mono { overflow-wrap: anywhere; word-break: break-all; }
 
   async function directiveVersion(who, version) {
     const d = await api(`borg/directive/${encodeURIComponent(who)}/${encodeURIComponent(version)}`);
-    const title = d.kind === 0 ? tr("平台指令", "Platform directive") : tr("主人指令", "Owner directive");
+    const title = d.kind === 0 ? tr("平台指令", "Platform directive") : tr("持有者指令", "Owner directive");
     const prev = d.previous;
     const lines = prev && prev.text !== null && d.text !== null ? diff(prev.text, d.text) : null;
     $app.innerHTML = `${head("directives", `${title} v${d.version}`)}

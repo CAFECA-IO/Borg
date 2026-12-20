@@ -87,6 +87,7 @@ contract StakingManager is SystemContract {
     function register(bytes calldata pubkey, bytes calldata pubkeyPoint, bytes calldata pop, address feeRecipient)
         external
         payable
+        virtual
         returns (uint32 id)
     {
         if (msg.value < Sys.MIN_STAKE) revert BelowMinimum();
@@ -97,7 +98,7 @@ contract StakingManager is SystemContract {
     }
 
     /// Info: (20261219 - Luphia) Adds stake to an active validator (anyone may top up).
-    function deposit(uint32 id) external payable {
+    function deposit(uint32 id) external payable virtual {
         Validator storage v = validators[id];
         if (v.status != Status.Active) revert BadStatus();
         _addRecent(v, msg.value);
@@ -109,7 +110,7 @@ contract StakingManager is SystemContract {
     /// Info: (20261219 - Luphia)
     /// Leaves the validator set. The validator is not sampled for committees chosen from now on
     /// and can withdraw 14 epochs after the next epoch.
-    function requestExit(uint32 id) external {
+    function requestExit(uint32 id) external virtual {
         Validator storage v = validators[id];
         if (msg.sender != v.owner) revert NotOwner();
         if (v.status != Status.Active) revert BadStatus();
@@ -120,7 +121,7 @@ contract StakingManager is SystemContract {
     }
 
     /// Info: (20261219 - Luphia) Withdraws the whole remaining stake after the unbonding period.
-    function withdraw(uint32 id) external {
+    function withdraw(uint32 id) external virtual {
         Validator storage v = validators[id];
         if (msg.sender != v.owner) revert NotOwner();
         if (v.status != Status.Exiting && v.status != Status.Slashed) revert BadStatus();
@@ -134,7 +135,7 @@ contract StakingManager is SystemContract {
         if (!ok) revert TransferFailed();
     }
 
-    function setFeeRecipient(uint32 id, address feeRecipient) external {
+    function setFeeRecipient(uint32 id, address feeRecipient) external virtual {
         Validator storage v = validators[id];
         if (msg.sender != v.owner) revert NotOwner();
         v.feeRecipient = feeRecipient;

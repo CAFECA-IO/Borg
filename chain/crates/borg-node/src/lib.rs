@@ -1,7 +1,11 @@
 //! Info: (20261219 - Luphia) Borg chain node library: development genesis and keys (`docs/design/CHAIN-C0.md`).
 
+pub mod benchmark;
+pub mod catalog;
+pub mod ceremony;
 pub mod explorer;
 pub mod index;
+pub mod mainnet;
 pub mod objects;
 pub mod receipts;
 pub mod sidecar;
@@ -88,6 +92,10 @@ pub struct GenesisArgs {
     /// are public): any chain reachable by others, e.g. the testnet with a public RPC.
     #[arg(long)]
     pub no_dev_accounts: bool,
+    // Info: (20261220 - Luphia)
+    /// Enable typed data work and detailed inference receipts on a fresh development chain.
+    #[arg(long)]
+    pub markets_v2: bool,
 }
 
 // Info: (20261219 - Luphia)
@@ -182,8 +190,11 @@ pub fn genesis(a: &GenesisArgs) -> Result<serde_json::Value> {
             None => Vec::new(),
         }
     };
-    let storage = borg_protocol::genesis_storage_with(platform, issuer, &refs, &accounts)
+    let mut storage = borg_protocol::genesis_storage_with(platform, issuer, &refs, &accounts)
         .map_err(anyhow::Error::msg)?;
+    if a.markets_v2 {
+        storage.insert(borg_protocol::store::slot("borg.market.v2", &[]), U256::ONE);
+    }
 
     let c = &mut g["config"];
     c["chainId"] = a.chain_id.into();
@@ -242,6 +253,7 @@ impl GenesisArgs {
             real_validators: Vec::new(),
             platform_nanite: None,
             no_dev_accounts: false,
+            markets_v2: false,
         }
     }
 }

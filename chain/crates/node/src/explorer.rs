@@ -38,7 +38,9 @@ pub fn index_html() -> &'static str {
     static PAGE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     PAGE.get_or_init(|| {
         let v = alloy_primitives::keccak256(VERIFY_JS.as_bytes());
-        INDEX_HTML.replace("__VERIFY_VERSION__", &hex::encode(&v[..8]))
+        INDEX_HTML
+            .replace("__VERIFY_VERSION__", &hex::encode(&v[..8]))
+            .replace("__GLOBE_JS__", include_str!("explorer/globe.js"))
     })
 }
 
@@ -171,7 +173,7 @@ fn label(a: &Address) -> Option<String> {
 /// Info: (20261219 - Luphia)
 /// Method names for well-known selectors that are not decoded further (Uniswap v4, Permit2,
 /// WETH-style wrappers, mintable tokens).
-fn known_method(sel: [u8; 4]) -> Option<&'static str> {
+pub fn known_method(sel: [u8; 4]) -> Option<&'static str> {
     static TABLE: std::sync::OnceLock<HashMap<[u8; 4], &'static str>> = std::sync::OnceLock::new();
     const SIGS: &[(&str, &str)] = &[
         ("execute(bytes,bytes[],uint256)", "execute"),
@@ -544,7 +546,20 @@ impl Explorer {
             None => vec![],
         };
         let rules = self.chain.rules();
-        let burned = U256::from(h.base_fee_per_gas.unwrap_or_default()) * U256::from(h.gas_used);
+        // Info: (20261220 - Luphia) A free protocol transaction consumes gas but pays no base fee.
+        // Pruned history cannot identify its paid gas from the header alone.
+        let burned = body.as_ref().filter(|b| b.transactions.len() == receipts.len()).map(|b| {
+            let mut previous = 0;
+            let mut paid = 0;
+            for (tx, receipt) in b.transactions.iter().zip(&receipts) {
+                let gas = receipt.cumulative_gas_used().saturating_sub(previous);
+                previous = receipt.cumulative_gas_used();
+                if tx.max_fee_per_gas() != 0 {
+                    paid += gas;
+                }
+            }
+            wei(U256::from(h.base_fee_per_gas.unwrap_or_default()) * U256::from(paid))
+        });
         Ok(json!({
             "number": n,
             "hash": h.hash_slow(),
@@ -558,7 +573,7 @@ impl Explorer {
             "gasUsed": h.gas_used,
             "gasLimit": h.gas_limit,
             "baseFee": h.base_fee_per_gas.unwrap_or_default(),
-            "burned": wei(burned),
+            "burned": burned,
             "stateRoot": h.state_root,
             "transactionsRoot": h.transactions_root,
             "receiptsRoot": h.receipts_root,
@@ -612,7 +627,7 @@ impl Explorer {
             v["gasUsed"] = json!(g);
             v["gasPrice"] = json!(price.to_string());
             v["fee"] = json!((U256::from(g) * U256::from(price)).to_string());
-            v["burned"] = json!((U256::from(g) * U256::from(base)).to_string());
+            v["burned"] = json!((U256::from(g) * U256::from(price.min(base))).to_string());
         }
         if tx.kind().is_create() {
             v["created"] = json!(sender.create(tx.nonce()));

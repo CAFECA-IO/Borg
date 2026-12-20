@@ -19,6 +19,7 @@ const check = process.argv.includes('--check');
 const WANT = [
   'test/BLSHarness.sol:BLSHarness',
   'src/StakingManager.sol:StakingManager',
+  'src/BorgBootstrapStaking.sol:BorgBootstrapStaking',
   'src/ConsensusRegistry.sol:ConsensusRegistry',
   'src/RewardDistributor.sol:RewardDistributor',
   'src/SwarmStorage.sol:SwarmStorage',

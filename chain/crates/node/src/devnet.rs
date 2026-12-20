@@ -87,6 +87,10 @@ pub fn load_genesis(path: &std::path::Path) -> Result<Genesis> {
 /// Runs the devnet until Ctrl-C.
 pub async fn run(args: DevnetArgs) -> Result<()> {
     let genesis = load_genesis(&args.genesis)?;
+    anyhow::ensure!(
+        genesis.config.borg_bootstrap.is_empty(),
+        "Borg bootstrap requires validator mode"
+    );
     let chain = Arc::new(Chain::open(&args.datadir, &genesis)?);
     let cfg = chain.config().clone();
     let pool =

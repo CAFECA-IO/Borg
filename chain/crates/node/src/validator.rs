@@ -1161,6 +1161,13 @@ impl Validator {
                         }) else {
                             continue;
                         };
+                        let fee_recipient = self
+                            .chain
+                            .config()
+                            .borg_bootstrap
+                            .iter()
+                            .find(|v| v.bls_pubkey == sk.public_key())
+                            .map_or(fee_recipient, |v| v.account);
                         let (chain, pool, itx) =
                             (self.chain.clone(), self.pool.clone(), itx.clone());
                         let (slot, epoch) = (self.cfg.slot_ms, ctx.epoch);
@@ -1782,8 +1789,31 @@ pub struct StorageArgs {
 /// Runs a validator node until Ctrl-C.
 pub async fn run(args: ValidatorArgs) -> Result<()> {
     let genesis = crate::devnet::load_genesis(&args.genesis)?;
+    anyhow::ensure!(
+        genesis.config.borg_bootstrap.is_empty(),
+        "Borg bootstrap requires a pinned release"
+    );
+    run_checked(args, genesis, None).await
+}
+
+/// Info: (20261220 - Luphia) Identities from encrypted files, already checked by the Borg entry point.
+#[derive(Debug)]
+pub struct BootstrapIdentity {
+    pub peer: libp2p::identity::Keypair,
+    pub signer: Option<BlsSecretKey>,
+}
+
+/// Info: (20261220 - Luphia) Bind the in-memory genesis and decrypted node identity to one signing role.
+pub async fn run_checked(
+    args: ValidatorArgs,
+    genesis: borgchain_primitives::Genesis,
+    mut identity: Option<BootstrapIdentity>,
+) -> Result<()> {
     let mut keys = Vec::new();
-    for p in &args.key {
+    if let Some(key) = identity.as_mut().and_then(|id| id.signer.take()) {
+        keys.push(key);
+    }
+    for p in args.key.iter().filter(|_| identity.is_none()) {
         let (k, encrypted) = keys::load_key_file(p)?;
         if !encrypted {
             // Info: (20261219 - Luphia) Mainnet (the only non-dev chain) refuses unencrypted validator keys.
@@ -1797,6 +1827,21 @@ pub async fn run(args: ValidatorArgs) -> Result<()> {
         }
         keys.push(k);
     }
+    if !genesis.config.borg_bootstrap.is_empty() {
+        let id = identity
+            .as_ref()
+            .context("missing encrypted bootstrap identity")?
+            .peer
+            .public()
+            .to_peer_id()
+            .to_string();
+        let seat = genesis.config.borg_bootstrap.iter().find(|v| v.peer_id == id);
+        match (seat, keys.as_slice()) {
+            (Some(s), [k]) if s.bls_pubkey == k.public_key() && args.ext.is_some() => {}
+            (None, []) if args.ext.is_none() => {}
+            _ => bail!("signer key, sidecar and peer identity do not match the assigned role"),
+        }
+    }
     let chain = Arc::new(Chain::open(&args.datadir, &genesis)?);
     let cfg = chain.config().clone();
     let pool = Arc::new(TxPool::new(borgchain_txpool::PoolConfig::new(
@@ -1807,7 +1852,10 @@ pub async fn run(args: ValidatorArgs) -> Result<()> {
     if let Some(g) = args.mining.gas_target {
         chain.set_gas_target(g);
     }
-    let (net, events) = args.p2p.start(&args.datadir, chain.clone(), None).await?;
+    let (net, events) = match identity {
+        Some(key) => args.p2p.start_with_identity(chain.clone(), None, key.peer).await?,
+        None => args.p2p.start(&args.datadir, chain.clone(), None).await?,
+    };
     let (events, mut storage_rx) = crate::storage::split(events);
     if let Some(cp) = &args.storage.checkpoint {
         let (number, hash) = crate::storage::parse_checkpoint(cp)?;
@@ -1922,12 +1970,32 @@ pub async fn run(args: ValidatorArgs) -> Result<()> {
         },
         miner,
     };
-    let task = tokio::spawn(v.run_with(events, args.ext.clone()));
-    tokio::signal::ctrl_c().await?;
-    task.abort();
+    if !cfg.borg_bootstrap.is_empty() && !v.keys.is_empty() {
+        let remaining = (genesis.timestamp * 1000).saturating_sub(now_ms());
+        if remaining > 0 {
+            tracing::info!(remaining, "waiting for the pinned genesis time before signing");
+            tokio::select! {
+                _ = tokio::time::sleep(Duration::from_millis(remaining)) => {},
+                stop = tokio::signal::ctrl_c() => { stop?; return Ok(()); },
+            }
+        }
+        // Info: (20261220 - Luphia) The durable marker separates safe pre-genesis restarts from recovery.
+        let marker = args.datadir.join("signer.active");
+        if !marker.try_exists()? {
+            write_durable(&marker, b"active\n")?;
+        }
+    }
+    let mut task = tokio::spawn(v.run_with(events, args.ext.clone()));
+    let result = tokio::select! {
+        stopped = tokio::signal::ctrl_c() => {
+            task.abort();
+            stopped.map_err(anyhow::Error::from)
+        }
+        done = &mut task => done?,
+    };
     storage_task.abort();
     handle.stop()?;
-    Ok(())
+    result
 }
 
 // Info: (20261219 - Luphia)

@@ -83,6 +83,9 @@ pub fn write(
 ) -> Result<Option<u64>, String> {
     Ok(Some(match call {
         Call::setValidators(r) => {
+            if st.get_u64(slot("borg.bootstrap", &[]))? != 0 {
+                return Err("bootstrap validators are pinned by the release".into());
+            }
             if me != platform(st)? {
                 return Err("only the platform sets the bootstrap validators".into());
             }

@@ -95,21 +95,27 @@ pub(crate) fn host_of(
 /// Info: (20261219 - Luphia)
 /// Pays earned nanite held by the protocol to `drone`: 2% (at least 0.1 nanite) burnt, then the
 /// host's share for an ownerless drone. Returns the fee.
-pub(crate) fn pay_earned(st: &mut Store<'_>, drone: Address, amount: U256) -> Result<U256, String> {
+pub(crate) fn pay_earned(
+    st: &mut Store<'_>,
+    drone: Address,
+    amount: U256,
+) -> Result<(U256, Address, U256), String> {
     if amount.is_zero() {
-        return Ok(U256::ZERO);
+        return Ok((U256::ZERO, Address::ZERO, U256::ZERO));
     }
     let fee =
         (amount * U256::from(2) / U256::from(100)).max(U256::from(crate::NANITE / 10)).min(amount);
     crate::burn_from_protocol(st, fee)?;
     let mut rest = amount - fee;
+    let mut beneficiary = Address::ZERO;
     if let Some((host, share)) = host_of(st, drone)? {
         let h = rest * U256::from(share) / U256::from(100);
         st.state().transfer(crate::PROTOCOL, Some(host), h)?;
+        beneficiary = host;
         rest -= h;
     }
     st.state().transfer(crate::PROTOCOL, Some(drone), rest)?;
-    Ok(fee)
+    Ok((fee, beneficiary, amount - fee - rest))
 }
 
 pub fn view(st: &mut Store<'_>, call: &Call) -> Result<Option<Vec<u8>>, String> {

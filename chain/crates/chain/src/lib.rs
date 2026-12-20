@@ -125,6 +125,12 @@ type Executed = (Arc<PendingBlock>, Vec<B256>, Vec<(B256, String, bool)>);
 impl Chain {
     /// Info: (20261219 - Luphia) Opens the datadir, writing genesis on first start.
     pub fn open(datadir: impl AsRef<Path>, genesis: &Genesis) -> Result<Self> {
+        if !genesis.config.borg_bootstrap.is_empty() {
+            genesis.validate().map_err(|e| ChainError::Exec(e.to_string()))?;
+            if borgchain_exec::hooks::installed().is_none() {
+                return Err(ChainError::Exec("Borg bootstrap requires Borg protocol hooks".into()));
+            }
+        }
         let store = Store::open(datadir)?;
         let genesis_header = borgchain_system::genesis_header(genesis)
             .map_err(|e| ChainError::Exec(e.to_string()))?;
@@ -594,6 +600,67 @@ impl Chain {
         Ok(())
     }
 
+    /// Info: (20261220 - Luphia) Recheck proposer and participation evidence during standalone replay as well as live consensus.
+    fn check_bootstrap(&self, parent: &Header, params: &BlockParams, cert: &[u8]) -> Result<()> {
+        use borgchain_consensus::{BlsScheme, Cert, ValidatorSet, decode_cert, randao_msg};
+        use borgchain_primitives::bls;
+        let invalid = |why: &str| ChainError::InvalidBlock(why.to_owned());
+        let extra = &params.extra_data;
+        if extra.len() != 104 {
+            return Err(invalid("missing bootstrap proposer proof"));
+        }
+        let round = u64::from_be_bytes(extra[..8].try_into().expect("eight-byte round"));
+        let set = ValidatorSet::equal(self.config.borg_bootstrap.len());
+        let seat = &self.config.borg_bootstrap[set.leader(round) as usize];
+        let id = self.config.chain_id;
+        let n = params.input.number;
+        if round == 0
+            || seat.account != params.input.beneficiary
+            || !bls::verify(
+                &seat.bls_pubkey,
+                &randao_msg(id, n),
+                &bls::BlsSignature::from_slice(&extra[8..]),
+            )
+        {
+            return Err(invalid("bootstrap leader, beneficiary and reveal must agree"));
+        }
+        if n == 1 {
+            return if cert.is_empty() {
+                Ok(())
+            } else {
+                Err(invalid("unexpected genesis certificate"))
+            };
+        }
+        let scheme =
+            BlsScheme::new(self.config.borg_bootstrap.iter().map(|v| v.bls_pubkey).collect(), &[]);
+        let hash = parent.hash_slow();
+        let epoch = self.rules.epoch_of(n - 1);
+        let valid = match decode_cert::<BlsScheme>(cert) {
+            Some(Cert::Qc(q)) if !self.rules.is_epoch_start(n) => {
+                q.height == n - 1
+                    && q.block == hash
+                    && q.round < round
+                    && !q.is_anchor()
+                    && parent.extra_data.get(..8) == Some(&q.round.to_be_bytes()[..])
+                    && q.verify(&scheme, &set, id, epoch, &B256::ZERO)
+            }
+            Some(Cert::Epoch(p)) if self.rules.is_epoch_start(n) => {
+                p.committed_height == n - 1
+                    && p.qc.epoch == epoch
+                    && p.qc.round < u64::MAX
+                    && p.qc.height < u64::MAX
+                    && !p.child_qc.is_anchor()
+                    && p.nil_rounds.len() as u64 <= u64::MAX - (n - 1)
+                    && p.verify(&scheme, &set, id, &B256::ZERO) == Some(hash)
+            }
+            _ => false,
+        };
+        if !valid {
+            return Err(invalid("missing or incorrect bootstrap parent certificate"));
+        }
+        Ok(())
+    }
+
     /// Info: (20261219 - Luphia) ASERT difficulty of a mined child of `parent`.
     pub fn difficulty_after(&self, parent: &Header) -> Result<U256> {
         let solve_time = if parent.number <= 1 {
@@ -696,6 +763,9 @@ impl Chain {
             let db = overlay::Overlay { base: &view, changes: &changes };
             let kind = self.kind_of(&db, &parent_header)?;
             let params = params_fn(&parent_header, &kind);
+            if self.rules.borg_bootstrap {
+                self.check_bootstrap(&parent_header, &params, &qc)?;
+            }
             let producer = match kind {
                 BlockKind::Pos => borgchain_system::Producer::Committee,
                 BlockKind::Mined { checkpointing: true, .. } => {
@@ -761,6 +831,17 @@ impl Chain {
                     break;
                 }
                 let hash = *tx.tx_hash();
+                if self.rules.borg_bootstrap
+                    && alloy_consensus::Transaction::chain_id(&tx) != Some(self.config.chain_id)
+                {
+                    if expected.is_some() {
+                        return Err(ChainError::InvalidBlock(
+                            "wrong or absent transaction chain id".into(),
+                        ));
+                    }
+                    rejected.push((hash, "wrong or absent transaction chain id".into(), true));
+                    continue;
+                }
                 match ex.add(tx, sender).map_err(|e| ChainError::Exec(e.to_string()))? {
                     Ok(_) => included.push(hash),
                     Err(e) if expected.is_some() => {
@@ -771,6 +852,10 @@ impl Chain {
                         rejected.push((hash, e.to_string(), permanent));
                     }
                 }
+            }
+            if self.rules.borg_bootstrap {
+                ex.close_accounts(borgchain_system::addresses::REWARDS)
+                    .map_err(|e| ChainError::Exec(format!("supply: {e}")))?;
             }
             (ex.finish(), audits)
         };

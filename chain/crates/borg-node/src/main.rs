@@ -21,6 +21,8 @@
 //! password or key sits in a file, an argument or the environment. Plaintext keys and keys given
 //! on the command line are accepted on development chains only (`borg_keystore::DEV_CHAIN_IDS`).
 
+mod bootstrap;
+
 use alloy_primitives::{Address, B256};
 use anyhow::{Context, Result};
 use borg_node::{
@@ -36,12 +38,42 @@ struct Cli {
     /// keys are asked for on the terminal.
     #[arg(long, global = true)]
     seal: Option<std::path::PathBuf>,
+    // Info: (20261220 - Luphia)
+    /// Pin the Explorer network label and optional measurement observer to the genesis hash.
+    #[arg(long, global = true)]
+    explorer_network: Option<std::path::PathBuf>,
     #[command(subcommand)]
     command: Command,
 }
 
 #[derive(Debug, Subcommand)]
 enum Command {
+    // Info: (20261220 - Luphia)
+    /// Build or verify the public Borg bootstrap release.
+    #[command(subcommand)]
+    Mainnet(borg_node::mainnet::Command),
+    // Info: (20261220 - Luphia)
+    /// Provision the public peer identity and a single persistent signing seat.
+    #[command(subcommand)]
+    Bootstrap(bootstrap::Setup),
+    // Info: (20261220 - Luphia)
+    /// Sign an off-chain Explorer observation using a dedicated encrypted observer keystore.
+    SignBenchmark {
+        #[arg(long)]
+        report: std::path::PathBuf,
+        #[arg(long)]
+        observer_key: std::path::PathBuf,
+    },
+    // Info: (20261220 - Luphia)
+    /// Verify the observer, signature, block hash and freshness of a downloaded observation.
+    VerifyBenchmark {
+        #[arg(long)]
+        report: std::path::PathBuf,
+        #[arg(long)]
+        network: std::path::PathBuf,
+        #[arg(long)]
+        finalized_hash: alloy_primitives::B256,
+    },
     // Info: (20261219 - Luphia)
     /// Writes a development genesis with the Borg protocol state.
     Genesis(GenesisArgs),
@@ -142,7 +174,7 @@ enum Command {
         expires_block: Option<u64>,
     },
     // Info: (20261219 - Luphia)
-    /// Deals threshold-BLS beacon shares (bootstrap: the platform is the dealer). Prints JSON for
+    /// Development only. Use bootstrap deal for encrypted distribution. Prints JSON for
     /// `setBeaconCommittee` and each member's secret share.
     BeaconDeal {
         // Info: (20261219 - Luphia)
@@ -313,6 +345,8 @@ fn admin_send_to(
 #[derive(Debug, clap::Args)]
 struct BorgValidatorArgs {
     #[command(flatten)]
+    profile: bootstrap::Profile,
+    #[command(flatten)]
     v: borgchain::validator::ValidatorArgs,
     // Info: (20261219 - Luphia)
     /// The validator's account key (hex, or a file holding it): signs inclusion receipts and pays
@@ -371,7 +405,7 @@ fn beacon_share_file(
         return Ok((i.parse()?, hex32(h)?));
     }
     let v: serde_json::Value = serde_json::from_str(&text)?;
-    let i = v["beaconIndex"].as_u64().context("keystore has no beaconIndex")? as u8;
+    let i = u8::try_from(v["beaconIndex"].as_u64().context("keystore has no beaconIndex")?)?;
     let s = borg_keystore::v3::decrypt(
         &v,
         &borg_keystore::Password::from_seal(seal)
@@ -427,6 +461,17 @@ fn main() -> Result<()> {
         );
     }
     match cli.command {
+        Command::Mainnet(cmd) => borg_node::mainnet::run(cmd)?,
+        Command::Bootstrap(cmd) => bootstrap::setup(cmd, seal)?,
+        Command::SignBenchmark { report, observer_key } => {
+            let key =
+                key_arg(observer_key.to_str().context("invalid observer key path")?, seal, false)?;
+            println!("{}", borg_node::benchmark::sign(&report, &key)?);
+        }
+        Command::VerifyBenchmark { report, network, finalized_hash } => {
+            let result = borg_node::benchmark::verify_file(&report, &network, finalized_hash)?;
+            println!("{}", serde_json::to_string_pretty(&result)?);
+        }
         Command::Genesis(a) => {
             let g = genesis(&a)?;
             let json = serde_json::to_string_pretty(&g)?;
@@ -437,6 +482,12 @@ fn main() -> Result<()> {
         }
         Command::Devnet(mut args) => {
             borg_protocol::install();
+            if let Some(path) = &cli.explorer_network {
+                borg_node::explorer::pin_network(
+                    path,
+                    &borgchain::devnet::load_genesis(&args.genesis)?,
+                )?;
+            }
             borg_node::index::set_datadir(args.datadir.clone());
             borg_node::explorer::install();
             // Info: (20261219 - Luphia) Vinculum objects (C1.5): `borgchain_hostBlocks` / `borgchain_getBlocks` on this node.
@@ -449,15 +500,16 @@ fn main() -> Result<()> {
                 .block_on(borgchain::devnet::run(args))?;
         }
         Command::Validator(mut a) => {
+            let startup = bootstrap::prepare(&mut a, seal)?;
+            if let Some(path) = &cli.explorer_network {
+                borg_node::explorer::pin_network(path, &startup.genesis)?;
+            }
             borg_protocol::install();
             borg_node::index::set_datadir(a.v.datadir.clone());
             borg_node::explorer::install();
             let objects = borg_node::objects::ObjectStore::open(&a.v.datadir.join("objects"))?;
             a.v.host = Some(std::sync::Arc::new(objects));
-            let genesis =
-                borgchain_primitives::Genesis::from_json(&std::fs::read_to_string(&a.v.genesis)?)
-                    .context("genesis")?;
-            let chain_id = genesis.config.chain_id;
+            let chain_id = startup.genesis.config.chain_id;
             let plain = plaintext_ok(chain_id);
             for k in &a.v.key {
                 let text = std::fs::read_to_string(k).with_context(|| k.display().to_string())?;
@@ -473,7 +525,9 @@ fn main() -> Result<()> {
                     );
                 }
             }
-            if let Some(k) = &a.account_key {
+            if let Some(k) = &a.account_key
+                && startup.identity.is_none()
+            {
                 let beacon = match (&a.beacon_share, &a.beacon_share_file) {
                     (Some(b), _) => {
                         anyhow::ensure!(
@@ -493,10 +547,9 @@ fn main() -> Result<()> {
                 a.v.ext = Some(std::sync::Arc::new(side));
             }
             borgchain::raise_open_file_limit();
-            tokio::runtime::Builder::new_multi_thread()
-                .enable_all()
-                .build()?
-                .block_on(borgchain::validator::run(a.v))?;
+            tokio::runtime::Builder::new_multi_thread().enable_all().build()?.block_on(
+                borgchain::validator::run_checked(a.v, startup.genesis, startup.identity),
+            )?;
         }
         Command::Keys(k) => borgchain::keys::run(k)?,
         Command::Address { key } => {

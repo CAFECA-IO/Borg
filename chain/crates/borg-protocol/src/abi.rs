@@ -3,10 +3,16 @@
 //! wallets, contracts and ethers/viem can call it; the body (`crates/borg-chain` in the Borg
 //! workspace) encodes the same calls by hand.
 
+// Info: (20261220 - Luphia) Alloy generates the nine-field DataPaid event constructor.
+#![expect(clippy::too_many_arguments)]
+
 alloy_sol_types::sol! {
     /// Info: (20261219 - Luphia) Borg protocol at [`crate::PROTOCOL`].
     #[derive(Debug, PartialEq, Eq)]
     interface IBorgProtocol {
+        // Info: (20261220 - Luphia) Prepaid history service.
+        function sponsorHistory(uint64 epoch, uint256 amount) external;
+        event HistorySponsored(uint64 indexed epoch, address indexed sponsor, uint256 amount);
         // Info: (20261219 - Luphia) Accounts and owner registry (CHAIN.md §4.3).
         function register(address owner, bytes32 nullifier, bytes credential, bytes nodeId) external;
         function activate() external;
@@ -104,6 +110,13 @@ alloy_sol_types::sol! {
 
         // Info: (20261219 - Luphia) Commission (CHAIN.md §4.1; C2). `deposit` = type(uint256).max for the default.
         function postCommission(bytes32 spec, uint256 reward, uint256 deposit, address assignee, uint64 deliverBlocks, bool humans) external;
+        // Info: (20261220 - Luphia) Data purchases are opt-in, with public commitments instead of source files.
+        function dataTerms(uint64 id, bytes32 source, bytes32 license) external;
+        event DataTerms(uint64 indexed id, address indexed client, bytes32 source, bytes32 license, bytes32 spec);
+        event DataArbitrated(uint64 indexed id, uint64 indexed caseId, address indexed provider, address client, uint8 awardPct, uint256 clientPaid, uint256 providerPaid, uint256 jurorsPaid, uint256 burned);
+        event DataPaid(uint64 indexed id, address indexed provider, address indexed client, bytes32 result, uint256 gross, uint256 fee, address host, uint256 hostPaid, uint256 net);
+        event DataRefund(uint64 indexed id, address indexed client, uint256 amount);
+        event InferencePaid(uint64 indexed id, address indexed operator, address indexed payer, uint256 gross, uint256 collective, uint256 training, uint256 net);
         function acceptCommission(uint64 id) external;
         function declineCommission(uint64 id) external;
         function reassignCommission(uint64 id, address assignee) external;

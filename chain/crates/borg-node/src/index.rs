@@ -256,6 +256,7 @@ pub fn get() -> Option<Arc<Index>> {
 
 /// Info: (20261219 - Luphia) Starts the index (once) and a thread that follows the chain.
 pub fn start(chain: Arc<Chain>) {
+    crate::catalog::start(chain.clone(), DATADIR.get().cloned());
     let idx = INDEX
         .get_or_init(|| {
             Arc::new(Index::new(DATADIR.get().map(|d| d.join("borg-index").join("epochs.json"))))
@@ -308,14 +309,16 @@ impl Index {
             let s = self.state.read().map_err(|e| e.to_string())?;
             (s.next, s.last_hash)
         };
-        // Info: (20261219 - Luphia) Reorganisation below the indexed head: start over (keep the epoch totals).
+        // Info: (20261220 - Luphia) Forked snapshots are no longer evidence of settled totals.
         if next > 1
             && r.header(next - 1).map_err(|e| e.to_string())?.map(|h| h.hash_slow())
                 != Some(last_hash)
         {
             let mut s = self.state.write().map_err(|e| e.to_string())?;
-            let epochs = std::mem::take(&mut s.epochs);
-            *s = State { next: 1, epochs, ..State::default() };
+            *s = State { next: 1, ..State::default() };
+            if let Some(file) = &self.epochs_file {
+                std::fs::write(file, b"[]").map_err(|e| e.to_string())?;
+            }
             next = 1;
         }
         if next > head {
@@ -327,10 +330,15 @@ impl Index {
         let mut found = Vec::new();
         let mut hash = last_hash;
         for n in next..=end {
-            let Some(block) = r.block(n).map_err(|e| e.to_string())? else { break };
+            let Some(block) = r.block(n).map_err(|e| e.to_string())? else {
+                return Err(format!("missing body at {n}, cannot advance event index"));
+            };
             let h = &block.header;
             hash = h.hash_slow();
             let receipts = r.receipts(n).map_err(|e| e.to_string())?.unwrap_or_default();
+            if receipts.len() != block.transactions.len() {
+                return Err(format!("missing receipts at {n}"));
+            }
             for (i, rc) in receipts.iter().enumerate() {
                 let t = block.transactions.get(i);
                 let tx = t.map(|t| *t.tx_hash()).unwrap_or_default();

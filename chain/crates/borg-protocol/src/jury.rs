@@ -497,13 +497,22 @@ pub(crate) fn arbiters(st: &mut Store<'_>, root: u64) -> Result<Vec<Address>, St
     Ok(out)
 }
 
-/// Info: (20261219 - Luphia)
+/// Info: (20261220 - Luphia) Distinguish withheld custody, collected payments, jury transfers and the burnt remainder.
+#[derive(Default)]
+pub(crate) struct Arbitration {
+    pub custody: (U256, U256),
+    pub collected: (U256, U256),
+    pub jurors: U256,
+    pub burned: U256,
+}
+
+/// Info: (20261220 - Luphia)
 /// The arbitration fee of a dispute over `amount` (CHAIN.md §4.1; owner decision 2026-11-15: a share
 /// of the disputed amount, `commission.arbitration_fee` basis points). The losing side pays in
 /// proportion to what it lost: `a` (who keeps `1 − won` of the amount) and `b` (who gets `won`
 /// quarters of four). Taken from what each side receives from custody first, then from its balance
 /// (under the usual spending rules); what cannot be collected is waived. Paid to the arbiters in
-/// equal parts (the remainder burnt). Returns (taken from a's custody share, from b's custody share).
+/// equal parts (the remainder burnt). The caller deducts only the custody portion from the award.
 pub(crate) fn arbitration_fee(
     st: &mut Store<'_>,
     root: u64,
@@ -511,29 +520,26 @@ pub(crate) fn arbitration_fee(
     won_quarters: u64,
     a: (Address, U256),
     b: (Address, U256),
-) -> Result<(U256, U256), String> {
+) -> Result<Arbitration, String> {
     let arb = arbiters(st, root)?;
     let bps = crate::param(st, "commission.arbitration_fee")?;
     let fee = amount * bps / U256::from(10_000);
     if arb.is_empty() || fee.is_zero() {
-        return Ok((U256::ZERO, U256::ZERO));
+        return Ok(Arbitration::default());
     }
     // Info: (20261219 - Luphia) b won `won_quarters`/4 of the amount: a lost that much, b lost the rest
     let fee_a = fee * U256::from(won_quarters) / U256::from(4);
     let fee_b = fee - fee_a;
-    let mut collected = U256::ZERO;
-    let mut take =
-        |st: &mut Store<'_>, who: Address, due: U256, custody: U256| -> Result<U256, String> {
-            let from_custody = due.min(custody);
-            collected += from_custody;
-            let rest = due - from_custody;
-            if !rest.is_zero() && crate::spend(st, who, rest).is_ok() {
-                collected += rest;
-            }
-            Ok(from_custody)
-        };
-    let ta = take(st, a.0, fee_a, a.1)?;
-    let tb = take(st, b.0, fee_b, b.1)?;
+    let take = |st: &mut Store<'_>, who: Address, due: U256, custody: U256| {
+        let from_custody = due.min(custody);
+        let rest = due - from_custody;
+        let paid =
+            if !rest.is_zero() && crate::spend(st, who, rest).is_ok() { due } else { from_custody };
+        (from_custody, paid)
+    };
+    let (ta, paid_a) = take(st, a.0, fee_a, a.1);
+    let (tb, paid_b) = take(st, b.0, fee_b, b.1);
+    let collected = paid_a + paid_b;
     let each = collected / U256::from(arb.len());
     for j in &arb {
         st.state().transfer(crate::PROTOCOL, Some(*j), each)?;
@@ -542,7 +548,12 @@ pub(crate) fn arbitration_fee(
     if !rem.is_zero() {
         crate::burn_from_protocol(st, rem)?;
     }
-    Ok((ta, tb))
+    Ok(Arbitration {
+        custody: (ta, tb),
+        collected: (paid_a, paid_b),
+        jurors: collected - rem,
+        burned: rem,
+    })
 }
 
 /// Info: (20261219 - Luphia) Last 30 check answers: (answered, right).

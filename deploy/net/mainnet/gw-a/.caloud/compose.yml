@@ -1,0 +1,22 @@
+# Info: (20261220 - Luphia) Keep this volume local to the Caloud environment.
+services:
+  node:
+    image: "ghcr.io/cafeca-io/borg-mainnet@sha256:${BORG_IMAGE_SHA256:?render_an_approved_release}"
+    restart: unless-stopped
+    stop_grace_period: 60s
+    environment:
+      CALOUD_ENV: "${CALOUD_ENV:?Caloud_environment_required}"
+      CALOUD_COMMIT: "${CALOUD_COMMIT:?Caloud_commit_required}"
+      BORG_ROLE: "gw-a"
+      BORG_LOCK_SHA256: "${BORG_LOCK_SHA256:?render_an_approved_release}"
+      BORG_IMAGE_SHA256: "${BORG_IMAGE_SHA256:?render_an_approved_release}"
+    expose: ["8080"]
+    volumes: ["chain-gw-a:/data"]
+    healthcheck:
+      test: ["CMD", "python3", "/opt/borg/runtime.py", "live"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 90s
+volumes:
+  chain-gw-a: {}

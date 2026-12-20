@@ -1,0 +1,1248 @@
+/* Info: (20261220 - Luphia) Explorer v2 shares the host's typography and theme with the legacy detail routes. */
+:root .vx {
+  --bg: #080e1b;
+  --panel: #0f192b;
+  --panel2: #0c1627;
+  --line: #223149;
+  --muted: #96a9c5;
+  --text: #f0f6ff;
+  --ink: #6caaff;
+  --ok: #42e2bc;
+  --violet: #b399ff;
+  --gold: #ffc270;
+  --wash: #172741;
+  --hdr: #090f1c;
+  --link: var(--ink);
+  --accent2: var(--ink);
+  --accent: #327deb;
+  --code: var(--wash);
+  color-scheme: dark;
+  font-size: 14px;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-theme="light"] .vx {
+  --bg: #f1f5fb;
+  --panel: #fff;
+  --panel2: #f7faff;
+  --line: #dce5f1;
+  --muted: #526686;
+  --text: #112445;
+  --ink: #155bca;
+  --ok: #007960;
+  --violet: #7242c9;
+  --gold: #a15700;
+  --wash: #e7effc;
+  --hdr: #fff;
+  color-scheme: light;
+}
+.vx [hidden] {
+  display: none !important;
+}
+.vx :focus-visible {
+  outline: 2px solid var(--ink) !important;
+  outline-offset: 3px;
+}
+.vx a:hover {
+  text-decoration: none;
+}
+.vx .wrap {
+  width: min(93%, 1328px);
+  max-width: none;
+  padding-left: 16px;
+  padding-right: 16px;
+}
+.vx main.wrap {
+  padding-top: 30px;
+}
+.vx header.top {
+  background: var(--hdr);
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+  z-index: 40;
+}
+.vx .bar {
+  height: 74px;
+  gap: 24px;
+}
+.vx .brand img {
+  height: 33px;
+  width: 150px;
+  object-fit: contain;
+}
+.vx .brand .logo-day,
+:root[data-theme="light"] .vx .logo-night {
+  display: none;
+}
+:root[data-theme="light"] .vx .logo-day {
+  display: block;
+}
+.vx nav.links {
+  gap: 25px;
+  align-items: stretch;
+  height: 100%;
+  margin-left: 2.5%;
+}
+.vx nav.links a {
+  display: flex;
+  align-items: center;
+  position: relative;
+  gap: 7px;
+  padding: 0;
+  width: auto;
+  height: auto;
+  color: var(--muted);
+  font-weight: 600;
+  border-radius: 0;
+  white-space: nowrap;
+}
+.vx nav.links a.on,
+.vx nav.links a:hover {
+  color: var(--text);
+  background: none;
+}
+.vx nav.links a.on::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 3px;
+  border-radius: 4px;
+  background: #439bff;
+  box-shadow: 0 -2px 14px #398bff80;
+}
+.vx nav.links a svg,
+.vx nav.links a.on svg {
+  height: 17px;
+  width: 17px;
+  stroke: currentColor;
+}
+.vx .tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+  flex: none;
+}
+.vx .tools button {
+  color: var(--text);
+  background: none;
+  border: none;
+  padding: 3px;
+  cursor: pointer;
+}
+.vx #net {
+  font-size: 12px;
+  padding: 5px 11px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  white-space: nowrap;
+  color: var(--text);
+}
+.vx #net::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 100%;
+  background: var(--gold);
+  box-shadow: 0 0 12px var(--gold);
+}
+.vx #net.pinned::before {
+  background: var(--ok);
+  box-shadow: 0 0 12px var(--ok);
+}
+.vx form.search {
+  max-width: 300px;
+  margin-left: auto;
+}
+.vx form.search input {
+  color: var(--text);
+  background: var(--panel2);
+  border: 1px solid var(--line);
+}
+.vx form.search input::placeholder {
+  color: var(--muted);
+}
+.vx.home form.search {
+  display: none;
+}
+.vx.home main.wrap {
+  padding-top: 0;
+}
+.vx h1 {
+  font-size: 24px;
+  letter-spacing: -0.5px;
+}
+.vx h2 {
+  font-size: 18px;
+  letter-spacing: -0.3px;
+}
+.vx small,
+.vx-muted {
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.vx-muted {
+  font-size: 14px;
+  line-height: 1.8;
+}
+.vx footer.wrap {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding-block: 16px 36px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.vx-hero {
+  margin-left: calc((100% - 100vw) / 2);
+  width: 100vw;
+  position: relative;
+  isolation: isolate;
+  color: white;
+  background: #0c1d3b;
+  padding: 46px 0 64px;
+  overflow: hidden;
+}
+.vx-hero > img {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+  object-position: 70% center;
+  z-index: -2;
+}
+.vx-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(
+    90deg,
+    #0c1d3b 0%,
+    #0c1d3bf5 22%,
+    #0c1d3b99 43%,
+    transparent 70%
+  );
+}
+.vx-kicker {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 2.2px;
+  color: var(--ink);
+  text-transform: uppercase;
+}
+.vx-hero .vx-kicker {
+  color: #82cfff;
+}
+.vx-hero h1 {
+  display: block;
+  color: white;
+  font-size: clamp(30px, 3vw, 43px);
+  letter-spacing: -1.7px;
+  line-height: 1.25;
+  margin: 8px 0 24px;
+}
+.vx-hero h1 span {
+  color: #bdd6fa;
+}
+.vx #hs {
+  width: min(100%, 680px);
+  height: 56px;
+  display: flex;
+  align-items: center;
+  border: 1px solid #47658e;
+  color: #9cb9da;
+  background: #07152be8;
+  border-radius: 12px;
+  padding: 6px 6px 6px 18px;
+  gap: 12px;
+  box-shadow: 0 8px 24px #03091522;
+}
+.vx #hs:focus-within {
+  border-color: #6caaff;
+  box-shadow: 0 0 0 3px #3f9eff44;
+}
+.vx #hs input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  padding: 0;
+  color: white;
+  font: inherit;
+  outline: none !important;
+}
+.vx #hs input::placeholder {
+  color: #a1b4cf;
+}
+.vx #hs kbd {
+  border-radius: 5px;
+  border: 1px solid #3d597d;
+  padding: 0 7px;
+}
+.vx #hs button,
+.vx-btn.primary {
+  background: #246ee7;
+  color: white;
+  border: 0;
+  border-radius: 8px;
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+.vx #hs button {
+  height: 100%;
+  padding: 0 23px;
+}
+.vx #hs button:hover,
+.vx-btn.primary:hover {
+  color: white;
+  background: #155dcd;
+}
+.vx-quick {
+  display: flex;
+  gap: 17px;
+  align-items: center;
+  margin-top: 13px;
+  font-size: 12px;
+  color: #b1c6e2;
+  flex-wrap: wrap;
+}
+.vx-quick a {
+  color: #d0e6ff;
+}
+.vx-panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  min-width: 0;
+  overflow: hidden;
+}
+.vx-pad {
+  padding: 22px 24px;
+}
+.vx-panel + .vx-panel,
+.vx-panel + .card,
+.vx-legacy,
+.vx-ledger {
+  margin-top: 18px;
+}
+.vx-grid > .vx-panel,
+.vx-directory > .vx-panel {
+  margin: 0;
+}
+.vx-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 24px 0;
+  margin-top: -33px;
+  position: relative;
+  box-shadow: 0 12px 26px #03091913;
+}
+.tone-0 {
+  --tone: var(--ink);
+}
+.tone-1 {
+  --tone: var(--ok);
+}
+.tone-2 {
+  --tone: var(--violet);
+}
+.tone-3 {
+  --tone: var(--gold);
+}
+.vx-metric {
+  padding: 0 26px;
+  color: var(--text);
+  min-width: 0;
+}
+.vx-metric + .vx-metric {
+  border-left: 1px solid var(--line);
+}
+.vx-metric > span {
+  color: var(--muted);
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.vx-metric svg,
+.vx-symbol,
+.vx-tabs svg {
+  color: var(--tone);
+}
+.vx-metric:hover b {
+  color: var(--tone);
+}
+.vx-metric > div {
+  font-size: clamp(22px, 2.2vw, 32px);
+  letter-spacing: -0.9px;
+  line-height: 1.36;
+  margin: 6px 0;
+}
+.vx-metric > div small {
+  letter-spacing: 0;
+  font-size: 14px;
+}
+.vx-grid,
+.vx-directory {
+  display: grid;
+  grid-template-columns: minmax(0, 1.13fr) minmax(0, 1fr);
+  gap: 20px;
+  margin-top: 20px;
+}
+.vx-directory {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+}
+.vx-directory a {
+  position: relative;
+  color: var(--text);
+}
+.vx-directory a:hover {
+  border-color: var(--ink);
+}
+.vx-directory a > svg {
+  position: absolute;
+  top: 26px;
+  right: 24px;
+  color: var(--ink);
+}
+.vx-directory h2 {
+  margin: 12px 0 6px;
+}
+.vx-directory p {
+  color: var(--muted);
+  margin: 0;
+}
+.vx-head,
+.vx-line,
+.vx-network,
+.vx-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.vx-head {
+  padding: 18px 24px;
+  border-bottom: 1px solid var(--line);
+}
+.vx-pad > .vx-head {
+  padding: 0 0 12px;
+  border: 0;
+}
+.vx-head a,
+.vx-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+}
+.vx-head > h2 {
+  margin: 0;
+}
+.vx-segment,
+.vx-tabs {
+  display: flex;
+  align-items: center;
+  background: var(--bg);
+  padding: 4px;
+  gap: 2px;
+  border-radius: 9px;
+}
+.vx-segment a,
+.vx-tabs a {
+  font-size: 12px;
+  padding: 4px 11px;
+  border-radius: 6px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.vx-segment a.on,
+.vx-tabs a.on {
+  background: var(--wash);
+  color: var(--ink);
+  font-weight: 650;
+}
+.vx-segment a:hover,
+.vx-tabs a:hover {
+  color: var(--ink);
+}
+.vx-line {
+  padding-bottom: 6px;
+}
+.vx-figure {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin: 5px 0 12px;
+}
+.vx-figure b {
+  font-size: 28px;
+  line-height: 1.35;
+  letter-spacing: -0.8px;
+  overflow-wrap: anywhere;
+}
+.vx-chart {
+  display: block;
+  width: 100%;
+  margin: 14px 0 4px;
+}
+.vx-chart text {
+  fill: var(--muted);
+  font-size: 11px;
+}
+.vx-income,
+.vx-item {
+  display: grid;
+  align-items: center;
+  gap: 13px;
+  padding: 11px 0;
+  border-top: 1px solid var(--line);
+  color: var(--text);
+}
+.vx-income {
+  grid-template-columns: auto 1fr auto auto;
+}
+.vx-income:hover,
+.vx-item:hover {
+  background: var(--panel2);
+}
+.vx-income:last-child {
+  padding-bottom: 0;
+}
+.vx-income strong,
+.vx-item span,
+.vx-griddata strong {
+  overflow-wrap: anywhere;
+}
+.vx-income small,
+.vx-item small,
+.vx-table small,
+.vx-griddata small,
+.vx-quotes small {
+  display: block;
+  font-size: 12px;
+}
+.vx-item {
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto;
+  padding: 15px 24px;
+}
+.vx-item:first-of-type {
+  border-top: 0;
+}
+.vx-item a,
+.vx-table a {
+  font-size: 13px;
+}
+.vx-symbol {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  display: inline-grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--tone) 10%, transparent);
+}
+.vx-empty {
+  padding: 35px 20px;
+  text-align: center;
+  color: var(--muted);
+}
+.vx-btn,
+.vx-filter select,
+.vx-filter input,
+.vx-country,
+.vx-pager input,
+.vx-epoch input {
+  color: var(--text);
+  font: inherit;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel2);
+  padding: 8px 12px;
+  min-width: 0;
+  max-width: 100%;
+}
+.vx-btn {
+  font-size: 13px;
+  cursor: pointer;
+  justify-content: center;
+  min-height: 39px;
+}
+.vx-btn:hover {
+  color: var(--ink);
+  border-color: var(--ink);
+}
+.vx-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.vx-badge {
+  display: inline-block;
+  white-space: nowrap;
+  padding: 3px 7px;
+  border-radius: 6px;
+  font-size: 12px;
+  background: var(--wash);
+  color: var(--ink);
+}
+.vx-badge.good {
+  color: var(--ok);
+  background: var(--ok-soft);
+}
+.vx-badge.failed {
+  color: var(--bad);
+  background: var(--bad-soft);
+}
+.vx-filter,
+.vx-pager,
+.vx-epoch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 11px;
+  align-items: end;
+  padding: 16px 22px;
+}
+.vx-filter label {
+  font-size: 12px;
+  color: var(--muted);
+  min-width: 0;
+  flex: 1 1 100px;
+}
+.vx-filter label:first-child {
+  flex: 2.5 1 230px;
+}
+.vx-filter :is(select, input) {
+  display: block;
+  font-size: 14px;
+  margin-top: 6px;
+  width: 100%;
+  height: 40px;
+}
+.vx-pager,
+.vx-epoch {
+  align-items: center;
+  border-top: 1px solid var(--line);
+  justify-content: flex-end;
+}
+.vx-pager small {
+  margin-right: auto;
+}
+.vx-pager input,
+.vx-epoch input {
+  width: 84px;
+}
+.vx-coverage,
+.vx-note {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.65;
+  padding: 14px 22px 0;
+}
+.vx-note {
+  font-size: 13px;
+  background: var(--wash);
+  padding: 12px 18px;
+  border-radius: 8px;
+  margin: 12px 0;
+}
+.vx-pad > .vx-coverage {
+  padding-left: 0;
+}
+.vx .scroll {
+  overflow-x: auto;
+}
+.vx .tbl td {
+  vertical-align: middle;
+}
+.vx .tbl td pre {
+  max-width: 280px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.vx summary {
+  color: var(--ink);
+  cursor: pointer;
+}
+.vx-tabs {
+  display: inline-flex;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 6px;
+  margin: 0 0 10px;
+}
+.vx-tabs a {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  padding: 9px 16px;
+}
+.vx-tabs a.on {
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 10%, transparent);
+}
+.vx-epoch {
+  justify-content: flex-start;
+  border: none;
+  padding: 10px 0 20px;
+}
+.vx-griddata,
+.vx-quotes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 12px;
+  margin: 20px 0;
+}
+.vx-griddata > div,
+.vx-quotes > div {
+  background: var(--panel2);
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  padding: 16px;
+}
+.vx-griddata strong,
+.vx-quotes strong {
+  display: block;
+  margin-top: 6px;
+  font-size: 20px;
+  overflow-wrap: anywhere;
+  letter-spacing: -0.4px;
+}
+.vx-network {
+  margin-bottom: 18px;
+}
+.vx-network h1 {
+  margin: 0;
+}
+.vx-network .vx-segment {
+  background: var(--panel);
+  padding: 6px;
+}
+.vx-network .vx-segment a {
+  font-size: 14px;
+  padding: 7px 12px;
+}
+.vx-country {
+  margin: 16px 16px 0;
+  max-width: calc(100% - 32px);
+}
+.vx-quotes > div:first-child {
+  background: linear-gradient(115deg, var(--wash), var(--panel2));
+}
+.vx-quotes .vx-symbol {
+  float: right;
+}
+.vx .calc {
+  padding: 10px 0;
+}
+@media (max-width: 1160px) {
+  .vx nav.links {
+    gap: 15px;
+    margin-left: 0;
+  }
+  .vx .bar {
+    gap: 16px;
+  }
+  .vx .brand img {
+    width: 126px;
+    object-fit: contain;
+  }
+  .vx:not(.home) .bar {
+    height: auto;
+    min-height: 68px;
+    flex-wrap: wrap;
+    gap: 10px 18px;
+    padding-block: 9px;
+  }
+  .vx:not(.home) form.search {
+    order: 4;
+    flex: 1 0 100%;
+    max-width: none;
+  }
+  .vx .wrap {
+    width: 98%;
+  }
+  .vx-metric {
+    padding: 0 18px;
+  }
+}
+@media (max-width: 940px) {
+  .vx-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .vx nav.links {
+    position: fixed;
+    z-index: 41;
+    inset: auto 0 0;
+    height: auto;
+    justify-content: space-around;
+    gap: 0;
+    padding: 5px 6px calc(5px + env(safe-area-inset-bottom));
+    background: var(--hdr);
+    border-top: 1px solid var(--line);
+  }
+  .vx nav.links a {
+    font-size: 11px;
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    gap: 5px;
+    min-width: 0;
+    height: 52px;
+  }
+  .vx nav.links a.on {
+    color: var(--ink);
+  }
+  .vx nav.links a.on::after {
+    display: none;
+  }
+  .vx nav.links a svg,
+  .vx nav.links a.on svg {
+    height: 20px;
+    width: 20px;
+  }
+  .vx {
+    padding-bottom: calc(65px + env(safe-area-inset-bottom));
+  }
+  .vx .bar {
+    height: 62px;
+  }
+  .vx-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 21px 0;
+    padding: 20px 0;
+  }
+  .vx-metric:nth-child(3) {
+    border-left: 0;
+  }
+}
+@media (max-width: 600px) {
+  .vx .wrap {
+    width: 100%;
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+  .vx .bar,
+  .vx:not(.home) .bar {
+    gap: 8px;
+  }
+  .vx .brand img {
+    width: 110px;
+    height: 26px;
+  }
+  .vx .tools {
+    gap: 7px;
+  }
+  .vx .tools button {
+    width: 27px;
+    padding: 1px;
+  }
+  .vx #net {
+    padding: 5px 8px;
+    font-size: 10px;
+  }
+  .vx #hs {
+    gap: 7px;
+    height: 50px;
+    padding-left: 10px;
+  }
+  .vx #hs button {
+    padding: 0 11px;
+    font-size: 13px;
+  }
+  .vx #hs input {
+    font-size: 13px;
+  }
+  .vx #hs kbd,
+  .vx #hs button svg {
+    display: none;
+  }
+  .vx-hero {
+    padding: 38px 0 65px;
+  }
+  .vx-hero > img {
+    object-position: 60% center;
+  }
+  .vx-hero::before {
+    background: linear-gradient(90deg, #0c1d3be6 0%, #0c1d3b94 63%, #0c1d3b22);
+  }
+  .vx-hero h1 {
+    font-size: clamp(22px, 7.3vw, 32px);
+    margin-bottom: 20px;
+  }
+  .vx-quick {
+    font-size: 11px;
+    gap: 12px;
+  }
+  .vx-metric {
+    padding: 0 13px;
+  }
+  .vx-metric > span,
+  .vx-metric small {
+    font-size: 11px;
+  }
+  .vx-metric > div {
+    font-size: 21px;
+  }
+  .vx-panel {
+    border-radius: 12px;
+  }
+  .vx-pad,
+  .vx-head,
+  .vx-filter,
+  .vx-item,
+  .vx-pager {
+    padding: 15px;
+  }
+  .vx-grid {
+    gap: 14px;
+    margin-top: 14px;
+  }
+  .vx h2 {
+    font-size: 16px;
+  }
+  .vx-segment a {
+    padding: 4px 8px;
+  }
+  .vx-figure b {
+    font-size: 24px;
+  }
+  .vx-item {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    gap: 7px;
+    font-size: 12px;
+  }
+  .vx-item a {
+    font-size: 11px;
+  }
+  .vx-item .vx-symbol {
+    display: none;
+  }
+  .vx-pager {
+    gap: 6px;
+    font-size: 12px;
+  }
+  .vx-pager small {
+    width: 100%;
+  }
+  .vx-pager input {
+    width: 50px;
+    padding: 7px;
+  }
+  .vx-pager .vx-btn {
+    padding: 7px;
+  }
+  .vx-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .vx-tabs a {
+    padding: 8px 4px;
+  }
+  .vx-griddata {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .vx-griddata > div {
+    padding: 12px;
+  }
+  .vx-griddata strong {
+    font-size: 16px;
+  }
+  .vx-network .vx-segment {
+    width: 100%;
+  }
+  .vx-network .vx-segment a {
+    flex: 1;
+    text-align: center;
+    font-size: 13px;
+  }
+  .vx .tbl td pre {
+    max-width: 140px;
+  }
+}
+@media (max-width: 385px) {
+  .vx nav.links a {
+    font-size: 9px;
+  }
+  .vx #net {
+    font-size: 9px;
+  }
+  .vx .brand img {
+    width: 96px;
+  }
+}
+@media print {
+  .vx header.top,
+  .vx .tools,
+  .vx nav.links,
+  .vx .vx-filter,
+  .vx-pager {
+    display: none !important;
+  }
+}
+
+.vx-actions,
+.vx-record,
+.vx-qr,
+.vx-lookup form {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.vx-actions {
+  flex-wrap: wrap;
+}
+.vx-lookup {
+  padding: 38px max(20px, 6vw);
+  background: linear-gradient(120deg, var(--panel) 48%, var(--wash));
+}
+.vx-lookup form {
+  max-width: 650px;
+  margin: 26px 0 12px;
+}
+.vx-lookup input {
+  background: var(--panel2);
+  border-radius: 10px;
+  flex: 1;
+  min-width: 0;
+  color: var(--text);
+  padding: 13px 16px;
+  font-size: 18px;
+  border: 1px solid var(--line);
+}
+.vx-lookup button {
+  min-height: 49px;
+  padding: 0 24px;
+}
+.vx-record {
+  padding: 18px 24px;
+  border-top: 1px solid var(--line);
+  gap: 16px;
+}
+.vx-record span {
+  color: var(--muted);
+  margin-left: auto;
+}
+.vx-proof {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 18px;
+  margin-bottom: 18px;
+}
+.vx-proof h1 {
+  font-size: 20px;
+  margin: 0;
+}
+.vx-proof .seal-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 130px;
+  align-items: end;
+  margin: 12px 0;
+  color: var(--ink);
+  padding: 20px;
+  background: color-mix(in srgb, currentColor 7%, transparent);
+  border-radius: 12px;
+}
+.vx-proof .seal-head.verified,
+.vx #vmatch .match-ok {
+  color: var(--ok);
+}
+.vx-proof .cert-seal {
+  grid-area: 1/2/3/3;
+  width: 120px;
+  align-self: center;
+  justify-self: center;
+}
+.vx-proof strong {
+  font-size: 19px;
+}
+.vx-proof small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.vx-proof .seal-head h2 {
+  font-size: clamp(17px, 1.7vw, 24px);
+  align-self: start;
+  color: var(--text);
+  margin-top: 7px;
+  overflow-wrap: anywhere;
+}
+.vx-proof dl,
+.vx-fingerprint dl {
+  margin: 0;
+}
+.vx-proof dl > div,
+.vx-fingerprint dl > div {
+  display: grid;
+  grid-template-columns: minmax(95px, 22%) minmax(0, 1fr);
+  gap: 12px;
+  font-size: 13px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.vx-proof dt,
+.vx-fingerprint dt {
+  color: var(--muted);
+}
+.vx-proof dd,
+.vx-fingerprint dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.vx-qr p {
+  overflow-wrap: anywhere;
+}
+.vx-qr canvas {
+  display: block;
+  width: 136px;
+  border-radius: 8px;
+  margin-top: 12px;
+}
+.vx-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  position: relative;
+  border-radius: 12px;
+  border: 1px dashed var(--ink);
+  background: var(--panel2);
+  color: var(--ink);
+  min-height: 145px;
+}
+.vx-drop:focus-within,
+.vx-drop.over,
+.vx-drop:hover {
+  background: var(--wash);
+  outline: 2px solid var(--ink);
+}
+.vx-drop input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  cursor: pointer;
+}
+.vx-fingerprint {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+  align-items: center;
+  margin-top: 18px;
+}
+.vx-fingerprint dl {
+  grid-column: 1/-1;
+}
+.vx #vmatch:not(:empty) {
+  margin-top: 16px;
+  overflow-wrap: anywhere;
+}
+.vx #vmatch > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding: 7px 0;
+  margin-top: 8px;
+}
+.vx #vmatch b {
+  flex: none;
+}
+.vx #vmatch .match-no,
+.vx #pdf-error,
+.vx #cfind-st {
+  color: var(--bad);
+}
+@media (max-width: 950px) {
+  .vx-proof {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 580px) {
+  .vx-lookup,
+  .vx-proof .vx-panel {
+    padding: 18px;
+  }
+  .vx-lookup input {
+    font-size: 15px;
+    padding: 12px 7px;
+  }
+  .vx-lookup button {
+    padding: 0 10px;
+    min-height: 44px;
+  }
+  .vx-lookup button svg {
+    display: none;
+  }
+  .vx-proof .seal-head {
+    grid-template-columns: 1fr 83px;
+    padding: 13px;
+  }
+  .vx-proof .cert-seal {
+    width: 81px;
+  }
+  .vx-proof .seal-head h2 {
+    grid-column: 1/-1;
+    grid-row: 3;
+    font-size: 18px;
+  }
+  .vx-proof dl > div,
+  .vx-fingerprint dl > div {
+    display: block;
+  }
+  .vx-fingerprint {
+    display: block;
+  }
+  .vx-fingerprint .vx-actions {
+    margin-top: 6px;
+  }
+  .vx-qr canvas {
+    width: 112px;
+  }
+  .vx-record {
+    font-size: 12px;
+    padding: 12px;
+    gap: 5px;
+  }
+  .vx-record > svg {
+    display: none;
+  }
+}
+@media print {
+  .vx .no-print,
+  .vx header.top,
+  .vx footer,
+  .vx .vx-network {
+    display: none !important;
+  }
+  .vx main.wrap {
+    padding: 0;
+    width: 100%;
+  }
+  .vx-proof {
+    display: block;
+  }
+  .vx-fingerprint {
+    break-inside: avoid;
+  }
+}

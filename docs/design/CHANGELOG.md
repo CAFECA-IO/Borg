@@ -128,6 +128,7 @@
 - **0.46**（2026-12-10）：主人可以是智能合約（ERC-1271）；新增 `fund(drone)`（合約錢包的撥款計入 `fundingOf`）；協定呼叫只有 `fund` 能附帶 nanite，附帶 nanite 的 view 也拒絕（§4.3，`docs/decisions/2026-12-10-owner-contract-erc1271.md`，主人決定）。
 - **0.47**（2026-12-11）：配對第二步：已登記的無主 drone 以 `claimOwner` 自己綁定主人，只接受第 2 版主人身分憑證（加上到期區塊；協定拿不到區塊時間，以高度計）；`register`、`reassignOwner` 接受兩版；`credentialVersion()`（§4.3，`docs/decisions/2026-12-11-pairing.md`，主人決定）。
 - **0.48**（2026-12-20）：§3A.1 採用 [Explorer v2](../decisions/2026-12-20-explorer-v2.md)，納入區塊與地址查詢、四類收益、存證標章、PDF 與第三方查驗。主網部署與收益規則依[執行計畫](../MAINNET-EXECUTION-PLAN.md)分階段驗收。
+- **0.49**（2026-12-20）　§3A.1 整合 Explorer v2 與[全球節點、1 BOLT 試算](../decisions/2026-12-20-explorer-network.md)。§5.1 區分零供給引導設定、逐期工作分配及後續公開質押。加入預付歷史贊助、四類金流、六節點演練和未放行條件。
 
 ## Hive 設計（`HIVE.md`）
 

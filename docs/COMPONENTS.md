@@ -1,7 +1,7 @@
 # 通用元件
 
 > 開發時先找這裡有沒有現成的元件，**有就用，不要另寫一份**。新增可共用的元件時，放進表中對應的 crate 並更新這份文件。
-> 最後更新：2026-12-06
+> 最後更新：2026-12-20
 
 ## 1. 本體（`crates/`）
 
@@ -105,6 +105,11 @@
 
 | 需要做的事 | 用這個 | 位置 |
 |---|---|---|
+| 重建公開創世、席位、加密信標分片、初次啟用與第一筆指令 | `mainnet build/verify`、`bootstrap` | `borg-node/src/{mainnet,bootstrap,ceremony}.rs` |
+| 逐期工作、發行和歷史贊助 | `rewards::{distribute,total,member}`、`BlockDelta` | `borg-protocol/src/rewards.rs`、`exec/src/hooks.rs` |
+| 交易分頁、收據、算力報價與每期收入 | `Catalog`、`BorgLedger` | `borg-node/src/catalog/`、`borg-node/src/explorer/ledger.js` |
+| 全球節點、簽名量測與 1 BOLT 換算 | `BorgNetwork`、`sign-benchmark`、`verify-benchmark` | `borg-node/src/explorer/network.js`、`borg-node/src/benchmark.rs`、`node/src/explorer/globe.js` |
+| 存證驗證、標章、PDF、QR Code | `verify.js`、`BorgCertificatePDF`、[本機依賴](design/vendor/) | `node/src/explorer/verify.js`、`borg-node/src/explorer/cert.js`、[輸出模組](design/certificate-pdf.js) |
 | 協定的 ABI（系統合約的呼叫與事件） | `abi::IBorgProtocol` | `borg-protocol/src/abi.rs` |
 | 協定狀態的讀寫 | `store` | `borg-protocol/src/store.rs` |
 | 隨機信標（發分片、組合、驗證） | `beacon::deal` 等 | `borg-protocol/src/beacon.rs` |

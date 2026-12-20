@@ -179,6 +179,8 @@ pub struct BlockExecutor<D: DatabaseRef> {
     senders: Vec<Address>,
     receipts: Vec<ReceiptEnvelope>,
     gas_used: u64,
+    paid_gas: u64,
+    tips: U256,
     size: usize,
 }
 
@@ -209,6 +211,8 @@ where
             senders: Vec::new(),
             receipts: Vec::new(),
             gas_used: 0,
+            paid_gas: 0,
+            tips: U256::ZERO,
             size: HEADER_SIZE_ALLOWANCE,
         };
         if this.params.input.number > 0 {
@@ -327,6 +331,55 @@ where
             .map_err(BlockError::Evm)
     }
 
+    /// Info: (20261220 - Luphia) Persist participation before settlement erases the vote counters.
+    pub fn record_committee(
+        &mut self,
+        epoch: u64,
+        work: &[crate::hooks::SeatWork],
+        passes: &[u32],
+        rewards: Address,
+    ) -> Result<U256, BlockError<D::Error>> {
+        let hooks = crate::hooks::installed()
+            .ok_or_else(|| BlockError::Evm("missing Borg hooks".into()))?;
+        hooks
+            .record_committee(&mut StateDb(&mut self.state), epoch, work, passes, rewards)
+            .map_err(BlockError::Evm)
+    }
+
+    /// Info: (20261220 - Luphia) Count only paid gas, and reconcile against all changes, including native calls.
+    pub fn close_accounts(&mut self, rewards: Address) -> Result<(), BlockError<D::Error>> {
+        use crate::hooks::{BlockDelta, StateAccess};
+        let hooks = crate::hooks::installed()
+            .ok_or_else(|| BlockError::Evm("missing Borg hooks".into()))?;
+        let mut delta = BlockDelta {
+            fee_burn: U256::from(self.params.input.base_fee) * U256::from(self.paid_gas),
+            tips: self.tips,
+            beneficiary: self.params.input.beneficiary,
+            ..Default::default()
+        };
+        let state = self
+            .state
+            .transition_state
+            .as_ref()
+            .ok_or_else(|| BlockError::Evm("missing transitions".into()))?;
+        for change in state.transitions.values() {
+            if let Some(info) = &change.previous_info {
+                delta.before += info.balance;
+            }
+            if let Some(info) = &change.info {
+                delta.after += info.balance;
+            }
+        }
+        // Info: (20261220 - Luphia) RewardDistributor.supply is slot 0. Penalties lock dead stake inside contracts.
+        let mut db = StateDb(&mut self.state);
+        delta.after_penalties = db.storage(rewards, U256::ZERO).map_err(BlockError::Evm)?;
+        let supply = hooks.close_accounts(&mut db, &delta).map_err(BlockError::Evm)?;
+        if supply != delta.after_penalties {
+            db.set_storage(rewards, U256::ZERO, supply).map_err(BlockError::Evm)?;
+        }
+        Ok(())
+    }
+
     /// Info: (20261219 - Luphia) Block parameters.
     pub fn params(&self) -> &BlockParams {
         &self.params
@@ -417,6 +470,12 @@ where
 
         let gas = result.tx_gas_used();
         self.gas_used += gas;
+        if !class.free {
+            let base = self.params.input.base_fee;
+            let price = tx.effective_gas_price(Some(base));
+            self.paid_gas += gas;
+            self.tips += U256::from(price.saturating_sub(u128::from(base))) * U256::from(gas);
+        }
         self.size += tx_size;
         let (success, logs) = match result {
             ExecutionResult::Success { logs, .. } => (true, logs),

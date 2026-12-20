@@ -129,6 +129,8 @@ impl Sidecar {
         let r = chain.store().reader().ok()?;
         let on_chain = r.account(&self.address()).ok()?.map(|a| a.nonce).unwrap_or(0);
         let base = chain.head().ok()?.base_fee_per_gas.unwrap_or(0);
+        let bootstrap_beacon =
+            chain.rules().borg_bootstrap && data.starts_with(&I::beaconShareCall::SELECTOR);
         let mut st = self.state.lock().ok()?;
         let nonce = st.next_nonce.max(on_chain);
         st.next_nonce = nonce + 1;
@@ -136,7 +138,11 @@ impl Sidecar {
             chain_id: self.chain_id,
             nonce,
             gas_limit: 1_000_000,
-            max_fee_per_gas: u128::from(base.saturating_mul(2).max(1_000_000_000)),
+            max_fee_per_gas: if bootstrap_beacon {
+                0
+            } else {
+                u128::from(base.saturating_mul(2).max(1_000_000_000))
+            },
             max_priority_fee_per_gas: 0,
             to: TxKind::Call(borg_protocol::PROTOCOL),
             value: U256::ZERO,

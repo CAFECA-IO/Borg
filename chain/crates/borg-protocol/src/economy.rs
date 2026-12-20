@@ -293,7 +293,12 @@ pub(crate) fn begin_block(st: &mut Store<'_>, number: u64, slots: u64) -> Result
 }
 
 fn settle_epoch(st: &mut Store<'_>, ended: u64) -> Result<(), String> {
+    let bootstrap = crate::rewards::active(st)?;
     if !has_platform_directive(st)? {
+        if bootstrap {
+            let cap = param(st, "bootstrap.share")?;
+            crate::rewards::pay(st, ended, U256::ZERO, cap)?;
+        }
         return Ok(()); // Info: (20261219 - Luphia) no valid platform directive: nobody pays, earns or dies
     }
     let fee = param(st, "regen.fee")?;
@@ -436,7 +441,7 @@ fn settle_epoch(st: &mut Store<'_>, ended: u64) -> Result<(), String> {
     }
 
     // Info: (20261219 - Luphia) Issuance on top of the released regen parts.
-    if !regen_part.is_zero() {
+    if bootstrap || !regen_part.is_zero() {
         let training = pct(regen_part, 13);
         let subsidy = pct(regen_part, 2);
         let mut to_validators = pct(regen_part, 5);
@@ -446,20 +451,26 @@ fn settle_epoch(st: &mut Store<'_>, ended: u64) -> Result<(), String> {
             excess = to_validators - cap;
             to_validators = cap;
         }
-        let vs = crate::inclusion::validators(st)?;
         let mut paid_validators = U256::ZERO;
-        if vs.is_empty() {
-            excess += to_validators;
+        if bootstrap {
+            (paid_validators, excess) = crate::rewards::pay(st, ended, regen_part, cap)?;
         } else {
-            let each = to_validators / U256::from(vs.len());
-            for v in &vs {
-                st.state().mint(*v, each)?;
+            let vs = crate::inclusion::validators(st)?;
+            if vs.is_empty() {
+                excess += to_validators;
+            } else {
+                let each = to_validators / U256::from(vs.len());
+                for v in &vs {
+                    st.state().mint(*v, each)?;
+                }
+                paid_validators = each * U256::from(vs.len());
+                excess += to_validators - paid_validators;
             }
-            paid_validators = each * U256::from(vs.len());
-            excess += to_validators - paid_validators;
         }
-        st.state().mint(TRAINING_POOL, training + excess)?;
-        st.state().mint(SUBSIDY_POOL, subsidy)?;
+        if !bootstrap || !regen_part.is_zero() {
+            st.state().mint(TRAINING_POOL, training + excess)?;
+            st.state().mint(SUBSIDY_POOL, subsidy)?;
+        }
         minted += training + excess + subsidy + paid_validators;
         let vk = slot("eco.validators", &[]);
         let v = st.get(vk)?;

@@ -38,7 +38,113 @@ use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-const APP: &str = include_str!("explorer/borg.js");
+const APP: &str = concat!(
+    include_str!("explorer/borg.js"),
+    "\n",
+    include_str!("explorer/ledger.js"),
+    "\n",
+    include_str!("explorer/network.js"),
+    "\n",
+    include_str!("explorer/v2.js"),
+    "\n",
+    include_str!("explorer/cert.js")
+);
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Network {
+    chain_id: u64,
+    genesis_hash: B256,
+    name: String,
+    observer: Option<Address>,
+    #[serde(skip)]
+    observation: std::path::PathBuf,
+}
+
+pub(crate) fn observer(chain: &Chain) -> Option<(&'static std::path::Path, Address)> {
+    let n = NETWORK.get()?;
+    if chain.config().chain_id != n.chain_id || chain.genesis_hash() != n.genesis_hash {
+        return None;
+    }
+    Some((&n.observation, n.observer?))
+}
+
+/// Info: (20261220 - Luphia) Read the verifier's independent trust anchor, never one embedded in a report.
+pub(crate) fn observer_pin(path: &std::path::Path) -> anyhow::Result<(u64, B256, Address)> {
+    let n: Network = serde_json::from_slice(&std::fs::read(path)?)?;
+    let key =
+        n.observer.filter(|a| !a.is_zero()).ok_or_else(|| anyhow::anyhow!("missing observer"))?;
+    Ok((n.chain_id, n.genesis_hash, key))
+}
+
+static NETWORK: std::sync::OnceLock<Network> = std::sync::OnceLock::new();
+
+/// Info: (20261220 - Luphia) A network label is valid only for a matching chain id and genesis hash.
+pub fn pin_network(
+    path: &std::path::Path,
+    g: &borgchain_primitives::Genesis,
+) -> anyhow::Result<()> {
+    let mut n: Network = serde_json::from_slice(&std::fs::read(path)?)?;
+    anyhow::ensure!(n.observer != Some(Address::ZERO), "observer cannot be the zero address");
+    n.observation = path.with_extension("benchmarks.json");
+    anyhow::ensure!(
+        n.chain_id == g.config.chain_id
+            && n.genesis_hash == borgchain_system::genesis_header(g)?.hash_slow(),
+        "Explorer network identity mismatch"
+    );
+    anyhow::ensure!(
+        matches!(n.name.as_str(), "testnet" | "rehearsal")
+            || n.name == "mainnet" && !g.dev && !g.config.borg_bootstrap.is_empty(),
+        "invalid network name or unsupported mainnet configuration"
+    );
+    NETWORK.set(n).map_err(|_| anyhow::anyhow!("network already pinned"))
+}
+
+fn network(chain: &Chain) -> Value {
+    let hash = chain.genesis_hash();
+    let id = chain.config().chain_id;
+    let name = NETWORK
+        .get()
+        .filter(|n| n.chain_id == id && n.genesis_hash == hash)
+        .map_or("unknown", |n| n.name.as_str());
+    json!({"name":name,"chainId":id,"genesis":hash,"bootstrap":chain.rules().borg_bootstrap})
+}
+
+fn asset(path: &str) -> Option<Response> {
+    let (mime, bytes): (&str, &[u8]) = match path {
+        "/assets/explorer.css" => (
+            "text/css; charset=utf-8",
+            concat!(include_str!("explorer/v2.css"), "\n", include_str!("explorer/network.css"))
+                .as_bytes(),
+        ),
+        "/assets/logo.png" => ("image/png", include_bytes!("../../../assets/borgchain-logo.png")),
+        "/assets/logo-light.svg" => {
+            ("image/svg+xml", include_bytes!("../../../../docs/images/borgchain-light.svg"))
+        }
+        "/assets/network.webp" => {
+            ("image/webp", include_bytes!("../../../../docs/images/explorer-network.webp"))
+        }
+        "/assets/qr.js" => (
+            "text/javascript",
+            include_bytes!("../../../../docs/design/vendor/qrcode-1.5.4.min.js"),
+        ),
+        "/assets/pdf-lib.js" => (
+            "text/javascript",
+            include_bytes!("../../../../docs/design/vendor/pdf-lib-1.17.1.min.js"),
+        ),
+        "/assets/certificate.js" => {
+            ("text/javascript", include_bytes!("../../../../docs/design/certificate-pdf.js"))
+        }
+        "/assets/pdf-license" => {
+            ("text/plain", include_bytes!("../../../../docs/design/vendor/pdf-lib.LICENSE.md"))
+        }
+        "/assets/qr-license" => {
+            ("text/plain", include_bytes!("../../../../docs/design/vendor/qrcode.LICENSE.md"))
+        }
+        _ => return None,
+    };
+    Some((200, mime, bytes.to_vec()))
+}
 /// Info: (20261219 - Luphia) Rows per page.
 const PER_PAGE: usize = 50;
 /// Info: (20261219 - Luphia) Epochs of score history on the drone page.
@@ -58,7 +164,7 @@ pub fn install() {
     borgchain::explorer::set_on_index(Box::new(index::start));
 }
 
-fn call<C: SolCall>(chain: &Chain, c: C) -> Result<C::Return, String> {
+pub(crate) fn call<C: SolCall>(chain: &Chain, c: C) -> Result<C::Return, String> {
     let out = view(chain, &c.abi_encode())?;
     C::abi_decode_returns(&out).map_err(|e| e.to_string())
 }
@@ -548,6 +654,7 @@ fn locutus(chain: &Chain, only: Option<Address>) -> Result<Value, (u16, String)>
     Ok(json!({
         "collectiveModel": call(chain, I::collectiveModelCall {}).map_err(e)?,
         "free": !param(chain, "locutus.free").map_err(e)?.is_zero(),
+        "priceUnit":"microBOLTPerMillionTokens",
         "locutus": list,
     }))
 }
@@ -1081,10 +1188,16 @@ fn addr(s: &str) -> Result<Address, (u16, String)> {
 
 /// Info: (20261219 - Luphia) The explorer extension: `None` for paths that are not Borg's.
 pub fn respond(chain: &Arc<Chain>, path: &str, query: &str) -> Option<Response> {
+    if path.starts_with("/assets/") {
+        return asset(path);
+    }
     if path == "/ext.js" {
         return Some((200, "text/javascript; charset=utf-8", APP.as_bytes().to_vec()));
     }
-    if path == "/borg" || path.starts_with("/borg/") {
+    if matches!(path, "/transactions" | "/income" | "/ecosystem" | "/records" | "/txs" | "/rewards")
+        || path == "/borg"
+        || path.starts_with("/borg/")
+    {
         return Some((
             200,
             "text/html; charset=utf-8",
@@ -1092,9 +1205,18 @@ pub fn respond(chain: &Arc<Chain>, path: &str, query: &str) -> Option<Response> 
         ));
     }
     let api = path.strip_prefix("/api/borg/")?;
+    if matches!(api, "transactions" | "income" | "capacity" | "activity" | "throughput") {
+        let params = query
+            .split('&')
+            .filter_map(|pair| pair.split_once('='))
+            .map(|(k, v)| (unescape(k), unescape(v)))
+            .collect();
+        return Some(json_response(crate::catalog::serve(chain, api, params)));
+    }
     let ise = |e: String| (500, e);
     let parts: Vec<&str> = api.split('/').collect();
     let r = match parts.as_slice() {
+        ["identity"] => Ok(network(chain)),
         ["status"] => status(chain).map_err(ise),
         ["overview"] => overview(chain).map_err(ise),
         ["drones"] => drones(chain, query),

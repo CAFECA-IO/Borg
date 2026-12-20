@@ -437,3 +437,42 @@ fn pinned_testnet_swarm_code_is_current() {
         "0314aa912f93115c81c8377394132c70c5b88d92e9bed75bcbe572c68c57ed20"
     );
 }
+
+#[test]
+fn borg_three_replicas_charge_90_bolt_and_keep_each_bond_separate() {
+    use ISwarmStorage as S;
+    let mut n = net(3);
+    for &(id, provider) in &n.providers {
+        n.evm.fund(provider, nanite(5));
+        n.evm.call(provider, SWARM, nanite(2), S::depositBondCall { id });
+        n.evm.call(
+            provider,
+            SWARM,
+            U256::ZERO,
+            S::offerStorageCall { id, capacityMiB: 100 * 1024, minPrice: GIB_PRICE / 100 },
+        );
+    }
+    let deal = |epochs| S::createDealCall {
+        root: Bytes::from_static(b"three-replica-fixture"),
+        blocks: 102400,
+        size: 100 << 30,
+        replicas: 3,
+        epochs,
+        price: GIB_PRICE / 100,
+    };
+    // Info: (20261220 - Luphia) With three BOLT bonded, a 36 BOLT commitment exceeds the 35 BOLT ceiling.
+    assert!(!n.evm.try_call(n.owner, SWARM, nanite(108), deal(36)));
+    let id = n.evm.call(n.owner, SWARM, nanite(90), deal(30));
+    assert_eq!(n.evm.view(SWARM, S::dealCall { id }).escrow, nanite(90));
+    for &(provider, _) in &n.providers {
+        assert_eq!(n.evm.view(SWARM, S::offerCall { id: provider }).committed, nanite(30));
+    }
+    set_epoch(&mut n.evm, 40);
+    n.evm.call(n.owner, SWARM, U256::ZERO, S::closeDealCall { id });
+    for (id, provider) in n.providers.clone() {
+        assert_eq!(n.in_contract(provider), nanite(24));
+        assert_eq!(n.evm.view(SWARM, S::storageProviderCall { id }).bond, nanite(9));
+        assert_eq!(n.evm.view(SWARM, S::offerCall { id }).committed, U256::ZERO);
+    }
+    assert_eq!(n.in_contract(n.owner), U256::ZERO);
+}

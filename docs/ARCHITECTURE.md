@@ -1,7 +1,7 @@
 # 系統架構
 
 > 開發時的架構總覽與邊界規則。詳細設計在 `docs/design/`（`PLAN.md` 是總計劃），格式與介面在 `docs/spec/`。這份文件與設計文件衝突時，以設計文件為準，並同時修正這份。
-> 最後更新：2026-11-09（PLAN v0.55）
+> 最後更新：2026-12-20（CHAIN v0.49）
 
 ## 1. 系統由什麼組成
 
@@ -72,7 +72,9 @@ borg CLI ─ borg_* RPC ─► droned
 - 協定模組在交易進入 EVM 前執行（帳戶規則、花費上限、轉出下限、免費配額）；系統合約的 ABI 在 `borg-protocol/src/abi.rs`。
 - 驗證者以 `Extension`（`on_tx`、`on_message`、`on_tick`）掛上 Borg sidecar：收錄回執、檢舉、信標分片、託管份額釋出。
 - 本體透過 `borg-chain` crate 的 `Chain` 介面使用鏈：`MockChain` 給單元測試，`RpcChain` 接真的節點。本體不直接依賴 `chain/` 的 crate（兩個獨立的 workspace）。
-- 測試網：`docs/TESTNET.md`。
+- 專用引導設定由 `borg-node` 重建並鎖定公開輸入，`borg-protocol::rewards` 接收系統在重設前保存的委員會快照與逐區塊供給差額。上游只在專用設定切換固定委員會、質押合約、證明驗證和原生發行路徑。舊測試網見 [TESTNET](TESTNET.md)。
+- [Explorer](spec/explorer-v2.md) 的 SQLite 索引獨立於共識資料，按創世雜湊隔離。可從完整歷史重建。觀測者只提供[簽名量測](spec/explorer-network.md)，金鑰與節點簽署權分開。使用者驗檔和 PDF 產生在瀏覽器本機完成。
+- [Caloud 六專案](../deploy/net/mainnet/README.md)將四個簽署端與兩個唯讀跟隨端分開。只有跟隨端經過濾器提供公開查詢與獲准的交易轉送。跨機持久卷隔離、TPM 與外部觀測仍須平台實證。
 
 ## 5. 文件地圖
 

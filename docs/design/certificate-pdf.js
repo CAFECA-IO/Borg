@@ -308,5 +308,5 @@ window.BorgCertificatePDF = (() => {
     }
     return doc.save();
   }
-  return { target, build };
+  return { target, qrCanvas, build };
 })();

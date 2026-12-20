@@ -14,6 +14,9 @@ path = "src/main.rs"
 borgchain = { path = "../node" }
 borg-protocol = { path = "../borg-protocol" }
 borgchain-primitives.workspace = true
+borgchain-system.workspace = true
+rusqlite = { version = "0.37", features = ["bundled","hooks"] }
+libp2p.workspace = true
 alloy-primitives.workspace = true
 clap.workspace = true
 anyhow.workspace = true
@@ -37,10 +40,12 @@ chacha20poly1305 = "0.10"
 sha2.workspace = true
 ureq = { version = "2.12", features = ["json"] }
 rand = "0.8"
+zeroize = "1.8"
 borgchain-net.workspace = true
 borg-keystore = { path = "../../../crates/borg-keystore" }
 
 [dev-dependencies]
+borgchain-consensus.workspace = true
 borgchain-chain.workspace = true
 borgchain-rpc.workspace = true
 borgchain-txpool.workspace = true
@@ -53,7 +58,6 @@ alloy-network = "2.5"
 ureq = { version = "2.12", features = ["json"] }
 tempfile.workspace = true
 borgchain-net.workspace = true
-libp2p.workspace = true
 borgchain-sync.workspace = true
 tokio.workspace = true
 p256 = { version = "0.13", features = ["ecdsa"] }

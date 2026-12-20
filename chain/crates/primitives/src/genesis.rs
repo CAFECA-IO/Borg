@@ -2,7 +2,7 @@
 //! Genesis file format, validation and genesis header construction.
 //!
 //! BorgChain has no genesis token allocation and no privileged accounts: every account in `alloc`
-//! must have a zero balance, and nobody is a validator at genesis. The chain starts with mined
+//! must have a zero balance. Except for the explicit four-seat Borg profile, chains start with mined
 //! blocks (ADR 0007); `alloc` exists only to predeploy contract code.
 //!
 //! Local development chains (`"dev": true`) are the exception: they may fund accounts, list
@@ -64,6 +64,9 @@ pub struct Genesis {
 pub struct ChainConfig {
     /// Info: (20261219 - Luphia) EIP-155 chain id.
     pub chain_id: u64,
+    /// Info: (20261220 - Luphia) Ordered, unfunded PoS seats on a separately identified Borg network.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub borg_bootstrap: Vec<BorgSeat>,
     /// Info: (20261219 - Luphia) PoS slot length in seconds.
     pub slot_seconds: u64,
     /// Info: (20261219 - Luphia) Blocks per epoch.
@@ -108,6 +111,7 @@ impl Default for ChainConfig {
     fn default() -> Self {
         Self {
             chain_id: CHAIN_ID,
+            borg_bootstrap: Vec::new(),
             slot_seconds: SLOT_SECONDS,
             epoch_slots: EPOCH_SLOTS,
             committee_size: MIN_COMMITTEE_SIZE,
@@ -191,6 +195,17 @@ impl Default for PowConfig {
     }
 }
 
+/// Info: (20261220 - Luphia) A genesis seat with a chain-bound account signature, never a stake deposit.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BorgSeat {
+    pub account: Address,
+    pub bls_pubkey: BlsPublicKey,
+    pub proof_of_possession: BlsSignature,
+    pub binding: Bytes,
+    pub peer_id: String,
+}
+
 /// Info: (20261219 - Luphia) A validator staked at genesis (dev chains only).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -247,6 +262,8 @@ impl GenesisAccount {
 /// Info: (20261219 - Luphia) Reasons a genesis file is rejected.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum GenesisError {
+    #[error("invalid Borg bootstrap profile, seat identity or chain-bound signature")]
+    BorgBootstrap,
     #[error("chain id must be {CHAIN_ID}, got {0}")]
     ChainId(u64),
     #[error("dev chains must not use chain id {CHAIN_ID}")]
@@ -299,7 +316,9 @@ impl Genesis {
         if self.dev && c.chain_id == CHAIN_ID {
             return Err(GenesisError::DevChainId);
         }
-        if !self.dev && c.chain_id != CHAIN_ID {
+        if !c.borg_bootstrap.is_empty() {
+            self.validate_borg_bootstrap()?;
+        } else if !self.dev && c.chain_id != CHAIN_ID {
             return Err(GenesisError::ChainId(c.chain_id));
         }
         if self.dev {
@@ -321,7 +340,9 @@ impl Genesis {
             if c.slot_seconds != SLOT_SECONDS || c.epoch_slots != EPOCH_SLOTS {
                 return Err(GenesisError::SlotTiming);
             }
-            if c.committee_size < MIN_COMMITTEE_SIZE || c.committee_size > 4096 {
+            if c.borg_bootstrap.is_empty()
+                && !(MIN_COMMITTEE_SIZE..=4096).contains(&c.committee_size)
+            {
                 return Err(GenesisError::CommitteeTooSmall(c.committee_size));
             }
             if c.pos_min_stakers.is_some()
@@ -387,9 +408,48 @@ impl Genesis {
         Ok(())
     }
 
+    // Info: (20261220 - Luphia) No development overrides or partially supplied seat lists.
+    fn validate_borg_bootstrap(&self) -> Result<(), GenesisError> {
+        let c = &self.config;
+        let fixed = ChainConfig {
+            chain_id: c.chain_id,
+            committee_size: 4,
+            borg_bootstrap: c.borg_bootstrap.clone(),
+            ..Default::default()
+        };
+        if self.dev
+            || matches!(c.chain_id, 0 | 1 | 1337 | CHAIN_ID | 8018 | 28_221 | 28_222 | 31_337)
+            || c.chain_id > (1 << 53) - 1
+            || c.borg_bootstrap.len() != 4
+            || *c != fixed
+            || !(1..=253_402_300_799).contains(&self.timestamp)
+            || self.extra_data.len() != 32
+            || self.alloc.len() != 1
+        {
+            return Err(GenesisError::BorgBootstrap);
+        }
+        let mut peers = BTreeSet::new();
+        let mut accounts = BTreeSet::new();
+        let mut keys = BTreeSet::new();
+        for v in &c.borg_bootstrap {
+            if v.account.is_zero()
+                || v.peer_id.is_empty()
+                || !peers.insert(&v.peer_id)
+                || !accounts.insert(v.account)
+                || !keys.insert(v.bls_pubkey)
+                || !crate::bls::is_valid_public_key(&v.bls_pubkey)
+                || !crate::bls::verify_binding(c.chain_id, &v.bls_pubkey, &v.account, &v.binding)
+                || !crate::bls::verify_possession(&v.bls_pubkey, &v.proof_of_possession)
+            {
+                return Err(GenesisError::BorgBootstrap);
+            }
+        }
+        Ok(())
+    }
+
     /// Info: (20261219 - Luphia) Whether the chain starts with mined blocks (no genesis validators).
     pub fn starts_with_pow(&self) -> bool {
-        self.dev_validators.is_empty()
+        self.dev_validators.is_empty() && self.config.borg_bootstrap.is_empty()
     }
 
     /// Info: (20261219 - Luphia) `alloc` plus the protocol predeploys every Osaka chain needs (EIP-4788, EIP-2935).

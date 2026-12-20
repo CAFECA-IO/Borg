@@ -1,0 +1,389 @@
+{
+  "unit": "wei",
+  "vectors": [
+    {
+      "case": "normal",
+      "seats": [
+        {
+          "seat": 1,
+          "proposals": 3600,
+          "votes": 14400,
+          "weight": 1,
+          "eligible": true,
+          "paid": "60000000000000000000"
+        },
+        {
+          "seat": 2,
+          "proposals": 3600,
+          "votes": 14400,
+          "weight": 1,
+          "eligible": true,
+          "paid": "60000000000000000000"
+        },
+        {
+          "seat": 3,
+          "proposals": 3600,
+          "votes": 14400,
+          "weight": 1,
+          "eligible": true,
+          "paid": "60000000000000000000"
+        },
+        {
+          "seat": 4,
+          "proposals": 3600,
+          "votes": 14400,
+          "weight": 1,
+          "eligible": true,
+          "paid": "60000000000000000000"
+        }
+      ],
+      "proposalBps": 2000,
+      "regen": "4800000000000000000000",
+      "think": "25000000000000000000",
+      "cap": "2400000000000000000000",
+      "budget": "240000000000000000000",
+      "paid": "240000000000000000000",
+      "excess": "0",
+      "unissued": "0",
+      "rounding": "0",
+      "training": "624000000000000000000",
+      "subsidy": "96000000000000000000"
+    },
+    {
+      "case": "zero-release",
+      "seats": [
+        {
+          "seat": 1,
+          "proposals": 3600,
+          "votes": 14400,
+          "weight": 1,
+          "eligible": true,
+          "paid": "0"
+        },
+        {
+          "seat": 2,
+          "proposals": 3600,
+          "votes": 14400,
+          "weight": 1,
+          "eligible": true,
+          "paid": "0"
+        },
+        {
+          "seat": 3,
+          "proposals": 3600,
+          "votes": 14400,
+          "weight": 1,
+          "eligible": true,
+          "paid": "0"
+        },
+        {
+          "seat": 4,
+          "proposals": 3600,
+          "votes": 14400,
+          "weight": 1,
+          "eligible": true,
+          "paid": "0"
+        }
+      ],
+      "proposalBps": 2000,
+      "regen": "0",
+      "think": "0",
+      "cap": "2400000000000000000000",
+      "budget": "0",
+      "paid": "0",
+      "excess": "0",
+      "unissued": "0",
+      "rounding": "0",
+      "training": "0",
+      "subsidy": "0"
+    },
+    {
+      "case": "turnover",
+      "seats": [
+        {
+          "seat": 3,
+          "proposals": 314,
+          "votes": 399,
+          "weight": 4,
+          "eligible": true,
+          "paid": "145477359950244982791"
+        },
+        {
+          "seat": 4,
+          "proposals": 9,
+          "votes": 207,
+          "weight": 2,
+          "eligible": false,
+          "paid": "0"
+        },
+        {
+          "seat": 5,
+          "proposals": 123,
+          "votes": 344,
+          "weight": 3,
+          "eligible": true,
+          "paid": "85734434990742788441"
+        },
+        {
+          "seat": 6,
+          "proposals": 24,
+          "votes": 89,
+          "weight": 1,
+          "eligible": true,
+          "paid": "8788205059012228780"
+        }
+      ],
+      "proposalBps": 2000,
+      "regen": "4800000000000000000311",
+      "think": "25000000000000000000",
+      "cap": "2400000000000000000000",
+      "budget": "240000000000000000015",
+      "paid": "240000000000000000012",
+      "excess": "0",
+      "unissued": "0",
+      "rounding": "3",
+      "training": "624000000000000000040",
+      "subsidy": "96000000000000000006"
+    },
+    {
+      "case": "votes-only",
+      "seats": [
+        {
+          "seat": 3,
+          "proposals": 314,
+          "votes": 399,
+          "weight": 4,
+          "eligible": true,
+          "paid": "140979020979020979029"
+        },
+        {
+          "seat": 4,
+          "proposals": 9,
+          "votes": 207,
+          "weight": 2,
+          "eligible": false,
+          "paid": "0"
+        },
+        {
+          "seat": 5,
+          "proposals": 123,
+          "votes": 344,
+          "weight": 3,
+          "eligible": true,
+          "paid": "91159366948840633056"
+        },
+        {
+          "seat": 6,
+          "proposals": 24,
+          "votes": 89,
+          "weight": 1,
+          "eligible": true,
+          "paid": "7861612072138387928"
+        }
+      ],
+      "proposalBps": 0,
+      "regen": "4800000000000000000311",
+      "think": "25000000000000000000",
+      "cap": "2400000000000000000000",
+      "budget": "240000000000000000015",
+      "paid": "240000000000000000013",
+      "excess": "0",
+      "unissued": "0",
+      "rounding": "2",
+      "training": "624000000000000000040",
+      "subsidy": "96000000000000000006"
+    },
+    {
+      "case": "cap",
+      "seats": [
+        {
+          "seat": 1,
+          "proposals": 3600,
+          "votes": 14400,
+          "weight": 1,
+          "eligible": true,
+          "paid": "600000000000000000000"
+        },
+        {
+          "seat": 2,
+          "proposals": 3600,
+          "votes": 14400,
+          "weight": 1,
+          "eligible": true,
+          "paid": "600000000000000000000"
+        },
+        {
+          "seat": 3,
+          "proposals": 3600,
+          "votes": 14400,
+          "weight": 1,
+          "eligible": true,
+          "paid": "600000000000000000000"
+        },
+        {
+          "seat": 4,
+          "proposals": 3600,
+          "votes": 14400,
+          "weight": 1,
+          "eligible": true,
+          "paid": "600000000000000000000"
+        }
+      ],
+      "proposalBps": 2000,
+      "regen": "96000000000000000000000",
+      "think": "0",
+      "cap": "2400000000000000000000",
+      "budget": "4800000000000000000000",
+      "paid": "2400000000000000000000",
+      "excess": "2400000000000000000000",
+      "unissued": "0",
+      "rounding": "0",
+      "training": "14880000000000000000000",
+      "subsidy": "1920000000000000000000"
+    },
+    {
+      "case": "no-votes",
+      "seats": [
+        {
+          "seat": 1,
+          "proposals": 1,
+          "votes": 0,
+          "weight": 1,
+          "eligible": true,
+          "paid": "6857142857142857142"
+        },
+        {
+          "seat": 2,
+          "proposals": 2,
+          "votes": 0,
+          "weight": 1,
+          "eligible": true,
+          "paid": "13714285714285714285"
+        },
+        {
+          "seat": 3,
+          "proposals": 4,
+          "votes": 0,
+          "weight": 1,
+          "eligible": true,
+          "paid": "27428571428571428571"
+        },
+        {
+          "seat": 4,
+          "proposals": 0,
+          "votes": 0,
+          "weight": 1,
+          "eligible": true,
+          "paid": "0"
+        }
+      ],
+      "proposalBps": 2000,
+      "regen": "4800000000000000000000",
+      "think": "0",
+      "cap": "2400000000000000000000",
+      "budget": "240000000000000000000",
+      "paid": "47999999999999999998",
+      "excess": "0",
+      "unissued": "192000000000000000000",
+      "rounding": "2",
+      "training": "624000000000000000000",
+      "subsidy": "96000000000000000000"
+    },
+    {
+      "case": "no-work",
+      "seats": [
+        {
+          "seat": 1,
+          "proposals": 0,
+          "votes": 0,
+          "weight": 1,
+          "eligible": true,
+          "paid": "0"
+        },
+        {
+          "seat": 2,
+          "proposals": 0,
+          "votes": 0,
+          "weight": 1,
+          "eligible": true,
+          "paid": "0"
+        },
+        {
+          "seat": 3,
+          "proposals": 0,
+          "votes": 0,
+          "weight": 1,
+          "eligible": true,
+          "paid": "0"
+        },
+        {
+          "seat": 4,
+          "proposals": 0,
+          "votes": 0,
+          "weight": 1,
+          "eligible": true,
+          "paid": "0"
+        }
+      ],
+      "proposalBps": 2000,
+      "regen": "4800000000000000000000",
+      "think": "0",
+      "cap": "2400000000000000000000",
+      "budget": "240000000000000000000",
+      "paid": "0",
+      "excess": "0",
+      "unissued": "240000000000000000000",
+      "rounding": "0",
+      "training": "624000000000000000000",
+      "subsidy": "96000000000000000000"
+    },
+    {
+      "case": "one-wei",
+      "seats": [
+        {
+          "seat": 1,
+          "proposals": 3600,
+          "votes": 14400,
+          "weight": 1,
+          "eligible": true,
+          "paid": "0"
+        },
+        {
+          "seat": 2,
+          "proposals": 3600,
+          "votes": 14400,
+          "weight": 1,
+          "eligible": true,
+          "paid": "0"
+        },
+        {
+          "seat": 3,
+          "proposals": 3600,
+          "votes": 14400,
+          "weight": 1,
+          "eligible": true,
+          "paid": "0"
+        },
+        {
+          "seat": 4,
+          "proposals": 3600,
+          "votes": 14400,
+          "weight": 1,
+          "eligible": true,
+          "paid": "0"
+        }
+      ],
+      "proposalBps": 2000,
+      "regen": "20",
+      "think": "0",
+      "cap": "2400000000000000000000",
+      "budget": "1",
+      "paid": "0",
+      "excess": "0",
+      "unissued": "0",
+      "rounding": "1",
+      "training": "2",
+      "subsidy": "0"
+    }
+  ]
+}

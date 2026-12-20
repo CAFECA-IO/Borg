@@ -155,7 +155,8 @@ fn award(st: &mut Store<'_>, id: u64, amount: U256, outcome: u8, root: u64) -> R
         share,
         (employer, amount - to_drone),
         (drone, to_drone),
-    )?;
+    )?
+    .custody;
     crate::device::pay_earned(st, drone, to_drone - from_drone)?;
     st.state().transfer(crate::PROTOCOL, Some(employer), amount - to_drone - from_employer)
 }

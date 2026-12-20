@@ -83,12 +83,38 @@ fn pay_provider(st: &mut Store<'_>, id: u64, amount: U256) -> Result<(), String>
         return Ok(());
     }
     let p = st.get_addr(k(id, "provider"))?;
-    let fee = crate::device::pay_earned(st, p, amount)?;
+    let (fee, host, host_paid) = crate::device::pay_earned(st, p, amount)?;
+    if !st.get_b256(k(id, "source"))?.is_zero() {
+        let client = st.get_addr(k(id, "client"))?;
+        let result = st.get_b256(k(id, "result"))?;
+        log(
+            st,
+            &I::DataPaid {
+                id,
+                provider: p,
+                client,
+                result,
+                gross: amount,
+                fee,
+                host,
+                hostPaid: host_paid,
+                net: amount - fee - host_paid,
+            },
+        );
+    }
     let e = crate::epoch(st)?;
     let n = st.get_u64(wr(p, e, "n"))?;
     st.set_u64(wr(p, e, "n"), n + 1)?;
     let f = st.get(wr(p, e, "fee"))?;
     st.set(wr(p, e, "fee"), f + fee)
+}
+
+fn refund(st: &mut Store<'_>, id: u64, client: Address, amount: U256) -> Result<(), String> {
+    pay_out(st, client, amount)?;
+    if !st.get_b256(k(id, "source"))?.is_zero() {
+        log(st, &I::DataRefund { id, client, amount });
+    }
+    Ok(())
 }
 
 fn complete(st: &mut Store<'_>, id: u64) -> Result<(), String> {
@@ -120,7 +146,7 @@ pub(crate) fn dispute_result(
     let client = st.get_addr(k(id, "client"))?;
     let p = st.get_addr(k(id, "provider"))?;
     let dep = st.get(k(id, "deposit"))?;
-    let (from_client, from_provider) = crate::jury::arbitration_fee(
+    let arbitration = crate::jury::arbitration_fee(
         st,
         root,
         reward,
@@ -128,10 +154,27 @@ pub(crate) fn dispute_result(
         (client, reward - to_provider),
         (p, to_provider + dep),
     )?;
+    let (from_client, from_provider) = arbitration.custody;
+    if !st.get_b256(k(id, "source"))?.is_zero() {
+        log(
+            st,
+            &I::DataArbitrated {
+                id,
+                caseId: root,
+                provider: p,
+                client,
+                awardPct: (share * 25) as u8,
+                clientPaid: arbitration.collected.0,
+                providerPaid: arbitration.collected.1,
+                jurorsPaid: arbitration.jurors,
+                burned: arbitration.burned,
+            },
+        );
+    }
     // Info: (20261219 - Luphia) The provider's part comes out of its award first, then its deposit.
     let from_award = from_provider.min(to_provider);
     pay_provider(st, id, to_provider - from_award)?;
-    pay_out(st, client, reward - to_provider - from_client)?;
+    refund(st, id, client, reward - to_provider - from_client)?;
     pay_out(st, p, dep - (from_provider - from_award))?;
     st.set_u64(k(id, "award"), share * 25)?;
     set_status(st, id, RESOLVED)
@@ -178,6 +221,23 @@ pub fn view(st: &mut Store<'_>, call: &Call) -> Result<Option<Vec<u8>>, String> 
 pub fn write(st: &mut Store<'_>, me: Address, call: &Call) -> Result<Option<u64>, String> {
     let now = st.get_u64(slot("block", &[]))?;
     Ok(Some(match call {
+        Call::dataTerms(x) => {
+            let id = x.id;
+            let spec = st.get_b256(k(id, "spec"))?;
+            if status(st, id)? != OPEN
+                || st.get_addr(k(id, "client"))? != me
+                || !st.get_b256(k(id, "source"))?.is_zero()
+                || x.source.is_zero()
+                || x.license.is_zero()
+                || spec.is_zero()
+            {
+                return Err("only the client can bind non-empty source, terms and acceptance criteria once before assignment".into());
+            }
+            st.set_b256(k(id, "source"), x.source)?;
+            st.set_b256(k(id, "license"), x.license)?;
+            log(st, &I::DataTerms { id, client: me, source: x.source, license: x.license, spec });
+            G_WRITE * 3
+        }
         Call::postCommission(x) => {
             if x.reward < param(st, "commission.min_reward")? {
                 return Err("the reward is below commission.min_reward".into());
@@ -271,6 +331,14 @@ pub fn write(st: &mut Store<'_>, me: Address, call: &Call) -> Result<Option<u64>
             if now > st.get_u64(k(id, "accepted"))? + st.get_u64(k(id, "deliver"))? {
                 return Err("the delivery time is over".into());
             }
+            if !st.get_b256(k(id, "source"))?.is_zero() {
+                let client = st.get_addr(k(id, "client"))?;
+                let key = slot("cm.data.delivery", &[client.as_slice(), x.result.as_slice()]);
+                if x.result.is_zero() || st.get_u64(key)? != 0 {
+                    return Err("empty or duplicate delivery for this buyer".into());
+                }
+                st.set_u64(key, id)?;
+            }
             st.set_b256(k(id, "result"), x.result)?;
             st.set_u64(k(id, "delivered"), now)?;
             set_status(st, id, DELIVERED)?;
@@ -331,7 +399,7 @@ pub fn write(st: &mut Store<'_>, me: Address, call: &Call) -> Result<Option<u64>
             }
             let (c, p) = (st.get_addr(k(id, "client"))?, st.get_addr(k(id, "provider"))?);
             let (r, d) = (st.get(k(id, "reward"))?, st.get(k(id, "deposit"))?);
-            pay_out(st, c, r)?;
+            refund(st, id, c, r)?;
             pay_out(st, p, d)?;
             set_status(st, id, RESOLVED)?;
             G_WRITE * 4
@@ -359,7 +427,7 @@ pub fn write(st: &mut Store<'_>, me: Address, call: &Call) -> Result<Option<u64>
                 return Err("only the client cancels an open commission".into());
             }
             let r = st.get(k(id, "reward"))?;
-            pay_out(st, me, r)?;
+            refund(st, id, me, r)?;
             set_status(st, id, CANCELLED)?;
             G_WRITE * 3
         }

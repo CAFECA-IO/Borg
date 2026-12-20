@@ -1,0 +1,52 @@
+{
+  "chainId": 99432001,
+  "timestamp": 1956528000,
+  "platform": "0x6ef9133839a8fc86aa9f02f15b32e3620b35b6a3",
+  "issuer": "0xf0c178fca6245b624b976d6a28d3fe87ddf2a81a",
+  "validators": [
+    {
+      "account": "0xff3eefeb037b79faa9b655cf7e8f1203c4143219",
+      "blsPubkey": "0xa0899ddcfa8c0ce2479b35903565802c14f8263071248f90b0dcccd765a194941c636f99af2abebfd425f87632030b7b",
+      "proofOfPossession": "0xb2cc2d573c957b4715722e59c1bf40d698bd13de1a2e7b78b8449a6dc9b8eb03226e3a859767a21de5c4c11e9b2fd8631919a312f1dfac547d391e229515935a3daaf0d93e7c4374c3bd71012fc0360b6f249785d89d19fc39f3fd41fcf44ddb",
+      "binding": "0x6c97699b13aaaeb32134651eb85325882be251e13b8078f4d094863294ecc9cd679a50ce2cfb921fb152e110eaab8a126a4dd398d65558b7d33b03383f653d4c1b",
+      "peerId": "12D3KooWE1zqaqN3zyqxFWewM25ZHshH5JhZsfwDikzfBqRVjYHP"
+    },
+    {
+      "account": "0x264ec28fa38ee16fcb39c3f3f84a9e900aa25f9e",
+      "blsPubkey": "0x91985d029f6da9f6485e813f7a4f37be37458d96e6223a7bcef5051faff05ff3c76e41487d3f51d21996f556d93036cc",
+      "proofOfPossession": "0x8543e5b18532a69eec747fe91a5e4aaa06a4555285742d0b50c0d27cf406abcadbce7f33aa798ef9acefc410a0d15dd715bd72cc08f96c50998b38c190a70552d944c00adfdeb901b1a518a011931ea103862a5b0272aab89e234010434ff003",
+      "binding": "0xc5b1b7bdf1e5186687ac6ec94dbcbf59e16f05f0ede8aecfaa08805713a6b47e3d52cab805ee6913315c621373e737a2e57f70305d55802999b03508780f5e451b",
+      "peerId": "12D3KooWQ4BpjoztoPCE8LUgG9tyfQnaV3bQPKdcS6yPWyqf1DVU"
+    },
+    {
+      "account": "0x15eb4a85ac0b07b252efc9fcf870ac21f54b9c09",
+      "blsPubkey": "0x993a6cb664f583bfaddffe7a2291206e91a672c242edc3fa5fdfd01014db4695f0ef1d14da15aea4074babe465d3f8d4",
+      "proofOfPossession": "0x8399d0da8f137f030cddfe4afbc1f37d1409d8c7a047e314f0eee9a3f0753bc00d5d1aab05a98317e4a37f3bbf06832406065fa8a558717d0f41edd548b4d8cc057ca1dacfb2b42e44acd5bcf43a265d95cd083e04491956856dcee5ad4b2c09",
+      "binding": "0x3a04c491632b5327ce38577ca038209f50582861cea95f2733d3ac18c034299c49beb5b9cc81a12cb1f3646cebfaaa41ad5de2f3250eeb0ed6dcd6be3a69bd631b",
+      "peerId": "12D3KooWAnjKSdaPijJ6JuDcqssaWXKcGuxacrJSZJTwE7Xidxby"
+    },
+    {
+      "account": "0x8195a4cf0800bdf43a97d64054d65fffe71aa309",
+      "blsPubkey": "0xa74d93a69b9c29a65ffcfbb4aebeee03f5913cf772cb1f85956c3e4fe7b9f0c847e980483940fa12be305bed96e97c6b",
+      "proofOfPossession": "0x86c1a42dbb68f301b9aa380505ea6c46365fac667c1501433d45f6d923a1aef14f79b3e85f0cadc4755ed3639ef1cbc90f412c9fa8872af4fe8218a44815b59f8309e0d0a61030f1e29884836c59ecca010e92ade75e301260c7a35971fca945",
+      "binding": "0x9065d72c6c96b87dfc3384b0231b0df27de92b8ee96a22c8933a940e9e2225890a29ad3cbd372d744c60ae6cdb7c049fcf89730f7d1b326b731220dea0b6082e1b",
+      "peerId": "12D3KooWDkDiTQXYJQr2m1NMvun7pqRaudGan1RmMVTtGi3qyAtq"
+    }
+  ],
+  "bootnodes": [
+    "/ip4/192.0.2.1/udp/4720/quic-v1/p2p/12D3KooWE1zqaqN3zyqxFWewM25ZHshH5JhZsfwDikzfBqRVjYHP",
+    "/ip4/192.0.2.2/udp/4720/quic-v1/p2p/12D3KooWQ4BpjoztoPCE8LUgG9tyfQnaV3bQPKdcS6yPWyqf1DVU",
+    "/ip4/192.0.2.3/udp/4720/quic-v1/p2p/12D3KooWAnjKSdaPijJ6JuDcqssaWXKcGuxacrJSZJTwE7Xidxby",
+    "/ip4/192.0.2.4/udp/4720/quic-v1/p2p/12D3KooWDkDiTQXYJQr2m1NMvun7pqRaudGan1RmMVTtGi3qyAtq"
+  ],
+  "beaconGroup": "0xad1ca4190bdb766e10aee27125a18aef44e8cae8fdc5488101633b045e39e5c62e6b1a6151f0b08d0c456bf360e90ac1",
+  "beaconShares": [
+    "0xb26b91c020b6322129e91a86cc1bb84b4384d74a4743c07e944cb17dd54d7f9a81ed602e40d3fcb870fe0800643497e9",
+    "0x89435cf6fcf35d0aa2a37d499de547718949be34b10967ad40144d1d3335189d5d0ce7e3c0ba3ff65eb77680b93a4d2f",
+    "0x8b9877c0d25594ecbe88ff25481c8006565659df4b2e1be3ee8c9c0d2fe7f7b4a5b5abda4613be1048e27978099f5a25",
+    "0xa6664866a48bb8c90371412b45b1b64f9c3a3fa6d0f54bd486e282210503992d11b90fa0cfc5aced419b3f4f4df041da"
+  ],
+  "beaconThreshold": 3,
+  "proposalBps": 2000,
+  "firstDirective": "quota-v1"
+}

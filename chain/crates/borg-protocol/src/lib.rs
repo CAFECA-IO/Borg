@@ -27,6 +27,7 @@ pub mod inclusion;
 pub mod jury;
 pub mod keys;
 pub mod locutus;
+pub mod rewards;
 pub mod store;
 pub mod vinculum;
 
@@ -839,6 +840,11 @@ impl BorgProtocol {
             Ok(st.acct_u64(me, Field::Kind)? == KIND_DRONE as u64)
         };
         let status = |st: &mut Store<'_>, a: Address| st.acct_u64(a, Field::Status);
+        if let Call::sponsorHistory(r) = &call {
+            rewards::sponsor(st, me, r.epoch, r.amount)?;
+            log(st, &I::HistorySponsored { epoch: r.epoch, sponsor: me, amount: r.amount });
+            return Ok(G_WRITE * 3);
+        }
         if let Some(g) = frontier::write(st, me, &call)? {
             return Ok(g);
         }
@@ -1172,6 +1178,24 @@ impl BorgProtocol {
 }
 
 impl ProtocolHooks for BorgProtocol {
+    fn record_committee(
+        &self,
+        state: &mut dyn StateAccess,
+        e: u64,
+        work: &[borgchain_exec::hooks::SeatWork],
+        passes: &[u32],
+        rewards: Address,
+    ) -> Result<U256, String> {
+        rewards::snapshot(&mut Store::new(state), e, work, passes, rewards)
+    }
+    fn close_accounts(
+        &self,
+        state: &mut dyn StateAccess,
+        delta: &borgchain_exec::hooks::BlockDelta,
+    ) -> Result<U256, String> {
+        rewards::close(&mut Store::new(state), delta)
+    }
+
     fn address(&self) -> Address {
         PROTOCOL
     }
@@ -1182,6 +1206,13 @@ impl ProtocolHooks for BorgProtocol {
             return revert("unknown call", G_VIEW);
         };
         let mut st = Store::new(state);
+        // Info: (20261220 - Luphia) On older chains both selectors retain the exact historical unknown-call result and gas.
+        if (matches!(call, Call::dataTerms(_)) && !rewards::markets(&mut st).unwrap_or(false))
+            || (matches!(call, Call::sponsorHistory(_))
+                && !rewards::active(&mut st).unwrap_or(false))
+        {
+            return revert("unknown call", G_VIEW);
+        }
         let base = G_VIEW + G_PER_WORD / 8 * words(input.len());
         // Info: (20261219 - Luphia) Only `fund` takes value (a contract-account owner's funding, 2026-12-10). Checked before
         // Info: (20261219 - Luphia) the views too: a view sent with value used to keep the value in the protocol's account.
@@ -1251,6 +1282,26 @@ impl ProtocolHooks for BorgProtocol {
         }
         // Info: (20261219 - Luphia) System-transaction quota (CHAIN.md §4.3): zero-fee register, activate and anchor.
         let free_call = match selector {
+            // Info: (20261220 - Luphia) The only additional zero-fee bootstrap operations. Normal quotas apply.
+            Some(s) if s == I::publishDirectiveCall::SELECTOR => {
+                st.get_u64(slot("borg.bootstrap", &[]))? == 1
+                    && sender == platform(&mut st)?
+                    && !has_platform_directive(&mut st)?
+                    && I::publishDirectiveCall::abi_decode_validate(calldata).is_ok_and(|r| {
+                        r.kind == DIRECTIVE_PLATFORM
+                            && r.drone.is_zero()
+                            && r.version == 1
+                            && !r.text.is_empty()
+                    })
+            }
+            Some(s) if s == I::beaconShareCall::SELECTOR => {
+                let seat = st.get_u64(slot("borg.seat", &[sender.as_slice()]))?;
+                let e = epoch(&mut st)?;
+                seat > 0
+                    && I::beaconShareCall::abi_decode_validate(calldata).is_ok_and(|r| {
+                        u64::from(r.index) == seat && r.epoch == e && r.sig.len() == 96
+                    })
+            }
             Some(s) if s == I::registerCall::SELECTOR => kind == 0,
             Some(s) if s == I::registerDeviceCall::SELECTOR => kind == 0,
             Some(s) if s == I::activateCall::SELECTOR || s == I::anchorCall::SELECTOR => {
@@ -1401,6 +1452,40 @@ pub fn genesis_storage_with(
         }
     }
     Ok(g.storage)
+}
+
+/// Info: (20261220 - Luphia) Install only public identities, accounting rules and the bootstrap beacon.
+pub fn bootstrap_storage(
+    platform: Address,
+    issuer: Address,
+    validators: &[Address; 4],
+    group: &[u8],
+    shares: &[u8],
+    proposal_bps: u64,
+) -> Result<std::collections::BTreeMap<U256, U256>, String> {
+    if proposal_bps > 10_000 {
+        return Err("proposal weight exceeds 10000 basis points".into());
+    }
+    beacon::validate_bootstrap(group, shares)?;
+    let mut state =
+        GenesisState { storage: genesis_storage_with(platform, issuer, &[], validators)? };
+    let mut st = Store::new(&mut state);
+    st.set_u64(slot("borg.bootstrap", &[]), 1)?;
+    st.set_u64(slot("borg.proposalBps", &[]), proposal_bps)?;
+    for (i, a) in validators.iter().enumerate() {
+        st.set_u64(slot("borg.seat", &[a.as_slice()]), i as u64 + 1)?;
+    }
+    beacon::write(
+        &mut st,
+        platform,
+        0,
+        &Call::setBeaconCommittee(I::setBeaconCommitteeCall {
+            groupKey: Bytes::copy_from_slice(group),
+            shareKeys: Bytes::copy_from_slice(shares),
+            threshold: 3,
+        }),
+    )?;
+    Ok(state.storage)
 }
 
 /// Info: (20261219 - Luphia) ABI-encoded calldata with an idempotency-key suffix.

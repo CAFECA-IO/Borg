@@ -149,7 +149,13 @@ fn build(g: &Genesis) -> Result<BTreeMap<Address, GenesisAccount>, GenesisBuildE
         }
     }
 
-    b.deploy(STAKING, &artifacts::staking_manager().bytecode, &[])?;
+    // Info: (20261220 - Luphia) Block deposits and mutable payout addresses even on calls relayed by other contracts.
+    let staking = if g.config.borg_bootstrap.is_empty() {
+        artifacts::staking_manager()
+    } else {
+        artifacts::borg_bootstrap_staking()
+    };
+    b.deploy(STAKING, &staking.bytecode, &[])?;
     b.deploy(CONSENSUS, &artifacts::consensus_registry().bytecode, &[])?;
     b.deploy(REWARDS, &artifacts::reward_distributor().bytecode, &[])?;
     // Info: (20261219 - Luphia) ADR 0014; the public testnet started with HistoryRegistry and gets SwarmStorage at its
@@ -185,17 +191,23 @@ fn build(g: &Genesis) -> Result<BTreeMap<Address, GenesisAccount>, GenesisBuildE
 
     // Info: (20261219 - Luphia) Dev chains: validators staked at genesis and their committee for epoch 0 (one seat each);
     // Info: (20261219 - Luphia) PoS from block 1. Their stake is part of the genesis supply.
-    if !g.dev_validators.is_empty() {
+    // Info: (20261220 - Luphia) Borg seats have vote weight without a deposit or a minted stake.
+    if !g.starts_with_pow() {
         let mut ids = Vec::new();
         let mut staked = U256::ZERO;
-        for v in &g.dev_validators {
-            let stake = U256::from(v.stake_nanite) * U256::from(WEI_PER_NANITE);
+        let dev = g
+            .dev_validators
+            .iter()
+            .map(|v| (v.bls_pubkey, v.owner, v.fee_recipient, v.stake_nanite));
+        let seats = g.config.borg_bootstrap.iter().map(|v| (v.bls_pubkey, v.account, v.account, 0));
+        for (key, owner, recipient, amount) in dev.chain(seats) {
+            let stake = U256::from(amount) * U256::from(WEI_PER_NANITE);
             let id = b.call(
                 STAKING,
                 IStakingManager::registerGenesisCall {
-                    pubkey: Bytes::copy_from_slice(v.bls_pubkey.as_slice()),
-                    owner: v.owner,
-                    feeRecipient: v.fee_recipient,
+                    pubkey: Bytes::copy_from_slice(key.as_slice()),
+                    owner,
+                    feeRecipient: recipient,
                     stake,
                 },
             )?;

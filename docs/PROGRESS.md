@@ -31,7 +31,7 @@
 
 | 工作 | 狀態 | 備註 |
 |---|---|---|
-| 主網、收益與 Explorer v2 | ◐ 規劃已採納 | [執行計畫](MAINNET-EXECUTION-PLAN.md) §1。設計稿及 PDF 範例完成，正式整合與主網放行待驗收 |
+| 主網、收益與 Explorer v2 | ◐ 本機整合完成 | [驗收紀錄](MAINNET-ACCEPTANCE.md)。六程序引導、分帳、索引、證書及[全球節點與 1 BOLT](spec/explorer-network.md)已測。正式資源及跨機驗收待辦 |
 | 金鑰保存（`borg-keystore`，PLAN §11.5） | ◐ 測試網完成 | `borg-keystore`：TPM 2.0 封存（直接對 `/dev/tpmrm0`，不需 libtss2）、v3 keystore、行程保護；`borg-chain` 與 `locutusd` 改用，正式鏈拒絕明文與命令列金鑰。三台測試網機器與三台的 Locutus（含供應 sinobee.ai 的 .147）已轉換並刪除明文。剩：libp2p `node.key`、`droned`／`borg-host` 整合（M7） |
 | 鏈 C2 ① 結算、再生、發行、花費上限、換金鑰、社交復原、成熟期預支、冪等鍵 | ✅ | `docs/C2-STATUS.md`。換金鑰採簽署者對應（`docs/decisions/2026-11-09-key-rotation.md`）。成熟期預支鎖進推論通道留到 ③；測試網尚未升級到這個版本 |
 | 鏈 C2 ② `Commission`、陪審、good standing、`ask`／`bad_faith`、`incidents` | ✅ | 含抽樣審核與推估扣減（`docs/C2-STATUS.md`）；使用分潤、仲裁費、停權申訴尚未做 |
@@ -44,7 +44,8 @@
 
 | 日期 | 內容 | commit |
 |---|---|---|
-| 2026-12-20 | 採納 [Caloud 主網](decisions/2026-12-20-caloud-mainnet.md)、[BOLT 四類收益](decisions/2026-12-20-bolt-rewards.md)與 [Explorer v2](decisions/2026-12-20-explorer-v2.md)。建立執行順序及驗收條件。區塊、地址、存證、標章與 PDF 已有互動稿，尚未部署 | 本次 |
+| 2026-12-20 | 完成 [CHAIN v0.49](design/CHAIN.md) 的本機引導設定、零供給創世重建、六程序演練、當期帳本和市場收據。Explorer 整合交易分頁、證書查驗與 PDF、四類收益、[全球節點和 1 BOLT 試算](decisions/2026-12-20-explorer-network.md)。[驗收與放行條件](MAINNET-ACCEPTANCE.md) | 本次 |
+| 2026-12-20 | 採納 [Caloud 主網](decisions/2026-12-20-caloud-mainnet.md)、[BOLT 四類收益](decisions/2026-12-20-bolt-rewards.md)與 [Explorer v2](decisions/2026-12-20-explorer-v2.md)。建立執行順序及驗收條件。區塊、地址、存證、標章與 PDF 已有互動稿，尚未部署 | `d56137d` |
 | 2026-12-19 | CAFECA 測試停用排程反思，鏈模擬重用 RPC 連線。驗證整段分支的重組深度與鏈頭，macOS 以 `lsof` 計數 TCP 連線。整理 `borg-bin` 的 Rust 排版。 | 本次 |
 | 2026-12-19 | 採用 iSunFA 的 PR 範本與註解格式，既有註解統一署名 Luphia。多行文件與工具指令的寫法見 `DESIGN-LANGUAGE.md` §3.3。 | `3d2f54a` |
 | 2026-12-19 | 節點映像 `l003` 在 `cafeca-aihub-001` 下載完權重後，Strata 停在「could not be prepared for the engine」並讓容器重啟。查 Strata 0.2.33 的原始碼：以 `MODEL_PATH` 指定自己的檔案時它不下載 tokenizer，而 `tokenizer.json` 沒有內附的副本。`qwen4-35b-a3b` 預設檔加上 tokenizer 的四個檔案（sha256 與 Strata 固定的值相同），模型的 `sha256` 改為 `79878507…457d`；後端結束時把 Strata 安裝紀錄的結尾印到 log。`build-push.sh` 預設標籤 `l004`。**`l004` 還沒建置** | 本次 |
@@ -157,11 +158,11 @@
 ## 4. 阻礙與待主人處理
 
 
-- 主網放行（2026-12-20）仍待創世與發行參數、Caloud 故障隔離和預算、查驗網域、獨立對帳及稽核證據。詳見[部署計畫 §4–5](CALOUD-MAINNET-PLAN.md)。測試網沿用原安排。
+- 主網放行（2026-12-20）待正式鏈 ID、保管人、四個獨立故障範圍、直連 IP、預算與外部查驗網域。Caloud 尚須證明 TPM 解鎖、單一簽署者與復原程序可行。兩機重建、72 小時演練、獨立稽核和手機掃碼仍待驗收。詳見[驗收紀錄](MAINNET-ACCEPTANCE.md)與[部署計畫 §4–5](CALOUD-MAINNET-PLAN.md)。
 - Caloud 專案部署（2026-12-15）：測試網的 volume `chain3` 沒有備份，要請 Admin 手動備份金鑰與創世檔；專屬 IP（R3）尚未在正式環境啟用，多專案的網路與外部節點加入要等它；Qwen4-35B-A3B Ultra 在 Caloud 現有的 GPU（16 GB）放不下，主人決定改用 AIHub：登記的 Locutus 才有的功能（簽章、付款通道、稽核、前沿檢查）在測試網要先停用，Collective 模型要重新指定。
 - 測試網（2026-12-13）：三台實體機器的鏈已停，新鏈在 Caloud（驗證者全在 `node`）。要重做：信標發牌、金鑰託管、Collective 模型、平台指令 v1、`locutus.free`；Kernel 的 `sig::platform_root` 換成新的平台地址並重建 drone 映像；Caloud 的 4 隻 drone 換 volume 重新登記；L1 Locutus 與 sinobee.ai 的供應重建；節點映像換上 `0011f44` 之後的版本。
 - 主人是合約帳戶（2026-12-10）：協定的 `fund` 與附帶 nanite 的檢查已在測試網生效（0f326ee）；Caloud 的 drone 已換 c058（c055 起 drone 端 ERC-1271）；CAFECA 端要為主人在 BorgChain 建合約帳戶（與 CAFECA v2 計畫 I-1 衝突，由 CAFECA 決定範圍）並提供代送。
-- 經濟：上游 Boltchain 的出塊獎勵在 BorgChain 上仍有效（測試網每期 14,400 nanite 給驗證者）；主人決定測試網保留，主網依[收益決策](decisions/2026-12-20-bolt-rewards.md)改為當期實際放款中再生費部分的 5%，停用上游兩筆獨立增發。
+- 經濟規則依[收益決策](decisions/2026-12-20-bolt-rewards.md)保留既有測試網行為。專用引導設定停用上游兩筆獨立增發，按當期實際放款中再生費部分的 5% 計算席位預算。待確認提案及投票比例、公共歷史贊助來源、零收入期維運及第一期服務。公開參與和模型分潤仍在離線試算階段。
 - 配對加入主人：CAFECA 要依 `docs/spec/pairing.md` 實作三個方法、配對頁與通知（P1'）；第二步 `claimOwner` 與第 2 版憑證已在三個驗證者生效（0011f44）；Caloud 的跟隨節點要換 c061 映像，換版前不要送 `claimOwner` 或第 2 版憑證。
 - Locutus 付款：drone 已改用模型的 tokenizer 重算（2026-12-10，c058），L1 的容許少付已調回 20%。還在用 c057 以前映像的 drone（例如主人自己電腦上的）會少付約一半，欠款超過 0.2 nanite 後被 L1 拒絕，要換新映像。
 - Locutus 付款：drone 的推論通道只押 1 nanite，只在啟動時補押金，而且只能從餘額補（成熟期預支只在開通道時用）；餘額 0 的 drone 用完 1 nanite 就停（約 60 次請求），剩下的預支用不到。要讓通道在執行中補押金，並決定預支怎麼分次使用。

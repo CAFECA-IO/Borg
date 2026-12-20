@@ -1,0 +1,2 @@
+# Info: (20261220 - Luphia) The verification process rebuilds public inputs without starting a signer.
+smoke: ["/live", "/preflight"]

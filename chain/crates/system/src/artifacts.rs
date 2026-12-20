@@ -34,6 +34,7 @@ fn parse(json: &str) -> Artifact {
 }
 
 artifact!(staking_manager, "StakingManager.json");
+artifact!(borg_bootstrap_staking, "BorgBootstrapStaking.json");
 artifact!(consensus_registry, "ConsensusRegistry.json");
 artifact!(reward_distributor, "RewardDistributor.json");
 artifact!(swarm_storage, "SwarmStorage.json");
