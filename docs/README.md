@@ -11,6 +11,10 @@
 | [TESTNET.md](TESTNET.md) | 三台機器的測試網 | 測試網改變時 |
 | `PHASE-*-PLAN.md` | 各階段的計畫與結果 | 階段開始與結束 |
 | `AIHUB-LOCUTUS-PLAN.md` | 供應 AIHub 的 Locutus 節點映像的計畫；AIHub 的需求在 `reference/REF-aihub-locutus-requirements-2026-12-16.md` | 主人決定、分期完成或實測後 |
+| [主網與 Explorer 執行計畫](MAINNET-EXECUTION-PLAN.md) | 三份決策、交付順序、責任角色、驗收與放行 | 完成工作或放行條件改變時 |
+| [Caloud 主網部署](CALOUD-MAINNET-PLAN.md) | 正式創世、隔離演練與營運復原 | 平台實測或資源配置改變時 |
+| [四類 BOLT 收益](BOLT-REWARDS-PLAN.md) | 發行、服務收入、對帳及分階段開放 | 參數定案或對帳完成時 |
+| [Explorer v2](spec/explorer-v2.md) | 交易、收益、存證查驗及 PDF 設計規格 | 介面或資料規格改變時 |
 | `CALOUD-NET-PLAN.md` | 以 Caloud 專案部署 BorgChain 網路的計畫；給 Caloud 的需求在 `spec/caloud-requirements.md` | 分期完成或 Caloud 回覆時 |
 | `*-STATUS.md` | 各里程碑的驗收對照 | 完成驗收項目時 |
 | `design/` | 設計文件（`PLAN.md` 是總計劃） | 設計改變時（提高版本、寫 `CHANGELOG.md`） |

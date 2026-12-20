@@ -2,7 +2,7 @@
 
 > **這份文件隨時更新**：完成一項工作、改變計畫、遇到阻礙或做了決定時，在同一個 commit 裡更新這裡。
 > 里程碑的驗收細節在 `docs/*-STATUS.md`，階段計畫在 `docs/PHASE-*-PLAN.md`。
-> 最後更新：2026-12-19
+> 最後更新：2026-12-20
 
 ## 1. 總覽
 
@@ -31,6 +31,7 @@
 
 | 工作 | 狀態 | 備註 |
 |---|---|---|
+| 主網、收益與 Explorer v2 | ◐ 規劃已採納 | [執行計畫](MAINNET-EXECUTION-PLAN.md) §1。設計稿及 PDF 範例完成，正式整合與主網放行待驗收 |
 | 金鑰保存（`borg-keystore`，PLAN §11.5） | ◐ 測試網完成 | `borg-keystore`：TPM 2.0 封存（直接對 `/dev/tpmrm0`，不需 libtss2）、v3 keystore、行程保護；`borg-chain` 與 `locutusd` 改用，正式鏈拒絕明文與命令列金鑰。三台測試網機器與三台的 Locutus（含供應 sinobee.ai 的 .147）已轉換並刪除明文。剩：libp2p `node.key`、`droned`／`borg-host` 整合（M7） |
 | 鏈 C2 ① 結算、再生、發行、花費上限、換金鑰、社交復原、成熟期預支、冪等鍵 | ✅ | `docs/C2-STATUS.md`。換金鑰採簽署者對應（`docs/decisions/2026-11-09-key-rotation.md`）。成熟期預支鎖進推論通道留到 ③；測試網尚未升級到這個版本 |
 | 鏈 C2 ② `Commission`、陪審、good standing、`ask`／`bad_faith`、`incidents` | ✅ | 含抽樣審核與推估扣減（`docs/C2-STATUS.md`）；使用分潤、仲裁費、停權申訴尚未做 |
@@ -43,6 +44,7 @@
 
 | 日期 | 內容 | commit |
 |---|---|---|
+| 2026-12-20 | 採納 [Caloud 主網](decisions/2026-12-20-caloud-mainnet.md)、[BOLT 四類收益](decisions/2026-12-20-bolt-rewards.md)與 [Explorer v2](decisions/2026-12-20-explorer-v2.md)。建立執行順序及驗收條件。區塊、地址、存證、標章與 PDF 已有互動稿，尚未部署 | 本次 |
 | 2026-12-19 | CAFECA 測試停用排程反思，鏈模擬重用 RPC 連線。驗證整段分支的重組深度與鏈頭，macOS 以 `lsof` 計數 TCP 連線。整理 `borg-bin` 的 Rust 排版。 | 本次 |
 | 2026-12-19 | 採用 iSunFA 的 PR 範本與註解格式，既有註解統一署名 Luphia。多行文件與工具指令的寫法見 `DESIGN-LANGUAGE.md` §3.3。 | `3d2f54a` |
 | 2026-12-19 | 節點映像 `l003` 在 `cafeca-aihub-001` 下載完權重後，Strata 停在「could not be prepared for the engine」並讓容器重啟。查 Strata 0.2.33 的原始碼：以 `MODEL_PATH` 指定自己的檔案時它不下載 tokenizer，而 `tokenizer.json` 沒有內附的副本。`qwen4-35b-a3b` 預設檔加上 tokenizer 的四個檔案（sha256 與 Strata 固定的值相同），模型的 `sha256` 改為 `79878507…457d`；後端結束時把 Strata 安裝紀錄的結尾印到 log。`build-push.sh` 預設標籤 `l004`。**`l004` 還沒建置** | 本次 |
@@ -73,10 +75,10 @@
 | 2026-12-10 | 經 CAFECA 登記主人與對話（CAFECA `docs/borg-drone-inbox.md`）：`borg-bin::cafeca`（drone 簽章長輪詢 `cafeca_inbox`、訊息成為主人任務或補充指示、任務結束 `cafeca_reply`、紅色生存警戒）、`droned init --cafeca`、`droned cafeca URL|off`、`BORG_CAFECA_URL`；簽章與 CAFECA 實作以測試向量對過。上線要平台 `admin issuer` 加入 CAFECA 的發行者 | 本次 |
 | 2026-12-10 | 主人可以是 BorgChain 上的智能合約（ERC-1271，主人決定，CAFECA 的 Passkey 主人）：RPC 簽章不符時替有角色的合約地址問 `isValidSignature`；`borg --as`；協定新增 `fund(drone)`、只有 `fund` 收 nanite（含 view）；參考合約 `BorgOwnerAccount`（Passkey 經 P256VERIFY、工作階段金鑰、代送 `execute`）。協定修改要換驗證者執行檔，待主人同意 | 本次 |
 | 2026-12-09 | 瀏覽器 Borg 頁面第三期（協定已有的部分）：Vinculum 頁（倉庫、認領的單元、前沿檢查統計、每期單元數）、倉庫頁、單元頁，drone 頁加 Vinculum 分頁，搜尋認得倉庫與單元；平台指令以條文表格顯示。第二期上線：驗證者逐台換上 `e5b09ca`、Caloud 節點 c052 | 本次 |
-| 2026-12-08 | 瀏覽器 Borg 頁面第二期：委託與雇用、陪審（結案前只顯示已投票人數）、指令（每一版全文與差異）頁；drone 頁分成概況、委託與雇用、陪審、稽核錨定、指令；全域搜尋認得 drone、主人、Locutus 與委託、案件、雇用編號（上游 `index.html` 加 `EXT.search`） | 本次 |
+| 2026-12-08 | 瀏覽器 Borg 頁面第二期：委託與雇用、陪審（結案前只顯示已投票人數）、指令（每一版全文與差異）頁；drone 頁分成概況、委託與雇用、陪審、稽核錨定、指令；全域搜尋認得 drone、持有者、Locutus 與委託、案件、雇用編號（上游 `index.html` 加 `EXT.search`） | 本次 |
 | 2026-12-08 | 瀏覽器 Borg 頁面第一期上線：三台驗證者逐台換上 `borgchain/v0.1.0-9a3389d`（舊版留 `bin/borg-chain.prev-c050`），Caloud 跟隨節點換 c051；https://borg-explorer.caloud.tw/borg 可用，瀏覽器列出的節點全是 9a3389d | 本次 |
-| 2026-12-08 | 瀏覽器 Borg 頁面第一期：Borg 事件索引（跟地址索引同一個開關）、`/api/borg/*`、總覽、drone 名錄與 drone 頁、主人頁（建議撥款與算法）、經濟、Locutus 與模型；頁面併進瀏覽器主體（`/ext.js`，上游 `index.html` 加擴充入口） | 本次 |
-| 2026-12-08 | 規劃瀏覽器的 Borg 頁面（`docs/spec/explorer-borg.md`）：併入瀏覽器主體的樣式與導覽；總覽、drone 名錄與 drone 頁、主人頁、經濟、Locutus 與模型、委託、陪審、指令，分三期；需要 Borg 事件索引與新的 `/api/borg/*`；畫面設計稿在 Design 畫布；主人決定：事件索引跟地址索引同一個開關、主人頁顯示建議撥款額並附算法、陪審投票結案前只顯示已投票人數 | 本次 |
+| 2026-12-08 | 瀏覽器 Borg 頁面第一期：Borg 事件索引（跟地址索引同一個開關）、`/api/borg/*`、總覽、drone 名錄與 drone 頁、持有者頁（建議撥款與算法）、經濟、Locutus 與模型；頁面併進瀏覽器主體（`/ext.js`，上游 `index.html` 加擴充入口） | 本次 |
+| 2026-12-08 | 規劃瀏覽器的 Borg 頁面（`docs/spec/explorer-borg.md`）：併入瀏覽器主體的樣式與導覽；總覽、drone 名錄與 drone 頁、持有者頁、經濟、Locutus 與模型、委託、陪審、指令，分三期；需要 Borg 事件索引與新的 `/api/borg/*`；畫面設計稿在 Design 畫布；持有者決定：事件索引跟地址索引同一個開關、持有者頁顯示建議撥款額並附算法、陪審投票結案前只顯示已投票人數 | 本次 |
 | 2026-12-08 | L1 免除 4 隻 drone 修正前的舊帳（主人同意，應付改成已收的憑證，備份 `meter.json.prev-writeoff`）；之後 drone 付到 L1 應收的 96–99%。瀏覽器：驗證者換上帶 commit 的執行檔，Caloud 節點加 DB-IP 國家資料庫（c050） | 本次 |
 | 2026-12-08 | 推理 token 計費（PLAN 0.69）：Locutus 依請求在簽章的回覆附上推理內容，Kernel 連同答案重算輸出；L1 已換版。droned 的 HTTP 入口（只收主人簽章）、`borg --url`；Caloud 加 `cafeca-entry`（`borg-cafeca.caloud.tw`）。drone 要 c049 映像才生效（c048 的基底映像 glibc 太舊，Dockerfile 改用 trixie） | 本次 |
 | 2026-12-07 | CAFECA 的 3 隻 drone（主人 `0xd9e8…1393`）在 Caloud 登記並開推論通道；登記交易的冪等鍵加上憑證（失敗後換憑證才能重送） | 本次 |
@@ -98,7 +100,7 @@
 | 2026-12-05 | 其餘名稱一併改（網域標籤、p2p 主題、RPC、環境變數、代幣名稱、合約、開發用金鑰與創世檔），需要換創世（CHAIN 0.42）；`devnet` 端對端測試的假 Locutus 改成依對話內容回覆（drone 自己的議程與財務反思也會呼叫模型，依呼叫順序回覆會錯位） | b442ba5 |
 | 2026-12-05 | 鏈的正式名稱 BorgChain、fork 內套件改名；思考津貼確定維持 0.25（CHAIN 0.41、PLAN 0.62） | c65cf70 |
 | 2026-12-05 | 測試網升級到 CHAIN 0.40；.147 開啟瀏覽器（本機 8556） | 1deee0b |
-| 2026-12-04 | 協定的 `fundingOf`（主人撥款與提領）、內建瀏覽器的 drone 頁、思考津貼的分析與文件修正（CHAIN 0.40、PLAN 0.61） | 53107b0 |
+| 2026-12-04 | 協定的 `fundingOf`（持有者撥款與提領）、內建瀏覽器的 drone 頁、思考津貼的分析與文件修正（CHAIN 0.40、PLAN 0.61） | 53107b0 |
 | 2026-12-03 | M6 第 1 段的開發鏈加速驗收通過；`openChannel` 列入免費配額（主人決定，CHAIN 0.39） | f67edba |
 | 2026-12-02 | M6 財務反思（撥款與提領分開、依來源歸戶、收緊主動額度）、開通道時使用成熟期預支 | 46d5e67 |
 | 2026-11-26 | 有瀏覽器時的畫面題組補跑：開 8/9、關 7/9，沙箱內截圖可用 | b5bf8ee |
@@ -155,10 +157,11 @@
 ## 4. 阻礙與待主人處理
 
 
+- 主網放行（2026-12-20）仍待創世與發行參數、Caloud 故障隔離和預算、查驗網域、獨立對帳及稽核證據。詳見[部署計畫 §4–5](CALOUD-MAINNET-PLAN.md)。測試網沿用原安排。
 - Caloud 專案部署（2026-12-15）：測試網的 volume `chain3` 沒有備份，要請 Admin 手動備份金鑰與創世檔；專屬 IP（R3）尚未在正式環境啟用，多專案的網路與外部節點加入要等它；Qwen4-35B-A3B Ultra 在 Caloud 現有的 GPU（16 GB）放不下，主人決定改用 AIHub：登記的 Locutus 才有的功能（簽章、付款通道、稽核、前沿檢查）在測試網要先停用，Collective 模型要重新指定。
 - 測試網（2026-12-13）：三台實體機器的鏈已停，新鏈在 Caloud（驗證者全在 `node`）。要重做：信標發牌、金鑰託管、Collective 模型、平台指令 v1、`locutus.free`；Kernel 的 `sig::platform_root` 換成新的平台地址並重建 drone 映像；Caloud 的 4 隻 drone 換 volume 重新登記；L1 Locutus 與 sinobee.ai 的供應重建；節點映像換上 `0011f44` 之後的版本。
 - 主人是合約帳戶（2026-12-10）：協定的 `fund` 與附帶 nanite 的檢查已在測試網生效（0f326ee）；Caloud 的 drone 已換 c058（c055 起 drone 端 ERC-1271）；CAFECA 端要為主人在 BorgChain 建合約帳戶（與 CAFECA v2 計畫 I-1 衝突，由 CAFECA 決定範圍）並提供代送。
-- 經濟：上游 Boltchain 的出塊獎勵在 BorgChain 上仍有效（測試網每期 14,400 nanite 給驗證者）；主人決定測試網保留，主網前改為 CHAIN.md 的「驗證者分發行的 5%」。
+- 經濟：上游 Boltchain 的出塊獎勵在 BorgChain 上仍有效（測試網每期 14,400 nanite 給驗證者）；主人決定測試網保留，主網依[收益決策](decisions/2026-12-20-bolt-rewards.md)改為當期實際放款中再生費部分的 5%，停用上游兩筆獨立增發。
 - 配對加入主人：CAFECA 要依 `docs/spec/pairing.md` 實作三個方法、配對頁與通知（P1'）；第二步 `claimOwner` 與第 2 版憑證已在三個驗證者生效（0011f44）；Caloud 的跟隨節點要換 c061 映像，換版前不要送 `claimOwner` 或第 2 版憑證。
 - Locutus 付款：drone 已改用模型的 tokenizer 重算（2026-12-10，c058），L1 的容許少付已調回 20%。還在用 c057 以前映像的 drone（例如主人自己電腦上的）會少付約一半，欠款超過 0.2 nanite 後被 L1 拒絕，要換新映像。
 - Locutus 付款：drone 的推論通道只押 1 nanite，只在啟動時補押金，而且只能從餘額補（成熟期預支只在開通道時用）；餘額 0 的 drone 用完 1 nanite 就停（約 60 次請求），剩下的預支用不到。要讓通道在執行中補押金，並決定預支怎麼分次使用。

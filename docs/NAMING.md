@@ -32,10 +32,12 @@
 
 | 舊名 | 新名 | 程式 |
 |---|---|---|
-| 憲章（平台憲章、主人憲章） | **指令**（平台指令、主人指令） | `CharterRegistry` → `DirectiveRegistry`；`charter-check.md` → `directive-check.md`；`charter.confidence_min` → `directive.confidence_min` |
+| 憲章（平台憲章、持有者憲章） | **指令**（平台指令、持有者指令） | `CharterRegistry` → `DirectiveRegistry`；`charter-check.md` → `directive-check.md`；`charter.confidence_min` → `directive.confidence_min` |
 | 違憲 | 違反指令 | |
-| 主人指令（主人下的命令） | **主人命令** | 為了不與「主人指令」（原主人憲章）混淆 |
-| 主人、陪審、平台、宿主、雇主 | 不變 | |
+| 持有者指令（持有者下的命令） | **持有者命令** | 為了不與「持有者指令」（原持有者憲章）混淆 |
+| drone 的所有權角色 | **持有者（Owner）** | Explorer 沿用 `owner`、`ownerId`、`/borg/owner/<地址>` 與 `/api/borg/owner/<地址>` |
+| 參與案件投票的角色 | **陪審（Juror）** | Explorer 沿用案件列表路徑 `/borg/jury` |
+| 平台、宿主、雇主 | 不變 | |
 
 ## 程式與路徑
 

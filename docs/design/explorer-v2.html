@@ -1,0 +1,3059 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>BorgChain Explorer · Design preview</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        --bg: #080e1b;
+        --panel: #0f192b;
+        --line: #223149;
+        --dim: #96a9c5;
+        --fg: #f0f6ff;
+        --blue: #6caaff;
+        --green: #42e2bc;
+        --wash: #172741;
+        --shade: #0c1627;
+        --purple: #b399ff;
+        --gold: #ffc270;
+        background: var(--bg);
+        color: var(--fg);
+        font:
+          14px/1.55 -apple-system,
+          BlinkMacSystemFont,
+          "Helvetica Neue",
+          "PingFang TC",
+          sans-serif;
+        font-variant-numeric: tabular-nums;
+        color-scheme: dark;
+      }
+      body.light {
+        --bg: #f1f5fb;
+        --panel: white;
+        --line: #dce5f1;
+        --dim: #526686;
+        --fg: #112445;
+        --blue: #155bca;
+        --green: #007960;
+        --wash: #e7effc;
+        --shade: #f7faff;
+        --purple: #7242c9;
+        --gold: #a15700;
+        color-scheme: light;
+      }
+      button,
+      input,
+      select {
+        font: inherit;
+        color: inherit;
+      }
+      button {
+        border: 0;
+        background: none;
+        cursor: pointer;
+        padding: 0;
+        transition:
+          background 0.16s,
+          color 0.16s;
+      }
+      button:hover {
+        color: var(--blue);
+      }
+      button:focus-visible,
+      select:focus-visible,
+      summary:focus-visible {
+        outline: 2px solid var(--blue);
+        outline-offset: 3px;
+      }
+      svg {
+        display: block;
+      }
+      b,
+      strong,
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      small,
+      .sub {
+        color: var(--dim);
+        font-size: 12px;
+      }
+      small {
+        display: block;
+      }
+      h2 {
+        font-size: 18px;
+        letter-spacing: 0.01em;
+      }
+      h3 {
+        font-size: 16px;
+      }
+      a {
+        color: var(--blue);
+      }
+      .wrap {
+        max-width: 1296px;
+        width: 92%;
+        margin: auto;
+      }
+      .row,
+      nav,
+      header,
+      .flex,
+      .pair,
+      .end,
+      .pill,
+      .mark,
+      .btn {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .pair {
+        justify-content: space-between;
+      }
+      .end {
+        justify-content: flex-end;
+      }
+      .ico {
+        flex-shrink: 0;
+      }
+      header {
+        height: 74px;
+        border-bottom: 1px solid var(--line);
+        background: var(--bg);
+      }
+      .brand img {
+        width: 150px;
+        display: block;
+      }
+      .brand {
+        flex: none;
+      }
+      nav {
+        gap: 28px;
+        margin-left: 4%;
+        height: 74px;
+      }
+      nav button {
+        display: flex;
+        gap: 7px;
+        align-items: center;
+        color: var(--dim);
+        font-weight: 500;
+        height: 100%;
+        position: relative;
+        white-space: nowrap;
+      }
+      nav button.on {
+        color: var(--fg);
+      }
+      nav button.on:after {
+        content: "";
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        height: 3px;
+        border-radius: 4px;
+        background: #439bff;
+        box-shadow: 0 -2px 14px #398bff80;
+      }
+      .tools {
+        margin-left: auto;
+        gap: 14px;
+      }
+      .pill {
+        border: 1px solid var(--line);
+        background: var(--panel);
+        padding: 6px 12px;
+        border-radius: 18px;
+        font-size: 12px;
+        gap: 7px;
+      }
+      .dot {
+        display: inline-block;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: currentColor;
+        box-shadow: 0 0 10px currentColor;
+      }
+      .green {
+        color: var(--green);
+      }
+      .blue {
+        color: var(--blue);
+      }
+      .dim {
+        color: var(--dim);
+      }
+      .square {
+        height: 34px;
+        min-width: 32px;
+        display: grid;
+        place-items: center;
+        border-radius: 7px;
+      }
+      .square:hover,
+      .btn:hover {
+        background: var(--wash);
+      }
+      .hero {
+        position: relative;
+        isolation: isolate;
+        background:
+          radial-gradient(ellipse 45% 90% at 75% 46%, #1543ae4d, transparent),
+          linear-gradient(110deg, #0c1b37, #0b1d42 56%, #08172f);
+        overflow: hidden;
+        color: white;
+      }
+      .light .hero {
+        background: linear-gradient(110deg, #112d63, #102858 56%, #091c3b);
+      }
+      .art {
+        mask-image: linear-gradient(90deg, transparent, #0003 18%, #000 48%);
+        object-fit: cover;
+        object-position: 66% center;
+        position: absolute;
+        inset: 0 0 0 auto;
+        width: 75%;
+        height: 100%;
+        z-index: -1;
+        pointer-events: none;
+      }
+      .hero .wrap {
+        padding: 45px 0 68px;
+      }
+      .kicker {
+        font-weight: 600;
+        letter-spacing: 2.3px;
+        font-size: 11px;
+        color: #74c2ff;
+        text-transform: uppercase;
+      }
+      .hero h1 {
+        font-size: clamp(29px, 3vw, 42px);
+        line-height: 1.3;
+        letter-spacing: -1px;
+        font-weight: 650;
+        margin: 8px 0 22px;
+      }
+      .hero h1 span {
+        font-weight: 450;
+        color: #b5cdf2;
+      }
+      .search {
+        border: 1px solid #43618a;
+        background: #07162eeb;
+        box-shadow: 0 8px 28px #02091833;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        width: min(57%, 680px);
+        padding: 6px 6px 6px 18px;
+        color: #91abcf;
+        border-radius: 12px;
+      }
+      .search:focus-within {
+        border-color: #60a7ff;
+      }
+      .search input {
+        outline: 0;
+        background: none;
+        border: none;
+        min-width: 0;
+        flex: 1;
+        font-size: 15px;
+        color: white;
+      }
+      .search input::placeholder {
+        color: #98acc8;
+      }
+      .search button {
+        background: #267af6;
+        color: white;
+        font-weight: 600;
+        height: 42px;
+        border-radius: 8px;
+        padding: 0 23px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .search button:hover {
+        background: #458eff;
+      }
+      kbd {
+        font: 14px monospace;
+        border: 1px solid #405476;
+        border-radius: 5px;
+        padding: 2px 7px;
+      }
+      .examples {
+        font-size: 12px;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        margin-top: 13px;
+        color: #96abcb;
+      }
+      .examples button {
+        color: #c1d9ff;
+      }
+      .examples button:hover {
+        text-decoration: underline;
+      }
+      .panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        min-width: 0;
+        overflow: hidden;
+      }
+      .stats {
+        position: relative;
+        margin-top: -33px;
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        padding: 24px 0;
+        box-shadow: 0 12px 28px #03091913;
+      }
+      .stat {
+        padding: 0 26px;
+        min-width: 0;
+        position: relative;
+      }
+      .stat + .stat {
+        border-left: 1px solid var(--line);
+      }
+      .label {
+        font-size: 13px;
+        color: var(--dim);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .value {
+        font-size: 30px;
+        font-weight: 620;
+        line-height: 1.3;
+        letter-spacing: -0.8px;
+        margin: 6px 0 3px;
+      }
+      .unit {
+        font-size: 14px;
+        color: var(--dim);
+        letter-spacing: 0;
+        font-weight: 500;
+      }
+      .stat .spark {
+        position: absolute;
+        right: 8%;
+        bottom: 6px;
+        width: 27%;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: 1.13fr 1fr;
+        gap: 20px;
+        margin-top: 20px;
+      }
+      .in {
+        padding: 22px 24px;
+      }
+      .link {
+        font-size: 13px;
+        color: var(--blue);
+        display: inline-flex;
+        gap: 6px;
+        align-items: center;
+        white-space: nowrap;
+      }
+      .seg {
+        display: flex;
+        padding: 3px;
+        background: var(--bg);
+        border-radius: 8px;
+        gap: 2px;
+      }
+      .seg button {
+        padding: 4px 11px;
+        border-radius: 6px;
+        color: var(--dim);
+        font-size: 12px;
+      }
+      .seg .on {
+        background: var(--wash);
+        color: var(--blue);
+        font-weight: 600;
+      }
+      .charttop {
+        display: flex;
+        align-items: baseline;
+        gap: 12px;
+        margin: 14px 0 2px;
+      }
+      .charttop strong {
+        font-size: 28px;
+        letter-spacing: -0.6px;
+      }
+      #trends > .panel {
+        height: 100%;
+      }
+      .chart {
+        position: relative;
+        margin-top: 12px;
+      }
+      .chart svg {
+        width: 100%;
+        height: 173px;
+        overflow: visible;
+      }
+      .axis {
+        display: flex;
+        justify-content: space-between;
+        padding-left: 38px;
+        margin-top: 2px;
+        font-size: 11px;
+        color: var(--dim);
+      }
+      .tip {
+        position: absolute;
+        pointer-events: none;
+        top: 3px;
+        padding: 6px 10px;
+        background: var(--wash);
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        font-size: 12px;
+        display: none;
+      }
+      .rewardhead {
+        margin: 10px 0 4px;
+        font-size: 12px;
+        color: var(--dim);
+      }
+      .reward {
+        display: grid;
+        grid-template-columns:
+          40px minmax(90px, 1fr) 23% minmax(76px, auto)
+          15px;
+        gap: 12px;
+        align-items: center;
+        text-align: left;
+        width: 100%;
+        min-height: 59px;
+        border-top: 1px solid var(--line);
+      }
+      .reward:hover,
+      .record:hover {
+        background: var(--shade);
+      }
+      .reward .spark {
+        width: 100%;
+        height: 32px;
+      }
+      .mark {
+        display: inline-flex;
+        justify-content: center;
+        width: 38px;
+        height: 38px;
+        border-radius: 11px;
+        background: color-mix(in srgb, currentColor 11%, transparent);
+        flex-shrink: 0;
+      }
+      .amount {
+        text-align: right;
+        font-size: 16px;
+        font-weight: 600;
+      }
+      .spark {
+        height: 30px;
+      }
+      .listhead {
+        padding: 20px 24px 16px;
+      }
+      .record {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 13px;
+        padding: 15px 24px;
+        text-align: left;
+        border-top: 1px solid var(--line);
+      }
+      .record .grow {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .mono {
+        font:
+          13px ui-monospace,
+          Menlo,
+          monospace;
+      }
+      .right {
+        text-align: right;
+      }
+      .badge {
+        font-size: 12px;
+        padding: 3px 8px;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        border-radius: 6px;
+        background: color-mix(in srgb, currentColor 9%, transparent);
+      }
+      footer {
+        padding: 26px 0 36px;
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        font-size: 12px;
+        color: var(--dim);
+      }
+      .bar {
+        margin: 24px auto;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+      }
+      .bar .search {
+        margin-left: auto;
+        width: 55%;
+        background: var(--panel);
+        color: var(--dim);
+        border-color: var(--line);
+        padding: 4px 5px 4px 14px;
+      }
+      .bar input {
+        color: var(--fg);
+      }
+      .bar .search button {
+        height: 35px;
+        padding: 0 14px;
+      }
+      .page h1 {
+        font-size: 30px;
+        margin-bottom: 5px;
+      }
+      .tabs {
+        display: flex;
+        gap: 8px;
+        overflow: auto;
+        margin: 20px 0;
+      }
+      .btn {
+        font-size: 14px;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        padding: 9px 15px;
+        border-radius: 9px;
+        white-space: nowrap;
+      }
+      .btn.on {
+        background: var(--wash);
+        border-color: var(--blue);
+        color: var(--blue);
+      }
+      .page .stats {
+        margin: 20px 0 0;
+      }
+      .page .panel p {
+        color: var(--dim);
+        margin-top: 10px;
+      }
+      .page .in h3 {
+        margin-top: 20px;
+      }
+      .wide {
+        margin-top: 20px;
+      }
+      .kv {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 20px;
+        padding: 14px 0;
+        border-bottom: 1px solid var(--line);
+      }
+      .kv span {
+        color: var(--dim);
+      }
+      .kv b {
+        text-align: right;
+        overflow-wrap: anywhere;
+      }
+      .detail {
+        max-width: 100%;
+        overflow-wrap: anywhere;
+      }
+      .sheet {
+        border: 1px solid var(--line);
+        background: var(--panel);
+        color: var(--fg);
+        padding: 25px;
+        width: min(450px, 100%);
+        height: 100%;
+        max-height: 100%;
+        margin: 0 0 0 auto;
+      }
+      .sheet::backdrop {
+        background: #0009;
+        backdrop-filter: blur(3px);
+      }
+      .sheet h2 {
+        font-size: 22px;
+        margin: 14px 0;
+      }
+      .sheet .btn {
+        margin-top: 20px;
+      }
+      .sheet .mono {
+        line-height: 1.65;
+      }
+      .sheet p,
+      .note {
+        font-size: 13px;
+        color: var(--dim);
+        margin-top: 18px;
+      }
+      .empty {
+        padding: 40px 18px;
+        text-align: center;
+      }
+      .empty button {
+        margin: 16px auto 0;
+      }
+      .mobile {
+        display: none;
+      }
+      @media (max-width: 1080px) {
+        nav {
+          gap: 18px;
+          margin-left: 2%;
+        }
+        nav svg {
+          display: none;
+        }
+        .stat {
+          padding: 0 16px;
+        }
+        .stat .spark {
+          width: 20%;
+        }
+        .reward {
+          gap: 9px;
+        }
+        .in {
+          padding: 20px;
+        }
+        .grid {
+          gap: 14px;
+        }
+        .tools {
+          gap: 6px;
+        }
+        .brand img {
+          width: 135px;
+        }
+      }
+      @media (max-width: 870px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+        .stat .spark {
+          display: none;
+        }
+        .stats {
+          grid-template-columns: 1fr 1fr;
+          padding: 0;
+        }
+        .stat {
+          padding: 17px 20px;
+        }
+        .stat:nth-child(3) {
+          border-left: 0;
+        }
+        .stat:nth-child(n + 3) {
+          border-top: 1px solid var(--line);
+        }
+        .hero .wrap {
+          padding-top: 34px;
+        }
+        .hero .search {
+          width: 75%;
+        }
+        .art {
+          opacity: 0.76;
+        }
+        .tools .pill {
+          font-size: 11px;
+        }
+        nav {
+          position: fixed;
+          z-index: 5;
+          bottom: 0;
+          left: 0;
+          right: 0;
+          background: var(--panel);
+          height: 68px;
+          border-top: 1px solid var(--line);
+          margin: 0;
+          justify-content: space-evenly;
+          gap: 0;
+          padding-bottom: env(safe-area-inset-bottom);
+        }
+        nav button {
+          font-size: 11px;
+          flex: 1;
+          flex-direction: column;
+          justify-content: center;
+          gap: 4px;
+        }
+        nav svg {
+          display: block;
+        }
+        nav button.on {
+          color: var(--blue);
+        }
+        nav button.on:after {
+          top: 0;
+          bottom: auto;
+          width: 45%;
+          left: 27%;
+        }
+        body {
+          padding-bottom: 66px;
+        }
+        header {
+          height: 62px;
+        }
+        .mobile {
+          display: inline;
+        }
+        .wrap {
+          width: 92%;
+        }
+        .bar {
+          flex-wrap: wrap;
+        }
+        .bar .search {
+          width: 100%;
+        }
+        .page h1 {
+          font-size: 25px;
+        }
+      }
+      @media (max-width: 580px) {
+        .brand img {
+          width: 116px;
+        }
+        .tools {
+          gap: 2px;
+        }
+        .pill {
+          padding: 5px 8px;
+        }
+        .tools .square {
+          min-width: 28px;
+          font-size: 12px;
+        }
+        .art {
+          width: 83%;
+          height: 100%;
+          object-position: 65% center;
+          mask-image: linear-gradient(90deg, transparent, #0003 30%, #000 71%);
+          opacity: 0.95;
+        }
+        .hero .wrap {
+          padding: 32px 0 55px;
+        }
+        .hero h1 {
+          font-size: 26px;
+          letter-spacing: -0.6px;
+          line-height: 1.16;
+          margin: 10px 0 20px;
+        }
+        .hero h1 span {
+          display: block;
+          font-size: 19px;
+          margin-top: 5px;
+        }
+        .hero .search {
+          width: 100%;
+          padding-left: 12px;
+          gap: 6px;
+        }
+        .search input {
+          font-size: 13px;
+        }
+        .search button,
+        .bar .search button {
+          padding: 0 13px;
+          height: 36px;
+        }
+        .search button span,
+        kbd {
+          display: none;
+        }
+        .examples {
+          gap: 12px;
+          font-size: 11px;
+        }
+        .kicker {
+          font-size: 10px;
+        }
+        .stat {
+          padding: 14px;
+        }
+        .label {
+          font-size: 12px;
+          gap: 6px;
+        }
+        .value {
+          font-size: 23px;
+        }
+        .unit,
+        small,
+        .sub {
+          font-size: 11px;
+        }
+        .stat small {
+          white-space: normal;
+        }
+        .panel {
+          border-radius: 13px;
+        }
+        .grid,
+        .wide {
+          margin-top: 14px;
+        }
+        .in {
+          padding: 16px;
+        }
+        .listhead {
+          padding: 15px;
+        }
+        .record {
+          padding: 13px 14px;
+          gap: 10px;
+        }
+        .reward {
+          grid-template-columns: 34px 1fr 17% auto 12px;
+          gap: 8px;
+          min-height: 64px;
+        }
+        .mark {
+          width: 34px;
+          height: 34px;
+        }
+        .amount {
+          font-size: 14px;
+        }
+        .record .mark {
+          display: none;
+        }
+        .record .mono {
+          font-size: 12px;
+        }
+        .seg button {
+          padding: 5px 9px;
+        }
+        h2 {
+          font-size: 16px;
+        }
+        .chart svg {
+          height: 118px;
+        }
+        .chart svg text {
+          font-size: 15px;
+        }
+        .charttop {
+          margin-top: 9px;
+        }
+        .chart {
+          margin-top: 8px;
+        }
+        .charttop strong {
+          font-size: 24px;
+        }
+        .tabs {
+          gap: 6px;
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+        }
+        .tabs button {
+          justify-content: center;
+        }
+        .btn {
+          padding: 8px 10px;
+          font-size: 13px;
+        }
+        .bar {
+          gap: 12px;
+          margin: 16px auto;
+        }
+        .sheet {
+          padding: 20px;
+        }
+        .kv {
+          font-size: 13px;
+        }
+        footer {
+          flex-direction: column;
+        }
+        .xs {
+          display: none;
+        }
+        .page .stat .value {
+          font-size: 20px;
+        }
+      }
+      .ledger-title,
+      .identity,
+      .filters,
+      .filters label {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .ledger-title {
+        flex-wrap: wrap;
+        margin: 0 0 16px;
+      }
+      .page .ledger-title h1 {
+        margin: 0;
+      }
+      .summary {
+        padding: 20px 24px;
+      }
+      .identity {
+        justify-content: space-between;
+        color: var(--dim);
+      }
+      .identity .btn {
+        background: var(--shade);
+        color: var(--blue);
+      }
+      .metrics {
+        border-top: 1px solid var(--line);
+        margin-top: 16px;
+        padding-top: 16px;
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 16px;
+      }
+      .metrics strong {
+        font-size: 19px;
+      }
+      .ledger {
+        margin-top: 20px;
+        scroll-margin-top: 86px;
+      }
+      .ledger-head {
+        padding: 20px 22px 14px;
+      }
+      #matches {
+        font-size: 14px;
+        background: var(--wash);
+        color: var(--blue);
+        padding: 3px 9px;
+        border-radius: 8px;
+        margin-left: 5px;
+      }
+      .filters {
+        padding: 0 22px 18px;
+        gap: 10px;
+      }
+      .filters label,
+      .ledger select {
+        border: 1px solid var(--line);
+        background: var(--shade);
+        border-radius: 9px;
+        padding: 0 12px;
+        height: 40px;
+        min-width: 0;
+      }
+      .filters label {
+        flex: 1;
+        color: var(--dim);
+      }
+      .filters label:focus-within {
+        border-color: var(--blue);
+      }
+      .filters input {
+        color: var(--fg);
+        min-width: 0;
+        flex: 1;
+        background: none;
+        border: none;
+        outline: none;
+      }
+      .filters input::placeholder {
+        color: var(--dim);
+      }
+      .ledger select {
+        cursor: pointer;
+      }
+      .ledger table {
+        border-collapse: collapse;
+        width: 100%;
+        text-align: left;
+        font-size: 13px;
+      }
+      .ledger td,
+      .ledger th {
+        padding: 14px 10px;
+        border-block: 1px solid var(--line);
+        white-space: nowrap;
+      }
+      .ledger th {
+        background: var(--shade);
+        color: var(--dim);
+        font-size: 12px;
+        font-weight: 500;
+      }
+      .ledger tr:hover {
+        background: var(--wash);
+      }
+      .ledger :is(td, th):first-child {
+        padding-left: 22px;
+        color: var(--dim);
+      }
+      .ledger :is(td, th):last-child {
+        padding-right: 22px;
+        text-align: right;
+      }
+      .ledger :is(td, th):is(:nth-child(6), :nth-child(7)) {
+        text-align: right;
+      }
+      .ledger td:nth-child(7) {
+        color: var(--dim);
+      }
+      .ledger a,
+      .sheet a {
+        text-decoration: none;
+      }
+      .ledger a:hover,
+      .sheet a:hover,
+      .ledger td button:hover {
+        text-decoration: underline;
+      }
+      .failed {
+        color: #ff9199;
+      }
+      .light .failed {
+        color: #b72841;
+      }
+      .pager {
+        padding: 16px 22px;
+        flex-wrap: wrap;
+        font-size: 13px;
+      }
+      .pager > span {
+        color: var(--dim);
+        margin-right: auto;
+      }
+      .pager button:disabled {
+        opacity: 0.35;
+        cursor: default;
+      }
+      .pager button {
+        padding: 11px;
+      }
+      @media (max-width: 1160px) {
+        .ledger .mono {
+          font-size: 12px;
+        }
+        .ledger td,
+        .ledger th {
+          padding: 14px 6px;
+        }
+      }
+      @media (max-width: 1040px) {
+        .ledger table,
+        .ledger tbody {
+          display: block;
+        }
+        .ledger thead {
+          display: none;
+        }
+        .ledger tr {
+          display: grid;
+          grid-template-columns: repeat(4, 1fr);
+          gap: 12px;
+          padding: 16px 20px;
+          border-block-start: 1px solid var(--line);
+        }
+        .ledger tr td:nth-child(n) {
+          border: none;
+          text-align: left;
+          padding: 0;
+        }
+        .ledger td::before {
+          content: attr(data-label);
+          display: block;
+          font-size: 11px;
+          color: var(--dim);
+          margin-bottom: 4px;
+        }
+        .ledger td:nth-child(2) {
+          order: -2;
+        }
+        .ledger td:last-child {
+          order: -1;
+        }
+        .pager {
+          border-top: 1px solid var(--line);
+        }
+      }
+      @media (max-width: 820px) {
+        .filters {
+          flex-wrap: wrap;
+        }
+        .filters label {
+          flex: 1 0 100%;
+        }
+        .filters select {
+          flex: 1;
+          padding: 0 6px;
+          font-size: 13px;
+        }
+        .metrics {
+          grid-template-columns: 1fr 1fr;
+        }
+      }
+      @media (max-width: 680px) {
+        .ledger tr {
+          grid-template-columns: 1fr 1fr;
+          gap: 10px 4px;
+          padding: 16px;
+        }
+        .ledger tr td:last-child,
+        .ledger tr td:nth-child(3),
+        .ledger tr td:nth-child(5),
+        .ledger tr td:nth-child(7) {
+          text-align: right;
+        }
+
+        .ledger tr td:is(:nth-child(2), :last-child)::before {
+          display: none;
+        }
+        .ledger td:nth-child(2) button {
+          padding: 4px 0;
+          font-weight: 600;
+        }
+        .ledger tr td:nth-child(7) {
+          color: var(--fg);
+        }
+        .page .ledger-title h1 {
+          font-size: 21px;
+        }
+        .ledger-title {
+          gap: 8px;
+        }
+        .summary,
+        .pager {
+          padding: 14px;
+        }
+        .identity {
+          gap: 8px;
+        }
+        .identity .mono {
+          font-size: 12px;
+        }
+        .metrics {
+          gap: 10px;
+        }
+        .metrics strong {
+          font-size: 15px;
+        }
+        .ledger-head {
+          padding: 14px;
+        }
+        .filters {
+          padding: 0 14px 14px;
+          gap: 6px;
+        }
+        .filters select {
+          font-size: 12px;
+          padding: 0 2px;
+        }
+        .pager .flex {
+          justify-content: center;
+          flex-basis: 100%;
+        }
+        .ledger {
+          scroll-margin-top: 12px;
+        }
+      }
+      @media (max-width: 380px) {
+        .ledger-title .mark {
+          display: none;
+        }
+        .filters select {
+          flex: auto;
+        }
+        .ledger tr {
+          padding: 12px;
+        }
+      }
+      @media (min-width: 871px) and (max-width: 1210px) {
+        nav {
+          gap: 14px;
+          margin-left: 1%;
+        }
+        nav svg {
+          display: none;
+        }
+        .tools {
+          gap: 7px;
+        }
+      }
+      @media (max-width: 540px) {
+        nav button {
+          font-size: 10px;
+          gap: 5px;
+        }
+      }
+      .lookup form,
+      .proof-grid {
+        display: grid;
+        gap: 18px;
+        align-items: start;
+        grid-template-columns: 1fr 1.1fr;
+      }
+      .lookup form {
+        align-items: end;
+        grid-template-columns: 1fr 1fr auto;
+        margin-top: 22px;
+      }
+      .lookup label {
+        font-size: 13px;
+        color: var(--dim);
+        min-width: 0;
+      }
+      .lookup input {
+        display: block;
+        width: 100%;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        background: var(--shade);
+        color: var(--fg);
+        padding: 10px 12px;
+        margin-top: 6px;
+      }
+      .sample {
+        text-decoration: none;
+        color: var(--fg);
+      }
+      .sample .grow {
+        flex: 1;
+      }
+      .sample .mono {
+        color: var(--blue);
+        margin-top: 5px;
+      }
+      .proof-grid > * {
+        min-width: 0;
+      }
+      .proof-grid .mono {
+        overflow-wrap: anywhere;
+        line-height: 1.6;
+      }
+      .proof-card {
+        background:
+          linear-gradient(125deg, var(--wash), transparent 48%), var(--panel);
+      }
+      .proof-card {
+        container-type: inline-size;
+      }
+      .seal-head {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        align-content: center;
+        align-items: center;
+        gap: 6px 12px;
+        --ink: var(--green);
+      }
+      .seal-head.sample {
+        --ink: var(--gold);
+      }
+      .seal-head.pending {
+        --ink: var(--blue);
+      }
+      .seal-head strong {
+        font-size: 17px;
+        color: var(--ink);
+      }
+      .cert-seal {
+        grid-column: 2;
+        grid-row: 1/4;
+        width: clamp(102px, 26cqi, 154px);
+        color: var(--ink);
+        background: radial-gradient(
+          circle,
+          color-mix(in srgb, currentColor 10%, transparent),
+          transparent 68%
+        );
+      }
+      .proof-card .seal-head h2.mono {
+        font-size: clamp(18px, 5cqi, 27px);
+        margin: 0;
+        line-height: 1.25;
+      }
+      @container (max-width: 408px) {
+        .cert-seal {
+          grid-row: 1/3;
+          width: 88px;
+        }
+        .seal-head h2 {
+          grid-row: 3;
+          grid-column: 1/-1;
+        }
+        .seal-head > div:first-of-type {
+          grid-row: 1/3;
+        }
+        .seal-head > div:last-child {
+          grid-column: 1/-1;
+        }
+        .proof-card .seal-head h2.mono {
+          font-size: clamp(16px, 6cqi, 21px);
+        }
+      }
+      .proof-field,
+      .proof-item {
+        border-top: 1px solid var(--line);
+        margin-top: 16px;
+        padding-top: 14px;
+      }
+      .proof-field small,
+      .proof-item small {
+        margin-bottom: 4px;
+      }
+      .proof-item small {
+        margin-top: 10px;
+      }
+      .proof-item b {
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .proof-item .badge {
+        white-space: nowrap;
+      }
+      .proof-item summary {
+        cursor: pointer;
+        margin-top: 8px;
+        color: var(--dim);
+        font-size: 13px;
+      }
+      .file-drop {
+        display: grid;
+        justify-items: center;
+        position: relative;
+        gap: 6px;
+        background: var(--shade);
+        border: 1px dashed var(--blue);
+        border-radius: 12px;
+        color: var(--blue);
+        padding: 26px 8px;
+        margin-top: 16px;
+      }
+      .file-drop input {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        opacity: 0;
+        cursor: pointer;
+      }
+      .file-drop:hover,
+      .file-drop.over,
+      .file-drop:focus-within {
+        background: var(--wash);
+        outline: 1px solid var(--blue);
+      }
+      @media (max-width: 870px) {
+        .proof-grid,
+        .lookup form {
+          grid-template-columns: 1fr;
+        }
+        .lookup form button {
+          justify-content: center;
+        }
+        .proof-card h2.mono {
+          font-size: 20px;
+        }
+      }
+      @media (max-width: 580px) {
+        .proof-grid .mono:not(h2) {
+          font-size: 12px;
+        }
+        .proof-field {
+          margin-top: 9px;
+          padding-top: 8px;
+        }
+        .proof-card .proof-field:not(:last-child) {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 4px 10px;
+        }
+        .proof-card .proof-field small {
+          margin: 0;
+        }
+        .sample .mono {
+          font-size: 11px;
+        }
+        .sample .right {
+          font-size: 12px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <dialog class="sheet" id="drawer"></dialog>
+    <script
+      id="verifier"
+      src="../../chain/crates/node/src/explorer/verify.js"
+    ></script>
+    <script src="vendor/qrcode-1.5.4.min.js"></script>
+    <script src="vendor/pdf-lib-1.17.1.min.js"></script>
+    <script src="certificate-pdf.js"></script>
+    <script>
+      // Info: (20261220 - Luphia) Standalone design preview. All records are synthetic.
+      const $ = (s) => document.querySelector(s),
+        app = $("#app"),
+        drawer = $("#drawer");
+      let en = false,
+        light = false,
+        page = 0,
+        kind = 0,
+        period = 7,
+        query = "",
+        more = false;
+      const L = (zh, eng) => (en ? eng : zh),
+        fmt = (n) => n.toLocaleString("en-US", { maximumFractionDigits: 4 }),
+        esc = (s) =>
+          String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+      const paths = {
+        home: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
+        block:
+          "M12 2 2.8 7v10l9.2 5 9.2-5V7z M3 7l9 5 9-5 M12 12v10 M7.5 4.5l9 5",
+        tx: "M3 7h17l-4-4 M21 17H4l4 4",
+        earn: "M4 19v-5m6 5V9m6 10V4m5 15H2",
+        borg: "M9 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0 M3 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0 M15 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0 M11 8l-4 7m6-7 4 7m-8 3h6",
+        sun: "M7 12a5 5 0 1 0 10 0 5 5 0 1 0-10 0 M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.5 1.5m13 13L20 20M4 20l1.5-1.5m13-13L20 4",
+        moon: "M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12Z",
+        search: "M2.5 10a7.5 7.5 0 1 0 15 0 7.5 7.5 0 1 0-15 0M15.5 15.5 22 22",
+        arrow: "M4 12h16m-6-6 6 6-6 6",
+        right: "M9 6l6 6-6 6",
+        back: "M20 12H4m6-6-6 6 6 6",
+        close: "M5 5l14 14M19 5 5 19",
+        time: "M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0 M12 6v6l4 2",
+        shield:
+          "M12 2 3.5 5v6c0 5 3.5 9 8.5 11 5-2 8.5-6 8.5-11V5z M8 12l3 3 5-6",
+        storage:
+          "M3 6a9 3.5 0 1 0 18 0 9 3.5 0 1 0-18 0M3 6v12c0 4.5 18 4.5 18 0V6M3 12c0 4.5 18 4.5 18 0",
+        gpu: "M5 5h14v14H5z M9 9h6v6H9z M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3",
+        data: "M2 7l10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5",
+        bolt: "M14 2 4 14h7l-1 8 10-12h-7z",
+        upload: "M12 16V3m-6 6 6-6 6 6M3 15v6h18v-6",
+        copy: "M8 8h12v13H8z M15 5V3H4v13h1",
+        check: "M4 12l5 5L20 6",
+      };
+      function icon(k, n = 18) {
+        return (
+          '<svg class="ico" width="' +
+          n +
+          '" height="' +
+          n +
+          '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" aria-hidden="true"><path d="' +
+          paths[k] +
+          '"/></svg>'
+        );
+      }
+      const mark = (k, c = "var(--blue)") =>
+        '<span class="mark" style="color:' + c + '">' + icon(k, 21) + "</span>";
+
+      const colors = [
+          "var(--blue)",
+          "var(--green)",
+          "var(--purple)",
+          "var(--gold)",
+        ],
+        symbols = ["shield", "storage", "gpu", "data"];
+      const rewards = () => [
+        [
+          L("驗證節點", "Validators"),
+          L("協定發行", "Issuance"),
+          240,
+          L(
+            "本期有 100 筆身份獎勵放款，再生費部分合計 4,800 BOLT。提列 5% 給四席引導驗證者，本例無早期質押者。",
+            "100 releases contribute 4,800 BOLT of regeneration fees. Four bootstrap seats share 5% with no early stakers.",
+          ),
+          L("投票證明", "Vote proof"),
+          ["V-01", "V-02", "V-03", "V-04"],
+          [60, 60, 60, 60],
+        ],
+        [
+          L("儲存服務", "Storage"),
+          L("租金毛額", "Gross rent"),
+          138,
+          L(
+            "只計算保存訂單本期結算的毛額。供應者提列的保證金仍屬受限資產，歷史保存補貼另計。",
+            "Gross storage payments for this epoch. Bonds are restricted funds. History subsidies are separate.",
+          ),
+          L("保存訂單", "Storage deal"),
+          ["S-230", "S-509", "S-826"],
+          [56, 48, 34],
+        ],
+        [
+          L("算力服務", "Compute"),
+          L("推論兌付", "Inference payouts"),
+          486,
+          L(
+            "通道新增兌付 500 BOLT，其中 140 BOLT 使用 Collective 模型。14 BOLT 轉入訓練池，其餘由供應者收取。",
+            "500 BOLT redeemed. Of 140 BOLT spent on Collective, 14 BOLT goes to the training pool. Providers receive the balance.",
+          ),
+          L("推論通道", "Channel"),
+          ["L-12", "L-08", "L-26"],
+          [220, 170, 96],
+        ],
+        [
+          L("資料貢獻", "Data"),
+          L("委託實收", "Commission income"),
+          98,
+          L(
+            "三筆資料委託共 100 BOLT，扣除 2 BOLT 費用。公開單元的貢獻分數不折算為 BOLT，第二期模型分潤尚未啟用。",
+            "Three data commissions totaling 100 BOLT, less 2 BOLT in fees. Points are not BOLT. Model revenue sharing is inactive.",
+          ),
+          L("資料委託", "Commission"),
+          ["C-32", "C-48", "C-57"],
+          [49, 29.4, 19.6],
+        ],
+      ];
+      const series = {
+        1: [
+          12, 20, 18, 28, 24, 37, 32, 26, 30, 43, 39, 41, 47, 42, 38, 51, 49,
+          55, 59, 54, 62, 58, 63, 69,
+        ],
+        7: [
+          24, 26, 23, 29, 30, 28, 32, 38, 35, 34, 40, 37, 39, 46, 44, 41, 35,
+          36, 29, 32, 28, 31, 37, 35, 47, 50, 45, 51, 55, 57, 52, 54, 48, 46,
+          49, 43, 39, 41, 44, 40, 52, 55, 51, 58, 63, 59, 64, 61, 70,
+        ],
+        30: [
+          15, 12, 18, 17, 23, 21, 32, 28, 30, 20, 25, 35, 26, 29, 42, 38, 40,
+          46, 35, 34, 44, 48, 45, 50, 42, 58, 52, 55, 62, 57,
+        ],
+      };
+      const trends = [
+        [4, 4, 6, 5, 6, 9, 7, 7, 10, 8, 9, 11],
+        [7, 5, 8, 9, 6, 7, 6, 10, 9, 12, 11, 13],
+        [3, 5, 4, 9, 7, 8, 11, 6, 5, 8, 7, 12],
+        [8, 6, 7, 3, 4, 7, 6, 9, 6, 8, 10, 9],
+      ];
+      function spark(i, c) {
+        let p = trends[i].map((v, k) => k * 8 + "," + (33 - 2.3 * v)).join(" ");
+        return (
+          '<svg class="spark" viewBox="0 0 88 34" preserveAspectRatio="none"><polygon points="0,34 ' +
+          p +
+          ' 88,34" fill="' +
+          c +
+          '" opacity=".075"/><polyline points="' +
+          p +
+          '" stroke-width="1.7" stroke="' +
+          c +
+          '" fill="none" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>'
+        );
+      }
+      function header() {
+        return (
+          '<header><div class="wrap flex"><button class="brand" aria-label="BorgChain" onclick="go(0)"><img src="' +
+          (light
+            ? "../images/borgchain-light.svg"
+            : "../../chain/assets/borgchain-logo.png") +
+          '" alt="BorgChain"></button><nav>' +
+          ["home", "block", "tx", "earn", "borg", "shield"]
+            .map(
+              (k, i) =>
+                '<button class="' +
+                (page === (i === 5 ? 6 : i) ? "on" : "") +
+                '" onclick="go(' +
+                (i === 5 ? 6 : i) +
+                ')">' +
+                icon(k, 17) +
+                [
+                  L("總覽", "Overview"),
+                  L("區塊", "Blocks"),
+                  L("交易", "Transactions"),
+                  L("收益", "Earnings"),
+                  L("生態系", "Ecosystem"),
+                  L("存證", "Verify"),
+                ][i] +
+                "</button>",
+            )
+            .join("") +
+          '</nav><div class="tools flex"><button class="pill" onclick="info()"><i class="dot" style="color:var(--gold)"></i>' +
+          L("主網預覽", "Preview") +
+          '</button><button class="square" aria-label="Theme" onclick="light=!light;render()">' +
+          icon(light ? "moon" : "sun", 19) +
+          '</button><button class="square" onclick="en=!en;render()">' +
+          L("EN", "繁中") +
+          "</button></div></div></header>"
+        );
+      }
+      function search() {
+        return (
+          '<form class="search" onsubmit="event.preventDefault();find(this.q.value)">' +
+          icon("search", 20) +
+          '<input id="q" name="q" required autocomplete="off" aria-label="Search" placeholder="' +
+          L(
+            "搜尋區塊、交易、地址、節點或證書代碼",
+            "Block, tx, address, node or certificate code",
+          ) +
+          '"><kbd>/</kbd><button>' +
+          icon("arrow", 19) +
+          "<span>" +
+          L("搜尋", "Search") +
+          "</span></button></form>"
+        );
+      }
+      function hero() {
+        return (
+          '<section class="hero"><img class="art" src="../images/explorer-network.webp" alt="" fetchpriority="high">' +
+          '<div class="wrap"><div class="kicker">BORGCHAIN &nbsp; / &nbsp; ' +
+          L("模擬資料", "Sample data") +
+          "</div><h1>BorgChain <span>" +
+          L("區塊瀏覽器", "Explorer") +
+          "</span></h1>" +
+          search() +
+          '<div class="examples">' +
+          L("快速查詢", "Explore") +
+          ["#18,248,316", "V-02", "L-12"]
+            .map(
+              (x) =>
+                '<button onclick="find(this.textContent)">' + x + "</button>",
+            )
+            .join("") +
+          "</div></div></section>"
+        );
+      }
+      function stat(k, name, value, note, i) {
+        return (
+          '<div class="stat"><div class="label"><span style="color:' +
+          colors[i] +
+          '">' +
+          icon(k, 17) +
+          "</span>" +
+          name +
+          '</div><div class="value">' +
+          value +
+          "</div><small>" +
+          note +
+          "</small></div>"
+        );
+      }
+      const unit = (s) => ' <span class="unit">' + s + "</span>";
+      function stats() {
+        return (
+          '<div class="stats panel">' +
+          stat(
+            "block",
+            L("最新區塊", "Latest block"),
+            "18,248,316",
+            L("已確定至", "Finalized") + " #18,248,314",
+            0,
+          ) +
+          stat(
+            "time",
+            L("平均出塊時間", "Avg. block time"),
+            "6.01" + unit(L("秒", "s")),
+            L("最近 100 個區塊", "Last 100 blocks"),
+            1,
+          ) +
+          stat(
+            "tx",
+            L("每秒交易數", "Transactions / sec"),
+            "18.42" + unit("TPS"),
+            L("最近 60 秒平均", "60-second average"),
+            2,
+          ) +
+          stat(
+            "shield",
+            L("活躍驗證者", "Active validators"),
+            "4" + unit("/ 4"),
+            '<span class="green">' +
+              L("全數在線", "All online") +
+              "</span> · " +
+              L("引導期", "Bootstrap"),
+            3,
+          ) +
+          "</div>"
+        );
+      }
+      function point(i) {
+        return series[period][i] * { 1: 950, 7: 4000, 30: 27000 }[period];
+      }
+      function stamp(i) {
+        let t = new Date(
+          Date.UTC(2026, 11, 20) -
+            ((series[period].length - 1 - i) * period * 86400000) /
+              series[period].length,
+        );
+        return t
+          .toISOString()
+          .slice(period === 1 ? 11 : 5, period === 30 ? 10 : 16)
+          .replace("T", " ")
+          .replace("-", "/");
+      }
+      function chart() {
+        const a = series[period],
+          total = a.reduce((n, _, i) => n + point(i), 0),
+          max = period === 1 ? 80000 : period === 7 ? 320000 : 2400000;
+        const pts = a.map((v, i) => [
+            42 + (i * 502) / (a.length - 1),
+            156 - (point(i) * 148) / max,
+          ]),
+          d = "M" + pts.join(" L");
+        let s =
+          '<div class="panel in"><div class="pair"><h2>' +
+          L("交易趨勢", "Transactions") +
+          '</h2><div class="seg">' +
+          [1, 7, 30]
+            .map(
+              (v) =>
+                '<button class="' +
+                (v === period ? "on" : "") +
+                '" onclick="setPeriod(' +
+                v +
+                ')">' +
+                (v === 1 ? "24H" : v + "D") +
+                "</button>",
+            )
+            .join("") +
+          '</div></div><div class="charttop"><strong>' +
+          fmt(total) +
+          '</strong><span class="green badge">↗ ' +
+          { 1: 4.6, 7: 12.8, 30: 21.3 }[period] +
+          "%</span><small>" +
+          L("較前期", "vs. prior period") +
+          "</small></div>";
+        s +=
+          '<div class="chart" onpointermove="hoverChart(event,this)" onpointerleave="this.lastElementChild.style.display=\'none\'"><svg viewBox="0 0 552 164" preserveAspectRatio="none"><defs><linearGradient id="area" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#3187ff" stop-opacity=".48"/><stop offset="1" stop-color="#3187ff" stop-opacity="0"/></linearGradient></defs>';
+        for (let i = 0; i <= 4; i++) {
+          let n = (max * (4 - i)) / 4,
+            y = 8 + i * 37;
+          s +=
+            '<text x="0" y="' +
+            (y + 4) +
+            '" fill="var(--dim)" font-size="11">' +
+            (n >= 1e6 ? n / 1e6 + "M" : n ? n / 1000 + "k" : 0) +
+            '</text><path d="M42 ' +
+            y +
+            'h502" stroke="var(--line)" stroke-dasharray="4 4"/>';
+        }
+        s +=
+          '<path d="' +
+          d +
+          ' V156H42Z" fill="url(#area)"/><path d="' +
+          d +
+          '" fill="none" stroke="#489dff" stroke-width="2.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><circle cx="544" cy="' +
+          pts.at(-1)[1] +
+          '" r="5" fill="#489dff" stroke="#c4e6ff" stroke-width="2"/></svg><div class="axis">';
+        for (let i = 0; i < 5; i++) {
+          let label = stamp(Math.round(((a.length - 1) * i) / 4));
+          s +=
+            "<span>" + (period === 1 ? label : label.slice(0, 5)) + "</span>";
+        }
+        return s + '</div><div class="tip"></div></div></div>';
+      }
+      function hoverChart(e, x) {
+        let t = x.lastElementChild,
+          f = (e.clientX - x.getBoundingClientRect().left) / x.clientWidth,
+          i = Math.max(
+            0,
+            Math.min(
+              series[period].length - 1,
+              Math.round(((f - 0.076) / 0.91) * (series[period].length - 1)),
+            ),
+          );
+        t.style.display = "block";
+        t.style.left = Math.min(56, Math.max(0, f * 100 - 12)) + "%";
+        t.textContent = stamp(i) + " · " + fmt(point(i));
+      }
+      function setPeriod(v) {
+        period = v;
+        $("#trends").innerHTML = chart();
+      }
+      function link(text, action) {
+        return (
+          '<button class="link" onclick="' +
+          action +
+          '">' +
+          text +
+          icon("arrow", 15) +
+          "</button>"
+        );
+      }
+      function earningCard() {
+        return (
+          '<section class="panel in"><div class="pair"><h2>' +
+          L("四類收益", "Earnings by role") +
+          "</h2>" +
+          link(L("查看明細", "Details"), "go(3)") +
+          '</div><div class="rewardhead pair"><span>' +
+          L("第 1,266 期 · 已結算", "Epoch 1,266 · Settled") +
+          "</span><span>" +
+          L("近 12 期趨勢", "12 epochs") +
+          "　 /　 BOLT</span></div>" +
+          rewards()
+            .map(
+              ([name, src, v], i) =>
+                '<button class="reward" onclick="choose(' +
+                i +
+                ')">' +
+                mark(symbols[i], colors[i]) +
+                "<span><b>" +
+                name +
+                "</b><small>" +
+                src +
+                "</small></span>" +
+                spark(i, colors[i]) +
+                '<span class="amount">' +
+                fmt(v) +
+                '</span><span class="dim">' +
+                icon("right", 15) +
+                "</span></button>",
+            )
+            .join("") +
+          "</section>"
+        );
+      }
+
+      function hex(n, len = 64) {
+        let state = Math.imul(n + 1, 0x9e3779b1);
+        let result = "0x";
+        while (result.length < len + 2) {
+          state ^= state << 13;
+          state ^= state >>> 17;
+          state ^= state << 5;
+          result += (state >>> 0).toString(16).padStart(8, "0");
+        }
+        return result.slice(0, len + 2);
+      }
+      const short = (x) => x.slice(0, 8) + "…" + x.slice(-6);
+      const actions = () => [
+        L("轉帳", "Transfer"),
+        L("通道兌付", "Redemption"),
+        L("保存訂單", "Storage deal"),
+        L("資料委託", "Commission"),
+      ];
+      function record(k, i) {
+        const isBlock = k === 1,
+          tx = transactions[i],
+          b = isBlock ? i : tx.b,
+          block = blocks[b];
+        const title = isBlock ? "#" + fmt(block.height) : short(tx.hash);
+        return `<button class="record" onclick="detail(${k},${i})">
+          ${mark(isBlock ? "block" : "tx", isBlock ? "var(--blue)" : "var(--green)")}
+          <span class="grow"><b class="blue mono">${title}</b><small>${b * 6 + 2}${L(" 秒前", "s ago")}</small></span>
+          <span class="grow"><b>${isBlock ? block.proposer : actions()[tx.method]}</b>
+          <small>${isBlock ? block.count + L(" 筆交易", " transactions") : "#" + fmt(block.height)}</small></span>
+          <span class="right">${isBlock ? `<span class="badge ${b < 2 ? "blue" : "green"}">${icon(b < 2 ? "time" : "check", 13)}${finality(b)}</span>` : `<b>${fmt(tx.value)}</b><small>BOLT</small>`}</span></button>`;
+      }
+      const tip = 18248316;
+      const addresses = Array.from({ length: 54 }, (_, i) => hex(40 + i, 40));
+      const blocks = Array.from({ length: 24 }, (_, i) => ({
+        height: tip - i,
+        hash: hex(100 + i),
+        proposer: "V-0" + (4 - (i % 4)),
+        count: 90 + (i % 6) * 7,
+      }));
+      const transactions = blocks.flatMap((block, b) =>
+        Array.from({ length: block.count }, (_, index) => {
+          const id = b + index * blocks.length;
+          const method = (b + index) % 4;
+          const from = index ? (b * 11 + index * 17) % addresses.length : b;
+          const to = index
+            ? (from + 1 + ((index * 7 + b * 5) % 53)) % addresses.length
+            : b + 30;
+          return {
+            b,
+            index,
+            hash: hex(index ? 1000 + id : b),
+            from,
+            to,
+            method,
+            value: index
+              ? (((id * 793 + index * 347) % 90000) + 1) / 1000
+              : [12.5, 3.5, 90, 20][method],
+            fee: (11 + ((index * 7 + b) % 42)) / 10000,
+            failed: (index * 7 + b) % 17 === 5 && index > 0,
+          };
+        }),
+      );
+      const finality = (b) =>
+        b < 2 ? L("確認中", "Pending") : L("已確定", "Finalized");
+      const statusBadge = (tx) =>
+        `<span class="badge ${tx.failed ? "failed" : "green"}">${icon(tx.failed ? "close" : "check", 13)}${tx.failed ? L("失敗", "Failed") : L("成功", "Success")}</span>`;
+      const addressLink = (id) =>
+        `<a class="mono" title="${addresses[id]}" href="#/address/${addresses[id]}">${short(addresses[id])}</a>`;
+      const blockLink = (b) =>
+        `<a href="#/block/${blocks[b].height}">#${fmt(blocks[b].height)}</a>`;
+      function detail(k, i) {
+        if (k === 1) return navigate("/block/" + blocks[i].height);
+        const tx = transactions[i];
+        sheet(
+          L("交易", "Transaction") + " · " + actions()[tx.method],
+          copybox(tx.hash) +
+            kv(L("執行狀態", "Execution"), statusBadge(tx)) +
+            kv(L("區塊", "Block"), blockLink(tx.b)) +
+            kv(L("區塊狀態", "Finality"), finality(tx.b)) +
+            kv(L("區塊內序號", "Index"), tx.index) +
+            kv(L("發送方", "From"), addressLink(tx.from)) +
+            kv(L("接收方", "To"), addressLink(tx.to)) +
+            kv(L("交易金額", "Value"), fmt(tx.value) + " BOLT") +
+            kv(L("手續費", "Fee"), fmt(tx.fee) + " BOLT") +
+            (tx.failed
+              ? "<p>" +
+                L(
+                  "執行失敗，交易金額未轉入接收方。",
+                  "Execution failed. No value was transferred.",
+                ) +
+                "</p>"
+              : "") +
+            `<button class="btn" onclick="detail(1,${tx.b})">${L("查看區塊", "View block")}${icon("arrow")}</button>`,
+        );
+      }
+      let scope = "",
+        filters = new URLSearchParams();
+      const sizes = [10, 25, 50];
+      function ledgerScope() {
+        const [, type, key] = scope.split("/");
+        const block = blocks.find((b) => String(b.height) === key);
+        const addr = addresses.indexOf(key);
+        const isBlock = type === "block",
+          isAddress = type === "address";
+        const includes = (tx) =>
+          isBlock
+            ? blocks[tx.b] === block
+            : !isAddress || tx.from === addr || tx.to === addr;
+        return { block, addr, key, isBlock, isAddress, includes };
+      }
+      function ledger() {
+        const { block, addr, key, isBlock, isAddress, includes } =
+          ledgerScope();
+        const rows = transactions.filter(includes);
+        const metric = (label, value) =>
+          `<div><small>${label}</small><strong>${value}</strong></div>`;
+        const title = isBlock
+          ? L("區塊", "Block") + " #" + fmt(block.height)
+          : isAddress
+            ? L("地址", "Address")
+            : L("所有交易", "All transactions");
+        const summary = isBlock
+          ? metric(L("提案者", "Proposer"), block.proposer) +
+            metric(L("期數", "Epoch"), "1,267") +
+            metric(
+              L("手續費合計", "Total fees"),
+              fmt(rows.reduce((sum, t) => sum + t.fee, 0)) + " BOLT",
+            )
+          : isAddress
+            ? metric(
+                L("發送", "Outgoing"),
+                rows.filter((t) => t.from === addr).length,
+              ) +
+              metric(
+                L("接收", "Incoming"),
+                rows.filter((t) => t.to === addr).length,
+              ) +
+              metric(L("餘額", "Balance"), fmt(945.8 + addr + 40) + " BOLT")
+            : "";
+        const select = (name, labels) =>
+          `<select aria-label="${labels[0]}" onchange="updateList('${name}',this.value)">${labels.map((label, i) => `<option value="${i}" ${Number(filters.get(name)) === i ? "selected" : ""}>${label}</option>`).join("")}</select>`;
+        const placeholder = L(
+          "地址、交易雜湊或區塊高度",
+          "Address, tx hash or block height",
+        );
+        return `<div class="ledger-title">${mark(isBlock ? "block" : isAddress ? "borg" : "tx")}<h1>${title}</h1>
+          ${isBlock ? `<span class="badge ${blocks.indexOf(block) < 2 ? "blue" : "green"}">${finality(blocks.indexOf(block))}</span>` : ""}</div>
+          ${
+            summary
+              ? `<section class="panel summary"><div class="identity">${copybox(isBlock ? block.hash : key)}</div>
+          <div class="metrics">${metric(L("交易筆數", "Transactions"), fmt(rows.length))}${summary}</div></section>`
+              : ""
+          }
+          <section class="panel ledger" id="ledger">
+          <div class="pair ledger-head"><h2>${L("交易", "Transactions")} <span id="matches" aria-live="polite"></span></h2>
+          <button class="blue" onclick="updateList('reset')">${L("清除篩選", "Clear filters")}</button></div>
+          <div class="filters"><label>${icon("search", 17)}<input type="search" aria-label="${placeholder}" placeholder="${placeholder}" value="${esc(filters.get("q") || "")}" oninput="updateList('q',this.value)"></label>
+          ${isAddress ? select("direction", [L("全部方向", "All directions"), L("發送", "Outgoing"), L("接收", "Incoming")]) : ""}
+          ${select("method", [L("全部方法", "All methods"), ...actions()])}
+          ${select("status", [L("全部狀態", "All statuses"), L("成功", "Success"), L("失敗", "Failed")])}</div>
+          <div id="txRows"></div></section>`;
+      }
+      function drawList() {
+        const { addr, isBlock, isAddress, includes } = ledgerScope();
+        const num = (k) => Number(filters.get(k)) || 0;
+        const q = (filters.get("q") || "")
+          .trim()
+          .toLowerCase()
+          .replace(/[,#]/g, "");
+        const matched = transactions.flatMap((tx, i) => {
+          if (!includes(tx)) return [];
+          if (isAddress && num("direction") === 1 && tx.from !== addr)
+            return [];
+          if (isAddress && num("direction") === 2 && tx.to !== addr) return [];
+          if (num("method") && tx.method + 1 !== num("method")) return [];
+          if (num("status") && num("status") !== (tx.failed ? 2 : 1)) return [];
+          if (
+            q &&
+            ![
+              tx.hash,
+              addresses[tx.from],
+              addresses[tx.to],
+              String(blocks[tx.b].height),
+            ].some((x) => x.includes(q) || short(x) === q)
+          )
+            return [];
+          return [i];
+        });
+        const size = sizes.includes(num("size")) ? num("size") : 10;
+        const pages = Math.max(1, Math.ceil(matched.length / size)),
+          current = Math.min(pages, Math.max(1, Math.floor(num("page")) || 1));
+        const start = (current - 1) * size;
+        $("#matches").textContent = fmt(matched.length);
+        const labels = [
+          isBlock ? L("序號", "Index") : L("區塊", "Block"),
+          L("交易雜湊", "Tx hash"),
+          L("方法", "Method"),
+          L("發送方", "From"),
+          L("接收方", "To"),
+          L("金額", "Value") + " (BOLT)",
+          L("手續費", "Fee") + " (BOLT)",
+          L("狀態", "Status"),
+        ];
+        const rows = matched
+          .slice(start, start + size)
+          .map((i) => {
+            const tx = transactions[i];
+            const party = (id) =>
+              id === addr
+                ? `<span class="mono" title="${addresses[id]}">${short(addresses[id])}</span>`
+                : addressLink(id);
+            const cells = [
+              isBlock ? tx.index : blockLink(tx.b),
+              `<button class="blue mono" title="${tx.hash}" onclick="detail(2,${i})">${short(tx.hash)}</button>`,
+              actions()[tx.method],
+              party(tx.from),
+              party(tx.to),
+              fmt(tx.value),
+              fmt(tx.fee),
+              statusBadge(tx),
+            ];
+            return (
+              "<tr>" +
+              cells
+                .map((v, k) => `<td data-label="${labels[k]}">${v}</td>`)
+                .join("") +
+              "</tr>"
+            );
+          })
+          .join("");
+        const step = (target, label, glyph) =>
+          `<button class="btn" aria-label="${label}" ${target < 1 || target > pages ? "disabled" : ""} onclick="updateList('page',${target})">${icon(glyph, 16)}</button>`;
+        $("#txRows").innerHTML = rows
+          ? `<table><thead><tr>${labels.map((l) => "<th>" + l + "</th>").join("")}</tr></thead><tbody>${rows}</tbody></table>
+         <div class="pair pager"><span>${fmt(start + 1)}–${fmt(Math.min(start + size, matched.length))} / ${fmt(matched.length)}</span>
+         <select aria-label="${L("每頁筆數", "Page size")}" onchange="updateList('size',this.value)">${sizes.map((n) => `<option value="${n}" ${n === size ? "selected" : ""}>${n}${L(" 筆／頁", " / page")}</option>`).join("")}</select>
+         <div class="flex">${step(current - 1, L("上一頁", "Previous"), "back")}
+         <select aria-label="${L("頁碼", "Page")}" onchange="updateList('page',this.value)">${Array.from({ length: pages }, (_, i) => `<option value="${i + 1}" ${i + 1 === current ? "selected" : ""}>${i + 1} / ${pages}</option>`).join("")}</select>
+         ${step(current + 1, L("下一頁", "Next"), "arrow")}</div></div>`
+          : `<div class="empty">${L("沒有符合條件的交易", "No matching transactions")}<button class="btn" onclick="updateList('reset')">${L("清除篩選", "Clear filters")}</button></div>`;
+      }
+      function updateList(k, v) {
+        if (k === "reset") {
+          for (const key of ["q", "direction", "status", "method"])
+            filters.delete(key);
+        } else if (!v || (k !== "q" && v === "0")) filters.delete(k);
+        else filters.set(k, v);
+        if (k !== "page") filters.delete("page");
+        history.replaceState(
+          null,
+          "",
+          "#" + scope + (filters.size ? "?" + filters : ""),
+        );
+        if (k === "reset") render();
+        else drawList();
+        if (k === "page" || k === "size")
+          $("#ledger").scrollIntoView({ block: "start" });
+      }
+      function records(k, full = false) {
+        return (
+          '<div class="panel"><div class="pair listhead"><h2>' +
+          (k === 1
+            ? L("最新區塊", "Latest blocks")
+            : L("最新交易", "Latest transactions")) +
+          "</h2>" +
+          (full
+            ? "<small>" + L("示例紀錄", "Sample records") + "</small>"
+            : link(L("查看全部", "View all"), "go(" + k + ")")) +
+          "</div>" +
+          Array.from({ length: full ? (more ? 24 : 12) : 5 }, (_, i) =>
+            record(k, k === 1 ? i : blocks[0].count - 1 - i),
+          ).join("") +
+          (full
+            ? '<div class="in">' +
+              link(
+                more ? L("收合", "Show less") : L("顯示更多", "Show more"),
+                "more=!more;render()",
+              ) +
+              "</div>"
+            : "") +
+          "</div>"
+        );
+      }
+      function kv(a, b) {
+        return '<div class="kv"><span>' + a + "</span><b>" + b + "</b></div>";
+      }
+      function sheet(title, body) {
+        drawer.innerHTML =
+          '<div class="pair"><span class="blue">' +
+          L("主網預覽 · 模擬資料", "Mainnet preview · Sample data") +
+          '</span><button class="square" aria-label="Close" onclick="drawer.close()">' +
+          icon("close") +
+          "</button></div><h2>" +
+          title +
+          "</h2>" +
+          body;
+        if (!drawer.open) drawer.showModal();
+        drawer.scrollTop = 0;
+      }
+      function info() {
+        sheet(
+          L("關於此預覽", "About this preview"),
+          "<p>" +
+            L(
+              "此為主網介面提案。資料固定於示例快照，未連接主網。所有金額、帳戶和雜湊均為模擬值。",
+              "Proposed mainnet interface. All figures, accounts and hashes are fictional. No network connection.",
+            ) +
+            "</p>" +
+            kv(L("共識", "Consensus"), "PoS · HotStuff") +
+            kv(L("階段", "Phase"), L("引導期", "Bootstrap")) +
+            kv(L("原生單位", "Asset"), "BOLT") +
+            kv("Chain ID", L("待定", "TBD")),
+        );
+      }
+      function copybox(h) {
+        return (
+          '<div class="detail mono">' +
+          h +
+          '</div><button class="btn" onclick="copyHash(this)">' +
+          icon("copy", 16) +
+          L("複製", "Copy") +
+          "</button>"
+        );
+      }
+      async function copyHash(el) {
+        const s = el.previousElementSibling;
+        try {
+          await navigator.clipboard.writeText(s.textContent);
+          el.textContent = L("已複製", "Copied");
+        } catch {
+          let r = document.createRange();
+          r.selectNodeContents(s);
+          getSelection().removeAllRanges();
+          getSelection().addRange(r);
+          el.textContent = L("已選取，請複製", "Selected for copying");
+        }
+      }
+      function choose(i) {
+        kind = i;
+        go(3);
+      }
+      function proof(i) {
+        const [name, src, v, desc, unit, ids, values] = rewards()[kind];
+        sheet(
+          unit + " · " + ids[i],
+          kv(L("結算期", "Epoch"), "1,266") +
+            kv(L("來源", "Source"), src) +
+            kv(L("入帳", "Credited"), fmt(values[i]) + " BOLT") +
+            kv(L("狀態", "Status"), L("已結算", "Settled")) +
+            "<p>" +
+            desc +
+            '</p><h3 style="margin:24px 0 8px">' +
+            L("結算事件雜湊", "Settlement event hash") +
+            "</h3>" +
+            copybox(hex(200 + kind * 10 + i)),
+        );
+      }
+      function earnings() {
+        const data = rewards(),
+          [name, src, v, desc, unit, ids, values] = data[kind],
+          c = colors[kind];
+        let body =
+          "<h1>" +
+          L("收益明細", "Earnings") +
+          '</h1><div class="sub">' +
+          L(
+            "第 1,266 期 · 已結算 · 金額以 BOLT 表示",
+            "Epoch 1,266 · Settled · Amounts in BOLT",
+          ) +
+          '</div><div class="tabs">' +
+          data
+            .map(
+              (d, i) =>
+                '<button class="btn ' +
+                (kind === i ? "on" : "") +
+                '" onclick="kind=' +
+                i +
+                ';render()">' +
+                icon(symbols[i], 16) +
+                d[0] +
+                "</button>",
+            )
+            .join("") +
+          "</div>";
+        let flows = [
+          [
+            ["再生費基數", "Regeneration base", "4,800"],
+            ["驗證者份額", "Validator share", "5%"],
+            ["每席入帳", "Per seat", "60 BOLT"],
+          ],
+          [
+            ["訂單毛額", "Gross rent", "138"],
+            ["保證金提列", "Bond", "27.6"],
+            ["可提領", "Withdrawable", "110.4"],
+          ],
+          [
+            ["通道兌付", "Redeemed", "500"],
+            ["訓練基金", "Training pool", "−14"],
+            ["供應者實收", "Net payout", "486"],
+          ],
+          [
+            ["委託總額", "Gross payment", "100"],
+            ["費用銷毀", "Fee burned", "−2"],
+            ["貢獻者實收", "Net payout", "98"],
+          ],
+        ][kind];
+        return (
+          body +
+          '<div class="grid"><div class="panel in"><div class="row">' +
+          mark(symbols[kind], c) +
+          "<h2>" +
+          name +
+          " · " +
+          src +
+          '</h2></div><div class="value" style="margin:16px 0;color:' +
+          c +
+          '">' +
+          v +
+          " BOLT</div><p>" +
+          desc +
+          "</p>" +
+          flows.map(([a, b, n]) => kv(L(a, b), n)).join("") +
+          '</div><section class="panel"><div class="listhead pair"><h2>' +
+          L("結算紀錄", "Settlements") +
+          "</h2><small>" +
+          ids.length +
+          L(" 筆", " records") +
+          "</small></div>" +
+          ids
+            .map(
+              (id, i) =>
+                '<button class="record" onclick="proof(' +
+                i +
+                ')">' +
+                mark(symbols[kind], c) +
+                '<span class="grow"><b>' +
+                id +
+                "</b><small>" +
+                unit +
+                "</small></span><b>" +
+                fmt(values[i]) +
+                " BOLT</b>" +
+                icon("right") +
+                "</button>",
+            )
+            .join("") +
+          '<div class="in sub">' +
+          L(
+            "選擇紀錄以檢視結算事件。",
+            "Select a record to inspect its event.",
+          ) +
+          '</div></section></div><div class="panel in wide"><h2>' +
+          L("本期發行與資金流", "Issuance and transfers") +
+          "</h2><p>" +
+          L(
+            "以本期放款中的再生費部分 4,800 BOLT 為基數，另提列以下三筆。儲存、算力與資料委託由買方支付，不列入新增發行。",
+            "These allocations use a 4,800 BOLT regeneration base. Customer payments for storage, inference and data are transfers, excluded from issuance.",
+          ) +
+          "</p>" +
+          kv(L("訓練獎池", "Training pool") + " · 13%", "624 BOLT") +
+          kv(L("前沿檢查與稽核", "Audit subsidy") + " · 2%", "96 BOLT") +
+          kv(L("驗證節點", "Validators") + " · 5%", "240 BOLT") +
+          "</div>"
+        );
+      }
+      const eco = () => [
+        [
+          "Drone",
+          L("貢獻分數", "Contribution score"),
+          "D-01",
+          "3 / 3",
+          L(
+            "身份獎勵暫留 7 期，貢獻分數不代表實收。",
+            "Identity rewards are held for seven epochs. Points do not indicate payment.",
+          ),
+        ],
+        [
+          L("持有者（Owner）", "Owner"),
+          L("名下的 drone", "Drones"),
+          "O-01",
+          "4",
+          L(
+            "預估撥款 0 BOLT。以推論押金缺口加上七期再生費缺口估算，成熟期只算押金。",
+            "Estimated funding gap is 0 BOLT. Includes channel and seven-epoch deficits, except during maturation.",
+          ),
+          "持有者",
+        ],
+        [
+          "Locutus",
+          L("供應者實收", "Provider income"),
+          "L-12",
+          "220 BOLT",
+          L(
+            "依付款通道的新增兌付額結算。",
+            "Settled using the incremental channel redemption.",
+          ),
+        ],
+        [
+          "Vinculum",
+          L("收錄單元", "Accepted units"),
+          "R-04",
+          "32,506",
+          L(
+            "訓練基金尚未開放資料分潤。",
+            "Training pool revenue sharing is inactive.",
+          ),
+        ],
+        [
+          L("委託市場", "Commissions"),
+          L("資料委託實收", "Data commission"),
+          "C-32",
+          "49 BOLT",
+          L(
+            "委託內容不公開，僅顯示結算結果。",
+            "Private work is not shown. Only the settlement is public.",
+          ),
+        ],
+        [
+          L("陪審（Juror）", "Juror"),
+          L("已投票", "Votes cast"),
+          "J-17",
+          "2 / 3",
+          L(
+            "案件尚未結案，僅顯示投票人數。",
+            "Open cases only show the number of votes.",
+          ),
+          "陪審",
+        ],
+        [
+          L("平台指令", "Directives"),
+          L("目前版本", "Version"),
+          "P-01",
+          "v1",
+          L("此處僅提供模擬版本雜湊。", "Sample version hash only."),
+        ],
+      ];
+      function ecoDetail(i) {
+        let [n, a, id, v, d] = eco()[i];
+        sheet(
+          n + " · " + id,
+          kv(a, v) +
+            "<p>" +
+            d +
+            '</p><h3 style="margin:22px 0 8px">' +
+            L("紀錄雜湊", "Record hash") +
+            "</h3>" +
+            copybox(hex(i + 380)),
+        );
+      }
+      function ecosystem() {
+        return (
+          "<h1>" +
+          L("Borg 生態系", "Borg ecosystem") +
+          '</h1><div class="panel wide">' +
+          eco()
+            .map(
+              ([n, a, id, v], i) =>
+                '<button class="record" onclick="ecoDetail(' +
+                i +
+                ')">' +
+                mark(
+                  ["borg", "shield", "gpu", "data", "tx", "shield", "block"][i],
+                  colors[i % 4],
+                ) +
+                '<span class="grow"><b>' +
+                n +
+                "</b><small>" +
+                id +
+                '</small></span><span class="right"><b>' +
+                v +
+                "</b><small>" +
+                a +
+                "</small></span>" +
+                icon("right") +
+                "</button>",
+            )
+            .join("") +
+          "</div>"
+        );
+      }
+      const V = window.BorgChainVerify;
+      const sampleFiles = [
+        ["receipt.txt", "BorgChain | Storage receipt | S-230 | 56 BOLT\n"],
+        ["compute.txt", "BorgChain | Compute settlement | L-12 | 220 BOLT\n"],
+        ["delivery.txt", "BorgChain | Delivery record | C-32\n"],
+      ];
+      const samples = [
+        { b: 3, title: () => L("儲存服務收據", "Storage receipt"), ids: [0] },
+        {
+          b: 12,
+          title: () => L("算力與交付紀錄", "Compute and delivery"),
+          ids: [1, 2],
+        },
+      ].map(({ b, title, ids }) => {
+        const files = ids.map((id) => {
+          const data = V.utf8(sampleFiles[id][1]);
+          return {
+            size: data.length,
+            sha256: V.toHex(V.sha256(data)),
+            keccak256: V.toHex(V.keccak256(data)),
+          };
+        });
+        const root = V.certTree(files).root;
+        const issuer = addresses[b];
+        const code = V.formatCode(
+          V.encodeCode(V.certCode(root, issuer, hex(700 + b))),
+        );
+        return {
+          sample: true,
+          title,
+          ids,
+          files,
+          code,
+          block: blocks[b].height,
+          blockHash: blocks[b].hash,
+          issuer,
+          root,
+          issuedAt: Date.UTC(2026, 11, 20) / 1000 - b * 6 - 2,
+        };
+      });
+      let recentCertificates = [];
+      let evidence = null,
+        originInput = location.protocol.startsWith("http")
+          ? location.origin
+          : "",
+        certCode = "",
+        checking = false,
+        lookupError = "",
+        comparisons = [],
+        lookupVersion = 0;
+      const normalizedCode = (s) => {
+        const raw = V.decodeCode(s);
+        return raw ? V.formatCode(V.encodeCode(raw)) : "";
+      };
+      function browseCode(value, local = true) {
+        const code = normalizedCode(value);
+        if (!code) {
+          lookupError = "invalid";
+          render();
+          return;
+        }
+        const sample = local && samples.some((s) => s.code === code);
+        navigate((sample ? "/sample-cert/" : "/cert/") + code);
+      }
+      const certErrors = () => ({
+        invalid: L(
+          "請輸入有效的 16 碼證書代碼。",
+          "Enter a valid 16-character code.",
+        ),
+        origin: L(
+          "請指定可信任的 HTTPS 節點或本機 Explorer 網址。",
+          "Use a trusted HTTPS or localhost Explorer origin.",
+        ),
+        missing: L(
+          "此節點找不到指定的證書。",
+          "Certificate not found on this node.",
+        ),
+        disabled: L(
+          "此節點未啟用存證合約。",
+          "This node has no certificate contract.",
+        ),
+        inconsistent: L(
+          "證書與節點證據不一致，已停用檔案比對。",
+          "Certificate evidence is inconsistent. File checks are disabled.",
+        ),
+        offline: L(
+          "無法讀取節點證據。請確認節點網址、連線與跨來源權限。",
+          "Evidence unavailable. Check the node, connection and cross-origin access.",
+        ),
+      });
+      async function verifyNode(form) {
+        const code = normalizedCode(form.elements.code.value);
+        originInput = form.elements.origin.value.trim();
+        if (!code) {
+          lookupError = "invalid";
+          render();
+          return;
+        }
+        let origin;
+        try {
+          const u = new URL(originInput);
+          if (
+            !(
+              u.protocol === "https:" ||
+              (u.protocol === "http:" &&
+                ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname))
+            ) ||
+            u.username ||
+            u.password ||
+            u.pathname !== "/" ||
+            u.search ||
+            u.hash
+          )
+            throw Error();
+          origin = u.origin;
+        } catch {
+          lookupError = "origin";
+          render();
+          return;
+        }
+        navigate("/cert/" + code);
+        checking = true;
+        const version = lookupVersion;
+        render();
+        let error = "offline";
+        try {
+          let rawNumber;
+          const api = async (path) => {
+            if (!/^(status|cert\/[0-9A-Z-]+|raw\/block\/\d+)$/.test(path))
+              throw Error();
+            const r = await fetch(origin + "/api/" + path, {
+              cache: "no-store",
+              credentials: "omit",
+              redirect: "error",
+              referrerPolicy: "no-referrer",
+              signal: AbortSignal.timeout(20000),
+            });
+            if (!r.ok) {
+              if (r.status === 404 && path.startsWith("cert/"))
+                error = "missing";
+              throw Error();
+            }
+            const data = await r.json();
+            if (path.startsWith("cert/") && !Number.isSafeInteger(data.block)) {
+              error = "inconsistent";
+              throw Error();
+            }
+            if (path.startsWith("raw/")) rawNumber = data.number;
+            return data;
+          };
+          const status = await api("status");
+          if (!status.certificates?.contract) {
+            error = "disabled";
+            throw Error();
+          }
+          const result = await V.loadCertificate(code, api);
+          if (version !== lookupVersion) return;
+          const c = result.cert;
+          error = "inconsistent";
+          if (
+            String(rawNumber) !== String(c.block) ||
+            !result.ok ||
+            !result.files.length ||
+            !Number.isFinite(new Date(Number(c.issuedAt) * 1000).getTime()) ||
+            c.codeHex.toLowerCase() !== V.decodeCode(code) ||
+            c.contract.toLowerCase() !==
+              status.certificates.contract.toLowerCase() ||
+            Number(c.files) !== result.files.length ||
+            BigInt(c.issuedAt) !== result.timestamp ||
+            c.public !== result.event.publicFiles
+          )
+            throw Error();
+          recentCertificates = [
+            { code, origin, block: c.block },
+            ...recentCertificates.filter(
+              (item) => item.code !== code || item.origin !== origin,
+            ),
+          ].slice(0, 10);
+          evidence = {
+            code,
+            origin,
+            chain: status.chainId,
+            contract: c.contract,
+            block: c.block,
+            blockHash: result.blockHash,
+            issuer: c.issuer,
+            issuedAt: Number(c.issuedAt),
+            root: c.root,
+            files: result.files,
+            finalized: Number(status.finalized) >= Number(c.block),
+          };
+        } catch {
+          if (version === lookupVersion) lookupError = error;
+        } finally {
+          if (version === lookupVersion) {
+            checking = false;
+            render();
+          }
+        }
+      }
+      function revisitCertificate(i) {
+        const item = recentCertificates[i];
+        originInput = item.origin;
+        navigate("/cert/" + item.code);
+        verifyNode($(".lookup form"));
+      }
+      function certificates() {
+        if (evidence) return certificateView();
+        const msg = certErrors()[lookupError];
+        return `<div class="ledger-title">${mark("shield")}<h1>${L("存證證書", "Certificates")}</h1></div>
+ <section class="panel in lookup"><h2>${L("查詢鏈上證書", "Look up on-chain evidence")}</h2>
+ <p>${L("輸入證書代碼及可信任的 Explorer 節點。檔案與本機計算的雜湊不會傳送到節點。", "Use a trusted Explorer node. Files and locally computed hashes stay on your device.")}</p>
+ <form onsubmit="event.preventDefault();verifyNode(this)">
+ <label>${L("證書代碼", "Certificate code")}<input name="code" required placeholder="XXXX-XXXX-XXXX-XXXX" value="${esc(certCode)}"></label>
+ <label>${L("Explorer 節點", "Explorer origin")}<input type="url" name="origin" required placeholder="https://…" value="${esc(originInput)}"></label>
+ <button class="btn on" ${checking ? "disabled" : ""}>${icon("search", 16)}${checking ? L("查驗中…", "Verifying…") : L("查詢並驗證", "Verify certificate")}</button></form>
+ ${msg ? `<p role="alert"><b class="failed">${msg}</b></p>` : ""}</section>
+ ${
+   recentCertificates.length
+     ? `<section class="panel wide"><div class="pair listhead"><h2>${L("最近查驗", "Recently verified")}</h2><button class="blue" onclick="recentCertificates=[];render()">${L("清除", "Clear")}</button></div>
+ ${recentCertificates.map((s, i) => `<button class="record" onclick="revisitCertificate(${i})"><span class="grow"><b class="blue mono">${s.code}</b><small>${esc(s.origin)}</small></span>${icon("right")}</button>`).join("")}</section>`
+     : ""
+ }
+ <section class="panel wide"><div class="pair listhead"><h2>${L("範例證書", "Sample certificates")}</h2><small>${L("離線體驗", "Offline demo")}</small></div>
+ ${samples.map((s) => `<a class="record sample" href="#/sample-cert/${s.code}">${mark("shield")}<span class="grow"><b>${s.title()}</b><small class="mono">${s.code}</small></span><span class="right">${s.files.length}${L(" 份檔案", " file(s)")}<small>#${fmt(s.block)}</small></span>${icon("right")}</a>`).join("")}</section>`;
+      }
+      function certificateSeal(c) {
+        const state = c.sample
+          ? "sample"
+          : c.finalized
+            ? "verified"
+            : "pending";
+        const label = {
+          sample: L("範例證書", "Sample certificate"),
+          pending: L("等待區塊確定", "Awaiting finality"),
+          verified: L("存證已驗證", "Record verified"),
+        }[state];
+        const note = c.sample
+          ? L("未查詢鏈上資料", "No chain lookup")
+          : L("證據與節點區塊一致", "Evidence matches node block");
+        const symbol = {
+          sample:
+            '<path fill="currentColor" d="M88 48 61 81h15l-6 23 28-34H83z"/>',
+          pending: '<circle cx="80" cy="76" r="18"/><path d="M80 64v13l9 5"/>',
+          verified: '<path d="m61 76 13 13 25-28" stroke-width="8"/>',
+        }[state];
+        return `<div class="seal-head ${state}">
+        <svg class="cert-seal" viewBox="0 0 160 160" aria-hidden="true">
+         <defs>
+           <path id="seal-top" d="M28 80a52 52 0 0 1 104 0"/>
+           <path id="seal-bottom" d="M18 80a62 62 0 0 0 124 0"/>
+           <path id="seal-tick" d="M80 3v6m-3-4 3-2 3 2"/>
+         </defs>
+         <g stroke="currentColor" fill="none">
+          ${Array.from({ length: 80 }, (_, i) => `<use href="#seal-tick" transform="rotate(${i * 4.5} 80 80)"/>`).join("")}
+          <circle cx="80" cy="80" r="70" stroke-width="2"/>
+          <circle cx="80" cy="80" r="66" opacity=".7"/>
+          <circle cx="80" cy="80" r="47"/>
+          <circle cx="80" cy="80" r="43" stroke-dasharray="1 3" opacity=".7"/>
+          <path d="M80 44 111 56v21q0 22-31 39-31-17-31-39V56Z" fill="currentColor" fill-opacity=".09" stroke-width="2.5"/>
+          <g stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">${symbol}</g>
+         </g>
+         <g fill="currentColor" text-anchor="middle" font-family="Arial,sans-serif" font-weight="bold" font-size="12" letter-spacing="2.4">
+          <text><textPath href="#seal-top" startOffset="50%">BORGCHAIN</textPath></text>
+          <text><textPath href="#seal-bottom" startOffset="50%">${state.toUpperCase()}</textPath></text>
+          <path d="m23 74 2 4 4 2-4 2-2 4-2-4-4-2 4-2Zm114 0 2 4 4 2-4 2-2 4-2-4-4-2 4-2Z"/>
+         </g>
+        </svg>
+        <div><strong>${label}</strong><small>${note}</small></div>
+        <h2 class="mono">${c.code}</h2>
+        ${c.sample ? `<div>${c.title()}</div>` : ""}
+        </div>`;
+      }
+      async function downloadCertificate(button) {
+        const c = evidence;
+        if (!c || button.disabled) return;
+        const old = button.innerHTML;
+        const error = $("#pdf-error");
+        button.disabled = true;
+        button.textContent = L("製作中…", "Preparing…");
+        error.hidden = true;
+        try {
+          const bytes = await BorgCertificatePDF.build(c, $(".cert-seal"), en);
+          if (c !== evidence) return;
+          const a = document.createElement("a");
+          a.download =
+            "BorgChain-" + (c.sample ? "SAMPLE-" : "") + c.code + ".pdf";
+          a.href = URL.createObjectURL(
+            new Blob([bytes], { type: "application/pdf" }),
+          );
+          document.body.append(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+        } catch {
+          error.hidden = false;
+        } finally {
+          button.disabled = false;
+          button.innerHTML = old;
+        }
+      }
+      function certificateView() {
+        const c = evidence;
+        const pair = (label, value) =>
+          `<div class="proof-field"><small>${label}</small><div class="mono">${value}</div></div>`;
+        return `<div class="ledger-title">${mark("shield")}<h1>${L("存證證書", "Certificate of record")}</h1><a class="blue" style="margin-left:auto" href="#/verify">${L("瀏覽證書", "Browse certificates")}</a></div>
+ <div class="proof-grid"><section class="panel in proof-card">
+ ${certificateSeal(c)}
+ ${c.sample ? "" : pair(L("節點與鏈 ID", "Node and chain ID"), esc(c.origin) + " · " + esc(c.chain)) + pair(L("合約", "Contract"), esc(c.contract))}
+ ${pair(L("建立時間", "Issued"), new Date(c.issuedAt * 1000).toISOString().replace("T", " ").slice(0, 19) + " UTC")}
+ ${pair(L("區塊", "Block"), c.sample ? blockLink(tip - c.block) : "#" + fmt(c.block) + " · " + (c.finalized ? L("已確定", "Finalized") : L("確認中", "Pending")))}
+ ${pair(L("區塊雜湊", "Block hash"), esc(c.blockHash))}
+ ${pair(L("建立者", "Issuer"), esc(c.issuer))}
+ ${pair(L("檔案 Merkle 根", "File Merkle root"), esc(c.root))}
+ <div class="proof-field"><button id="pdf-download" class="btn on" onclick="downloadCertificate(this)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M3 15v5h18v-5"/></svg>${L("下載證書 PDF", "Download certificate PDF")}</button>
+ <small style="margin-top:10px">${BorgCertificatePDF.target(c).url ? L("含認證標章，掃描 QR Code 可前往此節點查驗。", "Includes the seal and a QR link to this node.") : L("含認證標章。QR Code 提供證書代碼與 Merkle 根，供手動核對。", "Includes the seal and a QR code with the record code and Merkle root for manual checks.")}</small>
+ <div hidden class="failed" role="alert" id="pdf-error">${L("無法產生 PDF，請重新載入後再試。", "PDF generation failed. Reload and try again.")}</div></div></section>
+ <div><section class="panel in"><h2>${L("驗證檔案", "Verify files")}</h2>
+ <p>${c.sample ? L("僅比對下方範例。下載範例檔案後，拖入此處即可測試。", "Offline demo only. Download a sample below and drop it here.") : L("以此節點的發證事件比對檔案大小與兩種雜湊。", "Compare file size and both hashes with the node’s issuance event.")}</p>
+ <label class="file-drop" ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')" ondrop="event.preventDefault();this.classList.remove('over');compareFiles([...event.dataTransfer.files])">
+ ${icon("upload", 28)}<b>${L("拖曳或選擇檔案", "Drop or choose files")}</b><small>${L("支援多檔，僅在本機計算", "Multiple files · Processed locally")}</small>
+ <input type="file" multiple aria-label="${L("選擇檔案", "Choose files")}" onchange="compareFiles([...this.files]);this.value=''"></label>
+ <div id="comparison" aria-live="polite">${comparisonView()}</div></section>
+ <section class="panel in wide"><h2>${L("存證檔案", "Recorded files")} · ${c.files.length}</h2>
+ ${c.files.map((file, i) => `<div class="proof-item"><div class="pair"><b>#${i + 1} · ${fmt(file.size)} bytes</b>${c.sample ? `<a download="${sampleFiles[c.ids[i]][0]}" href="data:application/octet-stream;base64,${btoa(sampleFiles[c.ids[i]][1])}">${L("下載範例", "Download sample")}</a>` : ""}</div><details ${i === 0 ? "open" : ""}><summary>${L("檔案雜湊", "File hashes")}</summary>${hashFields(file)}</details></div>`).join("")}
+ </section></div></div>`;
+      }
+      const hashFields = (h) =>
+        `<small>SHA-256</small><div class="mono">${esc(h.sha256)}</div><small>Keccak-256</small><div class="mono">${esc(h.keccak256)}</div>`;
+      function comparisonView() {
+        if (!comparisons.length) return "";
+        const mismatches = comparisons.filter((r) => r.index === -1).length;
+        const matched = new Set(
+          comparisons.filter((r) => r.index >= 0).map((r) => r.index),
+        );
+        return (
+          `<div class="pair wide"><b>${evidence.sample ? L("已符合的範例項目", "Sample entries matched") : L("已符合的存證項目", "Recorded entries matched")} · ${matched.size} / ${evidence.files.length}${mismatches ? `<small class="failed">${L("不符合的本機檔案", "Unmatched local files")} · ${mismatches}</small>` : ""}</b><button class="blue" onclick="comparisons=[];$('#comparison').innerHTML=''">${L("清除", "Clear")}</button></div>` +
+          comparisons
+            .map((r) => {
+              const match = r.index >= 0;
+              const text = r.error
+                ? L("檔案讀取失敗", "Read failed")
+                : !r.h
+                  ? L("計算中", "Hashing") + " " + r.progress + "%"
+                  : match
+                    ? L("符合", "Matches") + " #" + (r.index + 1)
+                    : L("不符合", "Mismatch");
+              return `<div class="proof-item"><div class="pair"><b>${esc(r.name)}</b><span class="badge ${match ? "green" : r.h || r.error ? "failed" : "blue"}">${text}</span></div>${r.h ? `<details><summary>${fmt(r.h.size)} bytes · ${L("本機雜湊", "Local hashes")}</summary>${hashFields(r.h)}</details>` : ""}</div>`;
+            })
+            .join("")
+        );
+      }
+      async function compareFiles(files) {
+        const list = comparisons,
+          cert = evidence;
+        if (!cert) return;
+        const refresh = () => {
+          if (list === comparisons)
+            $("#comparison").innerHTML = comparisonView();
+        };
+        for (const file of files) {
+          if (list !== comparisons) return;
+          const row = { name: file.name, progress: 0 };
+          list.push(row);
+          refresh();
+          try {
+            row.h = await V.hashFile(
+              file,
+              (p) => {
+                row.progress = Math.floor(p * 100);
+                refresh();
+              },
+              document.getElementById("verifier").src,
+            );
+            const used = new Set(list.map((r) => r.index));
+            const available = cert.files.findIndex(
+              (file, i) => !used.has(i) && V.matchFile([file], row.h) === 0,
+            );
+            row.index =
+              available >= 0 ? available : V.matchFile(cert.files, row.h);
+          } catch {
+            row.error = true;
+          }
+          refresh();
+        }
+      }
+
+      function find(q) {
+        if (normalizedCode(q)) return browseCode(q);
+
+        query = q.trim();
+        if (query) go(5);
+      }
+      function results() {
+        let s = query.toLowerCase().replace(/[,#]/g, ""),
+          hits = [];
+        const matches = (h) =>
+          s.length > 0 && (h.startsWith(s) || short(h) === s);
+        blocks.forEach((block, i) => {
+          if (String(block.height) === s || matches(block.hash))
+            hits.push(record(1, i));
+        });
+        addresses.forEach((h) => {
+          if (matches(h))
+            hits.push(
+              `<a class="record" style="text-decoration:none" href="#/address/${h}">${mark("borg")}<span class="grow"><b class="mono">${short(h)}</b><small>${L("地址", "Address")}</small></span>${icon("right")}</a>`,
+            );
+        });
+        transactions.forEach((tx, i) => {
+          if (matches(tx.hash)) hits.push(record(2, i));
+        });
+        rewards().forEach((r, k) =>
+          r[5].forEach((id, i) => {
+            if (
+              id.toLowerCase().includes(s) ||
+              hex(200 + k * 10 + i).startsWith(s)
+            )
+              hits.push(
+                '<button class="record" onclick="kind=' +
+                  k +
+                  ";proof(" +
+                  i +
+                  ')">' +
+                  mark(symbols[k], colors[k]) +
+                  '<b class="grow">' +
+                  id +
+                  " · " +
+                  r[4] +
+                  "</b>" +
+                  fmt(r[6][i]) +
+                  " BOLT" +
+                  icon("right") +
+                  "</button>",
+              );
+          }),
+        );
+        eco().forEach(([n, , id, , , alias = ""], i) => {
+          if (
+            [n, id, alias].join(" ").toLowerCase().includes(s) ||
+            hex(i + 380).startsWith(s)
+          )
+            hits.push(
+              '<button class="record" onclick="ecoDetail(' +
+                i +
+                ')">' +
+                n +
+                " · " +
+                id +
+                icon("right") +
+                "</button>",
+            );
+        });
+        return (
+          '<h2 class="detail">' +
+          L("搜尋結果", "Search results") +
+          " · " +
+          esc(query) +
+          '</h2><div class="panel wide">' +
+          (hits.join("") ||
+            '<div class="empty">' +
+              L(
+                "模擬資料中找不到這筆紀錄。",
+                "No matches in the sample data.",
+              ) +
+              '<button class="btn" onclick="find(\'V-02\')">' +
+              L("試查", "Try") +
+              " V-02</button></div>") +
+          "</div>"
+        );
+      }
+      function navigate(route) {
+        const url = location.href.split("#")[0] + (route ? "#" + route : "");
+        if (location.href !== url) history.pushState(null, "", url);
+        openRoute();
+        window.scrollTo(0, 0);
+      }
+      function go(i) {
+        navigate(
+          [
+            "",
+            "/blocks",
+            "/transactions",
+            routes[kind],
+            "/ecosystem",
+            "/search?" + new URLSearchParams({ q: query }),
+            "/verify",
+          ][i],
+        );
+      }
+      function render() {
+        document.documentElement.lang = en ? "en" : "zh-Hant";
+        document.body.classList.toggle("light", light);
+        let home = page === 0;
+        app.innerHTML =
+          header() +
+          (home ? hero() : "") +
+          '<main class="wrap ' +
+          (home ? "" : "page") +
+          '">' +
+          (home
+            ? stats() +
+              '<div class="grid"><div id="trends">' +
+              chart() +
+              "</div>" +
+              earningCard() +
+              '</div><div class="grid">' +
+              records(1) +
+              records(2) +
+              "</div>"
+            : '<div class="bar">' +
+              link(L("回到總覽", "Overview"), "go(0)") +
+              "<small> / " +
+              (page === 6
+                ? L("存證", "Certificates")
+                : L("模擬資料", "Sample data")) +
+              "</small>" +
+              search() +
+              "</div>" +
+              (page === 3
+                ? earnings()
+                : page === 4
+                  ? ecosystem()
+                  : page === 6
+                    ? certificates()
+                    : page === 5
+                      ? results()
+                      : scope
+                        ? ledger()
+                        : records(page, true))) +
+          "<footer><span>BorgChain Explorer　/　" +
+          (page === 6
+            ? L(
+                "範例與鏈上查詢分開顯示",
+                "Samples and node evidence are shown separately",
+              )
+            : L(
+                "主網設計預覽 · 所有資料均為模擬",
+                "Mainnet design preview · Sample data only",
+              )) +
+          "</span><span>2026-12-20 00:00 UTC　·　v2</span></footer></main>";
+        document.title = scope
+          ? $(".ledger-title h1").textContent +
+            (scope.startsWith("/address/")
+              ? " " + short(scope.split("/")[2])
+              : "") +
+            " · BorgChain Explorer"
+          : "BorgChain Explorer · Design preview";
+        if (page === 6)
+          document.title =
+            (evidence?.code || L("存證證書", "Certificates")) +
+            " · BorgChain Explorer";
+        if (scope) drawList();
+      }
+      drawer.addEventListener("click", (e) => {
+        if (
+          e.target === drawer &&
+          e.clientX < drawer.getBoundingClientRect().left
+        )
+          drawer.close();
+      });
+      document.addEventListener("keydown", (e) => {
+        if (
+          e.key === "/" &&
+          !drawer.open &&
+          !document.activeElement.matches("input,select")
+        ) {
+          e.preventDefault();
+          $("#q").focus();
+        }
+      });
+      const routes = ["validation", "storage", "compute", "data"];
+      function openRoute() {
+        drawer.close();
+        const [path, params] = location.hash.slice(1).split("?");
+        filters = new URLSearchParams(params);
+        scope = "";
+        more = false;
+        lookupVersion++;
+        checking = false;
+        lookupError = "";
+        evidence = null;
+        comparisons = [];
+        certCode = "";
+        if (
+          path === "/verify" ||
+          path.startsWith("/cert/") ||
+          path.startsWith("/sample-cert/")
+        ) {
+          page = 6;
+          if (path !== "/verify") {
+            certCode = normalizedCode(path.split("/")[2]);
+            if (!certCode) lookupError = "invalid";
+            else if (path.startsWith("/sample-cert/"))
+              evidence = samples.find((s) => s.code === certCode);
+          }
+          render();
+          return;
+        }
+        if (routes.includes(path)) {
+          kind = routes.indexOf(path);
+          page = 3;
+        } else if (path === "/search") {
+          page = 5;
+          query = filters.get("q") || "";
+        } else if (path === "/blocks") page = 1;
+        else if (path === "/ecosystem") page = 4;
+        else if (blocks.some((b) => path === "/block/" + b.height)) {
+          scope = path;
+          page = 1;
+        } else if (
+          path === "/transactions" ||
+          addresses.some((h) => path === "/address/" + h)
+        ) {
+          scope = path;
+          page = 2;
+        } else if (path) {
+          page = 5;
+          query = path;
+        } else page = 0;
+        render();
+      }
+      document.addEventListener("click", (e) => {
+        const anchor = e.target.closest('a[href^="#/"]');
+        if (!anchor || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        navigate(anchor.hash.slice(1));
+      });
+      window.addEventListener("hashchange", openRoute);
+      openRoute();
+    </script>
+  </body>
+</html>

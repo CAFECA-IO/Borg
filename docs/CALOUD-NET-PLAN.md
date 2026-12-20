@@ -1,5 +1,7 @@
 # 以 Caloud 專案部署 BorgChain 網路（計畫）
 
+> 正式創世與上線條件見 [Caloud 主網部署計畫](CALOUD-MAINNET-PLAN.md)。本篇保留測試網部署與輪替方案。
+>
 > 第 3 版，2026-12-15。依 Caloud 的逐項回覆（`docs/reference/REF-caloud-reply-2026-12-15.md`）與主人同日的決定修訂；修訂摘要見文末。
 > 需求文件：`docs/spec/caloud-requirements.md`。主人的決定：`docs/decisions/2026-12-15-caloud-project.md`。
 > 相關：`deploy/caloud/`、`docs/TESTNET.md`、Caloud 使用指南 <https://caloud.tw/guide>。
