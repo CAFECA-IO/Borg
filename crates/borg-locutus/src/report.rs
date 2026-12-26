@@ -138,6 +138,57 @@ fn describe(model: &ModelInfo, data: Option<&[Value]>, health: Option<&Value>) -
     out
 }
 
+// Info: (20261226 - Luphia) /props 是引擎層級資料，必須與已載入的模型一致。只傳能力，不傳模板、路徑或設定。
+fn strata_caps(out: &mut Value, backend: &str, props: &Value, schema: bool) {
+    if out["state"] != "ready"
+        || out["engine"] != "healthy"
+        || props["model_alias"] != backend
+        || props["is_sleeping"] != false
+    {
+        return;
+    }
+    let caps = &props["chat_template_caps"];
+    if let (Some(declare), Some(calls)) = (
+        caps["supports_tools"].as_bool(),
+        caps["supports_tool_calls"].as_bool(),
+    ) {
+        let tools = declare && calls && out["tools"] != false;
+        out["tools"] = json!(tools);
+        if let Some(parallel) = caps["supports_parallel_tool_calls"].as_bool() {
+            out["parallelToolCalls"] =
+                json!(tools && parallel && out["parallelToolCalls"] != false);
+        }
+    }
+    if let Some(preserve) = caps["supports_preserve_reasoning"].as_bool() {
+        out["preserveReasoning"] = json!(preserve);
+    }
+    // Info: (20261226 - Luphia) 僅套用已核對的 Ultra 模板與 Strata 介面。保留思考歷史不代表能輸出思考內容。
+    if backend != "qwen4-35b-a3b-ultra" {
+        return;
+    }
+    let Some(template) = props["chat_template"].as_str() else {
+        return;
+    };
+    use sha2::{Digest, Sha256};
+    let hash = hex::encode(Sha256::digest(template.replace("\r\n", "\n").as_bytes()));
+    if hash != "fa5c7fb06ab489f810663114f507c0473460162d89721c3b6b85081a1b65da4f" {
+        return;
+    }
+    ultra_caps(out, schema);
+}
+
+fn ultra_caps(out: &mut Value, schema: bool) {
+    if out["tools"] == true && out["toolChoice"].is_null() {
+        out["toolChoice"] = json!("any");
+    }
+    if out["reasoning"].is_null() {
+        out["reasoning"] = json!(true);
+    }
+    if out["responseFormat"].is_null() {
+        out["responseFormat"] = json!(if schema { "json_schema" } else { "json_object" });
+    }
+}
+
 pub(super) struct Snapshot {
     pub frame: String,
     pub diagnostic: String,
@@ -181,11 +232,22 @@ pub(super) fn snapshot(cfg: &LinkConfig) -> Snapshot {
         ))
         .unwrap_or(Value::Null)
     });
-    let models: Vec<_> = cfg
+    let mut models: Vec<_> = cfg
         .models
         .iter()
         .map(|m| describe(m, data, health.as_ref()))
         .collect();
+    if strata && models.iter().any(|m| m["state"] == "ready") {
+        if let Some(props) = fetch(&format!(
+            "{}/props",
+            base.strip_suffix("/v1").unwrap_or(base)
+        )) {
+            let schema = std::env::var("LOCUTUS_SCHEMA").as_deref() == Ok("1");
+            for (model, out) in cfg.models.iter().zip(&mut models) {
+                strata_caps(out, model.backend_id(), &props, schema);
+            }
+        }
+    }
     let actual: Vec<_> = data
         .unwrap_or_default()
         .iter()
@@ -281,5 +343,28 @@ fn strata_ultra_wire_format_and_health() {
     assert_eq!(
         describe(&model, Some(&rows), Some(&health))["issue"],
         "id_mismatch"
+    );
+}
+
+#[test]
+fn props_only_enrich_matching_live_model() {
+    let mut out = json!({"state":"ready","engine":"healthy"});
+    let props = json!({"model_alias":"x","is_sleeping":false,"chat_template":"private","chat_template_caps":{"supports_tools":true,"supports_tool_calls":true,"supports_parallel_tool_calls":true,"supports_preserve_reasoning":true}});
+    strata_caps(&mut out, "y", &props, true);
+    assert!(out.get("tools").is_none());
+    strata_caps(&mut out, "x", &props, false);
+    assert_eq!(
+        out,
+        json!({"state":"ready","engine":"healthy","tools":true,"parallelToolCalls":true,"preserveReasoning":true})
+    );
+    ultra_caps(&mut out, false);
+    assert_eq!(out["toolChoice"], "any");
+    assert_eq!(out["responseFormat"], "json_object");
+    assert_eq!(out["reasoning"], true);
+    let mut other = json!({"tools":false,"reasoning":false});
+    ultra_caps(&mut other, true);
+    assert_eq!(
+        other,
+        json!({"tools":false,"reasoning":false,"responseFormat":"json_schema"})
     );
 }

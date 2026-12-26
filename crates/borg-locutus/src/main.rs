@@ -665,7 +665,10 @@ fn run(args: &[String]) -> Result<(), String> {
             backend_url: cfg.backend_url.clone(),
             backend_key: backend_key.clone(),
             timeout: Duration::from_secs(cfg.timeout_s.max(600)),
-            agent: format!("locutusd/{}", env!("CARGO_PKG_VERSION")),
+            agent: node_agent(
+                std::env::var("LOCUTUS_TAG").ok(),
+                std::env::var("LOCUTUS_REV").ok(),
+            ),
             ready: p.wait_ready.then(|| {
                 Arc::new(models_probe(
                     &cfg.backend_url,
@@ -724,4 +727,30 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn node_agent(tag: Option<String>, rev: Option<String>) -> String {
+    let base = format!("locutusd/{}", env!("CARGO_PKG_VERSION"));
+    match (tag, rev) {
+        (Some(t), Some(r))
+            if (1..=36).contains(&t.len())
+                && t.bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
+                && r.len() == 40
+                && r.bytes().all(|c| c.is_ascii_hexdigit()) =>
+        {
+            format!("{base} {t}@{r}")
+        }
+        _ => base,
+    }
+}
+
+#[test]
+fn node_identity() {
+    let rev = "a".repeat(40);
+    assert!(node_agent(Some("l007".into()), Some(rev.clone())).ends_with(&format!(" l007@{rev}")));
+    assert_eq!(
+        node_agent(Some("bad tag".into()), Some(rev)),
+        node_agent(None, None)
+    );
 }

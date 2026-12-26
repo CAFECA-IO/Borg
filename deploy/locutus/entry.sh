@@ -138,6 +138,11 @@ echo "locutus: model $MODEL sha256 $MODEL_SHA, $SLOTS slot(s), context $CONTEXT"
 export SLOTS CONTEXT VRAM_MB CARD_MB DATA MODEL BACKEND_KEY
 ( unset LOCUTUS_KEYSTORE_PASSWORD; preset_start ) &
 BACKEND=$!
+# Info: (20261226 - Luphia) Strata 缺少驗證套件時只檢查 JSON 物件，使用引擎內附的 Python 確認。
+export LOCUTUS_SCHEMA=0
+if [ "$MODEL" = qwen4-35b-a3b ] && /opt/strata/terminal/python/bin/python3 -c 'from jsonschema import validators; from jsonschema.exceptions import SchemaError; from referencing import Registry; from referencing.exceptions import NoSuchResource' 2>/dev/null; then
+  export LOCUTUS_SCHEMA=1
+fi
 LOCUTUS_BACKEND_KEY=$BACKEND_KEY $AS locutusd run --config "$NODE_DIR/locutus.toml" &
 NODE=$!
 unset BACKEND_KEY

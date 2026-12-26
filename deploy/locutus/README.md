@@ -91,7 +91,7 @@ Strata 的要求（它的 Docker 說明）：
 ```yaml
 services:
   locutus:
-    image: ghcr.io/cafeca-io/borg-locutus:l006
+    image: ghcr.io/cafeca-io/borg-locutus:l007
     environment:
       LOCUTUS_HUB: ws://gateway:8080/locutus/link
       LOCUTUS_HUB_NAME: aihub.caloud.tw      # 集線器自稱的名稱；和位址的主機名稱相同時可以不寫
@@ -113,7 +113,7 @@ cp target/x86_64-unknown-linux-gnu/release/locutusd deploy/locutus/
 cp target/x86_64-unknown-linux-gnu/release/examples/mock_backend deploy/locutus/mock-backend
 cd deploy/locutus
 docker login ghcr.io          # GitHub 帳號，權杖要有 write:packages
-./build-push.sh l006
+./build-push.sh l007
 ```
 
 - 推送後到 GitHub 的 Packages 把 `borg-locutus` 設成 Public，Caloud 才拉得到。
@@ -132,3 +132,11 @@ docker login ghcr.io          # GitHub 帳號，權杖要有 write:packages
 對外仍使用 `locutus/qwen4-35b-a3b`。Ultra 預設檔將 `backend_model` 設為 `qwen4-35b-a3b-ultra`，和 Strata v0.2.33 的 `qwen4_family.model_key("Ultra")` 一致。推論和模型比對共用此值。Strata 的 `/health` 回傳正常且模型已載入、`/v1/models` 也列出相符的就緒模型時才可接單。模型異動時可從節點日誌 `locutusd: model report` 查閱 expected、actual、state、engine 及 reason。
 
 `crates/borg-locutus/tests/fixtures/strata-ultra.json` 取自 l005 映像原版 serve/server.py（Strata v0.2.33，4f07a6b）搭配官方 q4s_mock_engine.py、本機 32768 上下文及 Ultra 模型名稱的 HTTP 實測。上限取決於執行環境，請勿將測試值寫入正式設定。
+
+## l007 能力與版本
+
+在同一份乾淨的 Borg checkout 編譯並建置。建置腳本把標籤與目前 HEAD 寫入 OCI 標籤及節點環境，hello.agent 以 `locutusd/版本 標籤@完整提交` 回報。這是建置資訊，不能當成映像簽章。
+
+- [Strata 0.2.33 的 /props](https://github.com/Niko1221/Strata/blob/4f07a6b1821ddb9f367ed113d68341d7761b1ceb/terminal/serve/server.py#L8647-L8675) 以 model_alias 核對已載入的模型。chat_template_caps 提供工具宣告、工具歷史、平行呼叫與推理歷史。探測失敗時仍可依健康檢查及模型清單派送，不沿用上次的額外能力。
+- 預設 Qwen4 Ultra 的模板 SHA-256 為 `33d8fe1c…`，Strata 讀取後換行正規化為 LF，雜湊變為 `fa5c7fb0…`。核對後才能推定 [指定工具](https://github.com/Niko1221/Strata/blob/v0.2.33/terminal/serve/frontend.py#L1406)、推理輸出與 [JSON 格式](https://github.com/Niko1221/Strata/blob/v0.2.33/terminal/serve/structured.py#L76)。只有引擎內附 Python 能匯入驗證套件才宣告 JSON Schema。這是生成後驗證，並非約束解碼。更換映像或模板時需重驗。
+- 驗收請使用內部金鑰核對 /v1/models，再檢查具名工具、平行工具及 JSON 回應。模板能表示多個呼叫，不保證模型一定會選用工具或遵循平行開關。

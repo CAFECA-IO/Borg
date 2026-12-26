@@ -7,13 +7,14 @@
 # Info: (20261219 - Luphia) 換 Strata 的版本：STRATA_IMAGE=ghcr.io/niko1221/strata:<版本>-cuda13@sha256:<摘要> ./build-push.sh <新標籤>
 # Info: (20261219 - Luphia) 推送後到 GitHub 的 Packages 把 borg-locutus 設成 Public，Caloud 才拉得到。
 set -e
-TAG=${1:-l006}
+TAG=${1:-l007}
 REPO=${REPO:-ghcr.io/cafeca-io}
 cd "$(dirname "$0")"
+REV=$(git rev-parse --verify HEAD)
 for f in locutusd mock-backend; do
   [ -f "$f" ] || { echo "missing $f"; exit 1; }
 done
-set -- --platform linux/amd64 -t "$REPO/borg-locutus:$TAG"
+set -- --platform linux/amd64 --build-arg LOCUTUS_TAG="$TAG" --build-arg LOCUTUS_REV="$REV" -t "$REPO/borg-locutus:$TAG"
 [ -z "${STRATA_IMAGE:-}" ] || set -- "$@" --build-arg STRATA_IMAGE="$STRATA_IMAGE"
 docker buildx build "$@" . --push
 echo "pushed $REPO/borg-locutus:$TAG"

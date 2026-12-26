@@ -3,6 +3,10 @@
 # Info: (20261219 - Luphia) 執行檔（locutusd、mock-backend）由 build-push.sh 放進這個目錄；建置階段不碰 GPU。
 ARG STRATA_IMAGE=ghcr.io/niko1221/strata:0.2.33-cuda13@sha256:1b6c3a92b298cbb8a5dc1fcbb60c0b949262795d7f2b6ef622c7d2d7e7c582a5
 FROM ${STRATA_IMAGE}
+ARG LOCUTUS_TAG
+ARG LOCUTUS_REV
+LABEL org.opencontainers.image.version="$LOCUTUS_TAG" org.opencontainers.image.revision="$LOCUTUS_REV"
+ENV LOCUTUS_TAG=$LOCUTUS_TAG LOCUTUS_REV=$LOCUTUS_REV
 RUN command -v curl >/dev/null || (apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
   && rm -rf /var/lib/apt/lists/*)
 COPY locutusd mock-backend /usr/local/bin/
