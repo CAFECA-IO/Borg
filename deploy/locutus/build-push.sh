@@ -7,7 +7,7 @@
 # Info: (20261219 - Luphia) 換 Strata 的版本：STRATA_IMAGE=ghcr.io/niko1221/strata:<版本>-cuda13@sha256:<摘要> ./build-push.sh <新標籤>
 # Info: (20261219 - Luphia) 推送後到 GitHub 的 Packages 把 borg-locutus 設成 Public，Caloud 才拉得到。
 set -e
-TAG=${1:-l007}
+TAG=${1:-l008}
 REPO=${REPO:-ghcr.io/cafeca-io}
 cd "$(dirname "$0")"
 REV=$(git rev-parse --verify HEAD)
@@ -16,5 +16,19 @@ for f in locutusd mock-backend; do
 done
 set -- --platform linux/amd64 --build-arg LOCUTUS_TAG="$TAG" --build-arg LOCUTUS_REV="$REV" -t "$REPO/borg-locutus:$TAG"
 [ -z "${STRATA_IMAGE:-}" ] || set -- "$@" --build-arg STRATA_IMAGE="$STRATA_IMAGE"
+# Info: (20261226 - Luphia) 可重用本機已核對的封裝，無快取時由 Dockerfile 下載固定版本。
+cache=../../target/locutus/qwen-0.1.94
+if [ -f "$cache/qwen.tar.gz" ]; then
+  if command -v sha256sum >/dev/null 2>&1; then
+    digest=$(sha256sum "$cache/qwen.tar.gz")
+  else
+    digest=$(shasum -a 256 "$cache/qwen.tar.gz")
+  fi
+  if [ "${digest%% *}" = "80857f3009a51ae515d605a5e7c7d200246c5d2b5669547b8d017c656a12c324" ]; then
+    set -- "$@" --build-context "engine=$cache"
+  else
+    echo "locutus: ignoring invalid Qwen archive cache" >&2
+  fi
+fi
 docker buildx build "$@" . --push
 echo "pushed $REPO/borg-locutus:$TAG"

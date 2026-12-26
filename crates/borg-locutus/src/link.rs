@@ -298,6 +298,9 @@ async fn session(
     let ts = now_s();
     let sig = personal_sign(key, &hello_message(&hub, &nonce, &address, ts));
     let reporting = ch["reports"] == true && ctl.is_none();
+    if !reporting && report::startup().is_some() {
+        return Err("waiting for backend before linking to a legacy hub".into());
+    }
     let hello = json!({
         "reports": reporting,
         "t": "hello", "v": 1, "address": address, "ts": ts, "sig": sig,
@@ -356,7 +359,7 @@ async fn session(
                 if last_frame.elapsed() > IDLE {
                     return Err("hub silent for 60 s".into());
                 }
-                if down.load(Ordering::SeqCst) {
+                if down.load(Ordering::SeqCst) && report::startup().is_none() {
                     return Err("backend stopped".into());
                 }
                 if draining.is_none() && cfg.stop.load(Ordering::SeqCst) {
@@ -401,6 +404,11 @@ async fn session(
                     Some("job") if draining.is_some() => {
                         if let Some(id) = v["id"].as_str() {
                             fail(&out_tx, id, 503, "node shutting down");
+                        }
+                    }
+                    Some("job") if report::startup().is_some() => {
+                        if let Some(id) = v["id"].as_str() {
+                            fail(&out_tx, id, 503, "node starting");
                         }
                     }
                     Some("job") => start_job(cfg, key, &v, &jobs, &out_tx, ctl.clone(), on_usage.clone()),
@@ -705,7 +713,11 @@ pub fn spawn(
             std::thread::spawn(move || {
                 let mut misses = 0u32;
                 while !pause(&stop, READY_POLL) {
-                    misses = if ready() { 0 } else { misses + 1 };
+                    misses = if report::startup().is_some() || ready() {
+                        0
+                    } else {
+                        misses + 1
+                    };
                     down.store(misses >= READY_MISSES, Ordering::SeqCst);
                 }
             });
@@ -716,9 +728,9 @@ pub fn spawn(
             if cfg.stop.load(Ordering::SeqCst) {
                 return;
             }
-            // Info: (20261219 - Luphia) 後端就緒才連集線器（載入中不宣告可用）
+            // Info: (20261219 - Luphia) 有啟動階段時可先回報進度，舊版集線器仍等待就緒
             if let Some(ready) = &cfg.ready {
-                if !ready() {
+                if report::startup().is_none() && !ready() {
                     if !waiting {
                         eprintln!("locutusd: platform link: waiting for the backend");
                         waiting = true;

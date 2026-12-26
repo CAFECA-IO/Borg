@@ -26,7 +26,7 @@
 
 - 下載權重、核對 sha256、產生金鑰、載入模型期間都回報 healthy，部署不會因為等待逾時而失敗。
 - 只有流程壞了才 unhealthy：啟動腳本沒在跑，或後端、`locutusd` 其中一個結束了（這時容器也會自己以非 0 結束）。
-- 就緒要看別的：後端就緒時 log 有一行 `locutus: backend ready`，節點這時才連集線器；平台後臺看到節點連線就是就緒。
+- l008 會在啟動時連線並回報進度。只有平台顯示引擎正常、模型已載入且可接單才算就緒。
 
 `l003` 的 `qwen4-35b-a3b` 也起不來：少了 tokenizer 的四個檔案（指定自己的模型檔時 Strata 不會自己下載 tokenizer），`l004` 加上，並在後端結束時把 Strata 安裝紀錄（`/data/state/strata/launch/docker.setup.log`）的結尾印到 log。`l002` 的 `qwen4-35b-a3b` 起不來：啟動腳本把就緒檢查的字串寫進 `locutus.toml` 時引號沒處理好（`mock` 沒有這個設定，所以沒測到），`l003` 修正。
 
@@ -91,7 +91,7 @@ Strata 的要求（它的 Docker 說明）：
 ```yaml
 services:
   locutus:
-    image: ghcr.io/cafeca-io/borg-locutus:l007
+    image: ghcr.io/cafeca-io/borg-locutus:l008
     environment:
       LOCUTUS_HUB: ws://gateway:8080/locutus/link
       LOCUTUS_HUB_NAME: aihub.caloud.tw      # 集線器自稱的名稱；和位址的主機名稱相同時可以不寫
@@ -113,7 +113,7 @@ cp target/x86_64-unknown-linux-gnu/release/locutusd deploy/locutus/
 cp target/x86_64-unknown-linux-gnu/release/examples/mock_backend deploy/locutus/mock-backend
 cd deploy/locutus
 docker login ghcr.io          # GitHub 帳號，權杖要有 write:packages
-./build-push.sh l007
+./build-push.sh l008
 ```
 
 - 推送後到 GitHub 的 Packages 把 `borg-locutus` 設成 Public，Caloud 才拉得到。
@@ -140,3 +140,10 @@ docker login ghcr.io          # GitHub 帳號，權杖要有 write:packages
 - [Strata 0.2.33 的 /props](https://github.com/Niko1221/Strata/blob/4f07a6b1821ddb9f367ed113d68341d7761b1ceb/terminal/serve/server.py#L8647-L8675) 以 model_alias 核對已載入的模型。chat_template_caps 提供工具宣告、工具歷史、平行呼叫與推理歷史。探測失敗時仍可依健康檢查及模型清單派送，不沿用上次的額外能力。
 - 預設 Qwen4 Ultra 的模板 SHA-256 為 `33d8fe1c…`，Strata 讀取後換行正規化為 LF，雜湊變為 `fa5c7fb0…`。核對後才能推定 [指定工具](https://github.com/Niko1221/Strata/blob/v0.2.33/terminal/serve/frontend.py#L1406)、推理輸出與 [JSON 格式](https://github.com/Niko1221/Strata/blob/v0.2.33/terminal/serve/structured.py#L76)。只有引擎內附 Python 能匯入驗證套件才宣告 JSON Schema。這是生成後驗證，並非約束解碼。更換映像或模板時需重驗。
 - 驗收請使用內部金鑰核對 /v1/models，再檢查具名工具、平行工具及 JSON 回應。模板能表示多個呼叫，不保證模型一定會選用工具或遵循平行開關。
+
+## l008 可重現的引擎與啟動進度
+
+- 保持 Strata Terminal 0.2.33，使用 [v0.2.44 發布清單](https://github.com/Niko1221/Strata/releases/tag/v0.2.44) 選定的 Linux AMD64 CUDA 13 Qwen 引擎 0.1.94。建置時下載 638,138,027 bytes 並比對封裝與清單 SHA-256。建置和啟動均以 Strata 的信任金鑰驗簽並核對檔案。啟動時只使用映像中的本地更新來源。換版需同步檢查 Dockerfile、verify-engine.py 與上游清單。
+- 建置腳本可重用 Borg 下的 `target/locutus/qwen-0.1.94/qwen.tar.gz`。先比對固定 SHA-256，再以 BuildKit 具名 context 使用，缺檔或不符時改用 Dockerfile 固定的官方來源。
+- schema.lock 固定 Python 3.12 相依套件與雜湊。建置與啟動時透過 Strata 的 prepare_format 驗證合法物件、錯誤型別、必填及額外欄位。未通過即停止。這是原生輸出驗證，模型生成不符時 Strata 會回報 structured_output_failed。
+- 授權成功後可見啟動階段。模型檔案皆核對通過才執行後端。舊平台仍等候後端就緒。新平台驗收須核對啟動中不派送、模型就緒後內部目錄出現 structured_outputs、引擎版本與重啟後版本一致。

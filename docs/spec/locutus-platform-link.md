@@ -64,7 +64,7 @@
    - 通過時 `{"t":"welcome","label":"<後台登錄的名稱>"}`；
    - 不通過時 `{"t":"error","message":"…"}`，然後關閉。原因可能是：地址未登錄、簽章不符、時間差太大、同一地址已有連線（新連線取代舊連線）。
 4. 存活：集線器每 20 秒送 WebSocket ping。節點 60 秒沒收到任何訊框就重連，間隔 1、2、4… 秒，最多 60 秒。
-5. 就緒（`[platform] wait_ready`，選用）：後端就緒才連線，載入中不連集線器。連線中每 2 秒檢查一次，連續 3 次檢查不到就斷線，就緒後再連。集線器看到的只是連線與斷線。
+5. 就緒（`[platform] wait_ready`，選用）：未協商進度回報時，後端就緒才連線。連線中每 2 秒檢查一次，連續 3 次檢查不到就斷線，就緒後再連。集線器看到的只是連線與斷線。
 6. 收尾（節點收到 SIGTERM 或 SIGINT）：
    - 不再接新的 `job`，回 `fail 503`（`node shutting down`）。
    - 進行中的請求照常送完 `end`。
@@ -157,7 +157,7 @@ address:<小寫地址>
 
 ## 常駐模型即時回報（選用擴充）
 
-集線器在 challenge 附帶 `reports: true`，常駐節點在 hello 回覆相同欄位。雙方都同意後，節點收到 welcome 隨即查詢後端，再每 8 秒查詢一次。待命時會停機的 on-demand 節點沿用原本連線宣告。舊版集線器不會收到額外訊框。
+集線器在 challenge 附帶 `reports: true`，常駐節點在 hello 回覆相同欄位。雙方都同意後，節點收到 welcome 隨即回報啟動階段或查詢後端，再每 8 秒查詢一次。待命時會停機的 on-demand 節點沿用原本連線宣告。舊版集線器不會收到額外訊框。
 
 ```json
 {"t":"report","models":[{"id":"example","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","formats":["openai"],"context":8192,"vision":false,"state":"ready","maxOutputTokens":2048,"tools":true,"responseFormat":"json_object"}]}
@@ -170,3 +170,7 @@ address:<小寫地址>
 ### l006 狀態診斷
 
 Strata 讀取 `status.value`、`limit.context`、`limit.output`、`meta.llamaswap.max_output_tokens` 與 `architecture.input_modalities`。後端預期代號可直接符合模型 ID 或明列的 aliases。無法匹配時使用 `state=unhealthy` 和 `issue=id_mismatch`，明確卸載才使用 `unloaded`。可選欄位 `engine` 表示獨立的健康檢查結果（healthy 或 unhealthy），狀態逾時後失效。其他 issue 包含 probe_failed、empty_list、invalid_response、not_ready、model_failed。只在節點本機的狀態變更日誌輸出比對代號。
+
+### l008 啟動階段
+
+在雙方支援 reports 的常駐模式，啟動中的模型只回報 state=loading 與 startup。階段代碼為 weights_download、weights_verify、engine_check、engine_download、model_loading。階段可跳過或重複，無需逐一出現。啟動中不派送，節點對提早送達的 job 回覆 503。後端開始回應後改由健康與精確模型識別探測決定就緒。engineVersion 為已核對的引擎版本，與 hello.agent 的映像標籤及 Git 提交分開呈現。

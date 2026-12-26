@@ -55,37 +55,47 @@ fi
 
 # Info: (20261219 - Luphia) 權重：不在 volume 才下載（可續傳），核對 sha256；模型的 sha256 是檔案清單的雜湊（README.md）
 mkdir -p "$DATA/models/$MODEL"
-MANIFEST=""
-OLDIFS=$IFS; IFS='
+# Info: (20261226 - Luphia) 先以固定清單計算版本，實際權重全部通過校驗後才啟動後端。
+phase() {
+  [ -n "${LOCUTUS_STARTUP_FILE:-}" ] || return 0
+  printf '%s\n' "$1" > "$LOCUTUS_STARTUP_FILE.next"
+  mv "$LOCUTUS_STARTUP_FILE.next" "$LOCUTUS_STARTUP_FILE"
+}
+prepare_files() {
+  OLDIFS=$IFS; IFS='
 '
-for line in $PRESET_FILES; do
+  for line in $PRESET_FILES; do
+    IFS=$OLDIFS
+    # shellcheck disable=SC2086
+    set -- $line
+    name=$1; want=$2; url=$3; f="$DATA/models/$MODEL/$name"
+    case "$name" in */*|.*) die "preset $MODEL: bad file name '$name'" ;; esac
+    if [ ! -f "$f" ]; then
+      phase weights_download
+      echo "locutus: downloading $name"
+      curl -fL --retry 5 --retry-delay 10 -C - -o "$f.part" "$url" || die "download of $name failed (it resumes on the next start)"
+      mv "$f.part" "$f"
+    fi
+    phase weights_verify
+    got=$(sha256sum "$f" | cut -d' ' -f1)
+    if [ "${LOCUTUS_PIN:-}" = 1 ]; then
+      echo "$name $got $url"
+    elif [ "$want" = TODO ]; then
+      die "preset $MODEL: no sha256 pinned for $name yet (run once with LOCUTUS_PIN=1 and fill presets/$MODEL.sh)"
+    elif [ "$got" != "$want" ]; then
+      die "$f: sha256 is $got, expected $want; not starting (delete the file to download it again)"
+    fi
+
+    IFS='
+'
+  done
   IFS=$OLDIFS
-  # shellcheck disable=SC2086
-  set -- $line
-  name=$1; want=$2; url=$3; f="$DATA/models/$MODEL/$name"
-  case "$name" in */*|.*) die "preset $MODEL: bad file name '$name'" ;; esac
-  if [ ! -f "$f" ]; then
-    echo "locutus: downloading $name"
-    curl -fL --retry 5 --retry-delay 10 -C - -o "$f.part" "$url" || die "download of $name failed (it resumes on the next start)"
-    mv "$f.part" "$f"
-  fi
-  got=$(sha256sum "$f" | cut -d' ' -f1)
-  if [ "${LOCUTUS_PIN:-}" = 1 ]; then
-    echo "$name $got $url"
-  elif [ "$want" = TODO ]; then
-    die "preset $MODEL: no sha256 pinned for $name yet (run once with LOCUTUS_PIN=1 and fill presets/$MODEL.sh)"
-  elif [ "$got" != "$want" ]; then
-    die "$f: sha256 is $got, expected $want; not starting (delete the file to download it again)"
-  fi
-  MANIFEST="$MANIFEST$name $got
-"
-  IFS='
-'
-done
-IFS=$OLDIFS
-[ "${LOCUTUS_PIN:-}" = 1 ] && exit 0
+}
+unset LOCUTUS_STARTUP_FILE
+if [ "${LOCUTUS_PIN:-}" = 1 ]; then prepare_files; exit 0; fi
+MANIFEST=$(printf '%s\n' "$PRESET_FILES" | awk 'NF { print $1, $2 }')
 if [ -n "$MANIFEST" ]; then
-  MODEL_SHA=$(printf %s "$MANIFEST" | LC_ALL=C sort | sha256sum | cut -d' ' -f1)
+  MODEL_SHA=$(printf '%s\n' "$MANIFEST" | LC_ALL=C sort | sha256sum | cut -d' ' -f1)
 else
   MODEL_SHA=$(printf %s "$MODEL" | sha256sum | cut -d' ' -f1)   # Info: (20261219 - Luphia) 沒有檔案的預設檔（mock）
 fi
@@ -134,15 +144,45 @@ ADDR=$($AS locutusd init --config "$NODE_DIR/locutus.toml") || die "could not cr
 echo "locutus: node $(echo "$ADDR" | sed -n 's/^address //p') (register this address with the platform)"
 echo "locutus: model $MODEL sha256 $MODEL_SHA, $SLOTS slot(s), context $CONTEXT"
 
-# Info: (20261219 - Luphia) 後端只聽 127.0.0.1，拿不到 keystore 的密碼；locutusd 等它就緒才連集線器
+# Info: (20261226 - Luphia) 啟動階段只回報白名單代碼。引擎使用映像內固定元件，禁止使用線上更新來源。
 export SLOTS CONTEXT VRAM_MB CARD_MB DATA MODEL BACKEND_KEY
-( unset LOCUTUS_KEYSTORE_PASSWORD; preset_start ) &
-BACKEND=$!
-# Info: (20261226 - Luphia) Strata 缺少驗證套件時只檢查 JSON 物件，使用引擎內附的 Python 確認。
+START_DIR=$(mktemp -d)
+chmod 755 "$START_DIR"
+export LOCUTUS_STARTUP_FILE="$START_DIR/stage"
+phase weights_verify
 export LOCUTUS_SCHEMA=0
-if [ "$MODEL" = qwen4-35b-a3b ] && /opt/strata/terminal/python/bin/python3 -c 'from jsonschema import validators; from jsonschema.exceptions import SchemaError; from referencing import Registry; from referencing.exceptions import NoSuchResource' 2>/dev/null; then
+unset LOCUTUS_ENGINE_VERSION
+if [ "$MODEL" = qwen4-35b-a3b ]; then
+  PY=/opt/strata/terminal/python/bin/python3
+  "$PY" /opt/locutus/verify-schema.py || die "Strata JSON Schema validation unavailable"
   export LOCUTUS_SCHEMA=1
+  export STRATA_COMPONENTS_DIR=/opt/strata/components STRATA_UPDATE_FEED=/opt/locutus/offline
+  LOCUTUS_ENGINE_VERSION=$("$PY" /opt/locutus/verify-engine.py) || die "unexpected Qwen engine"
+  export LOCUTUS_ENGINE_VERSION
+  echo "locutus: pinned Qwen engine $LOCUTUS_ENGINE_VERSION"
 fi
+# Info: (20261226 - Luphia) 保留 Strata 的輸出和 PID，從實際啟動事件更新階段，不把日誌傳給平台。
+mkfifo "$START_DIR/output"
+(
+  unset LOCUTUS_KEYSTORE_PASSWORD BACKEND_KEY
+  while IFS= read -r line; do
+    printf '%s\n' "$line"
+    [ -f "$LOCUTUS_STARTUP_FILE" ] || continue
+    case "$line" in
+      *"Downloading the engine"*) phase engine_download ;;
+      *"Checking the engine"*|*"Test-starting the engine"*) phase engine_check ;;
+      *"Checking that the model files"*|*"checking them:"*) phase weights_verify ;;
+      *"Starting the engine"*|*"loading the model"*|*"Preparing Qwen"*) phase model_loading ;;
+    esac
+  done
+) < "$START_DIR/output" &
+(
+  unset LOCUTUS_KEYSTORE_PASSWORD
+  prepare_files
+  phase engine_check
+  preset_start
+) >"$START_DIR/output" 2>&1 &
+BACKEND=$!
 LOCUTUS_BACKEND_KEY=$BACKEND_KEY $AS locutusd run --config "$NODE_DIR/locutus.toml" &
 NODE=$!
 unset BACKEND_KEY
@@ -176,9 +216,10 @@ while :; do
     kill -TERM "$BACKEND" 2>/dev/null || true
     exit 1
   fi
-  # Info: (20261219 - Luphia) 後端第一次回應時在 log 記一行（健康檢查不等這個；節點也是這時才連集線器）
+  # Info: (20261219 - Luphia) 後端第一次回應時在 log 記一行（就緒仍須通過模型與健康探測）
   if [ ! -f /tmp/locutus.ready ] && curl -fs -m 3 -o /dev/null \
       -H "Authorization: Bearer $(cat /tmp/backend.key 2>/dev/null)" "$BACKEND_URL/models"; then
+    rm -f "$LOCUTUS_STARTUP_FILE"
     : > /tmp/locutus.ready
     echo "locutus: backend ready"
   fi
