@@ -206,6 +206,7 @@ pub(super) fn startup() -> Option<String> {
                     | "weights_verify"
                     | "engine_check"
                     | "engine_download"
+                    | "model_prepare"
                     | "model_loading"
             ) =>
         {
@@ -443,6 +444,7 @@ fn startup_reports_no_readiness_or_backend_credentials() {
         "weights_verify",
         "engine_check",
         "engine_download",
+        "model_prepare",
         "model_loading",
     ] {
         let frame: Value =

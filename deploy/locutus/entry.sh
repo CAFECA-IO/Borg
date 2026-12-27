@@ -165,14 +165,20 @@ fi
 mkfifo "$START_DIR/output"
 (
   unset LOCUTUS_KEYSTORE_PASSWORD BACKEND_KEY
+  loading=0
   while IFS= read -r line; do
     printf '%s\n' "$line"
     [ -f "$LOCUTUS_STARTUP_FILE" ] || continue
+    # Info: (20261227 - Luphia) 引擎準備資料時還會檢查模型檔，僅真正開始啟動引擎才算載入。
     case "$line" in
-      *"Downloading the engine"*) phase engine_download ;;
-      *"Checking the engine"*|*"Test-starting the engine"*) phase engine_check ;;
-      *"Checking that the model files"*|*"checking them:"*) phase weights_verify ;;
-      *"Starting the engine"*|*"loading the model"*|*"Preparing Qwen"*) phase model_loading ;;
+      *"Starting the engine"*|*"loading the model"*|*"Loading the model"*) phase model_loading; loading=1 ;;
+      *) if [ "$loading" = 0 ]; then
+           case "$line" in
+             *"Downloading the engine"*) phase engine_download ;;
+             *"Checking the engine"*|*"Test-starting the engine"*) phase engine_check ;;
+             *"Checking that the model files"*|*"checking them:"*|*"Preparing Qwen"*) phase model_prepare ;;
+           esac
+         fi ;;
     esac
   done
 ) < "$START_DIR/output" &

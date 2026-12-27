@@ -91,7 +91,7 @@ Strata 的要求（它的 Docker 說明）：
 ```yaml
 services:
   locutus:
-    image: ghcr.io/cafeca-io/borg-locutus:l008
+    image: ghcr.io/cafeca-io/borg-locutus:l009
     environment:
       LOCUTUS_HUB: ws://gateway:8080/locutus/link
       LOCUTUS_HUB_NAME: aihub.caloud.tw      # 集線器自稱的名稱；和位址的主機名稱相同時可以不寫
@@ -113,7 +113,7 @@ cp target/x86_64-unknown-linux-gnu/release/locutusd deploy/locutus/
 cp target/x86_64-unknown-linux-gnu/release/examples/mock_backend deploy/locutus/mock-backend
 cd deploy/locutus
 docker login ghcr.io          # GitHub 帳號，權杖要有 write:packages
-./build-push.sh l008
+./build-push.sh l009
 ```
 
 - 推送後到 GitHub 的 Packages 把 `borg-locutus` 設成 Public，Caloud 才拉得到。
@@ -147,3 +147,7 @@ docker login ghcr.io          # GitHub 帳號，權杖要有 write:packages
 - 建置腳本可重用 Borg 下的 `target/locutus/qwen-0.1.94/qwen.tar.gz`。先比對固定 SHA-256，再以 BuildKit 具名 context 使用，缺檔或不符時改用 Dockerfile 固定的官方來源。
 - schema.lock 固定 Python 3.12 相依套件與雜湊。建置與啟動時透過 Strata 的 prepare_format 驗證合法物件、錯誤型別、必填及額外欄位。未通過即停止。這是原生輸出驗證，模型生成不符時 Strata 會回報 structured_output_failed。
 - 授權成功後可見啟動階段。模型檔案皆核對通過才執行後端。舊平台仍等候後端就緒。新平台驗收須核對啟動中不派送、模型就緒後內部目錄出現 structured_outputs、引擎版本與重啟後版本一致。
+
+## l009 啟動階段
+
+先更新 AIHub 以接受 model_prepare。權重校驗後，Strata 的準備與完整性檢查顯示為準備模型檔案，開始載入後忽略延遲的準備訊息。
