@@ -230,7 +230,7 @@ def service(env, data=DATA, binary=BINARY, listen=("0.0.0.0", 8080), fixtures=BA
     # Info: (20261220 - Luphia) No password variable, interactive prompt or plaintext fallback.
     try:
         child = subprocess.Popen(args, stdin=subprocess.DEVNULL,
-                                 env={"PATH": os.defpath, "RUST_LOG": "info"})
+                                 env={"PATH": os.defpath, "RUST_LOG": "info", "BORG_CALOUD_SEAL": "1"})
     except Exception:
         edge.server_close()
         raise

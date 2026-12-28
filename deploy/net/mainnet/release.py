@@ -135,6 +135,7 @@ def templates(role, image=DRAFT_DIGEST, digest=DRAFT_LOCK, *, prepare=None):
     volume = "chain-" + role
     # Info: (20261228 - Luphia) Runner may stop a rendered project without deployment variables. Only runtime authorizes startup.
     compose = f"""# Info: (20261220 - Luphia) Keep this volume local to the Caloud environment.
+x-caloud-tpm: required
 services:
   node:
     image: "{IMAGE}{image}"

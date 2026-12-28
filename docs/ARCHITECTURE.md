@@ -87,3 +87,7 @@ borg CLI ─ borg_* RPC ─► droned
 | 寫法與命名 | `docs/DESIGN-LANGUAGE.md`、`docs/NAMING.md` |
 | 共用元件 | `docs/COMPONENTS.md` |
 | 決定與評估紀錄 | `docs/decisions/`、`docs/eval/` |
+
+## CM-05 主機封存
+
+borg-keystore 支援 caloud-tpm-v1，由主機代理完成 TPM 封存。詳見 2026-12-28-caloud-seal 決策。驗收前不啟動主網。
