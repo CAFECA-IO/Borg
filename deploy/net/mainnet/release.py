@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import shutil
 from gateway import strict
 
 ROOT = Path(__file__).resolve().parent
@@ -160,16 +161,32 @@ volumes:
     smoke = """# Info: (20261220 - Luphia) The verification process rebuilds public inputs without starting a signer.
 smoke: ["/live", "/preflight"]
 """
-    return {"compose.yml": compose, "verify.yml": smoke}
+    # Info: (20261228 - Luphia) CM-05. Drafts must never be auto-discovered as runnable projects.
+    suffix = ".example" if image == DRAFT_DIGEST else ""
+    return {"compose.yml" + suffix: compose, "verify.yml" + suffix: smoke}
 
 
-def render(root, image=DRAFT_DIGEST, digest=DRAFT_LOCK, *, prepare=None):
-    for role in ROLES:
+def render(root, image, digest=DRAFT_LOCK, *, prepare=None):
+    require(hexdigest(image), "render requires a pinned image")
+    plans = {role: templates(role, image, digest, prepare=prepare) for role in ROLES}
+    require(not any((root / role).exists() or (root / role).is_symlink() for role in ROLES),
+            "refusing to overwrite role directory")
+    for role, files in plans.items():
         d = root / role / ".caloud"
         d.mkdir(parents=True, exist_ok=True)
-        for name, text in templates(role, image, digest, prepare=prepare).items():
+        for name, text in files.items():
             with (d / name).open("x", encoding="utf-8") as out:
                 out.write(text)
+
+
+def publish(out, image, digest=DRAFT_LOCK, *, prepare=None):
+    out.mkdir(parents=True, exist_ok=False)
+    try:
+        render(out, image, digest, prepare=prepare)
+    except BaseException:
+        # Info: (20261228 - Luphia) CM-05. Only remove the fresh output owned by this invocation.
+        shutil.rmtree(out)
+        raise
 
 
 def main():
@@ -186,16 +203,14 @@ def main():
         if (not hexdigest(args.image_sha256)
                 or any(v is not None for v in (args.public_dir, args.binary, args.lock_sha256))):
             parser.error("--prepare requires --image-sha256 and no release inputs")
-        args.out.mkdir(parents=True, exist_ok=False)
-        render(args.out, args.image_sha256, prepare=args.prepare)
+        publish(args.out, args.image_sha256, prepare=args.prepare)
         return
     if not (args.public_dir and args.binary and args.lock_sha256) or args.image_sha256 is not None:
         parser.error("release requires --public-dir, --binary and --lock-sha256")
     lockfile = args.public_dir / "release.json"
     lock = read_lock(lockfile, args.lock_sha256)
     verify(args.binary.resolve(strict=True), args.public_dir, lock)
-    args.out.mkdir(parents=True, exist_ok=False)
-    render(args.out, lock["image"][len(IMAGE):], args.lock_sha256)
+    publish(args.out, lock["image"][len(IMAGE):], args.lock_sha256)
 
 
 if __name__ == "__main__":

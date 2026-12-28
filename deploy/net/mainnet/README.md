@@ -173,3 +173,11 @@ python3 -B deploy/net/mainnet/watch.py --pin "$PUBLIC/pin.json" \
 在同一授權環境、同一持久卷內，由保管人為既有金鑰庫建立指令設定 BORG_CALOUD_SEAL=1。這是後端選擇開關，不含密碼。代理固定為 /run/caloud-tpm/broker.sock。無此通道、授權遭撤銷、密文遭竄改或主機不符時必須停止。不可覆蓋既存的 password.seal。原生 TPM 的封存檔不自動轉換。
 
 驗收可用 cargo build -p borg-keystore --example caloud_check 編譯獨立程式，在空白測試卷對應 /data 時依序執行 create 及 open。驗收程式不會建立鏈節點或簽署任何交易。不得使用正式卷。必須另外實測同機重啟、跨機拒絕及撤銷。已解封的程序仍須獨立隔離並停止。
+
+### Caloud 發布與隔離驗收（CM-05）
+
+六個角色目錄中的 `*.yml.example` 僅供審閱，請勿直接匯入或改名。使用上述 release.py 指令輸出到新目錄，核對六份映像、鎖定摘要與驗證計畫，再將輸出提交至受控版本。產生中途失敗會清除本次輸出。既有目錄一律保留。正式卷只可由該角色使用。
+
+單席驗收使用獨立臨時專案、固定摘要的官方映像與空卷，無主網程式、簽章金鑰、公開主機埠或自動搬移。驗證階段只提供 /live 和 /preflight 並確認沒有 broker。核對未授權拒絕的 Runner 日誌時間及環境 ID，勿用殘存的驗證目錄推測授權對象。主機管理員只核准該環境、完整提交與控制面保存的 Compose 原始位元組摘要。
+
+確認 runsc-tpm、UID 65532 及專案卷標籤後，在不監聽的容器執行已核對摘要的 borg-keystore 範例 caloud_check create，再用獨立程序執行 open。撤銷授權後，同一密封檔必須回報 Caloud TPM unavailable。停止程序，刪除驗收專案並核對容器、卷、網路、工作目錄與測試授權檔。禁止刪除既有角色的金鑰或資料。此測試不代表 HTTP 就緒或主網放行。
