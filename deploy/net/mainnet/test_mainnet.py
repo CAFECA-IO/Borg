@@ -366,10 +366,36 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "missing or linked approval"):
                 runtime.check_inputs(fields, self.tmp, BINARY)
 
+    def test_reject_drafts_and_preserve_existing_outputs(self):
+        target = self.tmp / "roles"
+        digest = sha256(b"release").hexdigest()
+        for image, lock in [(release.DRAFT_DIGEST, release.DRAFT_LOCK), (digest, release.DRAFT_LOCK),
+                            ("0" * 64, digest), (digest, digest.upper())]:
+            with self.assertRaises(ValueError):
+                release.publish(target, image, lock)
+            self.assertFalse(target.exists())
+        # Info: (20261228 - Luphia) CM-05. A late write failure must not leave a usable subset.
+        real_open = Path.open
+
+        def interrupted(path, *args, **kwargs):
+            if path == target / "v2/.caloud/compose.yml":
+                raise OSError("interrupted")
+            return real_open(path, *args, **kwargs)
+
+        with patch.object(Path, "open", interrupted), self.assertRaisesRegex(OSError, "interrupted"):
+            release.publish(target, digest, digest)
+        self.assertFalse(target.exists())
+        target.mkdir()
+        (target / "keep").touch()
+        with self.assertRaises(FileExistsError):
+            release.publish(target, digest, digest)
+        self.assertTrue((target / "keep").exists())
+
     def test_six_templates_are_isolated_and_rendered_including_verify(self):
         digest = sha256(b"local test fixture").hexdigest()
         release.render(self.tmp, digest, digest)
         for role in release.ROLES:
+            self.assertFalse(list((BASE / role / ".caloud").glob("*.yml")))
             for filename, text in release.templates(role).items():
                 self.assertEqual((BASE / role / ".caloud" / filename).read_text(), text)
             d = self.tmp / role / ".caloud"
@@ -404,7 +430,7 @@ class ReleaseTests(unittest.TestCase):
             for role in release.ROLES:
                 source = root / role / ".caloud/compose.yml"
                 compose = ["docker", "compose", "-p", "check-" + role, "--env-file", os.devnull, "-f", source]
-                for action in (["ps", "-a"], ["--dry-run", "stop"], ["--dry-run", "start"]):
+                for action in (["ps", "-a"], ["--dry-run", "stop"], ["--dry-run", "start"], ["--dry-run", "down", "-v"]):
                     result = subprocess.run(compose + action, env=clean, capture_output=True, timeout=15, text=True)
                     self.assertNotEqual(result.returncode, 0)
                     self.assertNotRegex(result.stderr, r"\bCALOUD_(ENV|COMMIT)\b")
