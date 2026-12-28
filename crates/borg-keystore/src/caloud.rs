@@ -46,11 +46,15 @@ fn bounded_response_and_denial() {
         ([vec![b'0'; 258], vec![10]].concat(), false),
     ] {
         let (a, mut b) = UnixStream::pair().unwrap();
-        b.write_all(&reply).unwrap();
-        b.shutdown(std::net::Shutdown::Write).unwrap();
+        // Info: (20261228 - Luphia) CM-05. Read the request before Linux resets an oversized reply.
+        let broker = std::thread::spawn(move || {
+            b.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            let mut wire = Vec::new();
+            BufReader::new(&mut b).read_until(b'\n', &mut wire).unwrap();
+            assert_eq!(wire, b"U 626c6f62\n");
+            b.write_all(&reply).unwrap();
+        });
         assert_eq!(exchange(a, b'U', b"blob").is_ok(), ok);
-        let mut wire = Vec::new();
-        b.read_to_end(&mut wire).unwrap();
-        assert_eq!(wire, b"U 626c6f62\n");
+        broker.join().unwrap();
     }
 }
