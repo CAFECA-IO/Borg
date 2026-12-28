@@ -5,8 +5,8 @@ services:
     restart: unless-stopped
     stop_grace_period: 60s
     environment:
-      CALOUD_ENV: "${CALOUD_ENV:?Caloud_environment_required}"
-      CALOUD_COMMIT: "${CALOUD_COMMIT:?Caloud_commit_required}"
+      CALOUD_ENV: "${CALOUD_ENV:-}"
+      CALOUD_COMMIT: "${CALOUD_COMMIT:-}"
       BORG_ROLE: "v3"
       BORG_LOCK_SHA256: "${BORG_LOCK_SHA256:?render_an_approved_release}"
       BORG_IMAGE_SHA256: "${BORG_IMAGE_SHA256:?render_an_approved_release}"

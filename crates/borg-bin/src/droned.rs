@@ -160,7 +160,41 @@ fn toml_str(s: &str) -> String {
     toml::Value::String(s.to_owned()).to_string()
 }
 
+/// Info: (20261228 - Luphia) 先辨識鏈，再存取開發用金鑰。正式鏈須另備加密的 drone 金鑰流程。
+fn probe_drone_chain(url: &str, cfg: Option<&DronedConfig>) -> Result<u64, String> {
+    let id = RpcChain::probe_chain_id(url).map_err(|e| e.to_string())?;
+    let root = borg_bin::drone_platform_root(id)?;
+    if cfg.is_some_and(|c| !c.chain.platform.eq_ignore_ascii_case(root)) {
+        return Err("configured platform does not match the approved chain".into());
+    }
+    Ok(id)
+}
+
+fn connect_on_chain(
+    url: &str,
+    key: k256::ecdsa::SigningKey,
+    expected: u64,
+) -> Result<RpcChain, String> {
+    let c = borg_bin::connect_drone(url, key).map_err(|e| format!("{url}: {e}"))?;
+    if c.chain_id() != expected {
+        return Err("chain id changed during connection".into());
+    }
+    Ok(c)
+}
+
 fn cmd_init(args: &[String]) -> Result<(), String> {
+    let chain_url = match flag(args, "--chain").as_deref() {
+        None | Some("mock") => None,
+        Some("devnet") => {
+            let url = flag(args, "--chain-url").unwrap_or_else(|| "http://127.0.0.1:8545".into());
+            let id = probe_drone_chain(&url, None)?;
+            if id != borg_directive::sig::DEV_CHAIN_ID && flag(args, "--credential").is_none() {
+                return Err(format!("an issuer credential is required on chain {id}"));
+            }
+            Some(url)
+        }
+        Some(other) => return Err(format!("--chain {other}: expected mock or devnet")),
+    };
     let root = flag(args, "--root")
         .map(PathBuf::from)
         .unwrap_or_else(default_root);
@@ -201,10 +235,10 @@ fn cmd_init(args: &[String]) -> Result<(), String> {
         }),
         _ => None,
     };
-    let devnet = match flag(args, "--chain").as_deref() {
-        None | Some("mock") => None,
-        Some("devnet") => Some(borg_bin::DevnetInit {
-            url: flag(args, "--chain-url").unwrap_or_else(|| "http://127.0.0.1:8545".into()),
+    let devnet = match chain_url {
+        None => None,
+        Some(url) => Some(borg_bin::DevnetInit {
+            url,
             drone_key_hex: drone_key(&root)?.to_hex(),
             // Info: (20261219 - Luphia) 測試網：發行者簽好的憑證（`borg-chain credential --issuer-key …`）
             credential: match (flag(args, "--credential"), flag(args, "--nullifier")) {
@@ -217,7 +251,6 @@ fn cmd_init(args: &[String]) -> Result<(), String> {
                 _ => return Err("--credential and --nullifier go together".into()),
             },
         }),
-        Some(other) => return Err(format!("--chain {other}: expected mock or devnet")),
     };
     let path = init(&InitOptions {
         root: root.clone(),
@@ -252,14 +285,19 @@ fn cmd_pair(args: &[String]) -> Result<(), String> {
         .unwrap_or_else(default_root);
     let cfg_path = root.join("droned.toml");
     // Info: (20261219 - Luphia) 已初始化的 drone：無主時以第 2 版憑證 claimOwner（配對第二步）；有主人時不能配對
-    let initialized = cfg_path.exists();
-    let chain_url = match (flag(args, "--chain-url"), initialized) {
+    let cfg = cfg_path
+        .exists()
+        .then(|| DronedConfig::load(&cfg_path))
+        .transpose()?;
+    let initialized = cfg.is_some();
+    let chain_url = match (flag(args, "--chain-url"), &cfg) {
         (Some(u), _) => u,
-        (None, true) => DronedConfig::load(&cfg_path)?
+        (None, Some(c)) => c
             .chain
             .url
+            .clone()
             .ok_or("this drone is not on a chain (chain.url)")?,
-        (None, false) => return Err("--chain-url URL (the chain's JSON-RPC)".into()),
+        (None, None) => return Err("--chain-url URL (the chain's JSON-RPC)".into()),
     };
     let url = flag(args, "--url")
         .or_else(|| std::env::var("BORG_PAIR_URL").ok())
@@ -268,10 +306,13 @@ fn cmd_pair(args: &[String]) -> Result<(), String> {
     if !url.starts_with("https://") && !url.starts_with("http://127.0.0.1") {
         return Err(format!("{url}: the issuer's endpoint must be https"));
     }
+    let id = probe_drone_chain(&chain_url, cfg.as_ref())?;
     let key = drone_key(&root)?;
-    let mut chain =
-        borg_chain::RpcChain::connect(&chain_url, borg_chain::rpc::key_from_hex(&key.to_hex())?)
-            .map_err(|e| format!("{chain_url}: {e}"))?;
+    let mut chain = connect_on_chain(
+        &chain_url,
+        borg_chain::rpc::key_from_hex(&key.to_hex())?,
+        id,
+    )?;
     if initialized {
         let a = chain
             .protocol_account(&chain.address())
@@ -798,10 +839,10 @@ struct Discovered {
 /// Info: (20261219 - Luphia)
 /// `LocutusRegistry` 上公開的 Locutus。端點是 libp2p 位址（`/ip4/…/p2p/…`，L1）或開發用的 HTTP 端點。
 /// 免費模式（`locutus.free`）兩種都收；付費模式只收 libp2p（憑證隨請求送出，HTTP 端點沒有收憑證的地方）。
-fn discover_locutus(cfg: &DronedConfig) -> Result<Vec<Discovered>, String> {
+fn discover_locutus(cfg: &DronedConfig, chain_id: u64) -> Result<Vec<Discovered>, String> {
     let url = cfg.chain.url.as_deref().unwrap_or_default();
     let key = borg_chain::rpc::key_from_hex(&drone_key(&cfg.root)?.to_hex())?;
-    let c = RpcChain::connect(url, key).map_err(|e| e.to_string())?;
+    let c = connect_on_chain(url, key, chain_id)?;
     let paid = c.param("locutus.free").map_err(|e| e.to_string())? == 0;
     Ok(c.locutus_registry()
         .map_err(|e| e.to_string())?
@@ -830,11 +871,15 @@ fn discover_locutus(cfg: &DronedConfig) -> Result<Vec<Discovered>, String> {
 }
 
 /// Info: (20261219 - Luphia) 付費模式：確保對營運者有推論通道（不夠就補押金），回傳帶簽章者的通道。
-fn open_paid_channel(cfg: &DronedConfig, operator: &str) -> Result<borg_llm::Channel, String> {
+fn open_paid_channel(
+    cfg: &DronedConfig,
+    operator: &str,
+    chain_id: u64,
+) -> Result<borg_llm::Channel, String> {
     use borg_bin::channels;
     let url = cfg.chain.url.as_deref().unwrap_or_default();
     let key = borg_chain::rpc::key_from_hex(&drone_key(&cfg.root)?.to_hex())?;
-    let c = RpcChain::connect(url, key.clone()).map_err(|e| e.to_string())?;
+    let c = connect_on_chain(url, key.clone(), chain_id)?;
     let op: borg_chain::eth::Addr = hex::decode(operator.trim_start_matches("0x"))
         .ok()
         .and_then(|v| v.try_into().ok())
@@ -872,13 +917,13 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
                 .url
                 .as_deref()
                 .ok_or("chain.url is required for devnet")?;
+            chain_id = probe_drone_chain(url, Some(&cfg))?;
             let key = borg_chain::rpc::key_from_hex(&drone_key(&cfg.root)?.to_hex())?;
-            let c = RpcChain::connect(url, key).map_err(|e| format!("{url}: {e}"))?;
-            chain_id = c.chain_id();
-            Box::new(c)
+            Box::new(connect_on_chain(url, key, chain_id)?)
         }
         m => return Err(format!("chain mode '{m}': expected mock or devnet")),
     };
+    let platform_root = borg_directive::sig::platform_root(chain_id).map_err(|e| e.to_string())?;
 
     // Info: (20261219 - Luphia) Locutus
     // Info: (20261219 - Luphia) 用模型自己的 tokenizer 重算 token 數（LOCUTUS §3）；載入失敗時退回近似值，照常啟動
@@ -999,7 +1044,7 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
     // Info: (20261219 - Luphia) 付費的 Locutus（雇用通道用）
     let mut paid_ops: Vec<(String, borg_chain::eth::Addr)> = Vec::new();
     if cfg.chain.mode == "devnet" && cfg.chain.discover_locutus {
-        for d in discover_locutus(&cfg)? {
+        for d in discover_locutus(&cfg, chain_id)? {
             if cfg.locutus.iter().any(|l| l.url == d.endpoint) {
                 continue;
             }
@@ -1020,7 +1065,7 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
                     }
                 }
                 let channel = if d.paid {
-                    match open_paid_channel(&cfg, &d.operator) {
+                    match open_paid_channel(&cfg, &d.operator, chain_id) {
                         Ok(ch) => Some(ch),
                         Err(e) => {
                             eprintln!("droned: Locutus {}: no inference channel: {e}", d.id);
@@ -1096,7 +1141,7 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
 
     let mut kc = KernelConfig::new(cfg.drone_id.clone(), &cfg.root);
     kc.chain_id = chain_id;
-    kc.platform_root = borg_directive::sig::platform_root(chain_id).into();
+    kc.platform_root = platform_root.into();
     kc.model = cfg.model.clone();
     kc.default_max_steps = cfg.max_steps;
     kc.owner_forbids_public = cfg.owner_forbids_public;
@@ -1244,7 +1289,7 @@ fn cmd_run(args: &[String]) -> Result<(), String> {
                 if chain.is_none() {
                     chain = borg_chain::rpc::key_from_hex(&key)
                         .ok()
-                        .and_then(|k| RpcChain::connect(&url, k).ok());
+                        .and_then(|k| connect_on_chain(&url, k, chain_id).ok());
                 }
                 let Some(c) = chain.as_ref() else { continue };
                 let Some(acct) = c.account(&id) else {

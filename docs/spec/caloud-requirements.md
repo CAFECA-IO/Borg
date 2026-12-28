@@ -4,6 +4,8 @@
 > 背景與我們這邊的計畫：`docs/CALOUD-NET-PLAN.md`。「現況」依 Caloud 使用指南（<https://caloud.tw/guide>，2026-12-14 的版本）與我們實際使用 App `borg-testnet` 的經驗；指南沒寫的行為標為「未知」，若其實已經支援，請直接告訴我們用法。
 > 介面的寫法只是建議，目的是說明需要的行為。
 
+> 2026-12-28 補充　測試網搬遷與歷史回覆保留在本頁。四席主網的開發需求、責任與驗收條件另見[主網平台需求 CM-01 至 CM-08](caloud-mainnet-requirements.md)。
+
 ## 0. Caloud 的回覆（2026-12-15）
 
 Caloud 已逐項回覆（全文：`docs/reference/REF-caloud-reply-2026-12-15.md`）。本文件保留當初提出的內容；計畫已依回覆調整（`docs/CALOUD-NET-PLAN.md` 第 2 版）。

@@ -131,7 +131,8 @@ fn fetch_unit(
 
 /// Info: (20261219 - Luphia) 一次同步；回傳做了什麼（給 log）。
 pub fn sync(root: &Path, chain_url: &str, key_hex: &str) -> Result<Vec<String>, String> {
-    let chain = RpcChain::connect(chain_url, key_from_hex(key_hex)?).map_err(|e| e.to_string())?;
+    let chain =
+        crate::connect_drone(chain_url, key_from_hex(key_hex)?).map_err(|e| e.to_string())?;
     let me = chain.address();
     let mut st = load(root);
     if !st.node_id {
@@ -349,7 +350,7 @@ fn fetch_report(
         .map_err(|e| f(e.to_string()))?
         .ok_or_else(|| f(format!("沒有雇用 #{hid}")))?;
     let vin = borg_vinculum::chain::Vinculum::new(
-        RpcChain::connect(chain_url, key_from_hex(key_hex).map_err(f)?)
+        crate::connect_drone(chain_url, key_from_hex(key_hex).map_err(f)?)
             .map_err(|e| f(e.to_string()))?,
     );
     let (scope, _) = chain.hire_scope(hid).map_err(|e| f(e.to_string()))?;
@@ -411,7 +412,7 @@ fn fetch_delivery(
         .map_err(|e| f(e.to_string()))?
         .ok_or_else(|| f(format!("沒有委託 #{id}")))?;
     let vin = borg_vinculum::chain::Vinculum::new(
-        RpcChain::connect(chain_url, key_from_hex(key_hex).map_err(f)?)
+        crate::connect_drone(chain_url, key_from_hex(key_hex).map_err(f)?)
             .map_err(|e| f(e.to_string()))?,
     );
     let spec = String::from_utf8(vin.get_one(&c.spec).map_err(f)?)

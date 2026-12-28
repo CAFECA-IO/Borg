@@ -13,6 +13,8 @@
 | `AIHUB-LOCUTUS-PLAN.md` | 供應 AIHub 的 Locutus 節點映像的計畫；AIHub 的需求在 `reference/REF-aihub-locutus-requirements-2026-12-16.md` | 主人決定、分期完成或實測後 |
 | [主網與 Explorer 執行計畫](MAINNET-EXECUTION-PLAN.md) | 三份決策、交付順序、責任角色、驗收與放行 | 完成工作或放行條件改變時 |
 | [Caloud 主網部署](CALOUD-MAINNET-PLAN.md) | 正式創世、隔離演練與營運復原 | 平台實測或資源配置改變時 |
+| [Caloud 主網平台需求](spec/caloud-mainnet-requirements.md) | CM-01 至 CM-08、單機試驗、四席演練、回覆格式 | 平台回覆或取得實測結果時 |
+| [主網本機驗收](MAINNET-ACCEPTANCE.md) | 版本、回歸測試及待驗證的部署條件 | 發布檢查或演練結果改變時 |
 | [四類 BOLT 收益](BOLT-REWARDS-PLAN.md) | 發行、服務收入、對帳及分階段開放 | 參數定案或對帳完成時 |
 | [Explorer v2](spec/explorer-v2.md) | 交易、收益、存證查驗及 PDF 設計規格 | 介面或資料規格改變時 |
 | `CALOUD-NET-PLAN.md` | 以 Caloud 專案部署 BorgChain 網路的計畫；給 Caloud 的需求在 `spec/caloud-requirements.md` | 分期完成或 Caloud 回覆時 |

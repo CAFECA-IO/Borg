@@ -163,7 +163,7 @@ impl Kernel {
                 on += 1.0;
             }
         }
-        let r = |a: f64, n: f64| (n > 0.0).then(|| a / n);
+        let r = |a: f64, n: f64| if n > 0.0 { Some(a / n) } else { None };
         (r(w, wn), r(o, on))
     }
 

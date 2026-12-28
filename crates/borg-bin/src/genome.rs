@@ -171,7 +171,7 @@ pub fn snapshot(root: &Path, drone: &str) -> Result<String, String> {
 
 fn remote(chain_url: &str, drone_key_hex: &str, key: [u8; 32]) -> Result<Remote, String> {
     let chain =
-        RpcChain::connect(chain_url, key_from_hex(drone_key_hex)?).map_err(|e| e.to_string())?;
+        crate::connect_drone(chain_url, key_from_hex(drone_key_hex)?).map_err(|e| e.to_string())?;
     let me = chain.address();
     Ok(Remote::new(
         Vinculum::new(chain),
@@ -244,9 +244,10 @@ pub fn clone(
 pub fn register_dev_seed(chain_url: &str, scratch: &Path) -> Result<(), String> {
     use borg_chain::eth::{self, Abi};
     use borg_chain::rpc::{DEV_PLATFORM_KEY, PROTOCOL};
-    let tree = seed_tree_sha256(scratch)?;
     let p =
         RpcChain::connect(chain_url, key_from_hex(DEV_PLATFORM_KEY)?).map_err(|e| e.to_string())?;
+    crate::require_devnet(&p)?;
+    let tree = seed_tree_sha256(scratch)?;
     let r = p
         .send(
             PROTOCOL,

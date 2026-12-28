@@ -88,7 +88,7 @@ pub struct KernelConfig {
     pub checklist_before_done: bool,
     /// Info: (20261219 - Luphia) 指令簽章的 EIP-712 鏈 id（開發鏈 28221）。
     pub chain_id: u64,
-    /// Info: (20261219 - Luphia) 平台根地址。正式版使用編譯進 Kernel 的 [`sig::PLATFORM_ROOT`]；不從 `droned.toml` 讀取。
+    /// Info: (20261228 - Luphia) 平台根地址須符合 [`sig::platform_root`] 內該鏈的登記。
     pub platform_root: String,
     /// Info: (20261219 - Luphia) 完成時的獨立審查：另一個 Locutus 對照要求與實際結果判斷是否完成（預設開啟；沒有其他 Locutus 時略過）。
     pub review_done: bool,
@@ -602,6 +602,13 @@ impl Kernel {
     /// 沒有變化時不重新解析。沒有有效的平台指令就進入停擺；主人指令無效時只依平台指令運行。
     /// 連不上鏈節點時依已同步的指令繼續運行（還沒有同步過任何指令時停擺）。
     pub fn refresh_directives(&mut self, now: u64) -> Result<bool, KernelError> {
+        match sig::platform_root(self.cfg.chain_id) {
+            Ok(root) if root.eq_ignore_ascii_case(&self.cfg.platform_root) => {}
+            Ok(_) => {
+                return self.enter_standstill(now, "platform root does not match chain".into())
+            }
+            Err(e) => return self.enter_standstill(now, e.to_string()),
+        }
         let drone = self.cfg.drone_id.clone();
         let reads = self
             .chain
@@ -3046,7 +3053,6 @@ impl Kernel {
         ))
     }
 
-    #[allow(clippy::too_many_arguments)]
     /// Info: (20261219 - Luphia)
     /// `delegate`（PLAN §6.1）：建立 fresh 子任務（只帶說明，可限定動作、步數與預算），在這一步內
     /// 執行到結束（同時只有一個）；子任務的每個動作同樣經過行動管線。結束後把 `done` 的摘要

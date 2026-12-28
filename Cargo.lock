@@ -522,7 +522,6 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
- "toml",
  "ureq",
 ]
 
@@ -573,9 +572,6 @@ dependencies = [
 [[package]]
 name = "borg-tools"
 version = "0.1.0"
-dependencies = [
- "borg-types",
-]
 
 [[package]]
 name = "borg-types"

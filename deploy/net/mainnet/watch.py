@@ -7,8 +7,9 @@ from pathlib import Path
 import sys
 import time
 from urllib.parse import urlsplit
+from gateway import strict, unique
 from runtime import PROTOCOL, REWARDS, SUPPLY, MINTED
-from release import require
+from release import code_sha256, read_lock, require, validate
 
 
 class Endpoint:
@@ -34,7 +35,7 @@ class Endpoint:
             res = conn.getresponse()
             require(res.status == 200 or path == "/ready" and res.status == 503, "probe unavailable")
             data = res.read(4 * 1024 * 1024)
-            return json.loads(data)
+            return json.loads(data, object_pairs_hook=unique)
         finally:
             conn.close()
 
@@ -52,11 +53,24 @@ def evidence(node, n):
             "rewards": str(rewards), "minted": str(minted)}
 
 
-def compare(pin, local, health, gateways, utc):
+def matches_explorer(status, pin, contract):
+    if status.get("chainId") != pin["chainId"] or status.get("genesis") != pin["genesisHash"]:
+        return False
+    cfg = status.get("certificates")
+    if contract is None:
+        return cfg is None
+    return isinstance(cfg, dict) and str(cfg.get("contract")).lower() == contract.lower()
+
+
+def compare(pin, local, health, gateways, utc, lock=None):
     warnings, critical, observations = [], [], {}
     report = {"utc": utc, "chainId": pin["chainId"], "warnings": warnings, "critical": critical,
               "observations": observations}
     expected = pin["genesisHash"]
+    contract = None
+    if lock is not None:
+        require(validate(lock)["pin"] == pin, "observer pin differs from release")
+        contract = lock.get("certificates")
     try:
         stats = health.get("/health")
         if (stats["chain_id"] != pin["chainId"] or stats["phase"] != "pos"
@@ -75,7 +89,8 @@ def compare(pin, local, health, gateways, utc):
     for name, node in gateways.items():
         try:
             state = node.get("/ready")
-            if state["status"] in {"identity_mismatch", "supply_mismatch", "finality_conflict", "stalled_critical"}:
+            if state["status"] in {"identity_mismatch", "supply_mismatch", "finality_conflict",
+                                   "stalled_critical", "certificates_mismatch"}:
                 critical.append(name + " " + state["status"])
             if not state["ready"] or abs(utc - state["time"]) > 20:
                 warnings.append(name + " not current")
@@ -85,6 +100,8 @@ def compare(pin, local, health, gateways, utc):
                 continue
             if abs(state["height"] - stats["finalized"]) > 2:
                 warnings.append(name + " height gap")
+            if lock is not None and not matches_explorer(node.get("/api/status"), pin, contract):
+                critical.append(name + " explorer configuration differs from release")
             n = min(n, state["height"])
             available[name] = node
         except Exception:
@@ -93,6 +110,13 @@ def compare(pin, local, health, gateways, utc):
     for name, node in available.items():
         try:
             sample = evidence(node, n)
+            if contract:
+                digest = code_sha256(node.rpc("eth_getCode", contract, hex(n)))
+                if not digest:
+                    critical.append(name + " certificates contract missing")
+                elif digest != lock["certificatesCodeSha256"]:
+                    critical.append(name + " certificates code differs from release")
+                sample["certificatesCodeSha256"] = digest
         except Exception:
             warnings.append(name + " missing proof")
             continue
@@ -107,15 +131,30 @@ def compare(pin, local, health, gateways, utc):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--pin", type=Path, required=True)
+    parser.add_argument("--release", type=Path)
+    parser.add_argument("--lock-sha256")
     parser.add_argument("--local-rpc", default="http://127.0.0.1:8555")
     parser.add_argument("--local-metrics", default="http://127.0.0.1:9017")
     parser.add_argument("--gw-a", required=True)
     parser.add_argument("--gw-b", required=True)
     args = parser.parse_args()
+    if (args.release is None) != (args.lock_sha256 is None):
+        parser.error("--release and --lock-sha256 must be provided together")
     gateways = {"gw-a": Endpoint(args.gw_a), "gw-b": Endpoint(args.gw_b)}
-    require(gateways["gw-a"].host != gateways["gw-b"].host, "use two different gateways")
-    report = compare(json.loads(args.pin.read_bytes()), Endpoint(args.local_rpc, True),
-                     Endpoint(args.local_metrics, True), gateways, int(time.time()))
+    if gateways["gw-a"].host.rstrip(".") == gateways["gw-b"].host.rstrip("."):
+        parser.error("use two different gateways")
+    utc = int(time.time())
+    try:
+        pin = strict(args.pin.read_bytes())
+        lock = read_lock(args.release, args.lock_sha256) if args.release is not None else None
+        require(isinstance(pin, dict) and type(pin.get("chainId")) is int and isinstance(pin.get("genesisHash"), str),
+                "invalid observer pin")
+        if lock is not None:
+            require(lock["pin"] == pin, "observer pin differs from release")
+    except (OSError, ValueError, TypeError):
+        print(json.dumps(dict(utc=utc, critical=["invalid observer pin or release lock"], warnings=[], observations={})))
+        return 2
+    report = compare(pin, Endpoint(args.local_rpc, True), Endpoint(args.local_metrics, True), gateways, utc, lock)
     print(json.dumps(report, sort_keys=True))
     return 2 if report["critical"] else 1 if report["warnings"] else 0
 

@@ -29,7 +29,7 @@ impl ContractSignatures for ChainSignatures {
         let to = borg_chain::eth::parse_addr(account)?;
         let mut g = self.chain.lock().unwrap_or_else(|e| e.into_inner());
         if g.is_none() {
-            let c = RpcChain::connect(&self.url, key_from_hex(&self.key)?)
+            let c = crate::connect_drone(&self.url, key_from_hex(&self.key)?)
                 .map_err(|e| e.to_string())?;
             *g = Some(c);
         }

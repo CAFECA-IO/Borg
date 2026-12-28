@@ -5,7 +5,8 @@ WORKDIR /opt/borg
 COPY --from=binary /borg-chain /usr/local/bin/borg-chain
 COPY --from=genesis /borg-rehearsal.manifest.json /borg-rehearsal.pin.json /opt/borg/fixture/
 COPY runtime.py gateway.py release.py /opt/borg/
-RUN chmod 0555 /usr/local/bin/borg-chain && python3 -c "import runtime; runtime.preflight()"
+RUN chmod 0555 /usr/local/bin/borg-chain && mkdir -m 0700 /data && chown 65532:65532 /data \
+    && python3 -c "import runtime; runtime.preflight()"
 ENV PYTHONDONTWRITEBYTECODE=1
 USER 65532:65532
 EXPOSE 8080

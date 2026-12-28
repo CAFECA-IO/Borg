@@ -471,6 +471,25 @@ pub struct IssuedCredential {
     pub signature: String,
 }
 
+/// Info: (20261228 - Luphia) 新增正式根地址後，使用開發用金鑰的路徑仍不得連上正式鏈。
+pub fn drone_platform_root(id: u64) -> Result<&'static str, String> {
+    let root = borg_directive::sig::platform_root(id).map_err(|e| e.to_string())?;
+    if !borg_keystore::allow_plaintext(id) {
+        return Err(format!("development drone keys are disabled on chain {id}"));
+    }
+    Ok(root)
+}
+
+/// Info: (20261228 - Luphia) 背景同步、獨立指令與重連都要檢查實際連線的鏈。
+pub fn connect_drone(
+    url: &str,
+    key: k256::ecdsa::SigningKey,
+) -> Result<borg_chain::RpcChain, borg_chain::ChainError> {
+    let chain = borg_chain::RpcChain::connect(url, key)?;
+    drone_platform_root(chain.chain_id()).map_err(borg_chain::ChainError::State)?;
+    Ok(chain)
+}
+
 /// Info: (20261219 - Luphia)
 /// 以發行者簽好的憑證登記 drone（免費系統交易），有餘額時 `activate()`。平台指令與撥款由平台另外處理
 /// （測試網：`borg-chain admin fund`）。每一步都可重跑。回傳 drone 的地址。
@@ -479,12 +498,20 @@ pub fn register_with_credential(
     drone_key_hex: &str,
     c: &IssuedCredential,
 ) -> Result<String, String> {
+    register_and_root(url, drone_key_hex, c).map(|(id, _)| id)
+}
+
+fn register_and_root(
+    url: &str,
+    drone_key_hex: &str,
+    c: &IssuedCredential,
+) -> Result<(String, &'static str), String> {
     use borg_chain::rpc::key_from_hex;
     use borg_chain::{eth, RpcChain};
     let s = |e: borg_chain::ChainError| e.to_string();
-    let drone = RpcChain::connect(url, key_from_hex(drone_key_hex)?).map_err(s)?;
+    let mut drone = RpcChain::connect(url, key_from_hex(drone_key_hex)?).map_err(s)?;
+    let root = drone_platform_root(drone.chain_id())?;
     let me = drone.address_hex();
-    let mut drone = drone;
     let w32 = |h: &str| -> Result<[u8; 32], String> {
         hex::decode(h.trim_start_matches("0x"))
             .ok()
@@ -539,7 +566,17 @@ pub fn register_with_credential(
             );
         }
     }
-    Ok(me)
+    Ok((me, root))
+}
+
+fn require_devnet(chain: &borg_chain::RpcChain) -> Result<(), String> {
+    if chain.chain_id() != borg_directive::sig::DEV_CHAIN_ID {
+        return Err(format!(
+            "development keys are disabled on chain {}",
+            chain.chain_id()
+        ));
+    }
+    Ok(())
 }
 
 /// Info: (20261219 - Luphia)
@@ -551,7 +588,9 @@ pub fn bootstrap_devnet(url: &str, drone_key_hex: &str, owner: &str) -> Result<S
     use borg_chain::{eth, RpcChain};
     let s = |e: borg_chain::ChainError| e.to_string();
     let drone = RpcChain::connect(url, key_from_hex(drone_key_hex)?).map_err(s)?;
+    require_devnet(&drone)?;
     let mut platform = RpcChain::connect(url, key_from_hex(DEV_PLATFORM_KEY)?).map_err(s)?;
+    require_devnet(&platform)?;
     let me = drone.address_hex();
     let ok = |r: borg_chain::Receipt, what: &str| {
         if r.ok {
@@ -660,34 +699,29 @@ pub fn init(o: &InitOptions) -> Result<PathBuf, String> {
 
     let chain_path = o.root.join("state/chain.json");
     let (drone_id, chain_cfg) = match &o.devnet {
-        Some(d) => (
-            match &d.credential {
-                Some(c) => register_with_credential(&d.url, &d.drone_key_hex, c)?,
+        Some(d) => {
+            let (id, platform) = match &d.credential {
+                Some(c) => register_and_root(&d.url, &d.drone_key_hex, c)?,
                 None => {
                     let id = bootstrap_devnet(&d.url, &d.drone_key_hex, &o.owner)?;
                     genome::register_dev_seed(&d.url, &o.root.join("run"))?;
-                    id
+                    (id, borg_directive::sig::PLATFORM_ROOT)
                 }
-            },
-            ChainConfig {
-                mode: "devnet".into(),
-                path: chain_path.clone(),
-                platform: {
-                    let id = borg_chain::RpcChain::connect(
-                        &d.url,
-                        borg_chain::rpc::key_from_hex(&d.drone_key_hex)?,
-                    )
-                    .map_err(|e| e.to_string())?
-                    .chain_id();
-                    borg_directive::sig::platform_root(id).to_owned()
+            };
+            (
+                id,
+                ChainConfig {
+                    mode: "devnet".into(),
+                    path: chain_path.clone(),
+                    platform: platform.to_owned(),
+                    url: Some(d.url.clone()),
+                    discover_locutus: true,
+                    channel_deposit: d_channel_deposit(),
+                    jury_poll_s: d_jury_poll(),
+                    commission_poll_s: d_jury_poll(),
                 },
-                url: Some(d.url.clone()),
-                discover_locutus: true,
-                channel_deposit: d_channel_deposit(),
-                jury_poll_s: d_jury_poll(),
-                commission_poll_s: d_jury_poll(),
-            },
-        ),
+            )
+        }
         None => {
             mock_init(o, &chain_path)?;
             (

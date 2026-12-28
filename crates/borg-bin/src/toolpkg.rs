@@ -9,7 +9,6 @@
 
 use crate::genome::git;
 use borg_chain::rpc::key_from_hex;
-use borg_chain::RpcChain;
 use borg_tools::{ToolMeta, Tools};
 use borg_vinculum::chain::{repo_id, Vinculum, REPO_PACKAGE};
 use borg_vinculum::local::Local;
@@ -39,7 +38,7 @@ pub fn repo_name(tool: &str) -> String {
 
 fn vinculum(chain_url: &str, key_hex: &str) -> Result<Vinculum, String> {
     Ok(Vinculum::new(
-        RpcChain::connect(chain_url, key_from_hex(key_hex)?).map_err(|e| e.to_string())?,
+        crate::connect_drone(chain_url, key_from_hex(key_hex)?).map_err(|e| e.to_string())?,
     ))
 }
 

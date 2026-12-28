@@ -2,6 +2,8 @@
 
 > 2026-12-20 · v1.1 · 已完成本機引導設定、分帳、Explorer 與 Caloud 範本。原規劃見 `d56137d`。依[驗收紀錄](MAINNET-ACCEPTANCE.md)追蹤放行缺口。依驗收結果排程，未指定正式創世日。下列角色為建議分工，首輪排程時指派具名負責人與覆核人。
 
+> 2026-12-28 進度　[部署手冊](../deploy/net/mainnet/README.md)已補上空卷準備、啟動核准、兩網資源核對和存證合約觀測。平台開發、既有功能實測及權限配置依[主網平台需求](spec/caloud-mainnet-requirements.md)分工。首輪先確認單機可行性，P0 至 P4 放行條件維持不變。
+
 | 工作 | 決策依據 | 詳細規格 | 目前狀態 |
 |---|---|---|---|
 | 主網 | [Caloud 主網](decisions/2026-12-20-caloud-mainnet.md) | [部署計畫](CALOUD-MAINNET-PLAN.md) | [部署手冊及六專案範本](../deploy/net/mainnet/README.md)已備妥，待平台資源、TPM、預算與正式核准 |

@@ -37,7 +37,7 @@ fn swarm(key: &Key, request_timeout: Duration) -> Result<Swarm<Behaviour>, Strin
         )
         .map_err(|e| e.to_string())?
         .with_behaviour(|_| behaviour)
-        .map_err(|e| e.to_string())?
+        .unwrap_or_else(|never| match never {})
         .with_swarm_config(|c| c.with_idle_connection_timeout(Duration::from_secs(120)))
         .build())
 }

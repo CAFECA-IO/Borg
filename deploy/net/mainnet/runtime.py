@@ -10,8 +10,8 @@ import tempfile
 import threading
 import time
 
-from gateway import Edge, EXPLORER, METRICS, RPC, request, rpc
-from release import IMAGE, ROLES, hexdigest, require, sha, verify
+from gateway import Edge, EXPLORER, METRICS, RPC, request, rpc, strict
+from release import IMAGE, ROLES, code_sha256, hexdigest, read_lock, require, verify
 
 BASE = Path(__file__).resolve().parent
 BINARY = Path("/usr/local/bin/borg-chain")
@@ -28,8 +28,9 @@ def now():
 
 
 class Probe:
-    def __init__(self, role, pin, timestamp):
+    def __init__(self, role, pin, timestamp, *, certificates=None):
         self.role, self.pin, self.timestamp = role, pin, timestamp
+        self.certificates = certificates
         self.last_height = None
         self.last_hash = None
         self.progress = None
@@ -43,7 +44,7 @@ class Probe:
             return dict(live=False, ready=False, status="probe_timeout")
         return self.current
 
-    def sample(self, metrics, chain_id, genesis, block, balances, utc, clock):
+    def sample(self, metrics, chain_id, genesis, block, balances, utc, clock, *, contract_digest=None):
         n = metrics["finalized"]
         if not (chain_id == metrics["chain_id"] == self.pin["chainId"]
                 and genesis["hash"] == self.pin["genesisHash"] and genesis["stateRoot"] == self.pin["stateRoot"]
@@ -76,6 +77,8 @@ class Probe:
             status = "waiting_progress"
         elif not 0 <= lag <= 2 or metrics["head_age_secs"] >= 60 or metrics["peers"] == 0:
             status = "behind"
+        elif self.certificates and contract_digest != self.certificates[1]:
+            status = "certificates_mismatch"
         else:
             status = "ready"
         old = self.current.get("status")
@@ -96,8 +99,10 @@ class Probe:
             at = hex(metrics["finalized"])
             balances = [int(rpc("eth_getStorageAt", account, key, at), 16)
                         for account, key in [(PROTOCOL, SUPPLY), (REWARDS, "0x0"), (PROTOCOL, MINTED)]]
+            digest = code_sha256(rpc("eth_getCode", self.certificates[0], at)) if self.certificates else None
             self.sample(metrics, int(rpc("eth_chainId"), 16), rpc("eth_getBlockByNumber", "0x0", False),
-                        rpc("eth_getBlockByNumber", at, False), balances, now(), time.monotonic())
+                        rpc("eth_getBlockByNumber", at, False), balances, now(), time.monotonic(),
+                        contract_digest=digest)
         except Exception as exc:
             if self.current.get("status") != "unavailable":
                 print(json.dumps(dict(status="unavailable", reason=type(exc).__name__)), flush=True)
@@ -119,7 +124,7 @@ def preflight(binary=BINARY, fixtures=BASE / "fixture"):
         return {"live": True, "ready": False, "status": "verified_public_fixture"}
 
 
-def command(data, role, binary=BINARY):
+def command(data, role, binary=BINARY, *, certificates=None):
     require(role in ROLES, "invalid role")
     public = data / "public"
     keys = data / "keys"
@@ -135,42 +140,100 @@ def command(data, role, binary=BINARY):
         require({p.name for p in keys.iterdir()} == {"peer.json", "password.seal"}, "unexpected gateway keys")
         args.extend(["gateway", "--gateway", f"127.0.0.1:{EXPLORER}", "--explorer", "--archive",
                      "--explorer-network", public / "network.json"])
+        if certificates is not None:
+            args.extend(["--certificates", certificates])
         geo = data / "geo" / "dbip-country-lite.csv.gz"
         if geo.is_file():
             args.extend(["--geoip", geo])
     return args
 
 
-def check_inputs(env, data, binary):
-    require(env["CALOUD_ENV"] == "production", "only production environments may run a pinned release")
-    role = env["BORG_ROLE"]
+def deployment_role(env):
+    require(env.get("CALOUD_ENV") == "production", "only production environments may run a pinned release")
+    role = env.get("BORG_ROLE")
     require(role in ROLES, "invalid role")
-    require(hexdigest(env["CALOUD_COMMIT"], 40), "unresolved deployment commit")
+    require(hexdigest(env.get("CALOUD_COMMIT"), 40), "unresolved deployment commit")
+    require(hexdigest(env.get("BORG_IMAGE_SHA256")), "unresolved image digest")
+    return role
+
+
+def prepare_volume(env, data, network):
+    role = deployment_role(env)
+    require(network in ("rehearsal", "mainnet") and "BORG_LOCK_SHA256" not in env,
+            "preparation cannot use a release lock")
+    require(data.is_dir() and not data.is_symlink() and data.stat().st_uid == os.geteuid()
+            and data.stat().st_mode & 0o077 == 0, "need a private, owned data volume")
+    marker = data / "prepared.json"
+    record = dict(role=role, network=network, prepareCommit=env["CALOUD_COMMIT"], image=env["BORG_IMAGE_SHA256"])
+    dirs = ("keys", "public")
+    if not any(data.iterdir()):
+        for name in dirs:
+            (data / name).mkdir(mode=0o700)
+        with marker.open("x", encoding="utf-8") as out:
+            json.dump(record, out, sort_keys=True)
+    else:
+        require({p.name for p in data.iterdir()} == {*dirs, marker.name}
+                and not marker.is_symlink() and marker.is_file() and strict(marker.read_bytes()) == record,
+                "volume is not empty or belongs to another preparation")
+        for name in dirs:
+            path = data / name
+            require(not path.is_symlink() and path.is_dir() and not any(path.iterdir())
+                    and path.stat().st_uid == os.geteuid() and path.stat().st_mode & 0o077 == 0,
+                    "volume already provisioned or unsafe")
+    return dict(live=True, ready=False, status="prepared", role=role, network=network)
+
+
+def check_inputs(env, data, binary):
+    role = deployment_role(env)
+    require(hexdigest(env.get("BORG_LOCK_SHA256")), "unresolved release digest")
     public = data / "public"
-    path = public / "release.json"
-    require(sha(path) == env["BORG_LOCK_SHA256"], "release digest mismatch")
-    lock = json.loads(path.read_bytes())
-    require(lock["image"] == IMAGE + env["BORG_IMAGE_SHA256"], "different image")
-    manifest = verify(binary, public, lock)
-    approval = json.loads((data / "approved.json").read_bytes())
+    lock = read_lock(public / "release.json", env["BORG_LOCK_SHA256"])
+    require(isinstance(lock, dict) and lock.get("image") == IMAGE + env["BORG_IMAGE_SHA256"], "different image")
+    marker = data / "prepared.json"
+    require(not marker.is_symlink(), "invalid preparation marker")
+    if marker.exists():
+        require(marker.is_file(), "invalid preparation marker")
+        record = strict(marker.read_bytes())
+        require(isinstance(record, dict) and set(record) == {"role", "network", "prepareCommit", "image"}
+                and hexdigest(record["prepareCommit"], 40) and hexdigest(record["image"]),
+                "invalid preparation marker")
+        require(record["role"] == role and record["network"] == lock["network"],
+                "volume prepared for another role or network")
+    approval_path = data / "approved.json"
+    require(approval_path.is_file() and not approval_path.is_symlink(), "missing or linked approval")
+    approval = strict(approval_path.read_bytes())
     require(approval == {"role": role, "commit": env["CALOUD_COMMIT"], "lockSha256": env["BORG_LOCK_SHA256"]},
             "volume does not authorize this role and deployed commit")
+    manifest = verify(binary, public, lock)
     return lock, manifest
 
 
-def service(env, data=DATA, binary=BINARY, listen=("0.0.0.0", 8080), fixtures=BASE / "fixture"):
-    if env["CALOUD_ENV"] == "verify":
+def service(env, data=DATA, binary=BINARY, listen=("0.0.0.0", 8080), fixtures=BASE / "fixture", *, prepare=None):
+    if env.get("CALOUD_ENV") == "verify":
         state = preflight(binary, fixtures)
+        return Edge(listen, lambda: state), None, None
+    if prepare is not None:
+        state = prepare_volume(env, data, prepare)
         return Edge(listen, lambda: state), None, None
     lock, manifest = check_inputs(env, data, binary)
     role = env["BORG_ROLE"]
-    probe = Probe(role, lock["pin"], manifest["timestamp"])
+    gateway = role.startswith("gw-")
+    certificates = None
+    if gateway and "certificates" in lock:
+        certificates = (lock["certificates"], lock["certificatesCodeSha256"])
+    probe = Probe(role, lock["pin"], manifest["timestamp"], certificates=certificates)
     public = {"/genesis/" + name: (data / "public" / name).read_bytes()
               for name in ("manifest.json", "genesis.json", "pin.json")}
-    edge = Edge(listen, probe.status, role.startswith("gw-"), lock["txEnabled"], public)
+    args = command(data, role, binary, certificates=lock.get("certificates"))
+    submit = gateway and lock["txEnabled"] and not (data / "stop-transactions").exists()
+    edge = Edge(listen, probe.status, gateway, submit, public)
     # Info: (20261220 - Luphia) No password variable, interactive prompt or plaintext fallback.
-    child = subprocess.Popen(command(data, role, binary), stdin=subprocess.DEVNULL,
-                             env={"PATH": os.defpath, "RUST_LOG": "info"})
+    try:
+        child = subprocess.Popen(args, stdin=subprocess.DEVNULL,
+                                 env={"PATH": os.defpath, "RUST_LOG": "info"})
+    except Exception:
+        edge.server_close()
+        raise
     return edge, child, probe
 
 
@@ -178,11 +241,13 @@ def main():
     if sys.argv[1:] == ["live"]:
         require(request(8080, "/live", timeout=3)[0] == 200, "not live")
         return
-    require(not sys.argv[1:], "unexpected arguments")
+    args = sys.argv[1:]
+    require(not args or len(args) == 2 and args[0] == "prepare" and args[1] in ("mainnet", "rehearsal"),
+            "unexpected arguments")
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())
-    edge, child, probe = service(os.environ)
+    edge, child, probe = service(os.environ, prepare=args[1] if args else None)
     handler = threading.Thread(target=edge.serve_forever, daemon=True)
     handler.start()
     try:

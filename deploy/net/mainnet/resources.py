@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 from urllib.parse import urlsplit
 
+from gateway import strict
 from release import ROLES, hexdigest
 
 COSTS = ("validators", "gateways", "directIps", "storageAndBackup", "egress", "monitoring")
@@ -104,17 +105,41 @@ def assess(data):
                 peakMonthMinor=total+overlap if total is not None else None)
 
 
+def assess_concurrent(primary, other):
+    report = assess(primary)
+    second = assess(other)
+    for key in ("warnings", "errors"):
+        report[key].extend(f"concurrent: {issue}" for issue in second[key])
+    if not report["errors"]:
+        def values(record, key):
+            rows = record["nodes"]
+            if key == "httpsOrigin":
+                return {urlsplit(rows[r][key]).hostname.rstrip(".").casefold() for r in ROLES[4:]}
+            roles = ROLES[:4] if key == "publicIPv4" else ROLES
+            return {rows[r][key].strip().casefold() for r in roles}
+
+        for key in ("project", "volume", "publicIPv4", "httpsOrigin"):
+            if values(primary, key) & values(other, key):
+                report["errors"].append("networks share " + key)
+    report["complete"] = not report["errors"]
+    return report
+
+
 def main():
     parser = argparse.ArgumentParser()
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--template", action="store_true")
     mode.add_argument("--check", type=Path)
+    parser.add_argument("--concurrent", type=Path, help="check simultaneous use against a second NET-2 worksheet")
     args = parser.parse_args()
+    if args.template and args.concurrent:
+        parser.error("--concurrent requires --check")
     if args.template:
         print(json.dumps(template(), indent=2))
         return 0
     try:
-        result = assess(json.loads(args.check.read_bytes()))
+        primary = strict(args.check.read_bytes())
+        result = assess_concurrent(primary, strict(args.concurrent.read_bytes())) if args.concurrent else assess(primary)
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
         parser.error("invalid NET-2 worksheet")
     print(json.dumps(result, indent=2))

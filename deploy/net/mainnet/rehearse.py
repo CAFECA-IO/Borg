@@ -18,10 +18,13 @@ import time
 import threading
 from gateway import Edge
 from runtime import PROTOCOL, REWARDS, SUPPLY, MINTED, Probe
+from watch import matches_explorer
 import urllib.request
 
 HOST = "127.0.0.1"
 ID = 99432002
+# Info: (20261228 - Luphia) A disposable address for checking gateway configuration only. No contract is deployed here.
+CERTIFICATES = "0x" + "42" * 20
 
 
 def check(ok, message):
@@ -201,7 +204,7 @@ class Rehearsal:
             return args + ["--role", f"v{i + 1}", "--key", f"{i}.bls", "--account-key", f"{i}.account",
                            "--beacon-share-file", f"{i}.share"]
         return args + ["--role", "gateway", "--gateway", f"{HOST}:{self.ui[i - 4]}",
-                       "--explorer", "--explorer-network", "network.json"]
+                       "--explorer", "--explorer-network", "network.json", "--certificates", CERTIFICATES]
 
     def start(self, i):
         c = Child(self.binary, self.root, self.passwords[i], self.args(i))
@@ -276,10 +279,14 @@ class Rehearsal:
             print(f"gateway {i - 3}: {len(peers)} distinct peers, no location, price or throughput inferred",
                   flush=True)
             read = dict(id=1, jsonrpc="2.0", method="eth_chainId", params=[])
+            check(matches_explorer(url(port, "api/status"), self.pin, CERTIFICATES),
+                  "wrong Explorer chain or certificate address")
+            code = dict(read, method="eth_getCode", params=[CERTIFICATES, hex(self.probes[i].last_height)])
+            check(url(port, "rpc", code)["result"] == "0x", "expected no contract at the disposable address")
             check(url(port, "rpc", [read])[0]["result"] == hex(ID), "public RPC")
             for path, raw in (("rpc", [read, dict(read, method="borgchain_hostBlocks")]),
                               ("submit", dict(read, method="eth_sendRawTransaction", params=[self.tx])),
-                              ("api/compute/host", read)):
+                              ("api/compute/host", read), ("api/upload", read), ("api/deal-index", read)):
                 try:
                     url(port, path, raw)
                 except urllib.error.HTTPError as e:

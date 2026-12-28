@@ -19,3 +19,10 @@ aes = "0.8"
 ctr = "0.9"
 sha3 = "0.10.9"
 rpassword = "7"
+
+# Info: (20261228 - Luphia) Both workspaces use this manifest. Keep the root lint policy explicit.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

@@ -1,6 +1,6 @@
 # BorgChain 引導網部署手冊
 
-2026-12-20 · 本機演練版。正式發布仍受 [P0 至 P4 放行條件](../../../docs/CALOUD-MAINNET-PLAN.md) 約束。[驗收紀錄](../../../docs/MAINNET-ACCEPTANCE.md) 列出已驗證的範圍。此目錄不包含已核准的映像、正式創世、網域、密碼或主網帳戶。以下指令預設從 Borg 儲存庫根目錄執行。
+2026-12-28 · 本機演練版。跨機測試與平台責任見[給 Caloud 的主網需求](../../../docs/spec/caloud-mainnet-requirements.md)。正式發布仍受 [P0 至 P4 放行條件](../../../docs/CALOUD-MAINNET-PLAN.md) 約束。[驗收紀錄](../../../docs/MAINNET-ACCEPTANCE.md) 列出已驗證的範圍。此目錄不包含已核准的映像、正式創世、網域、密碼或主網帳戶。以下指令預設從 Borg 儲存庫根目錄執行。
 
 ## 本機重現
 
@@ -10,7 +10,7 @@
 python3 deploy/net/mainnet/rehearse.py --binary chain/target/debug/borg-chain
 ```
 
-前兩步需要 Rust 工具鏈、Python 3.9 以上和 Docker Compose v2。演練用 Unix 虛擬終端機、互不共用的臨時資料夾與回環連接埠，產生一次性的加密身分及鏈 99432002。程序內輸入密碼，無須 TPM。腳本測試四席與兩閘道、拒絕重複簽署者、創世前待命、第一筆零費用平台指令、門檻信標、讀寫隔離、兩個閘道的節點普查、算力缺值及 4 → 3 → 2 → 4 席。結束會停止所啟動的節點、清除暫存資料。僅供沒有正式金鑰的開發環境使用。
+前兩步需要 Rust 工具鏈、Python 3.9 以上和 Docker Compose 外掛（`docker compose`）。演練用 Unix 虛擬終端機、互不共用的臨時資料夾與回環連接埠，產生一次性的加密身分及鏈 99432002。程序內輸入密碼，無須 TPM。腳本測試四席與兩閘道、拒絕重複簽署者、創世前待命、第一筆零費用平台指令、門檻信標、讀寫隔離、兩個閘道的節點普查、算力缺值及 4 → 3 → 2 → 4 席。兩閘道另以一次性地址核對存證設定及公開路由，未部署發證合約。結束會停止所啟動的節點、清除暫存資料。僅供沒有正式金鑰的開發環境使用。
 
 只重建公開樣本時，用下列指令。範例鏈 99432001 採文件用 IP，沒有可用的私鑰，不用它啟動任何網路。
 
@@ -32,13 +32,33 @@ cmp "$PUBLIC/pin.json" chain/genesis/borg-rehearsal.pin.json
 - `cost` 同一幣別，以最小貨幣單位整數填入六項月費與演練重疊費。檢查尖峰月是否超過上限。以 90 天增量和 30% 剩餘磁碟作為容量警示。
 - `evidenceSha256` 填入儲存庫存取權、隔離演練配額、放置、解鎖、舊簽署者隔離、備份復原、外部同步與輪值等證據的 SHA-256。工具只查表格一致性。覆核人須查驗原始證據、實際主機與核准預算。
 
-**目前阻礙**　對照 Caloud `074bc22` 的 `crates/caloud-orchestrator/src/policy.rs`，一般專案不允許自行轉接 `devices` 或設定 `ports`。由平台提供 UDP 直連，另由平台與安全人員實測在隔離環境中使用 TPM 2.0 封存與解鎖。現有 `borg-keystore` 需要主機 TPM。尚無平台實證前停止於本機演練。不得用明文檔、環境變數、共用密碼或提高容器權限繞過。
+演練與正式網同時運作時，兩份清單須交叉檢查。使用平台可唯一識別的專案與卷 ID。兩張表各自檢查容量和預算，並排除兩網共用專案、卷、直連 IP 和 HTTPS 主機名。工具顯示第一張表的費用，重疊期金額須按報價填入 `overlapMinor`。另由保管人核對兩網金鑰互相獨立。
+
+```sh
+python3 -B deploy/net/mainnet/resources.py --check "$REVIEW/NET-2-mainnet.json" \
+  --concurrent "$REVIEW/NET-2-rehearsal.json"
+```
+
+**目前阻礙**　對照 Caloud `c642b7b` 的 `crates/caloud-orchestrator/src/policy.rs`，一般專案不允許自行轉接 `devices` 或設定 `ports`。由平台提供 UDP 直連，另由平台與安全人員實測在隔離環境中使用 TPM 2.0 封存與解鎖。現有 `borg-keystore` 需要主機 TPM。尚無平台實證前停止於本機演練。不得用明文檔、環境變數、共用密碼或提高容器權限繞過。
+
+## 首次建立空白卷
+
+先在受控環境建置下文的映像，審核後取出映像摘要中的 64 碼小寫十六進位數字，填入 `IMAGE_SHA256`。以下以隔離演練為例。正式網須另行核准並使用 `--prepare mainnet` 及全新專案和卷。
+
+```sh
+python3 -B deploy/net/mainnet/release.py --prepare rehearsal \
+  --image-sha256 "$IMAGE_SHA256" --out "$NEW_PREP_DIR"
+```
+
+1. 六個角色各有一份準備版。單機試驗只取一個角色，以獨立 production 測試專案確認同名卷可跨版本保留。核對網路、角色、映像、部署 commit 和實際掛載點。驗證環境只重建公開樣本。
+2. 準備版要求 `/data` 屬於執行帳戶（映像中為 UID/GID 65532），其他帳戶無權存取。只在空卷建立私有的 `keys/`、`public/` 與 `prepared.json`。後者記錄角色、網路、準備版的 commit 和映像摘要。相同準備版可在尚未填入資料時重啟。`/live` 與 `/preflight` 供平台檢查，`/ready` 保持 503。此階段不啟動節點、不開啟 UDP、不產生金鑰，也不提供上傳功能。直連測試須使用另一個已核准的無簽署權測試服務。
+3. **先停止準備版並確認不再自動重啟**，再經平台受控作業交由各保管人建立金鑰及匯入公開資料。保留 `prepared.json`，不得換網或換席。部署鎖定版時仍須獨立核對 `approved.json` 與實際卷。準備版的 commit 與後續受核准的部署 commit 分開記錄。舊版已由保管人建立的卷可沿用原本的核准程序。
 
 ## NET-1、NET-3 身分與公開創世
 
 以下為受控環境的操作順序。先由保管人核對獨立的四台機器、鏈 ID、UTC 啟動時間、保管人、提案比例、首筆費用政策與信標門檻。演練範例採等權四席、3/4 信標、`proposalBps=2000`、`firstDirective="quota-v1"`。這些值仍需正式決議。單一發牌機可接觸所有信標分片，須獨立稽核其記憶體與銷毀流程。
 
-1. 各席使用空白專用卷，預先讓容器 UID/GID 65532 能讀寫自己的 `/data`。建立 `/data/keys` 及 `/data/public` 並設私密權限。`/data/node` 交由 `arm` 初始化。分別建立帳戶、BLS、P2P 金鑰，保留 `seat` 的公開輸出。閘道只做密碼封存與 `node-key`，不得存放其他金鑰。
+1. 各席使用空白專用卷，預先讓容器 UID/GID 65532 能讀寫自己的 `/data`。確認 `/data/keys` 及 `/data/public` 為專屬私有目錄。`/data/node` 交由 `arm` 初始化。分別建立帳戶、BLS、P2P 金鑰，保留 `seat` 的公開輸出。閘道只做密碼封存與 `node-key`，不得存放其他金鑰。
 2. 平台和發行者分由獨立保管人離線建立，僅提供公開地址。依席位順序將四個 `seat` 輸出組成 JSON 陣列。離線發牌，核對公開輸出，分別傳送加密信封。用[公開範本](../../../chain/genesis/borg-rehearsal.manifest.json)的欄位組成 `manifest.json`，依序填入帳戶綁定、PoP、Peer ID、`/ip4/…/udp/4720/quic-v1/p2p/…` 與 `deal` 的公開輸出。核對每席公開紀錄及完整清單的簽核，不可只核對帳戶。
 3. 在兩台獨立機器從相同清單和候選版本重建，逐一比對檔案 SHA-256、創世雜湊、初始狀態根。各席以獨立核准的 `pin.json` 重驗，匯入自己的分片，創世時間前將角色綁定至空白資料夾。平台保管人另外簽署首筆指令，文字為 1 至 4,096 個位元組。簽署指令只輸出交易，核准後由獨立管道送出。
 
@@ -103,6 +123,23 @@ docker buildx build --build-arg BORG_RUNTIME="$PINNED_RUNTIME" \
 | `pin` | 與獨立覆核的 `pin.json` 內容一致，內含 `chainId`，以及帶 `0x` 的 `sha256`、`genesisHash`、`stateRoot` |
 | `reviewers`、`approvalRecordSha256` | 兩位不同覆核人的識別碼陣列及外部核准紀錄的雜湊。工具只檢查格式，須在外部驗真並保存簽核、版本與發行清單摘要 |
 | `txEnabled` | 布林值。初始唯讀用 `false`，公開寫入必須另核准並重新鎖定 |
+| `certificates`、`certificatesCodeSha256` | 啟用存證查驗時成對提供，未啟用時兩者都省略。前者為 `0x` 加 40 碼十六進位的非零合約地址。後者為核准合約執行碼的 SHA-256，64 碼小寫十六進位。僅兩個閘道接收 `--certificates`。任一值改變須重新核准並鎖定 |
+
+發證合約須先完成部署及獨立查驗，再以新的發行鎖啟用查詢。以下指令從同一候選版本已覆核的建置結果計算 `certificatesCodeSha256`。雜湊輸入取 `deployedBytecode` 解碼後的位元組。不得使用建立合約的 `bytecode` 或整份 JSON 的摘要。
+
+```sh
+(cd chain/contracts && npm run check)
+python3 -B - <<'PY'
+from hashlib import sha256
+from pathlib import Path
+import json
+code = json.loads(Path("chain/contracts/out/Certificates.json").read_bytes())["deployedBytecode"]
+assert code.startswith("0x") and len(code) > 2
+print(sha256(bytes.fromhex(code[2:])).hexdigest())
+PY
+```
+
+確認所有欄位與外部簽核後產生六份部署設定。
 
 ```sh
 python3 deploy/net/mainnet/release.py --binary "$BINARY_DIR/borg-chain" \
@@ -110,18 +147,21 @@ python3 deploy/net/mainnet/release.py --binary "$BINARY_DIR/borg-chain" \
 ```
 
 - `release.py` 重新驗證雜湊與創世，再建立新目錄。六個專案各取對應角色目錄為根。Git 內的範本缺少核准值會拒絕展開。部署前以另一份受控 commit 固定已產生的設定，保存建置與部署兩種 SHA。各卷 `/data/approved.json` 只含 `role`、`commit`、`lockSha256`。三者分別對應角色、Caloud 注入的完整部署 SHA 和核准的 `release.json` 原始位元組 SHA-256。
+- 產生後的準備版與鎖定版在缺少 `CALOUD_ENV` 或 `CALOUD_COMMIT` 時仍可由 Compose 解析，供 Runner 查詢及停止既有容器。新節點在啟動時核對兩個變數、角色、映像摘要、發行鎖及卷內核准檔，缺值即拒絕。`start` 可能沿用容器建立時的環境，仍須核對舊環境是否已隔離。
 - 透過平台設定各自的專案、獨立卷、先停後啟、禁止自動搬移及逐席人工晉升。`verify` 只做公開樣本的 `/live`、`/preflight`，不啟動節點。必須另核對平台的驗證卷與正式卷確實隔離。節點模式只接受 `CALOUD_ENV=production`，因此隔離演練使用獨立專案、鏈、網路、卷和身分，加上 `network=rehearsal`。一般 staging 不啟動。
 - 對外僅開放驗證席的 QUIC 及兩個閘道的 HTTPS。內部健康服務在 8080，原始 RPC、Explorer、監控分別只聽回環位址 8555、8556、9017。驗證席不接公開 HTTP 路由。`/live` 供程序存活檢查，流量切換用 `/ready`。待創世、未見最終性推進、落後超過兩個區塊、無同儕、資料過舊或發生事故時就緒檢查回 503。
-- 閘道提供 `/genesis/{manifest,genesis,pin}.json`、Explorer、`POST /rpc` 唯讀白名單。每批最多 16 筆。`POST /submit` 只受理單筆 `eth_sendRawTransaction`。請求上限 256 KiB、回應上限 12 MiB、每個閘道每 10 秒至多 120 次讀取和 10 次寫入，另由外層限流。設定見 [gateway.py](gateway.py)。
+- 閘道提供 `/genesis/{manifest,genesis,pin}.json`、Explorer、`POST /rpc` 唯讀白名單。每批最多 16 筆。`POST /submit` 只受理單筆 `eth_sendRawTransaction`。請求上限 256 KiB、回應上限 12 MiB、每個閘道每 10 秒至多 120 次讀取和 10 次寫入，另由外層限流。設定見 [gateway.py](gateway.py)。存證合約設定只啟用查詢，公開入口不提供發證上傳或訂單索引。閘道核對已確定高度的合約執行碼，不符或未部署時 `/ready` 回 503。連線異常亦保持未就緒。
 
 ## 觀測、停寫與復原
 
 ```sh
-python3 deploy/net/mainnet/watch.py --pin "$PUBLIC/pin.json" --gw-a "$GW_A_HTTPS" --gw-b "$GW_B_HTTPS"
+python3 -B deploy/net/mainnet/watch.py --pin "$PUBLIC/pin.json" \
+  --release "$PUBLIC/release.json" --lock-sha256 "$APPROVED_RELEASE_SHA256" \
+  --gw-a "$GW_A_HTTPS" --gw-b "$GW_B_HTTPS"
 ```
 
-外部獨立觀測機在本機運作一個已同步的跟隨節點，使用回環 RPC 與監控。每次執行回傳一份含 UTC 的 JSON，在共同已確定高度核對區塊、狀態根、供給和鑄造。退出碼 0 表示本次一致、1 表示缺資料或落後、2 表示重大事故。值班系統需另接通知並保存證據。連續 60 秒無進展警告，180 秒升級。未實際接通告警前不得視為完成值班驗收。
+外部獨立觀測機在本機運作一個已同步的跟隨節點，使用回環 RPC 與監控。每次執行回傳一份含 UTC 的 JSON，在共同已確定高度核對區塊、狀態根、供給和鑄造。`--release` 與 `--lock-sha256` 成對使用，核對兩個 Explorer 的鏈號、創世及存證啟用狀態。若有存證地址，三端各自對照發行鎖中的合約執行碼 SHA-256，缺碼或不一致視為事故。覆核人須確認發行鎖採用通過稽核的版本。兩個選項均省略時只做原有鏈上觀測。退出碼 0 表示本次一致、1 表示缺資料或落後、2 表示重大事故。值班系統需另接通知並保存證據。連續 60 秒無進展警告，180 秒升級。未實際接通告警前不得視為完成值班驗收。
 
-1. 一席離線即凍結其他席更新。分歧、疑似雙簽或異常發行時，在兩個入口撤下寫入路由並建立各自的 `/data/stop-transactions`。執行期間約 5 秒內停寫，移除檔案不會自動恢復。保留日誌與證據。P2P 仍可傳播交易。
+1. 一席離線即凍結其他席更新。分歧、疑似雙簽或異常發行時，在兩個入口撤下寫入路由並建立各自的 `/data/stop-transactions`。閘道啟動前就會檢查此檔，執行期間每輪檢查一次。移除檔案不會讓同一程序自動恢復寫入。保留日誌與證據。P2P 仍可傳播交易。
 2. 恢復簽署前先隔離舊簽署端。核對最後簽署高度、輪次、鎖定狀態、`signer.lock`、`signer.active`、`consensus/consensus-state.json` 與 `mdbx.dat`。程序鎖只保護同一檔案，複製卷須另有跨機隔離證據。無法排除更新簽署紀錄時，保持離線，交由安全與協定團隊處理。
 3. 備份還原先在無簽署權的環境重建索引及同步，逐一核對已確定狀態。禁止以舊卷直接簽署、刪除啟用標記、重設創世或強行換鏈。更新時先備援閘道，再主閘道。驗證席一次只動一席，恢復同步且觀察至少 10 分鐘後才能更新下一席。只有版本與資料格式相容才可退回先前映像。

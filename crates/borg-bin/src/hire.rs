@@ -113,8 +113,8 @@ pub fn sync(
 ) -> Result<Synced, String> {
     let s = |e: borg_chain::ChainError| e.to_string();
     let sk = key_from_hex(key_hex)?;
-    let chain = RpcChain::connect(chain_url, sk.clone()).map_err(s)?;
-    let vin = Vinculum::new(RpcChain::connect(chain_url, sk.clone()).map_err(s)?);
+    let chain = crate::connect_drone(chain_url, sk.clone()).map_err(s)?;
+    let vin = Vinculum::new(crate::connect_drone(chain_url, sk.clone()).map_err(s)?);
     let me = chain.address();
     let d = dir(root);
     let mut st = load(root);

@@ -1,6 +1,29 @@
 # BorgChain 本機驗收紀錄
 
-> 2026-12-20 UTC · [執行計畫](MAINNET-EXECUTION-PLAN.md) · [部署手冊](../deploy/net/mainnet/README.md) · [Explorer 操作稿](design/explorer-v2.html) · [全球節點與 1 BOLT](spec/explorer-network.md)
+> 2026-12-28 UTC · [執行計畫](MAINNET-EXECUTION-PLAN.md) · [部署手冊](../deploy/net/mainnet/README.md) · [Explorer 操作稿](design/explorer-v2.html) · [全球節點與 1 BOLT](spec/explorer-network.md)
+
+## 2026-12-28 主網部署修正複驗
+
+**目前可進入 Caloud 單機試驗的準備階段，正式創世仍暫緩。** 基準為 Borg `71c0f5c` 加本次工作區修正、Caloud `c642b7b` 的解析器。測試在 macOS arm64 使用本機資料，未建立 Caloud 資源。以下紀錄與 12 月 20 日的歷史結果分列。
+
+| 檢查 | 本機結果 | 尚待驗證 |
+|---|---|---|
+| Rust 根工作區 | Rust 1.101.0 的 rustfmt、嚴格 Clippy、離線 llama.cpp 功能檢查及 427 項測試通過。另在 Rust 1.101.0 和 CI 鏈工作使用的 Rust 1.95 以 `BORG_CHAIN_BIN` 逐一重跑 devnet、genome、toolpkg 與 git，4 組均實際連鏈通過，數量不重複累加 | 同一候選提交的 GitHub Actions、Linux 強制沙箱與實際發布映像 |
+| 鏈與創世 | Rust 1.95 的 rustfmt、嚴格 Clippy、編譯及 293 項一般測試通過。預設略過的 4 項另行執行通過，含公開樣本產生、雙資料庫 14,501 塊零發行重播、五分鐘連線檢查與模擬種子重現。公開樣本 `99432001` 重新產生及驗證，三個指紋與下文一致。合約 `npm run check` 通過 | 正式參數、雙機重建、保管人與覆核人簽核 |
+| 模擬 | 快速及完整回歸各 30/30，另有 8 個分配情境與 8 組整數帳本向量通過 | 實網兩次結算、獨立對帳及首日服務實收 |
+| [部署與觀測](../deploy/net/mainnet/test_mainnet.py) | 24 項通過。覆蓋缺值拒啟、空卷移交、角色與網路錯置、核准檔與發行鎖、重複欄位、停寫、存證地址、三端一致但與核准程式碼不符、閘道就緒及兩網資源衝突 | 實際硬體、持久卷、受控發證與外部查驗 |
+| 六個專案設定 | Caloud 解析 6 份原始範本、6 份準備版、6 份鎖定版均無解析錯誤。全數仍將 `node:8080` 列為待確認的對外服務。兩種產生版在缺少平台變數時可解析 `config`、`ps` 和 `--dry-run stop/start` | 管理命令刻意指向不存在的 Docker socket，確認解析完成即止。仍須證明實際 Runner 能停止舊機、避免雙簽、保留卷及隱藏驗證席 HTTP |
+| [本機六程序](../deploy/net/mainnet/rehearse.py) | `99432002` 一次性加密身分，4 → 3 → 2 → 4 席的共同已確定高度為 4 → 8 → 8 → 10。兩個閘道採相同一次性存證地址，公開 RPC 能在已確定高度查明該地址沒有程式碼。公開入口拒絕發證上傳和訂單索引 | 此輪以終端機解鎖，未透過 TPM。一次性地址沒有部署合約。跨機隔離、外部同步、正式合約與 QR Code 仍待實測 |
+
+[存證合約](../chain/contracts/out/Certificates.json)的 `deployedBytecode` 在本次檢查為 3,933 位元組，SHA-256 為 `2f7669f94e50c7712219d89e164e1cad9d31497d81f3060d33232a0c37f5104a`。此值供本次重現，尚未核准為正式合約。正式發布須從通過稽核的版本重算。
+
+[平台根地址](../crates/borg-directive/src/sig.rs)只登記開發鏈 28221 及測試鏈 28222。[錯鏈測試](../crates/borg-bin/tests/chain_identity.rs)驗證未知鏈、錯誤金鑰、溢位和格式錯誤。既有 `droned.toml` 的 `chain.platform` 須與編譯登記一致。如啟動遭拒，先核對 RPC、創世和已核准的根地址，保留原金鑰與紀錄。若首日需要 Drone，另須登記正式身分、完成加密金鑰整合、驗證簽章網域與根輪替。創世工具可獨立重建公開樣本。
+
+[CI 流程](../.github/workflows/ci.yml)已加入部署與觀測測試。本次另以 [NET-2 檢查程式](../deploy/net/mainnet/resources.py)驗證兩份清單無衝突、共用資源及重複欄位，退出碼分別為 0、1、2。用公開樣本及測試用摘要執行 [release.py](../deploy/net/mainnet/release.py)，核對兩階段共 12 份輸出、相同角色保留相同卷名，以及拒絕覆寫現有目錄。
+
+平台需求依[CM-01 至 CM-08](spec/caloud-mainnet-requirements.md)驗收。先核實單機配額和費用，再測直連、停止、解鎖、資料移交、服務可見性與復原。通過後始安排六專案隔離演練，持續至少 72 小時及兩個完整結算，至少一期不注入故障。若首日依賴身分獎勵，延長至有實際放款及支用收據。跨機演練、外部稽核與發布核准另留證據。
+
+## 2026-12-20 原始驗收
 
 **結論**　可在本機重現四席引導網、供給對帳、三類服務付款與 Explorer。正式創世維持暫緩。此輪由 Codex 在同一台開發機執行，使用版本為 `d56137d` 加入本紀錄的同一筆提交。尚無獨立覆核人、正式映像或主網金鑰。測試帳戶、價格、節點分布與完成數不代表主網觀測結果。未向外部供應者送出付費請求。
 

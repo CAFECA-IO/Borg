@@ -59,6 +59,10 @@ jobs:
         working-directory: chain
       - run: cargo build -p borg-node
         working-directory: chain
+      - name: Check mainnet deployment and observer safeguards
+        run: |
+          docker compose version
+          python3 -B -m unittest discover -s deploy/net/mainnet -v
       # Info: (20261219 - Luphia) 需要鏈執行檔的端對端測試：沒有 BORG_CHAIN_BIN 時測試會略過，所以這裡逐一執行，並在略過時判定失敗
       - run: |
           for t in "borg-bin --test devnet" "borg-bin --test genome" "borg-bin --test toolpkg" "borg-vinculum --test git"; do

@@ -27,6 +27,7 @@
 | 重算 token 數（模型的 tokenizer ＋ 伺服器的提示詞） | `BpeTokenizer::load`（`assets/tokenizer/qwen35`）、`Tokenizer::count_chat`；沒有檔案時 `ApproxTokenizer` | `borg-llm::bpe`、`borg-llm::pool` |
 | 送出前分類與路由（私有、遠端） | `route`、`Route` | `borg-llm` |
 | embedding | `LlamaEmbedder`（本機）、`borg-memory::embed::Http` | `borg-llm`、`borg-memory` |
+| 核對平台根地址與 drone 的連線 | `sig::platform_root`、`RpcChain::probe_chain_id`、`connect_drone` | `borg-directive`、`borg-chain`、`borg-bin` |
 | 與鏈互動 | `Chain`（trait）、`MockChain`（測試）、`RpcChain`（真節點）、`Abi`、`selector` | `borg-chain` |
 | 簽交易、RLP | `Tx1559`、`rlp_*`、`address_of`、`keccak` | `borg-chain` |
 | `borg_*` RPC 伺服器與用戶端、簽章與角色 | `Server`、`Client`、`Auth`、`Role`、`NonceGuard` | `borg-rpc` |
@@ -105,6 +106,7 @@
 
 | 需要做的事 | 用這個 | 位置 |
 |---|---|---|
+| 核對 Caloud 資源、準備卷、鎖定六個專案及比對閘道 | `resources.py`、`release.py`、`runtime.py`、`watch.py` | [部署手冊](../deploy/net/mainnet/README.md) |
 | 重建公開創世、席位、加密信標分片、初次啟用與第一筆指令 | `mainnet build/verify`、`bootstrap` | `borg-node/src/{mainnet,bootstrap,ceremony}.rs` |
 | 逐期工作、發行和歷史贊助 | `rewards::{distribute,total,member}`、`BlockDelta` | `borg-protocol/src/rewards.rs`、`exec/src/hooks.rs` |
 | 交易分頁、收據、算力報價與每期收入 | `Catalog`、`BorgLedger` | `borg-node/src/catalog/`、`borg-node/src/explorer/ledger.js` |

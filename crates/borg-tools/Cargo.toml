@@ -10,8 +10,5 @@ rust-version.workspace = true
 name = "tool"
 path = "src/bin/tool.rs"
 
-[dependencies]
-borg-types.workspace = true
-
 [lints]
 workspace = true

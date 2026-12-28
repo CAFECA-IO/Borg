@@ -361,6 +361,31 @@ fn done_without_checking_the_output_is_questioned_once() {
 }
 
 #[test]
+fn a_development_platform_root_cannot_authorize_another_chain() {
+    for (chain_id, why) in [
+        (
+            borg_directive::sig::TESTNET_CHAIN_ID,
+            "platform root does not match chain",
+        ),
+        (99_432_001, "no approved platform root"),
+    ] {
+        let mut cfg = test_cfg("drone-1", &root(&format!("root-{chain_id}")));
+        cfg.chain_id = chain_id;
+        let mut k = Kernel::with_parts(
+            cfg,
+            EventLog::in_memory(),
+            BlobStore::in_memory(),
+            Box::new(chain_with_directive()),
+            Pool::new(Box::new(ApproxTokenizer)),
+            Box::new(Recorder::default()),
+        );
+        assert!(!k.refresh_directives(1).unwrap());
+        assert_eq!(k.status().state, "standstill");
+        assert!(k.standstill().unwrap().contains(why));
+    }
+}
+
+#[test]
 fn no_platform_directive_means_standstill() {
     let mut chain = MockChain::new("platform");
     chain

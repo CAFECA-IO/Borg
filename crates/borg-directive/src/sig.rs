@@ -18,20 +18,19 @@ use sha3::{Digest, Keccak256};
 
 pub const ALG: &str = "secp256k1-eip712";
 
-/// Info: (20261219 - Luphia) 編譯進 Kernel 的平台根地址。開發鏈使用 Hardhat #0（`dev::PLATFORM_KEY`）；主網前換成離線保存的根金鑰。
+/// Info: (20261228 - Luphia) 僅供開發鏈使用的 Hardhat #0（`dev::PLATFORM_KEY`）。正式鏈另行登記。
 pub const PLATFORM_ROOT: &str = "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266";
 
 /// Info: (20261219 - Luphia) Borg 測試網（.146／.147／.149，`docs/TESTNET.md`）的鏈 id 與平台根地址（.147 的 `keys/platform.json`）。
 pub const TESTNET_CHAIN_ID: u64 = 28222;
 pub const TESTNET_PLATFORM_ROOT: &str = "0x333ac7c4cf17f67ad6fd1be6f8cacc15f9abc62b";
 
-/// Info: (20261219 - Luphia)
-/// 鏈 id 對應的平台根地址：編譯進 Kernel，不從設定檔讀取（PLAN §10.5）。不認得的鏈用開發鏈的根地址
-/// （主網的根地址在主網創世時加入）。
-pub fn platform_root(chain_id: u64) -> &'static str {
+/// Info: (20261228 - Luphia) 平台根地址隨程式發布（PLAN §10.5）。未核准的鏈一律拒絕。
+pub fn platform_root(chain_id: u64) -> Result<&'static str, SigError> {
     match chain_id {
-        TESTNET_CHAIN_ID => TESTNET_PLATFORM_ROOT,
-        _ => PLATFORM_ROOT,
+        DEV_CHAIN_ID => Ok(PLATFORM_ROOT),
+        TESTNET_CHAIN_ID => Ok(TESTNET_PLATFORM_ROOT),
+        _ => Err(SigError::UnknownChain(chain_id)),
     }
 }
 
@@ -40,6 +39,8 @@ pub const DEV_CHAIN_ID: u64 = 28221;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum SigError {
+    #[error("no approved platform root for chain {0}")]
+    UnknownChain(u64),
     #[error("directive is not signed")]
     Unsigned,
     #[error("unsupported signature algorithm {0}")]
@@ -391,6 +392,15 @@ mod tests {
 
     fn parse(t: &str) -> Directive {
         Directive::from_toml(t).unwrap()
+    }
+
+    #[test]
+    fn only_approved_chains_have_platform_roots() {
+        assert_eq!(platform_root(DEV_CHAIN_ID), Ok(PLATFORM_ROOT));
+        assert_eq!(platform_root(TESTNET_CHAIN_ID), Ok(TESTNET_PLATFORM_ROOT));
+        for id in [0, 1, 8017, 99_432_001, 99_432_002, u64::MAX] {
+            assert_eq!(platform_root(id), Err(SigError::UnknownChain(id)));
+        }
     }
 
     #[test]

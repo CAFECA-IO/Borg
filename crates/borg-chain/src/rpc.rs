@@ -352,24 +352,47 @@ fn h32(s: &str) -> Option<[u8; 32]> {
 }
 
 impl RpcChain {
-    /// Info: (20261219 - Luphia) Connects to `url` and signs as `key`.
-    pub fn connect(url: &str, key: SigningKey) -> Result<RpcChain, ChainError> {
-        let agent: ureq::Agent = ureq::Agent::config_builder()
+    fn agent() -> ureq::Agent {
+        ureq::Agent::config_builder()
             .timeout_global(Some(Duration::from_secs(30)))
             .http_status_as_error(false)
             .build()
-            .into();
+            .into()
+    }
+
+    fn read_chain_id(agent: &ureq::Agent, url: &str) -> Result<u64, ChainError> {
+        let id = Self::call(agent, url, "eth_chainId", json!([]))?;
+        let digits = id
+            .as_str()
+            .and_then(|s| s.strip_prefix("0x"))
+            .filter(|s| {
+                !s.is_empty()
+                    && s.bytes().all(|b| b.is_ascii_hexdigit())
+                    && (s.len() == 1 || !s.starts_with('0'))
+            })
+            .ok_or_else(|| err("invalid chain id quantity"))?;
+        u64::from_str_radix(digits, 16).map_err(|_| err("chain id exceeds u64"))
+    }
+
+    /// Info: (20261228 - Luphia) Identify a network before creating a local key. The signing connection checks again.
+    pub fn probe_chain_id(url: &str) -> Result<u64, ChainError> {
+        Self::read_chain_id(&Self::agent(), url.trim_end_matches('/'))
+    }
+
+    /// Info: (20261219 - Luphia) Connects to `url` and signs as `key`.
+    pub fn connect(url: &str, key: SigningKey) -> Result<RpcChain, ChainError> {
+        let agent = Self::agent();
+        let url = url.trim_end_matches('/');
+        let chain_id = Self::read_chain_id(&agent, url)?;
         let address = eth::address_of(&key);
-        let mut c = RpcChain {
-            url: url.trim_end_matches('/').to_owned(),
+        Ok(RpcChain {
+            url: url.to_owned(),
             key,
             address,
-            chain_id: 0,
+            chain_id,
             agent,
             receipt_timeout: Duration::from_secs(60),
-        };
-        c.chain_id = hex_u128(&c.rpc("eth_chainId", json!([]))?)? as u64;
-        Ok(c)
+        })
     }
 
     /// Info: (20261219 - Luphia)
@@ -400,13 +423,21 @@ impl RpcChain {
 
     /// Info: (20261219 - Luphia) One JSON-RPC call. A node error becomes `ChainError::State(message)`.
     pub fn rpc(&self, method: &str, params: Value) -> Result<Value, ChainError> {
+        Self::call(&self.agent, &self.url, method, params)
+    }
+
+    fn call(
+        agent: &ureq::Agent,
+        url: &str,
+        method: &str,
+        params: Value,
+    ) -> Result<Value, ChainError> {
         let body = json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params});
-        let mut resp = self
-            .agent
-            .post(&self.url)
+        let mut resp = agent
+            .post(url)
             .header("Content-Type", "application/json")
             .send(body.to_string().as_bytes())
-            .map_err(|e| err(format!("{}: {e}", self.url)))?;
+            .map_err(|e| err(format!("{url}: {e}")))?;
         let text = resp.body_mut().read_to_string().map_err(err)?;
         let v: Value = serde_json::from_str(&text).map_err(|e| err(format!("{e}: {text}")))?;
         if let Some(e) = v.get("error") {

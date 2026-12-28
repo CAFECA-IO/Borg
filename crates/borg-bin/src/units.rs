@@ -138,7 +138,8 @@ pub fn publish_to(
         git(&dir, &[], &["commit", "-q", "-m", message], None)?;
     }
     let head = git(&dir, &[], &["rev-parse", "HEAD"], None)?;
-    let chain = RpcChain::connect(chain_url, key_from_hex(key_hex)?).map_err(|e| e.to_string())?;
+    let chain =
+        crate::connect_drone(chain_url, key_from_hex(key_hex)?).map_err(|e| e.to_string())?;
     let me = chain.address();
     let remote = Remote::new(Vinculum::new(chain), me, repo, None);
     let mut local = Local::open(&dir.join(".git"))?;
@@ -182,7 +183,8 @@ pub fn fetch_public(
             None,
         )?;
     }
-    let chain = RpcChain::connect(chain_url, key_from_hex(key_hex)?).map_err(|e| e.to_string())?;
+    let chain =
+        crate::connect_drone(chain_url, key_from_hex(key_hex)?).map_err(|e| e.to_string())?;
     let remote = Remote::new(Vinculum::new(chain), *owner, repo, None);
     let mut local = Local::open(&dir.join(".git"))?;
     remote.fetch(&mut local)?;
@@ -226,7 +228,8 @@ fn submit_one(root: &Path, chain_url: &str, key_hex: &str, f: &Path) -> Result<O
         return Err("the unit's hash does not match its content".into());
     }
     let unit = w32(&u.header.unit)?;
-    let chain = RpcChain::connect(chain_url, key_from_hex(key_hex)?).map_err(|e| e.to_string())?;
+    let chain =
+        crate::connect_drone(chain_url, key_from_hex(key_hex)?).map_err(|e| e.to_string())?;
     let me = chain.address();
     let vin = Vinculum::new(chain);
     let c = commitment(&unit, &me);

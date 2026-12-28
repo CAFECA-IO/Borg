@@ -129,6 +129,7 @@ fn directive_sign(args: &[&str]) -> Result<(), String> {
         .ok_or("--chain-id is required")?
         .parse()
         .map_err(|_| "--chain-id must be a number")?;
+    let root = sig::platform_root(chain_id).map_err(|e| e.to_string())?;
     let key_file = opt("--key").ok_or("--key KEYSTORE is required")?;
     let seal = opt("--seal").map(PathBuf::from);
     let text = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
@@ -138,10 +139,11 @@ fn directive_sign(args: &[&str]) -> Result<(), String> {
         borg_keystore::allow_plaintext(chain_id),
     )?;
     let key = sig::key_from_hex(&hex::encode(*secret)).map_err(|e| e.to_string())?;
-    let root = sig::platform_root(chain_id);
     let me = sig::key_address(&key);
     if !me.eq_ignore_ascii_case(root) {
-        eprintln!("warning: {me} is not the platform root {root} of chain {chain_id}");
+        return Err(format!(
+            "{me} is not the platform root {root} of chain {chain_id}"
+        ));
     }
     let signed = sig::sign(
         &text,
