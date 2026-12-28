@@ -1061,7 +1061,11 @@ impl Runtime {
     fn save(&self) -> Result<()> {
         let st = self.st.lock();
         let p = self.args.state.join("runtime.json");
-        std::fs::write(&p, serde_json::to_vec_pretty(&*st)?)?;
+        // Info: (20261228 - Luphia) Publish a complete snapshot to concurrent readers and restarts.
+        let mut next = tempfile::NamedTempFile::new_in(&self.args.state)?;
+        serde_json::to_writer_pretty(&mut next, &*st)?;
+        next.as_file().sync_all()?;
+        next.persist(p)?;
         Ok(())
     }
 
@@ -1271,10 +1275,11 @@ fn run_runtime(a: RuntimeArgs) -> Result<()> {
     }
     let kind = parse_kind(&a.kind)?;
     std::fs::create_dir_all(&a.state)?;
-    let st: RtState = std::fs::read(a.state.join("runtime.json"))
-        .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or_default();
+    let st: RtState = match std::fs::read(a.state.join("runtime.json")) {
+        Ok(bytes) => serde_json::from_slice(&bytes)?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => RtState::default(),
+        Err(e) => return Err(e.into()),
+    };
     let (tdx, tpm) = if kind == TDX {
         let id = u64::from_be_bytes(keccak256(a.seed.as_bytes())[..8].try_into().unwrap());
         (Some(SimIntel::dev().platform(id)), None)
