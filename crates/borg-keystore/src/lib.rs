@@ -13,6 +13,7 @@
 //! Development chains may still use plaintext key files; [`allow_plaintext`] decides, and the
 //! callers refuse them otherwise (fail closed).
 
+mod caloud;
 pub mod tpm;
 pub mod v3;
 
@@ -44,6 +45,15 @@ pub struct Sealed {
 impl Sealed {
     /// Info: (20261219 - Luphia) Seals `secret` to this machine's TPM.
     pub fn seal(secret: &[u8]) -> Result<Sealed, String> {
+        if std::env::var_os("BORG_CALOUD_SEAL").is_some() {
+            let blob = caloud::request(b'S', secret)?;
+            return Ok(Self {
+                version: 1,
+                kind: caloud::KIND.into(),
+                private: hex::encode(&*blob),
+                public: String::new(),
+            });
+        }
         let (private, public) = tpm::Tpm::open()?.seal(secret)?;
         Ok(Sealed {
             version: 1,
@@ -55,6 +65,17 @@ impl Sealed {
 
     /// Info: (20261219 - Luphia) Unseals (only on the TPM that sealed it).
     pub fn unseal(&self) -> Result<Zeroizing<Vec<u8>>, String> {
+        if self.version == 1
+            && self.kind == caloud::KIND
+            && self.public.is_empty()
+            && self.private.len() <= 16384
+        {
+            let blob = hex::decode(&self.private).map_err(|_| "invalid Caloud credential")?;
+            return caloud::request(b'U', &blob);
+        }
+        if std::env::var_os("BORG_CALOUD_SEAL").is_some() {
+            return Err("Caloud seal required".into());
+        }
         if self.version != 1 || self.kind != "tpm2" {
             return Err(format!(
                 "unsupported sealed secret ({} v{})",

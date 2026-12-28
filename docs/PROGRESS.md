@@ -27,6 +27,8 @@
 
 ## 2. 目前階段：第 4 階段（2026-11-09 起）
 
+CM-05 東京 NitroTPM 重啟與異機拒絕、四區 gVisor 容器驗收通過，見 [驗收紀錄](MAINNET-ACCEPTANCE.md)。
+
 計畫：`docs/PHASE-4-PLAN.md`（主人確認：C2 為主線、M4 其餘並行、金鑰保存提前）。
 
 | 工作 | 狀態 | 備註 |
@@ -41,6 +43,8 @@
 | M5 前沿檢查 | ◐ | 範圍與順序：`docs/decisions/2026-11-18-m5-scope.md`（Kernel → 鏈 → Locutus）。Kernel 完成：單元格式、排除規則、模板鍵、前沿檢查、`tool contribute`、`ask_remote`。鏈完成：Collective 模型、信標指定、`claimFrontier`（模板限量、補助）、`redeemSplit`（`docs/M5-STATUS.md`，CHAIN.md 0.38）；`droned unit submit`。似然稽核：稽核者以 llama.cpp 計分（主人決定），.147 實測冒充 8–24%、照實 1.5%，驗收通過（`docs/eval/2026-11-19-likelihood-audit.md`）。測試網（升級到 M5、指定 Collective 模型、平台指令 v1、一個 drone）跑通完整的貢獻流程（`docs/eval/2026-11-20-testnet-contribution.md`）。之後：主動稽核、主人的貢獻同意、M6 |
 
 ## 3. 最近的變更
+
+2026-12-28 新增 Caloud 封存協定及正式角色的 TPM 必要宣告。
 
 | 日期 | 內容 | commit |
 |---|---|---|
@@ -158,6 +162,8 @@
 | 2026-11-08 | 第 3 階段完成：工具網路限制、發布、安裝、勘誤、託管釋出 | 9756287 |
 
 ## 4. 阻礙與待主人處理
+
+CM-05 仍須驗收正式控制面下發與故障復原，暫緩創世。
 
 
 - 主網放行（2026-12-28）待核准正式鏈 ID、平台根、保管人、首日範圍、費用來源與復原方式。先與 Caloud 確認[單機試驗、四個故障範圍、四個直連 IP、網域及預算](spec/caloud-mainnet-requirements.md)。仍需候選版本 CI、兩機重建、硬體解鎖、單一簽署者、至少 72 小時及兩次結算、跨機復原、獨立稽核與對外查驗。詳見[驗收紀錄](MAINNET-ACCEPTANCE.md)及[部署計畫](CALOUD-MAINNET-PLAN.md)。

@@ -150,3 +150,7 @@
 - 新的事件型別加在 `borg-events::EventBody`，並確認重播能處理。
 - 新的參數加在 `docs/design/PARAMS.md` 與鏈的 `Params`，不要寫死在程式裡。
 - 新的元件要有模組說明（`//!`）與至少一個測試，並加進這份文件。
+
+## CM-05 主機封存
+
+borg-keystore 支援 caloud-tpm-v1，由主機代理完成 TPM 封存。詳見 2026-12-28-caloud-seal 決策。驗收前不啟動主網。
