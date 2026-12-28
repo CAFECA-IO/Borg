@@ -44,7 +44,8 @@
 
 | 日期 | 內容 | commit |
 |---|---|---|
-| 2026-12-28 | 修復嚴格 Clippy 檢查與 Compose 缺少平台變數時的解析。新增未知鏈拒用、空卷準備、雙網資源核對與兩閘道存證合約檢查。更新[操作及測試](MAINNET-ACCEPTANCE.md)，整理[給 Caloud 的八項需求](spec/caloud-mainnet-requirements.md)。尚未在平台部署 | 本次 |
+| 2026-12-28 | [CI #51](https://github.com/CAFECA-IO/Borg/actions/runs/52249440248) 在 Compose 5.1.3 的 `--dry-run start` 回報無可啟動的容器。修正生命週期測試，僅此命令接受該回報，缺少部署變數仍須拒絕啟動節點 | 本次 |
+| 2026-12-28 | 修復嚴格 Clippy 檢查與 Compose 缺少平台變數時的解析。新增未知鏈拒用、空卷準備、雙網資源核對與兩閘道存證合約檢查。更新[操作及測試](MAINNET-ACCEPTANCE.md)，整理[給 Caloud 的八項需求](spec/caloud-mainnet-requirements.md)。尚未在平台部署 | `c04efad` |
 | 2026-12-20 | 完成 [CHAIN v0.49](design/CHAIN.md) 的本機引導設定、零供給創世重建、六程序演練、當期帳本和市場收據。Explorer 整合交易分頁、證書查驗與 PDF、四類收益、[全球節點和 1 BOLT 試算](decisions/2026-12-20-explorer-network.md)。[驗收與放行條件](MAINNET-ACCEPTANCE.md) | `7269eae` |
 | 2026-12-20 | 採納 [Caloud 主網](decisions/2026-12-20-caloud-mainnet.md)、[BOLT 四類收益](decisions/2026-12-20-bolt-rewards.md)與 [Explorer v2](decisions/2026-12-20-explorer-v2.md)。建立執行順序及驗收條件。區塊、地址、存證、標章與 PDF 已有互動稿，尚未部署 | `d56137d` |
 | 2026-12-19 | CAFECA 測試停用排程反思，鏈模擬重用 RPC 連線。驗證整段分支的重組深度與鏈頭，macOS 以 `lsof` 計數 TCP 連線。整理 `borg-bin` 的 Rust 排版。 | 本次 |

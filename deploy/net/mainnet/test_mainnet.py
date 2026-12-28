@@ -392,7 +392,7 @@ class ReleaseTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("docker"), "requires Docker Compose")
     def test_compose_can_parse_rendered_projects_with_no_lifecycle_variables(self):
         digest = sha256(b"local release").hexdigest()
-        # Info: (20261228 - Luphia) A nonexistent private socket proves parsing reached Docker without touching an engine.
+        # Info: (20261228 - Luphia) Keep all lifecycle checks isolated from the real engine.
         socket = self.tmp / "missing.sock"
         clean = dict(PATH=os.environ["PATH"], HOME=os.environ["HOME"], DOCKER_HOST="unix://" + str(socket))
         for prepare in (None, "rehearsal"):
@@ -407,7 +407,11 @@ class ReleaseTests(unittest.TestCase):
                 for action in (["ps", "-a"], ["--dry-run", "stop"], ["--dry-run", "start"]):
                     result = subprocess.run(compose + action, env=clean, capture_output=True, timeout=15, text=True)
                     self.assertNotEqual(result.returncode, 0)
-                    self.assertIn(socket.name, result.stderr, (role, action, result.stderr))
+                    self.assertNotRegex(result.stderr, r"\bCALOUD_(ENV|COMMIT)\b")
+                    # Info: (20261228 - Luphia) Compose 5.1.3 can resolve the service and find no container before dialing.
+                    empty_start = (action == ["--dry-run", "start"]
+                                   and result.stderr.strip() == 'service "node" has no container to start')
+                    self.assertTrue(socket.name in result.stderr or empty_start, (role, action, result.stderr))
                 for extra in ({}, {"CALOUD_COMMIT": digest[:40]}, {"CALOUD_ENV": "production"}):
                     config = subprocess.check_output(compose + ["config", "--format", "json"], env={**clean, **extra})
                     node = json.loads(config)["services"]["node"]
