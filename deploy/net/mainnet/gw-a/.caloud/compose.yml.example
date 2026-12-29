@@ -6,6 +6,8 @@ services:
     image: "ghcr.io/cafeca-io/borg-mainnet@sha256:${BORG_IMAGE_SHA256:?render_an_approved_release}"
     restart: unless-stopped
     stop_grace_period: 60s
+    mem_limit: 1g
+    cpus: 0.5
     environment:
       CALOUD_ENV: "${CALOUD_ENV:-}"
       CALOUD_COMMIT: "${CALOUD_COMMIT:-}"

@@ -144,6 +144,8 @@ services:
     image: "{IMAGE}{image}"
 {command}    restart: unless-stopped
     stop_grace_period: 60s
+    mem_limit: 1g
+    cpus: {0.75 if role.startswith("v") else 0.5}
     environment:
       CALOUD_ENV: "${{CALOUD_ENV:-}}"
       CALOUD_COMMIT: "${{CALOUD_COMMIT:-}}"

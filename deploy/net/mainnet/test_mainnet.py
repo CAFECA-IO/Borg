@@ -26,6 +26,14 @@ CERT_DIGEST = sha256(bytes.fromhex(CERT_CODE[2:])).hexdigest()
 
 
 class ReleaseTests(unittest.TestCase):
+    def test_revocation_fails_closed(self):
+        with patch.object(runtime, "tpm_challenge", side_effect=[b"ok", b"other", OSError()]):
+            runtime.check_authorization(b"ok", b"sealed")
+            with self.assertRaises(ValueError):
+                runtime.check_authorization(b"ok", b"sealed")
+            with self.assertRaises(OSError):
+                runtime.check_authorization(b"ok", b"sealed")
+
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -416,6 +424,9 @@ class ReleaseTests(unittest.TestCase):
             self.assertIn("x-caloud-http: " + mode, text)
             preparation = release.templates(role, digest, prepare="rehearsal")["compose.yml"]
             self.assertIn("x-caloud-http: private", preparation)
+            for config in (preparation, text):
+                self.assertIn("mem_limit: 1g", config)
+                self.assertIn("cpus: " + ("0.75" if role.startswith("v") else "0.5"), config)
             self.assertIn("chain-" + role + ":/data", text)
             self.assertIn(release.IMAGE + digest, text)
             self.assertEqual((d / "verify.yml").read_text().splitlines()[-1], 'smoke: ["/live", "/preflight"]')
