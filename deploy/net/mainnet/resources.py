@@ -58,7 +58,7 @@ def assess(data):
         unique(seats + gateways, key)
     for key in ("runner", "host", "failureDomain"):
         unique(seats, key)
-    unique(gateways, "host")
+        unique(gateways, key)
     unique(seats, "publicIPv4")
     domains = set()
     for role in ROLES:
@@ -80,7 +80,8 @@ def assess(data):
             check(row.get("forwardedUdp") == 4720, role + " UDP 4720 forwarding")
         else:
             origin = urlsplit(str(row.get("httpsOrigin")))
-            if check(origin.scheme == "https" and origin.hostname and "." in origin.hostname
+            if check(present(row.get("httpsOrigin")) and not any(c.isspace() for c in row["httpsOrigin"])
+                     and origin.scheme == "https" and origin.hostname and "." in origin.hostname
                      and not (origin.username or origin.password or origin.fragment or origin.query)
                      and origin.path in ("", "/") and origin.port in (None, 443), role + " HTTPS"):
                 domains.add(origin.hostname.rstrip("."))

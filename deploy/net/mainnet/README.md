@@ -2,6 +2,8 @@
 
 2026-12-28 · 本機演練版。跨機測試與平台責任見[給 Caloud 的主網需求](../../../docs/spec/caloud-mainnet-requirements.md)。正式發布仍受 [P0 至 P4 放行條件](../../../docs/CALOUD-MAINNET-PLAN.md) 約束。[驗收紀錄](../../../docs/MAINNET-ACCEPTANCE.md) 列出已驗證的範圍。此目錄不包含已核准的映像、正式創世、網域、密碼或主網帳戶。以下指令預設從 Borg 儲存庫根目錄執行。
 
+部署前確認控制面支援 FR-OPS-44 與 FR-OPS-45。以受控 JSON 檔 RUNNERS 記錄 v1 至 v4、gw-a 和 gw-b 對應的 Runner UUID，四席須分散，兩閘道須分開。對照 NET-2 的主機與故障範圍，禁止將實機配置提交到公開庫。準備環境與驗證席使用私有 /live，只有正式執行的閘道使用 /ready 通過後公開的模式。舊版控制面可能忽略這些欄位，禁止直接部署。
+
 ## 本機重現
 
 ```sh
@@ -10,7 +12,7 @@
 python3 deploy/net/mainnet/rehearse.py --binary chain/target/debug/borg-chain
 ```
 
-前兩步需要 Rust 工具鏈、Python 3.9 以上和 Docker Compose 外掛（`docker compose`）。演練用 Unix 虛擬終端機、互不共用的臨時資料夾與回環連接埠，產生一次性的加密身分及鏈 99432002。程序內輸入密碼，無須 TPM。腳本測試四席與兩閘道、拒絕重複簽署者、創世前待命、第一筆零費用平台指令、門檻信標、讀寫隔離、兩個閘道的節點普查、算力缺值及 4 → 3 → 2 → 4 席。兩閘道另以一次性地址核對存證設定及公開路由，未部署發證合約。結束會停止所啟動的節點、清除暫存資料。僅供沒有正式金鑰的開發環境使用。
+前兩步需要 Rust 工具鏈、Python 3.9 以上和 Docker Compose 外掛（`docker compose`）。演練用 Unix 虛擬終端機、互不共用的臨時資料夾與回環連接埠，產生一次性的加密身分及鏈 99432002。程序內輸入密碼，無須 TPM。腳本測試四席與兩閘道、拒絕重複簽署者、創世前待命、第一筆零費用平台指令、門檻信標、讀寫隔離、兩個閘道的節點普查、算力缺值及 4 → 3 → 2 → 4 席。復原時將第二閘道的資料目錄離線移開，僅以原 P2P 身分和公開創世重新同步，在相同已確定高度核對區塊雜湊和狀態根，再次測試同席重複啟動遭拒。兩閘道另以一次性地址核對存證設定及公開路由，未部署發證合約。結束會停止所啟動的節點、清除暫存資料。僅供沒有正式金鑰的開發環境使用。
 
 只重建公開樣本時，用下列指令。範例鏈 99432001 採文件用 IP，沒有可用的私鑰，不用它啟動任何網路。
 
@@ -46,7 +48,7 @@ python3 -B deploy/net/mainnet/resources.py --check "$REVIEW/NET-2-mainnet.json" 
 先在受控環境建置下文的映像，審核後取出映像摘要中的 64 碼小寫十六進位數字，填入 `IMAGE_SHA256`。以下以隔離演練為例。正式網須另行核准並使用 `--prepare mainnet` 及全新專案和卷。
 
 ```sh
-python3 -B deploy/net/mainnet/release.py --prepare rehearsal \
+python3 -B deploy/net/mainnet/release.py --runners "$RUNNERS" --prepare rehearsal \
   --image-sha256 "$IMAGE_SHA256" --out "$NEW_PREP_DIR"
 ```
 
@@ -142,7 +144,7 @@ PY
 確認所有欄位與外部簽核後產生六份部署設定。
 
 ```sh
-python3 deploy/net/mainnet/release.py --binary "$BINARY_DIR/borg-chain" \
+python3 deploy/net/mainnet/release.py --runners "$RUNNERS" --binary "$BINARY_DIR/borg-chain" \
   --public-dir "$PUBLIC" --lock-sha256 "$APPROVED_RELEASE_SHA256" --out "$NEW_RENDER_DIR"
 ```
 

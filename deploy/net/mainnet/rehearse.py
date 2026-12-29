@@ -345,8 +345,19 @@ class Rehearsal:
         self.start(2)
         self.start(3)
         wait(lambda: min(s["finalized"] for s in self.states()) >= n + 2, 160, "recovery")
+        at = self.common_block()
+        # Info: (20261229 - Luphia) CM-02 / CM-07. Rebuild a non-signing follower from genesis.
+        expected = rpc(self.rpc[4], "eth_getBlockByNumber", hex(at), False)
+        self.stop(5)
+        (self.root / "data5").rename(self.root / "offline-gateway")
+        self.start(5)
+        wait(lambda: min(s["finalized"] for s in self.states()) >= at, 160, "gateway resync")
+        restored = rpc(self.rpc[5], "eth_getBlockByNumber", hex(at), False)
+        check(all(restored[k] == expected[k] for k in ("hash", "stateRoot")), "recovery divergence")
+        self.run(0, *self.args(0), reject="already held")
         self.common_block()
         self.audit()
+        print("PASS gateway rebuilt from genesis and duplicate signer rejected", flush=True)
         print("PASS encrypted seats, two non-signing gateways, 4/3/2/4 seats, same finalized state", flush=True)
 
     def close(self):

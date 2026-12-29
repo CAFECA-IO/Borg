@@ -391,6 +391,16 @@ class ReleaseTests(unittest.TestCase):
             release.publish(target, digest, digest)
         self.assertTrue((target / "keep").exists())
 
+    def test_runner_assignments(self):
+        ids = {role: f"12345678-1234-4234-8234-{i:012d}" for i, role in enumerate(release.ROLES)}
+        for bad in ({}, dict(ids, v1=ids["v3"]), dict(ids, v1="auto"), dict(ids, **{"gw-b": ids["gw-a"]})):
+            with self.assertRaises(ValueError):
+                release.placement(bad)
+        digest = sha256(b"fixture").hexdigest()
+        release.render(self.tmp, digest, prepare="rehearsal", runners=ids)
+        for role, runner in ids.items():
+            self.assertIn("x-caloud-runner: " + runner, (self.tmp / role / ".caloud/compose.yml").read_text())
+
     def test_six_templates_are_isolated_and_rendered_including_verify(self):
         digest = sha256(b"local test fixture").hexdigest()
         release.render(self.tmp, digest, digest)
@@ -402,6 +412,10 @@ class ReleaseTests(unittest.TestCase):
             text = (d / "compose.yml").read_text()
             for banned in ("external:", "name:", "devices:", "ports:", "privileged", "--key", "PASSWORD", "latest"):
                 self.assertNotIn(banned, text)
+            mode = "private" if role.startswith("v") else "ready"
+            self.assertIn("x-caloud-http: " + mode, text)
+            preparation = release.templates(role, digest, prepare="rehearsal")["compose.yml"]
+            self.assertIn("x-caloud-http: private", preparation)
             self.assertIn("chain-" + role + ":/data", text)
             self.assertIn(release.IMAGE + digest, text)
             self.assertEqual((d / "verify.yml").read_text().splitlines()[-1], 'smoke: ["/live", "/preflight"]')
@@ -491,6 +505,13 @@ class ResourceTests(unittest.TestCase):
         two["nodes"]["gw-a"]["httpsOrigin"] = "https://GW-B.EXAMPLE.ORG.:443/"
         self.assertIn("networks share httpsOrigin", resources.assess_concurrent(one, two)["errors"])
         self.assertFalse(resources.assess_concurrent(one, resources.template())["complete"])
+
+    # Info: (20261229 - Luphia) CM-01. Two DNS names alone cannot prove isolation.
+    def test_gateway_placement(self):
+        for key in ("runner", "host", "failureDomain"):
+            record = self.worksheet()
+            record["nodes"]["gw-b"][key] = " GW-A "
+            self.assertIn("missing or shared " + key, resources.assess(record)["errors"])
 
     def test_fault_domains_cost_and_capacity(self):
         record = self.worksheet()
