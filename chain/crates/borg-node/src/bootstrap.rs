@@ -247,6 +247,22 @@ fn binding(r: &Release, index: usize) -> Vec<u8> {
 
 fn acquire(dir: &Path, expected: &[u8], timestamp: u64) -> Result<File> {
     use std::io::Read;
+    // Info: (20261229 - Luphia) CM-07 A linked lock or safety directory cannot establish exclusive ownership.
+    for item in [
+        "",
+        "signer.lock",
+        "signer.active",
+        "consensus",
+        "consensus/consensus-state.json",
+        "mdbx.dat",
+    ] {
+        let file = if item.is_empty() { dir.to_owned() } else { dir.join(item) };
+        match fs::symlink_metadata(file) {
+            Ok(info) => ensure!(!info.is_symlink(), "linked signer state"),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+            Err(err) => return Err(err.into()),
+        }
+    }
     let mut lock = File::options()
         .read(true)
         .write(true)

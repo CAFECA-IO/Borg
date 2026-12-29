@@ -487,6 +487,28 @@ fn addr_scope(addr: &Multiaddr) -> Scope {
     Scope::Unroutable
 }
 
+// Info: (20261229 - Luphia) CM-02 Bound retry pressure without permanently abandoning a failed peer.
+fn retry_due(state: &mut (std::time::Instant, u32), now: std::time::Instant) -> bool {
+    if now < state.0 {
+        return false;
+    }
+    state.0 = now + Duration::from_secs(2 << state.1);
+    state.1 = (state.1 + 1).min(3);
+    true
+}
+
+#[test]
+fn retry_stays_bounded_after_a_long_outage() {
+    let mut now = std::time::Instant::now();
+    let mut state = (now, 0);
+    for seconds in [2, 4, 8, 16, 16, 16] {
+        assert!(retry_due(&mut state, now));
+        assert!(!retry_due(&mut state, now));
+        now += Duration::from_secs(seconds);
+        assert_eq!(state.0, now);
+    }
+}
+
 fn peer_of(addr: &Multiaddr) -> Option<PeerId> {
     addr.iter().find_map(|p| if let Protocol::P2p(id) = p { Some(id) } else { None })
 }
@@ -664,6 +686,10 @@ async fn run(
     let mut bootstrap_tick = tokio::time::interval(Duration::from_secs(60));
     // Info: (20261219 - Luphia) Chain peers (identify passed the fork check) and when their first connection opened.
     let mut chain_peers: HashMap<PeerId, std::time::Instant> = HashMap::new();
+    // Info: (20261229 - Luphia) CM-02 Retry only pinned QUIC addresses, even after a cold start without peers.
+    let mut retries = HashMap::new();
+    let mut reconnect = tokio::time::interval(Duration::from_secs(2));
+    reconnect.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut subs_tick = tokio::time::interval(Duration::from_secs(10));
     let mut last_publish_warn: Option<std::time::Instant> = None;
     // Info: (20261219 - Luphia) Peers dropped for missing subscriptions, redialled once their last connection closed (a
@@ -676,6 +702,26 @@ async fn run(
 
     loop {
         tokio::select! {
+            _ = reconnect.tick() => {
+                use libp2p::swarm::dial_opts::{DialOpts, PeerCondition};
+                let now = std::time::Instant::now();
+                for addr in &cfg.bootnodes {
+                    let Some(peer) = peer_of(addr) else { continue };
+                    if peer == *swarm.local_peer_id() || !addr.iter().any(|p| matches!(p, Protocol::QuicV1)) { continue; }
+                    if swarm.is_connected(&peer) {
+                        retries.remove(&peer);
+                        continue;
+                    }
+                    let retry = retries.entry(peer).or_insert((now + Duration::from_secs(2), 0));
+                    if retry_due(retry, now) {
+                        let opts = DialOpts::peer_id(peer).condition(PeerCondition::DisconnectedAndNotDialing)
+                            .addresses(vec![addr.clone()]).build();
+                        if let Err(error) = swarm.dial(opts) {
+                            tracing::debug!(%peer, %error, "QUIC bootnode retry deferred");
+                        }
+                    }
+                }
+            }
             _ = subs_tick.tick() => {
                 // Info: (20261219 - Luphia) Gossipsub sends its subscriptions only on a peer's first connection. When a
                 // Info: (20261219 - Luphia) peer restarts while we still hold a stale connection to its old process, its

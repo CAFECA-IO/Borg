@@ -434,6 +434,13 @@ impl Validator {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
             Err(e) => return Err(e).context("reading consensus state"),
         };
+        // Info: (20261229 - Luphia) CM-07 Do not sign from a rollback to an earlier committee or database.
+        if !self.keys.is_empty()
+            && self.cfg.state_dir.parent().is_some_and(|d| d.join("signer.active").exists())
+            && let Some(saved) = &persisted
+        {
+            anyhow::ensure!(saved.epoch <= epoch, "signer safety state ahead of database epoch");
+        }
         let resumed_round =
             persisted.as_ref().filter(|p| p.epoch == epoch).map(|p| p.last_voted).unwrap_or(0);
         let engine = match persisted {
@@ -1965,7 +1972,12 @@ pub async fn run_checked(
         keys,
         cfg: ValidatorConfig {
             slot_ms,
-            base_timeout_ms: args.timeout_ms.unwrap_or(slot_ms * 2),
+            // Info: (20261229 - Luphia) CM-02 Keep one slot plus half a slot for propagation in a pinned committee.
+            base_timeout_ms: args.timeout_ms.unwrap_or(if cfg.borg_bootstrap.is_empty() {
+                slot_ms * 2
+            } else {
+                slot_ms + slot_ms / 2
+            }),
             state_dir: args.datadir.join("consensus"),
         },
         miner,

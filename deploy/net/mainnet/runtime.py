@@ -4,6 +4,8 @@ import json
 import os
 from pathlib import Path
 import signal
+import socket
+import hmac
 import subprocess
 import sys
 import tempfile
@@ -237,6 +239,22 @@ def service(env, data=DATA, binary=BINARY, listen=("0.0.0.0", 8080), fixtures=BA
     return edge, child, probe
 
 
+# Info: (20261229 - Luphia) CM-07 Check a disposable challenge, never read the signing password.
+def tpm_challenge(op, payload):
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+        sock.settimeout(8)
+        sock.connect("/run/caloud-tpm/broker.sock")
+        sock.sendall(op + b" " + payload.hex().encode() + b"\n")
+        with sock.makefile("rb") as stream:
+            reply = stream.readline(16386)
+    require(reply.endswith(b"\n") and 1 < len(reply) <= 16385, "TPM broker unavailable")
+    return bytes.fromhex(reply.decode("ascii"))
+
+
+def check_authorization(challenge, sealed):
+    require(hmac.compare_digest(tpm_challenge(b"U", sealed), challenge), "TPM authorization lost")
+
+
 def main():
     if sys.argv[1:] == ["live"]:
         require(request(8080, "/live", timeout=3)[0] == 200, "not live")
@@ -247,6 +265,12 @@ def main():
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())
+    monitored = not args and os.environ.get("CALOUD_ENV") == "production"
+    if monitored:
+        challenge = os.urandom(32)
+        sealed = tpm_challenge(b"S", challenge)
+        check_authorization(challenge, sealed)
+        next_check = time.monotonic() + 10
     edge, child, probe = service(os.environ, prepare=args[1] if args else None)
     handler = threading.Thread(target=edge.serve_forever, daemon=True)
     handler.start()
@@ -255,6 +279,9 @@ def main():
             if child:
                 require(child.poll() is None, "node stopped")
                 edge.submit = edge.submit and not (DATA / "stop-transactions").exists()
+                if monitored and time.monotonic() >= next_check:
+                    check_authorization(challenge, sealed)
+                    next_check = time.monotonic() + 10
                 probe.refresh()
             stop.wait(5)
     finally:
