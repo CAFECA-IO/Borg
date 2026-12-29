@@ -315,6 +315,7 @@ async fn agents_lease_attested_enclaves() {
     let rpc0 = rpcs[0].clone();
     let rpc1 = rpcs[1].clone();
     let chain = c0.clone();
+    let client = chains[1].clone();
     tokio::task::spawn_blocking(move || {
         let tmp = tempfile::tempdir().unwrap();
         let w_admin = wallet_file(tmp.path(), "admin", &admin);
@@ -323,6 +324,11 @@ async fn agents_lease_attested_enclaves() {
         let w_op3 = wallet_file(tmp.path(), "op3", &op3);
         let w_renter = wallet_file(tmp.path(), "renter", &renter);
         let r = rpc1.as_str();
+        // Info: (20261229 - Luphia) The relay estimates gas on a different node from the receipt RPC.
+        let sync_to = |from: &Chain, to: &Chain| {
+            let height = from.head().unwrap().number;
+            wait("peer to process the receipt block", 60, || to.head().unwrap().number >= height);
+        };
 
         // Info: (20261219 - Luphia) Collateral and the image.
         let out = cli(&["collateral", "update", "--simulated", "--wallet", &w_admin, "--rpc", r]);
@@ -420,6 +426,7 @@ async fn agents_lease_attested_enclaves() {
             r,
         ]);
         assert!(out.contains("lease 1 created"), "{out}");
+        sync_to(&client, &chain);
         let out = cli(&[
             "enclave",
             "activate",
@@ -433,6 +440,7 @@ async fn agents_lease_attested_enclaves() {
             r,
         ]);
         assert!(out.contains("lease 1: active"), "{out}");
+        sync_to(&chain, &client);
         let out = cli(&["lease", "verify", "1", "--simulated", "--rpc", r]);
         assert!(out.contains("safe to deliver secrets"), "{out}");
         let secret = tmp.path().join("secret.txt");
@@ -482,6 +490,7 @@ async fn agents_lease_attested_enclaves() {
         cli_fails(&["lease", "migrate", "--wallet", &w_renter, "1", "--to", "2", "--rpc", r]);
         cli(&["enclave", "exit", "--wallet", &w_op1, "--lease", "1", "--rpc", r]);
         cli(&["lease", "migrate", "--wallet", &w_renter, "1", "--to", "2", "--rpc", r]);
+        sync_to(&client, &chain);
         let old_key = rt_a.key(1);
         cli(&[
             "enclave",
@@ -495,6 +504,7 @@ async fn agents_lease_attested_enclaves() {
             "--rpc",
             r,
         ]);
+        sync_to(&chain, &client);
         let l = view(&chain, LEASES, IEnclaveLease::leaseCall { id: U256::from(1) });
         assert_eq!(l.machine, 2);
         assert_ne!(l.signer, old_key.address());
