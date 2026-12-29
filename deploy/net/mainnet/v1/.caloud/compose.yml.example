@@ -1,5 +1,6 @@
 # Info: (20261220 - Luphia) Keep this volume local to the Caloud environment.
 x-caloud-tpm: required
+x-caloud-http: private
 services:
   node:
     image: "ghcr.io/cafeca-io/borg-mainnet@sha256:${BORG_IMAGE_SHA256:?render_an_approved_release}"

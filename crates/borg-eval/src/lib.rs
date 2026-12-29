@@ -638,10 +638,37 @@ pub fn preflight(subject: &Subject) -> Result<(), String> {
 /// Info: (20261219 - Luphia)
 /// 目前是第幾次重複（`run_suite` 設定）。經 Locutus 節點評估時，每次重複用不同的 drone 金鑰：
 /// 節點以「送出者＋冪等鍵」在 24 小時內回傳同一個回覆，同一把金鑰的重複執行不是獨立樣本。
-static REPEAT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-
 pub fn current_repeat() -> u32 {
-    REPEAT.load(std::sync::atomic::Ordering::Relaxed)
+    REPEAT.get()
+}
+
+// Info: (20261229 - Luphia) 同步評估各自持有序號，巢狀執行與提早返回都恢復外層序號。
+thread_local! {
+    static REPEAT: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+struct RestoreRepeat(u32);
+
+impl Drop for RestoreRepeat {
+    fn drop(&mut self) {
+        REPEAT.set(self.0);
+    }
+}
+
+#[test]
+fn independent_repeat_scopes() {
+    let _outer = RestoreRepeat(REPEAT.replace(2));
+    std::thread::spawn(|| {
+        assert_eq!(current_repeat(), 0);
+        REPEAT.set(7);
+    })
+    .join()
+    .unwrap();
+    {
+        let _inner = RestoreRepeat(REPEAT.replace(1));
+        assert_eq!(current_repeat(), 1);
+    }
+    assert_eq!(current_repeat(), 2);
 }
 
 /// Info: (20261219 - Luphia) 跑完整組：每個受測對象 × 每個任務 × `repeat` 次。
@@ -657,7 +684,7 @@ pub fn run_suite(
     for s in subjects {
         for t in tasks {
             for i in 0..repeat.max(1) {
-                REPEAT.store(i, std::sync::atomic::Ordering::Relaxed);
+                let _restore = RestoreRepeat(REPEAT.replace(i));
                 let mut r = run_one(t, s, exec, &scratch.join(format!("r{i}")))?;
                 if repeat > 1 {
                     r.task = format!("{}#{i}", r.task);

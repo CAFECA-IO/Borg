@@ -1,5 +1,5 @@
 //! Info: (20261219 - Luphia)
-//! ADR 0014 acceptance: on a dev PoS chain (7 genesis validators on 3 nodes, 6-block epochs),
+//! ADR 0014 acceptance: on a dev PoS chain (7 genesis validators on 3 nodes, 12-block epochs),
 //! validators offer user storage; a user's node hosts a borgchain-vault file, the user pays a deal of
 //! 3 copies, the 3 assigned validators' nodes fetch it, deal audits are certified as passed, a
 //! copy is paid for its finished epochs, and another node reads the file back.
@@ -30,7 +30,7 @@ use borgchain_txpool::TxPool;
 use libp2p::{Multiaddr, identity};
 use std::{sync::Arc, time::Duration};
 
-const EPOCH: u64 = 6;
+const EPOCH: u64 = 12;
 
 fn owner(i: u32) -> PrivateKeySigner {
     PrivateKeySigner::from_slice(&dev_eth_key(i)).unwrap()
@@ -292,6 +292,8 @@ async fn a_user_file_is_kept_audited_paid_and_read_back() {
     };
     let sig = user.sign_transaction_sync(&mut t).unwrap();
     let tx: TxEnvelope = t.into_signed(sig).into();
+    // Info: (20261229 - Luphia) ADR 0014. Allow several two-second fetch cycles before the first audit.
+    wait_until("deal submission window", 60, || head(&nodes[0]) % EPOCH < 4).await;
     submit(&nodes, &tx);
     wait_until("deal created", 60, || {
         view(&c0, SWARM, ISwarmStorage::dealCountCall {}) == U256::from(1)

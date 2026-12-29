@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import subprocess
 import shutil
+from uuid import UUID
 from gateway import strict
 
 ROOT = Path(__file__).resolve().parent
@@ -137,6 +138,7 @@ def templates(role, image=DRAFT_DIGEST, digest=DRAFT_LOCK, *, prepare=None):
     # Info: (20261228 - Luphia) Runner may stop a rendered project without deployment variables. Only runtime authorizes startup.
     compose = f"""# Info: (20261220 - Luphia) Keep this volume local to the Caloud environment.
 x-caloud-tpm: required
+x-caloud-http: {"private" if prepare or role.startswith("v") else "ready"}
 services:
   node:
     image: "{IMAGE}{image}"
@@ -166,9 +168,23 @@ smoke: ["/live", "/preflight"]
     return {"compose.yml" + suffix: compose, "verify.yml" + suffix: smoke}
 
 
-def render(root, image, digest=DRAFT_LOCK, *, prepare=None):
+# Info: (20261229 - Luphia) CM-01. Require explicit placement in the release CLI.
+def placement(rows):
+    require(isinstance(rows, dict) and set(rows) == set(ROLES), "need six runner assignments")
+    require(all(isinstance(v, str) and str(UUID(v)) == v and UUID(v).int for v in rows.values()),
+            "expected canonical runner UUIDs")
+    for group in (ROLES[:4], ROLES[4:]):
+        require(len({rows[r] for r in group}) == len(group), "shared runner in role group")
+    return rows
+
+
+def render(root, image, digest=DRAFT_LOCK, *, prepare=None, runners=None):
     require(hexdigest(image), "render requires a pinned image")
     plans = {role: templates(role, image, digest, prepare=prepare) for role in ROLES}
+    if runners is not None:
+        placement(runners)
+        for role, files in plans.items():
+            files["compose.yml"] = f"x-caloud-runner: {runners[role]}\n" + files["compose.yml"]
     require(not any((root / role).exists() or (root / role).is_symlink() for role in ROLES),
             "refusing to overwrite role directory")
     for role, files in plans.items():
@@ -179,10 +195,10 @@ def render(root, image, digest=DRAFT_LOCK, *, prepare=None):
                 out.write(text)
 
 
-def publish(out, image, digest=DRAFT_LOCK, *, prepare=None):
+def publish(out, image, digest=DRAFT_LOCK, *, prepare=None, runners=None):
     out.mkdir(parents=True, exist_ok=False)
     try:
-        render(out, image, digest, prepare=prepare)
+        render(out, image, digest, prepare=prepare, runners=runners)
     except BaseException:
         # Info: (20261228 - Luphia) CM-05. Only remove the fresh output owned by this invocation.
         shutil.rmtree(out)
@@ -198,19 +214,21 @@ def main():
     parser.add_argument("--prepare", choices=("rehearsal", "mainnet"),
                         help="render a non-signing preparation stage for empty volumes")
     parser.add_argument("--image-sha256")
+    parser.add_argument("--runners", type=Path, required=True)
     args = parser.parse_args()
+    runners = placement(strict(args.runners.read_bytes()))
     if args.prepare:
         if (not hexdigest(args.image_sha256)
                 or any(v is not None for v in (args.public_dir, args.binary, args.lock_sha256))):
             parser.error("--prepare requires --image-sha256 and no release inputs")
-        publish(args.out, args.image_sha256, prepare=args.prepare)
+        publish(args.out, args.image_sha256, prepare=args.prepare, runners=runners)
         return
     if not (args.public_dir and args.binary and args.lock_sha256) or args.image_sha256 is not None:
         parser.error("release requires --public-dir, --binary and --lock-sha256")
     lockfile = args.public_dir / "release.json"
     lock = read_lock(lockfile, args.lock_sha256)
     verify(args.binary.resolve(strict=True), args.public_dir, lock)
-    publish(args.out, lock["image"][len(IMAGE):], args.lock_sha256)
+    publish(args.out, lock["image"][len(IMAGE):], args.lock_sha256, runners=runners)
 
 
 if __name__ == "__main__":
