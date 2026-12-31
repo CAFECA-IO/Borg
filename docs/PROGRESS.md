@@ -2,7 +2,7 @@
 
 > **這份文件隨時更新**：完成一項工作、改變計畫、遇到阻礙或做了決定時，在同一個 commit 裡更新這裡。
 > 里程碑的驗收細節在 `docs/*-STATUS.md`，階段計畫在 `docs/PHASE-*-PLAN.md`。
-> 最後更新：2026-12-28
+> 最後更新：2026-12-31
 
 ## 1. 總覽
 
@@ -27,13 +27,18 @@
 
 ## 2. 目前階段：第 4 階段（2026-11-09 起）
 
+CM-07 已採用獨立簽署見證。首次永久換席要求舊席在見證端退役、三席授權、核對期末證明及啟用新世代。
+
+四區隔離鏈已確認異機換席、舊機回線拒絕、新席重啟後取得新投票授權、簽署主機紀錄與資料卷共同回滾拒絕，以及見證失聯時四席停簽。適用條件見 [驗收紀錄](MAINNET-ACCEPTANCE.md)。
+
+
 CM-05 東京 NitroTPM 重啟與異機拒絕、四區 gVisor 容器驗收通過，見 [驗收紀錄](MAINNET-ACCEPTANCE.md)。
 
 計畫：`docs/PHASE-4-PLAN.md`（主人確認：C2 為主線、M4 其餘並行、金鑰保存提前）。
 
 | 工作 | 狀態 | 備註 |
 |---|---|---|
-| 主網、收益與 Explorer v2 | ◐ 本機整合完成 | [驗收紀錄](MAINNET-ACCEPTANCE.md)。六程序引導、分帳、索引、證書及[全球節點與 1 BOLT](spec/explorer-network.md)已測。[平台需求](spec/caloud-mainnet-requirements.md)待回覆。先做單機驗證，再跨機演練 |
+| 主網、收益與 Explorer v2 | ◐ 隔離演練 | [驗收紀錄](MAINNET-ACCEPTANCE.md)。六程序引導、分帳、索引、證書及[全球節點與 1 BOLT](spec/explorer-network.md)已測。逐項核對[平台需求](spec/caloud-mainnet-requirements.md)，正式創世仍暫緩 |
 | 金鑰保存（`borg-keystore`，PLAN §11.5） | ◐ 測試網完成 | `borg-keystore`：TPM 2.0 封存（直接對 `/dev/tpmrm0`，不需 libtss2）、v3 keystore、行程保護；`borg-chain` 與 `locutusd` 改用，正式鏈拒絕明文與命令列金鑰。三台測試網機器與三台的 Locutus（含供應 sinobee.ai 的 .147）已轉換並刪除明文。剩：libp2p `node.key`、`droned`／`borg-host` 整合（M7） |
 | 鏈 C2 ① 結算、再生、發行、花費上限、換金鑰、社交復原、成熟期預支、冪等鍵 | ✅ | `docs/C2-STATUS.md`。換金鑰採簽署者對應（`docs/decisions/2026-11-09-key-rotation.md`）。成熟期預支鎖進推論通道留到 ③；測試網尚未升級到這個版本 |
 | 鏈 C2 ② `Commission`、陪審、good standing、`ask`／`bad_faith`、`incidents` | ✅ | 含抽樣審核與推估扣減（`docs/C2-STATUS.md`）；使用分潤、仲裁費、停權申訴尚未做 |
@@ -43,6 +48,11 @@ CM-05 東京 NitroTPM 重啟與異機拒絕、四區 gVisor 容器驗收通過�
 | M5 前沿檢查 | ◐ | 範圍與順序：`docs/decisions/2026-11-18-m5-scope.md`（Kernel → 鏈 → Locutus）。Kernel 完成：單元格式、排除規則、模板鍵、前沿檢查、`tool contribute`、`ask_remote`。鏈完成：Collective 模型、信標指定、`claimFrontier`（模板限量、補助）、`redeemSplit`（`docs/M5-STATUS.md`，CHAIN.md 0.38）；`droned unit submit`。似然稽核：稽核者以 llama.cpp 計分（主人決定），.147 實測冒充 8–24%、照實 1.5%，驗收通過（`docs/eval/2026-11-19-likelihood-audit.md`）。測試網（升級到 M5、指定 Collective 模型、平台指令 v1、一個 drone）跑通完整的貢獻流程（`docs/eval/2026-11-20-testnet-contribution.md`）。之後：主動稽核、主人的貢獻同意、M6 |
 
 ## 3. 最近的變更
+
+2026-12-31 · CM-07 新增獨立見證。Caloud 簽署席在投票、提案、逾時與隨機揭露前先取得見證確認，含本機聚合的投票。首次換席另核對退役證據和三份一致的提案。見證失聯或狀態不符即停簽。
+
+2026-12-31 · CM-02 縮短已知 QUIC 同儕重連退避與無訂閱連線巡檢間隔，保留拒絕重複撥號。
+
 
 2026-12-28 新增 Caloud 封存協定及正式角色的 TPM 必要宣告。
 
@@ -163,7 +173,12 @@ CM-05 東京 NitroTPM 重啟與異機拒絕、四區 gVisor 容器驗收通過�
 
 ## 4. 阻礙與待主人處理
 
-CM-05 仍須驗收正式控制面下發與故障復原，暫緩創世。
+主網前仍需正式發行覆核、獨立檢查點保管及見證本身的復原驗收。不可用舊備份啟動第二份可寫見證。
+
+主網暫停。異機換席採每期 16 塊的隔離版本。另以獨立臨時機和公開樣本驗證 TPM 永久遺失。正式放行仍須鎖定發行版本、測試異地備份及跨區網路分割，連續運作至少 72 小時並完成兩次結算。
+
+
+CM-05 仍須透過正式控制面，在固定版本複驗私有映像冷啟、原機授權、受控發布與故障復原。
 
 
 - 主網放行（2026-12-28）待核准正式鏈 ID、平台根、保管人、首日範圍、費用來源與復原方式。先與 Caloud 確認[單機試驗、四個故障範圍、四個直連 IP、網域及預算](spec/caloud-mainnet-requirements.md)。仍需候選版本 CI、兩機重建、硬體解鎖、單一簽署者、至少 72 小時及兩次結算、跨機復原、獨立稽核與對外查驗。詳見[驗收紀錄](MAINNET-ACCEPTANCE.md)及[部署計畫](CALOUD-MAINNET-PLAN.md)。

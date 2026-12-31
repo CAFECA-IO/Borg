@@ -28,6 +28,20 @@ pub trait Scheme: Clone + Debug + Send + Sync + 'static {
     fn verify_aggregate(&self, signers: &[ValidatorIndex], msg: &[u8], agg: &Self::Agg) -> bool;
 }
 
+/// Info: (20261231 - Luphia) CM-07 A reservation is scoped to one signed message, before key use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignKind {
+    Vote,
+    Proposal,
+    Timeout,
+    Randao,
+}
+
+/// Info: (20261231 - Luphia) CM-07 The node owns the policy and transport, never the simulator.
+pub trait SignGuard: Debug + Send + Sync {
+    fn allow(&self, kind: SignKind, epoch: u64, round: u64, message: &[u8]) -> bool;
+}
+
 /// Info: (20261219 - Luphia) Validator set with voting weights (committee seats).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ValidatorSet {

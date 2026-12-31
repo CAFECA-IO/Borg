@@ -227,6 +227,12 @@ def service(env, data=DATA, binary=BINARY, listen=("0.0.0.0", 8080), fixtures=BA
     public = {"/genesis/" + name: (data / "public" / name).read_bytes()
               for name in ("manifest.json", "genesis.json", "pin.json")}
     args = command(data, role, binary, certificates=lock.get("certificates"))
+    # Info: (20261231 - Luphia) CM-07 A closed rehearsal also suppresses the protocol sidecar on validators.
+    if lock["network"] == "rehearsal" and lock["pin"]["chainId"] == 99432002 and not lock["txEnabled"]:
+        args.append("--no-transactions")
+    if "rotationSha256" in lock:
+        args.extend(["--rotation", data / "public" / "rotation.json",
+                     "--rotation-sha256", "0x" + lock["rotationSha256"]])
     submit = gateway and lock["txEnabled"] and not (data / "stop-transactions").exists()
     edge = Edge(listen, probe.status, gateway, submit, public)
     # Info: (20261220 - Luphia) No password variable, interactive prompt or plaintext fallback.
@@ -251,6 +257,12 @@ def tpm_challenge(op, payload):
     return bytes.fromhex(reply.decode("ascii"))
 
 
+# Info: (20261231 - Luphia) CM-07 Require a host fence before opening a production volume.
+def claim_sandbox():
+    nonce = os.urandom(32)
+    require(hmac.compare_digest(tpm_challenge(b"L", nonce), nonce), "TPM sandbox not exclusive")
+
+
 def check_authorization(challenge, sealed):
     require(hmac.compare_digest(tpm_challenge(b"U", sealed), challenge), "TPM authorization lost")
 
@@ -267,6 +279,7 @@ def main():
         signal.signal(sig, lambda *_: stop.set())
     monitored = not args and os.environ.get("CALOUD_ENV") == "production"
     if monitored:
+        claim_sandbox()
         challenge = os.urandom(32)
         sealed = tpm_challenge(b"S", challenge)
         check_authorization(challenge, sealed)

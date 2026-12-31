@@ -41,7 +41,7 @@ python3 -B deploy/net/mainnet/resources.py --check "$REVIEW/NET-2-mainnet.json" 
   --concurrent "$REVIEW/NET-2-rehearsal.json"
 ```
 
-**目前阻礙**　對照 Caloud `c642b7b` 的 `crates/caloud-orchestrator/src/policy.rs`，一般專案不允許自行轉接 `devices` 或設定 `ports`。由平台提供 UDP 直連，另由平台與安全人員實測在隔離環境中使用 TPM 2.0 封存與解鎖。現有 `borg-keystore` 需要主機 TPM。尚無平台實證前停止於本機演練。不得用明文檔、環境變數、共用密碼或提高容器權限繞過。
+**部署限制**　一般專案不可自行轉接 `devices` 或設定 `ports`。由平台管理 UDP 轉送，透過各機的受控代理使用 TPM 2.0 封存與解鎖。正式環境必須另行核對版本、部署路徑與發行核准。四區隔離演練的範圍見[驗收紀錄](../../../docs/MAINNET-ACCEPTANCE.md)。不得以明文檔、環境變數、共用密碼或提高容器權限繞過。
 
 ## 首次建立空白卷
 
@@ -186,6 +186,22 @@ python3 -B deploy/net/mainnet/watch.py --pin "$PUBLIC/pin.json" \
 
 ## 隔離演練與故障恢復
 
-每個角色預留 1 GiB。簽署席 0.75 核，閘道 0.5 核，同機需另留驗證容器的容量。以固定 QUIC 位址重連，失敗間隔上限 16 秒。固定委員會預設輪次逾時為 1.5 個時槽，不改法定人數或出塊時槽。
+每個角色預留 1 GiB。簽署席 0.75 核，閘道 0.5 核，同機需另留驗證容器的容量。以固定 QUIC 位址重連，失敗間隔上限 4 秒。固定委員會預設輪次逾時為 1.5 個時槽，不改法定人數或出塊時槽。
 
 正式容器啟動及運作期間以拋棄式挑戰測試原機 TPM 授權，約每 10 秒重驗。代理撤銷或不符會停止子程序，並非即時硬體封鎖。先隔離原程序並確認已退出，再對原環境、原身分、同一完整卷及核准提交重新授權。不得在新主機複製金鑰、重建 signer.active 或從過期狀態恢復簽署。永久遺失時維持停簽，交由鏈治理更換身分。唯讀閘道可保留身分及公開資料再同步。
+
+### CM-01、CM-07 四區演練
+使用 rehearsal 發行鎖產生的兩個閘道均為私有 HTTP。與閘道同機的驗證席配置 0.5 核，另兩席維持 0.75 核。同機一次只驗證一個專案，保留 0.5 核與 1 GiB 給驗證副本。正式發行不套用演練縮減值。Caloud 簽署席必須在首次授權前部署獨立見證及逐席憑證。核對 L、W、J、R、見證序號、鏈號、創世、席號、世代及 BLS 公鑰。只支援 H 的舊代理無法啟動新版簽署席。參閱 [Caloud 操作手冊](https://github.com/CAFECA-IO/Caloud/blob/main/docs/signing-witness.md) 與[互斥決策](../../../docs/decisions/2026-12-31-caloud-fence.md)。
+
+本機隔離回歸使用 `python3 -B deploy/net/mainnet/rehearse.py --binary chain/target/debug/borg-chain --no-transactions`。此模式在全部六個程序都傳入 `validator --no-transactions`。僅限核對發行資料的演練鏈 99432002，第一次使用時需從空鏈開始。各節點將模式鎖定在資料目錄，重啟時仍須指定。不產生平台指令和信標份額交易，停用交易池，拒絕帶交易的提案及同步區塊。此模式不測試信標交易流程。Caloud 的發行鎖同時滿足 `network=rehearsal`、`pin.chainId=99432002` 和 `txEnabled=false` 才會帶入此參數。其他情況的閘道提交流程不變。逐塊檢查交易清單，僅以空資料確認閘道拒絕提交，量測退出兩席後恢復至兩個新確定區塊的時間。只使用回環介面和臨時目錄，不代表跨區、主機代理或 NitroTPM 驗收。
+
+### CM-07 首次永久換席
+
+限第一次更換引導驗證席。換席需要協調停機。原創世、發行釘選檔與歷史區塊保持不變。換席版禁止交易。Caloud 角色執行 CLI 必須設定 `BORG_CALOUD_SEAL=1`，以同一沙箱的代理授權及 `--seal` 開啟原機金鑰。
+
+1. 先隔離原席網路與排程，立即在獨立見證以原環境代號及身分摘要執行 `retire`，保存傳回的退役證據。原機可達時也停止容器並退役原授權，無法連線時保持隔離。不要用原席金鑰核准換席。在可用的三個驗證席及兩個閘道停機設定 `node/consensus/halt-after`，內容為未來期末高度的十進位整數。標準期長為 14,400。重啟後等待到達該高度。
+2. 新席在另一台 TPM 主機，以新憑證、新卷和新授權登記同席號的世代 1，在本地產生全新帳戶、BLS 與同儕金鑰，透過 `bootstrap seat` 匯出公開身分。依原順序替換一席後執行 `bootstrap deal` 產生全新信標群組和四份加密分享。不得傳送未加密金鑰。
+3. 比對兩地閘道的最終高度、雜湊及狀態根。停機保留各席原始安全狀態和 `consensus/epoch-proofs/<期號>.cbor`。提案欄位為 height、finalized、retirement、seat（自 1 起）、replacement、endpoint、group、shares。獨立審查退役證據及其摘要，不能只採信提案內的值。
+4. 三席各自在原卷執行 `bootstrap approve-rotation`，提供原發布檔案、角色、金鑰、資料目錄、提案及獨立見證的高度、區塊雜湊、退役摘要與期末證明。依原席號遞增順序組成三個簽名的 JSON 陣列，用 `bootstrap verify-rotation --out rotation.json` 產生憑證。核對三席見證狀態的提案摘要一致後，以該摘要及新公鑰在見證端執行 `activate`。任何不同意或寫入失敗均停止。
+5. 新席只從已停機、從未簽署的閘道拷貝已核對的區塊資料，不使用其引擎狀態、金鑰或身分。執行 `bootstrap arm-replacement`。四席分別用 `bootstrap import-share` 匯入新分享。以上兩步和後續每次啟動均要附上 `--rotation` 和 `--rotation-sha256`（含 0x 前綴）。
+6. 六個角色的公開檔案加入同一份 `rotation.json`，鎖定 `rotationSha256`（不含 0x 前綴）及 `txEnabled=false`。重啟後跨區比對首個生效區塊和後續狀態根，記下新席投票筆數，重新啟動新席後確認見證新增不同輪的投票，六端在更高區塊一致且原席紀錄未變。只見到 RPC 就緒或其他三席持續出塊，不能判定新席恢復投票。缺少憑證、資料庫不符或主機高水位不符時，保留證據並停簽，禁止清空鎖檔重試。

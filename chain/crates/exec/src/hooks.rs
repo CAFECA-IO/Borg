@@ -154,6 +154,10 @@ pub trait ProtocolHooks: Send + Sync + std::fmt::Debug {
 
     /// Info: (20261219 - Luphia) Address of the protocol precompile.
     fn address(&self) -> Address;
+    /// Info: (20261231 - Luphia) CM-07 Marker for an activated bootstrap handoff.
+    fn rotation_marker(&self) -> Option<U256> {
+        None
+    }
     /// Info: (20261219 - Luphia) Runs a call to the precompile.
     fn call(&self, state: &mut dyn StateAccess, call: &CallInfo<'_>) -> CallResult;
     /// Info: (20261219 - Luphia)

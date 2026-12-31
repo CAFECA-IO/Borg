@@ -12,7 +12,8 @@ from release import ROLES, hexdigest
 
 COSTS = ("validators", "gateways", "directIps", "storageAndBackup", "egress", "monitoring")
 CHECKS = ("repoAccess", "isolatedRehearsal", "placement", "machineUnlock", "signerFencing",
-          "backupRestore", "externalSync", "onCall")
+          "backupRestore", "externalSync", "onCall", "permanentTpmLoss", "oldSeatRejected",
+          "snapshotRollback", "privateColdPull", "gatewayFailover")
 
 
 def template():

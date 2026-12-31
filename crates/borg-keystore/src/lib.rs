@@ -70,6 +70,9 @@ impl Sealed {
             && self.public.is_empty()
             && self.private.len() <= 16384
         {
+            if std::env::var_os("BORG_CALOUD_SEAL").is_none() {
+                return Err("Caloud safety mode required".into());
+            }
             let blob = hex::decode(&self.private).map_err(|_| "invalid Caloud credential")?;
             return caloud::request(b'U', &blob);
         }
@@ -328,6 +331,19 @@ mod tests {
         assert!(!std::fs::read_to_string(&p).unwrap().contains(pw.as_str()));
         assert!(SealedPassword::create(&p).is_err(), "never overwritten");
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn caloud_seal_requires_host_fencing() {
+        if std::env::var_os("BORG_CALOUD_SEAL").is_none() {
+            let sealed = Sealed {
+                version: 1,
+                kind: caloud::KIND.into(),
+                private: "00".into(),
+                public: String::new(),
+            };
+            assert_eq!(sealed.unseal().unwrap_err(), "Caloud safety mode required");
+        }
     }
 
     #[test]

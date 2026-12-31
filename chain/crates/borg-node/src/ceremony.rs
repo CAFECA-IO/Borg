@@ -142,3 +142,202 @@ pub fn first_directive(
     let sig = s.sign_transaction_sync(&mut tx)?;
     Ok(TxEnvelope::from(tx.into_signed(sig)))
 }
+
+// Info: (20261231 - Luphia) CM-07 Verify only the first rotation from a pinned bootstrap.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Rotation {
+    pub height: u64,
+    pub finalized: alloy_primitives::B256,
+    pub retirement: alloy_primitives::B256,
+    pub seat: u8,
+    pub replacement: BorgSeat,
+    pub endpoint: libp2p::Multiaddr,
+    pub group: BlsPublicKey,
+    pub shares: [BlsPublicKey; 4],
+}
+
+impl Rotation {
+    pub fn challenge(&self, release: &Release) -> Result<Vec<u8>> {
+        let old = &release.manifest;
+        ensure!(
+            self.height > 0 && !self.finalized.is_zero() && !self.retirement.is_zero(),
+            "missing recovery evidence"
+        );
+        ensure!((1..=4).contains(&self.seat), "invalid retired seat");
+        let index = usize::from(self.seat - 1);
+        let previous = &old.validators[index];
+        ensure!(
+            self.replacement.account != previous.account
+                && self.replacement.peer_id != previous.peer_id,
+            "retired identity"
+        );
+        let prior: BTreeSet<_> = old
+            .validators
+            .iter()
+            .map(|v| v.bls_pubkey)
+            .chain(old.beacon_shares)
+            .chain([old.beacon_group])
+            .collect();
+        ensure!(
+            self.shares
+                .into_iter()
+                .chain([self.group, self.replacement.bls_pubkey])
+                .all(|k| !prior.contains(&k)),
+            "reused key"
+        );
+        let mut candidate = old.clone();
+        candidate.validators[index] = self.replacement.clone();
+        candidate.bootnodes[index] = self.endpoint.clone();
+        candidate.beacon_group = self.group;
+        candidate.beacon_shares = self.shares;
+        // Info: (20261231 - Luphia) CM-07 Validate public identities without installing a new genesis.
+        candidate.build(old.chain_id)?;
+        let pin = &release.fingerprint;
+        let body = alloy_primitives::keccak256(serde_json::to_vec(self)?);
+        Ok([
+            b"BORG-FIRST-ROTATION-V1\0".as_slice(),
+            &pin.chain_id.to_be_bytes(),
+            pin.genesis_hash.as_slice(),
+            body.as_slice(),
+        ]
+        .concat())
+    }
+
+    // Info: (20261231 - Luphia) CM-07 Verify the old committee before deriving the next one.
+    pub fn certified_successor(
+        &self,
+        release: &Release,
+        checkpoint: (u64, alloy_primitives::B256, alloy_primitives::B256),
+        signatures: &[bls::BlsSignature; 3],
+        evidence: &[u8],
+    ) -> Result<crate::mainnet::Manifest> {
+        self.verify_approvals(release, checkpoint.0, checkpoint.1, checkpoint.2, signatures)?;
+        self.check_epoch(release, checkpoint, evidence)?;
+        let old = &release.manifest;
+        let mut next = old.clone();
+        let index = usize::from(self.seat - 1);
+        next.validators[index] = self.replacement.clone();
+        next.bootnodes[index] = self.endpoint.clone();
+        next.beacon_group = self.group;
+        next.beacon_shares = self.shares;
+        Ok(next)
+    }
+
+    // Info: (20261231 - Luphia) CM-07 Verify locally before issuing any approval.
+    pub fn check_epoch(
+        &self,
+        release: &Release,
+        checkpoint: (u64, alloy_primitives::B256, alloy_primitives::B256),
+        evidence: &[u8],
+    ) -> Result<()> {
+        use borgchain_consensus::{BlsScheme, Cert, ValidatorSet, decode_cert, encode_cert};
+        let (height, hash, retirement) = checkpoint;
+        self.challenge(release)?;
+        ensure!(
+            (self.height, self.finalized, self.retirement) == checkpoint && !retirement.is_zero(),
+            "checkpoint does not match proposal"
+        );
+        let slots = release.genesis.config.epoch_slots;
+        ensure!(
+            slots > 0 && height.is_multiple_of(slots) && height < u64::MAX,
+            "not an epoch boundary"
+        );
+        ensure!(evidence.len() <= 1_048_576, "epoch proof too large");
+        let cert = decode_cert::<BlsScheme>(evidence).context("invalid epoch proof")?;
+        ensure!(encode_cert(&cert) == evidence, "noncanonical epoch proof");
+        let Cert::Epoch(p) = cert else { anyhow::bail!("expected epoch proof") };
+        let epoch = height / slots - 1;
+        ensure!(
+            p.committed_height == height
+                && p.committed == hash
+                && p.qc.epoch == epoch
+                && p.qc.height < u64::MAX
+                && p.qc.round < u64::MAX
+                && !p.child_qc.is_anchor()
+                && height.checked_add(p.nil_rounds.len() as u64).is_some()
+                && p.qc.signers.len() == 1
+                && p.child_qc.signers.len() == 1,
+            "wrong epoch or malformed proof"
+        );
+        let old = &release.manifest;
+        let scheme = BlsScheme::new(old.validators.iter().map(|v| v.bls_pubkey).collect(), &[]);
+        ensure!(
+            p.verify(&scheme, &ValidatorSet::equal(4), old.chain_id, &alloy_primitives::B256::ZERO)
+                == Some(hash),
+            "epoch finality rejected"
+        );
+        Ok(())
+    }
+
+    pub fn verify_approvals(
+        &self,
+        release: &Release,
+        height: u64,
+        finalized: alloy_primitives::B256,
+        retirement: alloy_primitives::B256,
+        signatures: &[bls::BlsSignature; 3],
+    ) -> Result<()> {
+        ensure!(
+            (self.height, self.finalized, self.retirement) == (height, finalized, retirement),
+            "wrong checkpoint or retirement evidence"
+        );
+        let msg = self.challenge(release)?;
+        let survivors = release
+            .manifest
+            .validators
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| i + 1 != usize::from(self.seat));
+        for ((_, validator), signature) in survivors.zip(signatures) {
+            ensure!(
+                bls::verify(&validator.bls_pubkey, &msg, signature),
+                "invalid surviving seat approval"
+            );
+        }
+        Ok(())
+    }
+}
+
+// Info: (20261231 - Luphia) CM-07 Only verified public material crosses the execution boundary.
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct RotationCertificate {
+    pub proposal: Rotation,
+    pub signatures: [bls::BlsSignature; 3],
+    pub epoch_proof: Bytes,
+}
+
+impl RotationCertificate {
+    pub fn authorize(
+        &self,
+        release: &Release,
+        witness: (u64, alloy_primitives::B256, alloy_primitives::B256),
+    ) -> Result<(crate::mainnet::Manifest, borgchain_chain::BootstrapRotation)> {
+        let proposal = &self.proposal;
+        let next =
+            proposal.certified_successor(release, witness, &self.signatures, &self.epoch_proof)?;
+        let digest = alloy_primitives::keccak256(proposal.challenge(release)?);
+        let retired = release.manifest.validators[usize::from(proposal.seat - 1)].account;
+        let changes = borg_protocol::rotation_storage(
+            retired,
+            next.validators.each_ref().map(|v| v.account),
+            next.beacon_group.as_slice(),
+            &next.beacon_shares.map(|v| v.0).concat(),
+            digest,
+        )
+        .map_err(anyhow::Error::msg)?;
+        let plan = borgchain_chain::BootstrapRotation {
+            proof: self.epoch_proof.to_vec(),
+            genesis: release.fingerprint.genesis_hash,
+            height: proposal.height,
+            parent: proposal.finalized,
+            seats: next.validators.clone(),
+            protocol: PROTOCOL,
+            changes,
+            marker: borg_protocol::store::slot("borg.rotation", &[]),
+            digest,
+        };
+        Ok((next, plan))
+    }
+}

@@ -8,10 +8,15 @@ use libp2p::identity::Keypair;
 const ID: u64 = 99_432_001;
 
 fn example() -> Manifest {
+    example_for(ID)
+}
+
+fn example_for(chain_id: u64) -> Manifest {
     let deal = borg_protocol::beacon::deal(&rand::random::<[u8; 32]>(), 4, 3).unwrap();
     let validators = std::array::from_fn(|_| {
         let key = bls::BlsSecretKey::random();
-        let (account, binding) = bls::sign_binding(&rand::random(), ID, &key.public_key()).unwrap();
+        let (account, binding) =
+            bls::sign_binding(&rand::random(), chain_id, &key.public_key()).unwrap();
         BorgSeat {
             account,
             binding,
@@ -21,7 +26,7 @@ fn example() -> Manifest {
         }
     });
     Manifest {
-        chain_id: ID,
+        chain_id,
         timestamp: 1_956_528_000,
         platform: Address::new(rand::random()),
         issuer: Address::new(rand::random()),
@@ -37,6 +42,33 @@ fn example() -> Manifest {
         proposal_bps: 2000,
         first_directive: FirstDirective::QuotaV1,
     }
+}
+
+// Info: (20261231 - Luphia) CM-07 The isolated rehearsal rejects local and remote transaction payloads.
+#[test]
+fn transaction_free_profile_only_allows_empty_rehearsal_blocks() -> anyhow::Result<()> {
+    use alloy_consensus::{Signed, TxEip1559, TxEnvelope};
+    use borgchain_chain::Chain;
+    borg_protocol::install();
+    let dir = tempfile::tempdir()?;
+    let other = example().build(ID)?;
+    assert!(
+        Chain::open(dir.path().join("ordinary"), &other.genesis)?.require_empty_blocks().is_err()
+    );
+    let release = example_for(99_432_002).build(99_432_002)?;
+    let mut chain = Chain::open(dir.path().join("isolated"), &release.genesis)?;
+    chain.require_empty_blocks()?;
+    let payload: TxEnvelope =
+        Signed::new_unhashed(TxEip1559::default(), alloy_primitives::Signature::test_signature())
+            .into();
+    let err =
+        chain.build_block([(payload.clone(), Address::ZERO)], 1, Address::ZERO).err().unwrap();
+    assert!(err.to_string().contains("rehearsal forbids transactions"));
+    let head = chain.head()?;
+    let err = chain.verify_block(&head, vec![payload], vec![]).err().unwrap();
+    assert!(err.to_string().contains("rehearsal forbids transactions"));
+    assert_eq!(head.number, 0);
+    Ok(())
 }
 
 #[test]
@@ -128,7 +160,7 @@ fn published_rehearsal_pin_is_reproducible() -> anyhow::Result<()> {
     release.verify(&release.bytes, &pin)
 }
 
-fn replay(blocks: u64) -> anyhow::Result<()> {
+fn replay(blocks: u64, rotate: bool) -> anyhow::Result<()> {
     use alloy_consensus::{SignableTransaction, TxEip1559, TxEnvelope};
     use alloy_network::TxSignerSync;
     use alloy_signer_local::PrivateKeySigner;
@@ -167,8 +199,15 @@ fn replay(blocks: u64) -> anyhow::Result<()> {
     };
     let r = m.build(ID)?;
     let data = tempfile::tempdir()?;
-    let a = Chain::open(data.path().join("a"), &r.genesis)?;
-    let b = Chain::open(data.path().join("b"), &r.genesis)?;
+    if rotate {
+        let dir = data.path().join("a/consensus");
+        std::fs::create_dir_all(&dir)?;
+        std::fs::write(dir.join("halt-after"), "14399")?;
+        assert!(Chain::open(data.path().join("a"), &r.genesis).is_err());
+        std::fs::write(dir.join("halt-after"), "14400")?;
+    }
+    let mut a = Chain::open(data.path().join("a"), &r.genesis)?;
+    let mut b = Chain::open(data.path().join("b"), &r.genesis)?;
     let tx = |chain_id, nonce| {
         let mut t = TxEip1559 {
             chain_id,
@@ -188,12 +227,40 @@ fn replay(blocks: u64) -> anyhow::Result<()> {
         let sig = s.sign_transaction_sync(&mut t).unwrap();
         TxEnvelope::from(t.into_signed(sig))
     };
+    let replacement = bls::BlsSecretKey::random();
+    let mut successor = example();
+    let seat = &mut successor.validators[0];
+    seat.bls_pubkey = replacement.public_key();
+    seat.proof_of_possession = replacement.proof_of_possession();
+    (seat.account, seat.binding) =
+        bls::sign_binding(&rand::random(), ID, &seat.bls_pubkey).unwrap();
+    let mut after = keys.clone();
+    after[0] = replacement;
+    let new_scheme = BlsScheme::new(after.iter().map(|k| k.public_key()).collect(), &after);
+    let qc_after = |round, height, block| {
+        let msg = vote_msg(ID, 1, round, &block);
+        let signers = [0u16, 1, 2];
+        let sigs = signers.map(|i| new_scheme.sign(i, &msg));
+        Qc::<BlsScheme> {
+            epoch: 1,
+            round,
+            height,
+            block,
+            signers: bitmap::encode(&signers, 4),
+            sig: new_scheme.aggregate(&sigs),
+        }
+    };
     for n in 1..=blocks {
         let parent = a.head()?.hash_slow();
         let round = (n - 1) % 14_400 + 1;
         let leader = set.leader(round) as usize;
-        let account = r.manifest.validators[leader].account;
-        let sig = keys[leader].sign(&randao_msg(ID, n));
+        let changed = rotate && n > 14400;
+        let account = if changed && leader == 0 {
+            seat.account
+        } else {
+            r.manifest.validators[leader].account
+        };
+        let sig = (if changed { &after } else { &keys })[leader].sign(&randao_msg(ID, n));
         let extra = Bytes::from([round.to_be_bytes().as_slice(), sig.as_slice()].concat());
         let epoch = (n - 1) / 14_400;
         let cert = if n == 1 {
@@ -209,9 +276,68 @@ fn replay(blocks: u64) -> anyhow::Result<()> {
                 committed_height: n - 1,
             }))
         } else {
-            encode_cert(&Cert::Qc(qc(epoch, round - 1, n - 1, parent)))
+            encode_cert(&Cert::Qc(if changed {
+                qc_after(round - 1, n - 1, parent)
+            } else {
+                qc(epoch, round - 1, n - 1, parent)
+            }))
         };
         let time = r.genesis.timestamp + 6 * n;
+        if rotate && n == 14401 {
+            use borg_node::ceremony::{Rotation, RotationCertificate};
+            let retirement = B256::repeat_byte(7);
+            let proposal = Rotation {
+                height: n - 1,
+                finalized: parent,
+                retirement,
+                seat: 1,
+                replacement: seat.clone(),
+                endpoint: successor.bootnodes[0].clone(),
+                group: successor.beacon_group,
+                shares: successor.beacon_shares,
+            };
+            let msg = proposal.challenge(&r)?;
+            let proof = RotationCertificate {
+                proposal,
+                signatures: [1, 2, 3].map(|i| keys[i].sign(&msg)),
+                epoch_proof: cert.clone().into(),
+            };
+            let plan = || proof.authorize(&r, (n - 1, parent, retirement)).map(|v| v.1);
+            assert!(a.halted_before(n));
+            assert!(!a.halted_before(n - 1));
+            assert!(a.build_on(&parent, [], time, account, extra.clone(), cert.clone()).is_err());
+            a = a.with_rotation(plan()?)?;
+            assert!(!a.halted_before(n));
+            b = b.with_rotation(plan()?)?;
+            assert_eq!(
+                borgchain::validator::committee_of(&a, 0)?.unwrap().pubkeys[0],
+                keys[0].public_key()
+            );
+            assert_eq!(
+                borgchain::validator::committee_of(&a, 1)?.unwrap().pubkeys[0],
+                after[0].public_key()
+            );
+        }
+        if changed && leader == 0 {
+            let old_sig = keys[0].sign(&randao_msg(ID, n));
+            let old_extra =
+                Bytes::from([round.to_be_bytes().as_slice(), old_sig.as_slice()].concat());
+            assert!(
+                b.build_on(
+                    &parent,
+                    [],
+                    time,
+                    r.manifest.validators[0].account,
+                    old_extra,
+                    cert.clone()
+                )
+                .is_err()
+            );
+        }
+        if changed && n > 14401 {
+            let stale = encode_cert(&Cert::Qc(qc(epoch, round - 1, n - 1, parent)));
+            assert!(a.build_on(&parent, [], time, account, extra.clone(), stale).is_err());
+        }
         let mut candidates = Vec::new();
         if n == 1 {
             assert!(
@@ -261,6 +387,20 @@ fn replay(blocks: u64) -> anyhow::Result<()> {
     let read = |key: U256| view.storage(&PROTOCOL, &B256::from(key.to_be_bytes::<32>())).unwrap();
     assert_eq!(read(borg_protocol::rewards::total(0, "feeBurn")), U256::ZERO);
     assert_eq!(read(borg_protocol::store::slot("borg.supply", &[])), U256::ZERO);
+    if rotate {
+        let slot = borg_protocol::store::slot;
+        assert_eq!(
+            read(slot("borg.seat", &[r.manifest.validators[0].account.as_slice()])),
+            U256::ZERO
+        );
+        assert_eq!(
+            read(slot("borg.retired", &[r.manifest.validators[0].account.as_slice()])),
+            U256::from(1)
+        );
+        assert_eq!(read(slot("borg.seat", &[seat.account.as_slice()])), U256::from(1));
+        assert_eq!(read(slot("bc.version", &[])), U256::from(2));
+        assert_ne!(read(slot("borg.rotation", &[])), U256::ZERO);
+    }
     if blocks >= 14_501 {
         for seat in 0..4 {
             assert_eq!(
@@ -282,13 +422,13 @@ fn replay(blocks: u64) -> anyhow::Result<()> {
 
 #[test]
 fn free_first_directive_is_single_use_and_reexecutes_on_a_second_node() -> anyhow::Result<()> {
-    replay(2)
+    replay(2, false)
 }
 
 #[test]
 #[ignore = "two databases, 14,501 blocks with all 14,400 production slots"]
 fn two_nodes_reproduce_a_full_zero_issuance_epoch() -> anyhow::Result<()> {
-    replay(14_501)
+    replay(14_501, false)
 }
 
 #[test]
@@ -321,4 +461,124 @@ fn only_the_bound_seat_can_open_its_pinned_share() -> anyhow::Result<()> {
     restored.sealed.swap(0, 1);
     assert!(restored.recover(&r, 0, &secrets[0]).is_err());
     Ok(())
+}
+
+// Info: (20261231 - Luphia) CM-07 Reject a lost seat voting itself back and stale authorizations.
+#[test]
+fn first_rotation_requires_all_surviving_seats() -> anyhow::Result<()> {
+    let mut m = example();
+    let keys: [_; 4] = std::array::from_fn(|_| bls::BlsSecretKey::random());
+    for (v, k) in m.validators.iter_mut().zip(&keys) {
+        v.bls_pubkey = k.public_key();
+        v.proof_of_possession = k.proof_of_possession();
+        (v.account, v.binding) = bls::sign_binding(&rand::random(), ID, &v.bls_pubkey).unwrap();
+    }
+    let release = m.build(ID)?;
+    let new = example();
+    let block = B256::repeat_byte(1);
+    let evidence = B256::repeat_byte(2);
+    let mut rotation = borg_node::ceremony::Rotation {
+        height: 42,
+        finalized: block,
+        retirement: evidence,
+        seat: 2,
+        replacement: new.validators[1].clone(),
+        endpoint: new.bootnodes[1].clone(),
+        group: new.beacon_group,
+        shares: new.beacon_shares,
+    };
+    let msg = rotation.challenge(&release)?;
+    let approvals = [0, 2, 3].map(|i| keys[i].sign(&msg));
+    rotation.verify_approvals(&release, 42, block, evidence, &approvals)?;
+    for i in [0, 1] {
+        let mut wrong = approvals;
+        wrong[1] = keys[i].sign(&msg);
+        assert!(rotation.verify_approvals(&release, 42, block, evidence, &wrong).is_err());
+    }
+    assert!(rotation.verify_approvals(&release, 43, block, evidence, &approvals).is_err());
+    assert!(rotation.verify_approvals(&release, 42, block, block, &approvals).is_err());
+    // Info: (20261231 - Luphia) CM-07 The outgoing seats must prove a final boundary before switching.
+    use borgchain_consensus::{
+        BlsScheme, Cert, CommitProof, Qc, Scheme, bitmap, encode_cert, nil_hash, vote_msg,
+    };
+    let height = release.genesis.config.epoch_slots;
+    rotation.height = height;
+    let msg = rotation.challenge(&release)?;
+    let approvals = [0, 2, 3].map(|i| keys[i].sign(&msg));
+    let scheme =
+        BlsScheme::new(release.manifest.validators.iter().map(|v| v.bls_pubkey).collect(), &keys);
+    let quorum = |round, h, hash| {
+        let indices = [0u16, 2, 3];
+        let msg = vote_msg(ID, 0, round, &hash);
+        let votes = indices.map(|i| scheme.sign(i, &msg));
+        Qc::<BlsScheme> {
+            epoch: 0,
+            round,
+            height: h,
+            block: hash,
+            signers: bitmap::encode(&indices, 4),
+            sig: scheme.aggregate(&votes),
+        }
+    };
+    let end = height + 1;
+    let mut proof = CommitProof {
+        qc: quorum(height, height, block),
+        child_qc: quorum(end, end, nil_hash(0, &block, end)),
+        nil_rounds: vec![end],
+        child_header: vec![],
+        committed: block,
+        committed_height: height,
+    };
+    let checkpoint = (height, block, evidence);
+    let raw = encode_cert(&Cert::Epoch(proof.clone()));
+    let next = rotation.certified_successor(&release, checkpoint, &approvals, &raw)?;
+    assert_eq!(next.validators[1].bls_pubkey, rotation.replacement.bls_pubkey);
+    assert!(next.validators.iter().all(|s| s.bls_pubkey != keys[1].public_key()));
+    assert_eq!(release.manifest.validators[1].bls_pubkey, keys[1].public_key());
+    let after = BlsScheme::new(next.validators.iter().map(|v| v.bls_pubkey).collect(), &[]);
+    let vote = vote_msg(ID, 1, 1, &block);
+    assert!(!after.verify(1, &vote, &keys[1].sign(&vote)));
+    assert!(after.verify(0, &vote, &keys[0].sign(&vote)));
+    assert!(rotation.certified_successor(&release, checkpoint, &approvals, &[]).is_err());
+    for corrupt in [0, 1, 2, 3] {
+        let mut bad = proof.clone();
+        match corrupt {
+            0 => bad.child_qc.sig = None,
+            1 => bad.qc.round = u64::MAX,
+            2 => bad.qc.epoch = 1,
+            _ => bad.qc.signers = bitmap::encode(&[0, 1, 3], 4),
+        }
+        assert!(
+            rotation
+                .certified_successor(
+                    &release,
+                    checkpoint,
+                    &approvals,
+                    &encode_cert(&Cert::Epoch(bad))
+                )
+                .is_err()
+        );
+    }
+    proof.committed_height -= 1;
+    assert!(
+        rotation
+            .certified_successor(
+                &release,
+                checkpoint,
+                &approvals,
+                &encode_cert(&Cert::Epoch(proof))
+            )
+            .is_err()
+    );
+    rotation.replacement = release.manifest.validators[1].clone();
+    rotation.endpoint = release.manifest.bootnodes[1].clone();
+    assert!(rotation.challenge(&release).is_err());
+    Ok(())
+}
+
+// Info: (20261231 - Luphia) CM-07 Real epoch length and two independently executed databases.
+#[test]
+#[ignore = "14,408 blocks with an epoch handoff"]
+fn certified_epoch_handoff_rejects_original_seat() -> anyhow::Result<()> {
+    replay(14408, true)
 }

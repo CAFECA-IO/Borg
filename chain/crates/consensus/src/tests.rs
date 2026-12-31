@@ -270,3 +270,46 @@ fn resumed_engine_commits_without_refetching_uncommitted_blocks() {
     let start = forgetful.start().into();
     assert!(drive(&mut forgetful, start, |e| e.committed().height > committed + 2));
 }
+
+// Info: (20261231 - Luphia) CM-07 A refused signature must never reach local QC aggregation.
+#[test]
+fn a_refused_vote_does_not_count_even_when_the_proposer_is_the_next_leader() {
+    #[derive(Debug)]
+    struct Gate(bool, Arc<std::sync::Mutex<Vec<SignKind>>>);
+    impl SignGuard for Gate {
+        fn allow(&self, kind: SignKind, epoch: u64, round: u64, _: &[u8]) -> bool {
+            assert_eq!((epoch, round), (0, 1));
+            self.1.lock().unwrap().push(kind);
+            self.0 && kind == SignKind::Proposal
+        }
+    }
+    let genesis = B256::repeat_byte(1);
+    let block = BlockInfo { hash: B256::repeat_byte(2), parent: genesis, round: 1, height: 1 };
+    for proposal_allowed in [false, true] {
+        let trace = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let (sks, pks) = bls_set(1);
+        let scheme = BlsScheme::new(pks, if proposal_allowed { &sks } else { &[] });
+        let cfg = Config::genesis(8017, ValidatorSet::equal(1), Some(0), genesis, 1000);
+        let mut engine =
+            Engine::new(cfg, scheme).with_sign_guard(Gate(proposal_allowed, trace.clone()));
+        engine.start();
+        let actions = engine.on_proposed(block.clone(), Qc::genesis(genesis), None, vec![]);
+        assert_eq!(
+            actions.iter().any(|a| matches!(a, Action::Broadcast(Message::Proposal(_)))),
+            proposal_allowed
+        );
+        assert_eq!(engine.high_qc().round, 0);
+        assert!(
+            !engine
+                .on_timeout(1)
+                .iter()
+                .any(|a| matches!(a, Action::Broadcast(_) | Action::SendTo(..)))
+        );
+        let mut expected = vec![SignKind::Proposal];
+        if proposal_allowed {
+            expected.push(SignKind::Vote);
+        }
+        expected.push(SignKind::Timeout);
+        assert_eq!(*trace.lock().unwrap(), expected);
+    }
+}

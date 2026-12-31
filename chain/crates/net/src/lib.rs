@@ -493,7 +493,7 @@ fn retry_due(state: &mut (std::time::Instant, u32), now: std::time::Instant) -> 
         return false;
     }
     state.0 = now + Duration::from_secs(2 << state.1);
-    state.1 = (state.1 + 1).min(3);
+    state.1 = (state.1 + 1).min(1);
     true
 }
 
@@ -501,7 +501,7 @@ fn retry_due(state: &mut (std::time::Instant, u32), now: std::time::Instant) -> 
 fn retry_stays_bounded_after_a_long_outage() {
     let mut now = std::time::Instant::now();
     let mut state = (now, 0);
-    for seconds in [2, 4, 8, 16, 16, 16] {
+    for seconds in [2, 4, 4, 4, 4, 4] {
         assert!(retry_due(&mut state, now));
         assert!(!retry_due(&mut state, now));
         now += Duration::from_secs(seconds);
@@ -690,7 +690,8 @@ async fn run(
     let mut retries = HashMap::new();
     let mut reconnect = tokio::time::interval(Duration::from_secs(2));
     reconnect.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-    let mut subs_tick = tokio::time::interval(Duration::from_secs(10));
+    let mut subs_tick = tokio::time::interval(Duration::from_secs(5));
+    subs_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut last_publish_warn: Option<std::time::Instant> = None;
     // Info: (20261219 - Luphia) Peers dropped for missing subscriptions, redialled once their last connection closed (a
     // Info: (20261219 - Luphia) dial while an old connection is still open would again be a "second" connection).

@@ -70,3 +70,4 @@ pub mod swarm;
 pub mod tee;
 pub mod validator;
 pub mod wallet;
+mod witness;

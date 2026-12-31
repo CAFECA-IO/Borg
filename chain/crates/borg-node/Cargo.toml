@@ -26,6 +26,7 @@ tokio.workspace = true
 tracing-subscriber.workspace = true
 hex.workspace = true
 borgchain-ipld.workspace = true
+borgchain-consensus.workspace = true
 borgchain-rpc.workspace = true
 alloy-sol-types.workspace = true
 alloy-consensus.workspace = true
@@ -45,7 +46,6 @@ borgchain-net.workspace = true
 borg-keystore = { path = "../../../crates/borg-keystore" }
 
 [dev-dependencies]
-borgchain-consensus.workspace = true
 borgchain-chain.workspace = true
 borgchain-rpc.workspace = true
 borgchain-txpool.workspace = true

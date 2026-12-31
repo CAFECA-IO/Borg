@@ -154,3 +154,5 @@
 ## CM-05 主機封存
 
 borg-keystore 支援 caloud-tpm-v1，由主機代理完成 TPM 封存。詳見 2026-12-28-caloud-seal 決策。驗收前不啟動主網。
+
+CM-07 的 Caloud 共識檢查點、訊息保留與換席核對共用 `chain/crates/node/src/witness.rs`。簽署端以原通訊端呼叫，不取得見證憑證。

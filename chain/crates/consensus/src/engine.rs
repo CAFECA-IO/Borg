@@ -168,6 +168,7 @@ struct TimeoutSet<S: Scheme> {
 pub struct Engine<S: Scheme> {
     cfg: Config,
     scheme: S,
+    guard: Option<Box<dyn SignGuard>>,
     round: Round,
     last_voted: Round,
     high_qc: Qc<S>,
@@ -204,6 +205,7 @@ impl<S: Scheme> Engine<S> {
         Self {
             cfg,
             scheme,
+            guard: None,
             round: 0,
             last_voted: 0,
             high_qc: gqc,
@@ -221,6 +223,21 @@ impl<S: Scheme> Engine<S> {
             requested: HashSet::new(),
             finished: false,
         }
+    }
+
+    /// Info: (20261231 - Luphia) CM-07 Attach after creating or resuming the engine, before start.
+    pub fn with_sign_guard(mut self, guard: impl SignGuard + 'static) -> Self {
+        self.guard = Some(Box::new(guard));
+        self
+    }
+
+    fn sign(&self, me: ValidatorIndex, kind: SignKind, round: Round, msg: &[u8]) -> Option<S::Sig> {
+        if let Some(guard) = &self.guard
+            && !guard.allow(kind, self.cfg.epoch, round, msg)
+        {
+            return None;
+        }
+        Some(self.scheme.sign(me, msg))
     }
 
     /// Info: (20261219 - Luphia) Restores an engine from persisted state; call [`Engine::start`] next.
@@ -660,13 +677,14 @@ impl<S: Scheme> Engine<S> {
         let next = self.leader(r + 1);
         let msg = vote_msg(self.cfg.chain_id, self.cfg.epoch, r, &p.block.hash);
         for me in self.cfg.me.clone() {
+            let Some(sig) = self.sign(me, SignKind::Vote, r, &msg) else { continue };
             let vote = Vote {
                 epoch: self.cfg.epoch,
                 round: r,
                 block: p.block.hash,
                 height: p.block.height,
                 signer: me,
-                sig: self.scheme.sign(me, &msg),
+                sig,
             };
             if self.is_me(next) {
                 self.on_vote(vote, &mut out);
@@ -690,10 +708,14 @@ impl<S: Scheme> Engine<S> {
         if block.round != self.round || !self.is_me(me) || self.finished {
             return out;
         }
-        let sig = self.scheme.sign(
+        let Some(sig) = self.sign(
             me,
+            SignKind::Proposal,
+            block.round,
             &proposal_msg(self.cfg.chain_id, self.cfg.epoch, block.round, &block.hash, &payload),
-        );
+        ) else {
+            return out;
+        };
         let p = Proposal { epoch: self.cfg.epoch, block, qc, tc, proposer: me, payload, sig };
         out.push(Action::Broadcast(Message::Proposal(p.clone())));
         // Info: (20261219 - Luphia) Our own block needs no validation: we just built and executed it.
@@ -811,12 +833,13 @@ impl<S: Scheme> Engine<S> {
         self.timed_out.insert(round);
         let msg = timeout_msg(self.cfg.chain_id, self.cfg.epoch, round, self.high_qc.round);
         for me in self.cfg.me.clone() {
+            let Some(sig) = self.sign(me, SignKind::Timeout, round, &msg) else { continue };
             let t = Timeout {
                 epoch: self.cfg.epoch,
                 round,
                 high_qc: self.high_qc.clone(),
                 signer: me,
-                sig: self.scheme.sign(me, &msg),
+                sig,
                 last_tc: self.entry_tc.clone().map(Box::new),
             };
             out.push(Action::Broadcast(Message::Timeout(t.clone())));

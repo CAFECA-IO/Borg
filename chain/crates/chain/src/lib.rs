@@ -101,6 +101,9 @@ pub fn is_permanent(e: &TxRejection) -> bool {
 /// Info: (20261219 - Luphia) The chain.
 #[derive(Debug)]
 pub struct Chain {
+    halt_after: Option<u64>,
+    empty_blocks_only: bool,
+    rotation: Option<BootstrapRotation>,
     store: Store,
     config: ChainConfig,
     rules: EpochRules,
@@ -122,7 +125,95 @@ pub struct Chain {
 /// Info: (20261219 - Luphia) A pending block, the included transaction hashes and the skipped ones (hash, reason, drop).
 type Executed = (Arc<PendingBlock>, Vec<B256>, Vec<(B256, String, bool)>);
 
+// Info: (20261231 - Luphia) CM-07 Supplied only by the verified Borg bootstrap profile.
+#[derive(Debug)]
+pub struct BootstrapRotation {
+    pub proof: Vec<u8>,
+    pub genesis: B256,
+    pub height: u64,
+    pub parent: B256,
+    pub seats: [borgchain_primitives::genesis::BorgSeat; 4],
+    pub protocol: Address,
+    pub changes: Vec<(U256, U256)>,
+    pub marker: U256,
+    pub digest: B256,
+}
+
 impl Chain {
+    pub fn bootstrap_at(&self, height: u64) -> &[borgchain_primitives::genesis::BorgSeat] {
+        match &self.rotation {
+            Some(plan) if height > plan.height => &plan.seats,
+            _ => &self.config.borg_bootstrap,
+        }
+    }
+
+    // Info: (20261231 - Luphia) CM-07 Rehearsal-only restriction, applied before opening the RPC or peer interfaces.
+    pub fn require_empty_blocks(&mut self) -> Result<()> {
+        if !self.rules.borg_bootstrap || self.config.chain_id != 99_432_002 {
+            return Err(ChainError::InvalidBlock("not an isolated Borg rehearsal".into()));
+        }
+        self.empty_blocks_only = true;
+        Ok(())
+    }
+
+    pub fn halted_before(&self, height: u64) -> bool {
+        self.halt_after.is_some_and(|end| {
+            height > end && self.rotation.as_ref().is_none_or(|r| r.height != end)
+        })
+    }
+
+    pub fn require_committee(&self) -> Result<()> {
+        if self.rules.borg_bootstrap
+            && self.rotation.is_none()
+            && let Some(hooks) = borgchain_exec::hooks::installed()
+            && let Some(marker) = hooks.rotation_marker()
+            && !self
+                .store
+                .reader()?
+                .storage(&hooks.address(), &B256::from(marker.to_be_bytes::<32>()))?
+                .is_zero()
+        {
+            return Err(ChainError::InvalidBlock("rotated chain requires certificate".into()));
+        }
+        Ok(())
+    }
+
+    pub fn rotation_digest(&self) -> Option<B256> {
+        self.rotation.as_ref().map(|r| r.digest)
+    }
+
+    pub fn rotation_epoch(&self) -> Option<u64> {
+        self.rotation.as_ref().map(|p| p.height / self.rules.epoch_slots)
+    }
+
+    pub fn with_rotation(mut self, plan: BootstrapRotation) -> Result<Self> {
+        let r = self.store.reader()?;
+        if self.genesis_hash != plan.genesis
+            || self.config.borg_bootstrap.len() != 4
+            || self.halt_after.is_some_and(|h| h != plan.height)
+            || plan.height == 0
+            || !plan.height.is_multiple_of(self.rules.epoch_slots)
+            || r.header(plan.height)?.map(|h| h.hash_slow()) != Some(plan.parent)
+            || self.rotation.is_some()
+            || plan.digest.is_zero()
+        {
+            return Err(ChainError::InvalidBlock(
+                "rotation checkpoint not finalized locally".into(),
+            ));
+        }
+        if self.head()?.number > plan.height
+            && r.storage(&plan.protocol, &B256::from(plan.marker.to_be_bytes::<32>()))?
+                != U256::from_be_bytes(plan.digest.0)
+        {
+            return Err(ChainError::InvalidBlock(
+                "chain already followed a different committee".into(),
+            ));
+        }
+        drop(r);
+        self.rotation = Some(plan);
+        Ok(self)
+    }
+
     /// Info: (20261219 - Luphia) Opens the datadir, writing genesis on first start.
     pub fn open(datadir: impl AsRef<Path>, genesis: &Genesis) -> Result<Self> {
         if !genesis.config.borg_bootstrap.is_empty() {
@@ -131,6 +222,22 @@ impl Chain {
                 return Err(ChainError::Exec("Borg bootstrap requires Borg protocol hooks".into()));
             }
         }
+        let halt_path = datadir.as_ref().join("consensus/halt-after");
+        let halt_after = if !genesis.config.borg_bootstrap.is_empty()
+            && halt_path.try_exists().map_err(|e| ChainError::Exec(e.to_string()))?
+        {
+            let height = std::fs::read_to_string(halt_path)
+                .map_err(|e| ChainError::Exec(e.to_string()))?
+                .trim()
+                .parse::<u64>()
+                .map_err(|e| ChainError::Exec(e.to_string()))?;
+            if height == 0 || !height.is_multiple_of(genesis.config.epoch_slots) {
+                return Err(ChainError::Exec("invalid handoff height".into()));
+            }
+            Some(height)
+        } else {
+            None
+        };
         let store = Store::open(datadir)?;
         let genesis_header = borgchain_system::genesis_header(genesis)
             .map_err(|e| ChainError::Exec(e.to_string()))?;
@@ -190,6 +297,9 @@ impl Chain {
             borgchain_primitives::genesis::PowAlgorithm::Keccak => borgchain_pow::Algorithm::Keccak,
         };
         Ok(Self {
+            halt_after,
+            empty_blocks_only: false,
+            rotation: None,
             store,
             config: genesis.config.clone(),
             rules: EpochRules::from_config(&genesis.config, genesis.timestamp),
@@ -605,13 +715,17 @@ impl Chain {
         use borgchain_consensus::{BlsScheme, Cert, ValidatorSet, decode_cert, randao_msg};
         use borgchain_primitives::bls;
         let invalid = |why: &str| ChainError::InvalidBlock(why.to_owned());
+        self.require_committee()?;
+        if self.halted_before(params.input.number) {
+            return Err(invalid("awaiting rotation certificate"));
+        }
         let extra = &params.extra_data;
         if extra.len() != 104 {
             return Err(invalid("missing bootstrap proposer proof"));
         }
         let round = u64::from_be_bytes(extra[..8].try_into().expect("eight-byte round"));
         let set = ValidatorSet::equal(self.config.borg_bootstrap.len());
-        let seat = &self.config.borg_bootstrap[set.leader(round) as usize];
+        let seat = &self.bootstrap_at(params.input.number)[set.leader(round) as usize];
         let id = self.config.chain_id;
         let n = params.input.number;
         if round == 0
@@ -632,7 +746,7 @@ impl Chain {
             };
         }
         let scheme =
-            BlsScheme::new(self.config.borg_bootstrap.iter().map(|v| v.bls_pubkey).collect(), &[]);
+            BlsScheme::new(self.bootstrap_at(n - 1).iter().map(|v| v.bls_pubkey).collect(), &[]);
         let hash = parent.hash_slow();
         let epoch = self.rules.epoch_of(n - 1);
         let valid = match decode_cert::<BlsScheme>(cert) {
@@ -741,6 +855,9 @@ impl Chain {
         expected: Option<&Header>,
         certs: Certs,
     ) -> Result<Executed> {
+        if self.empty_blocks_only && !txs.is_empty() {
+            return Err(ChainError::InvalidBlock("rehearsal forbids transactions".into()));
+        }
         let Certs { qc, audits } = certs;
         let head = self.head()?;
         let ancestors = self.pending_chain(&head, parent_hash)?;
@@ -813,6 +930,16 @@ impl Chain {
                     ex.apply_irregular(c.address, c.code.map(Bytes::from_static), &storage)
                         .map_err(|e| ChainError::Exec(format!("fork {}: {e}", fork.name)))?;
                 }
+            }
+            // Info: (20261231 - Luphia) CM-07 Commit the successor in the first block after the certified boundary.
+            if let Some(plan) = &self.rotation
+                && number.checked_sub(1) == Some(plan.height)
+            {
+                if parent_header.hash_slow() != plan.parent {
+                    return Err(ChainError::InvalidBlock("rotation parent mismatch".into()));
+                }
+                ex.apply_irregular(plan.protocol, None, &plan.changes)
+                    .map_err(|e| ChainError::Exec(format!("rotation: {e}")))?;
             }
             borgchain_system::pre_block(
                 &mut ex,
@@ -1038,6 +1165,10 @@ impl Chain {
         transactions: Vec<TxEnvelope>,
         certs: impl Into<Certs>,
     ) -> Result<Arc<PendingBlock>> {
+        // Info: (20261231 - Luphia) CM-07 Reject nonempty peer payloads even on a pending-header cache hit.
+        if self.empty_blocks_only && !transactions.is_empty() {
+            return Err(ChainError::InvalidBlock("rehearsal forbids transactions".into()));
+        }
         let certs = certs.into();
         if let Some(p) = self.pending(&header.hash_slow()) {
             return Ok(p);

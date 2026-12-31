@@ -50,6 +50,10 @@ def validate(lock):
     keys = {"version", "network", "releaseTag", "sourceCommit", "image", "binarySha256",
             "manifestSha256", "networkSha256", "pin", "reviewers", "approvalRecordSha256", "txEnabled"}
     certificates = {"certificates", "certificatesCodeSha256"}
+    if isinstance(lock,dict) and "rotationSha256" in lock:
+        require(hexdigest(lock["rotationSha256"]) and lock.get("txEnabled") is False,
+                "rotation must be pinned with transactions disabled")
+        keys.add("rotationSha256")
     require(isinstance(lock, dict) and set(lock) in (keys, keys | certificates)
             and type(lock["version"]) is int and lock["version"] == 1, "unexpected release schema")
     if "certificates" in lock:
@@ -89,6 +93,13 @@ def read_lock(path, expected):
 
 def verify(binary, files, lock):
     validate(lock)
+    rotation = files / "rotation.json"
+    require(not rotation.is_symlink(), "linked rotation certificate")
+    if "rotationSha256" in lock:
+        require(rotation.is_file() and rotation.stat().st_size <= 2_200_000
+                and sha(rotation) == lock["rotationSha256"], "rotation digest mismatch")
+    else:
+        require(not rotation.exists(), "unapproved rotation certificate")
     manifest = files / "manifest.json"
     genesis = files / "genesis.json"
     pin = files / "pin.json"
@@ -122,7 +133,7 @@ def verify(binary, files, lock):
     return release
 
 
-def templates(role, image=DRAFT_DIGEST, digest=DRAFT_LOCK, *, prepare=None):
+def templates(role, image=DRAFT_DIGEST, digest=DRAFT_LOCK, *, prepare=None, isolated=False, shared=False):
     require(role in ROLES, "unknown role")
     if prepare is None:
         require((image, digest) == (DRAFT_DIGEST, DRAFT_LOCK) or hexdigest(image) and hexdigest(digest),
@@ -138,14 +149,14 @@ def templates(role, image=DRAFT_DIGEST, digest=DRAFT_LOCK, *, prepare=None):
     # Info: (20261228 - Luphia) Runner may stop a rendered project without deployment variables. Only runtime authorizes startup.
     compose = f"""# Info: (20261220 - Luphia) Keep this volume local to the Caloud environment.
 x-caloud-tpm: required
-x-caloud-http: {"private" if prepare or role.startswith("v") else "ready"}
+x-caloud-http: {"private" if prepare or isolated or role.startswith("v") else "ready"}
 services:
   node:
     image: "{IMAGE}{image}"
 {command}    restart: unless-stopped
     stop_grace_period: 60s
     mem_limit: 1g
-    cpus: {0.75 if role.startswith("v") else 0.5}
+    cpus: {0.75 if role.startswith("v") and not (isolated and shared) else 0.5}
     environment:
       CALOUD_ENV: "${{CALOUD_ENV:-}}"
       CALOUD_COMMIT: "${{CALOUD_COMMIT:-}}"
@@ -180,11 +191,17 @@ def placement(rows):
     return rows
 
 
-def render(root, image, digest=DRAFT_LOCK, *, prepare=None, runners=None):
+def render(root, image, digest=DRAFT_LOCK, *, prepare=None, runners=None, isolated=False):
     require(hexdigest(image), "render requires a pinned image")
-    plans = {role: templates(role, image, digest, prepare=prepare) for role in ROLES}
+    # Info: (20261231 - Luphia) CM-01 Reserve a verification slot only on shared rehearsal hosts.
+    isolated = isolated or prepare == "rehearsal"
+    shared = set()
     if runners is not None:
         placement(runners)
+        shared = {runners[r] for r in ROLES[4:]}
+    plans = {role: templates(role, image, digest, prepare=prepare, isolated=isolated,
+                             shared=bool(runners and runners[role] in shared)) for role in ROLES}
+    if runners is not None:
         for role, files in plans.items():
             files["compose.yml"] = f"x-caloud-runner: {runners[role]}\n" + files["compose.yml"]
     require(not any((root / role).exists() or (root / role).is_symlink() for role in ROLES),
@@ -197,10 +214,10 @@ def render(root, image, digest=DRAFT_LOCK, *, prepare=None, runners=None):
                 out.write(text)
 
 
-def publish(out, image, digest=DRAFT_LOCK, *, prepare=None, runners=None):
+def publish(out, image, digest=DRAFT_LOCK, *, prepare=None, runners=None, isolated=False):
     out.mkdir(parents=True, exist_ok=False)
     try:
-        render(out, image, digest, prepare=prepare, runners=runners)
+        render(out, image, digest, prepare=prepare, runners=runners, isolated=isolated)
     except BaseException:
         # Info: (20261228 - Luphia) CM-05. Only remove the fresh output owned by this invocation.
         shutil.rmtree(out)
@@ -230,7 +247,7 @@ def main():
     lockfile = args.public_dir / "release.json"
     lock = read_lock(lockfile, args.lock_sha256)
     verify(args.binary.resolve(strict=True), args.public_dir, lock)
-    publish(args.out, lock["image"][len(IMAGE):], args.lock_sha256, runners=runners)
+    publish(args.out, lock["image"][len(IMAGE):], args.lock_sha256, runners=runners, isolated=lock["network"] == "rehearsal")
 
 
 if __name__ == "__main__":

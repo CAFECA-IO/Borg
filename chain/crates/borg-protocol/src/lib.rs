@@ -1196,6 +1196,10 @@ impl ProtocolHooks for BorgProtocol {
         rewards::close(&mut Store::new(state), delta)
     }
 
+    fn rotation_marker(&self) -> Option<U256> {
+        Some(slot("borg.rotation", &[]))
+    }
+
     fn address(&self) -> Address {
         PROTOCOL
     }
@@ -1486,6 +1490,39 @@ pub fn bootstrap_storage(
         }),
     )?;
     Ok(state.storage)
+}
+
+// Info: (20261231 - Luphia) CM-07 Only transition keys, never balances, issuance or protocol roles.
+pub fn rotation_storage(
+    retired: Address,
+    accounts: [Address; 4],
+    group: &[u8],
+    shares: &[u8],
+    digest: B256,
+) -> Result<Vec<(U256, U256)>, String> {
+    beacon::validate_bootstrap(group, shares)?;
+    if accounts.contains(&retired) || digest.is_zero() {
+        return Err("retired seat or empty rotation".into());
+    }
+    let mut state = GenesisState::default();
+    let mut st = Store::new(&mut state);
+    st.set_b256(slot("borg.rotation", &[]), digest)?;
+    st.set_u64(slot("borg.retired", &[retired.as_slice()]), 1)?;
+    st.set_bytes(
+        slot("inc.validators", &[]),
+        &accounts.iter().flat_map(|a| a.to_vec()).collect::<Vec<_>>(),
+    )?;
+    for (i, a) in accounts.iter().enumerate() {
+        st.set_u64(slot("borg.seat", &[a.as_slice()]), i as u64 + 1)?;
+    }
+    let version = 2u64;
+    st.set_u64(slot("bc.version", &[]), version)?;
+    st.set_bytes(slot("bc.group", &[]), group)?;
+    for (i, k) in shares.chunks_exact(48).enumerate() {
+        st.set_bytes(slot("bc.key", &[&version.to_be_bytes(), &(i as u64 + 1).to_be_bytes()]), k)?;
+    }
+    state.storage.insert(slot("borg.seat", &[retired.as_slice()]), U256::ZERO);
+    Ok(state.storage.into_iter().collect())
 }
 
 /// Info: (20261219 - Luphia) ABI-encoded calldata with an idempotency-key suffix.

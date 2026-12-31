@@ -36,3 +36,14 @@
 | `crates/exec/src/{block,hooks}.rs`、`crates/chain/src/lib.rs` | 接入委員會與逐塊供給掛鉤。按實付 gas 計列基本費與小費，核對餘額變化、發行及銷毀。引導設定重播時驗提案者、隨機數揭露、父區塊證書與交易鏈 ID | 協定重算使用一致的工作證據，阻止重複發行和跨鏈交易 |
 | `crates/node/src/{validator,p2p,devnet}.rs` | 注入已解密的 P2P、簽署身分，核對固定收款人，等待創世後留下啟用記號。一般入口拒絕啟動專用引導設定 | 區分驗證席及無簽署權的閘道，限制簽署與重啟路徑 |
 | `crates/node/src/explorer.rs`、`crates/node/src/explorer/{index.html,globe.js,verify.js}` | 提供 v2 擴充入口、共用方法名稱、原路由與內嵌地球。修正免費交易銷毀顯示與存證事件、標頭驗證。Borg 頁面與新 API 位於 `crates/borg-node` | [Explorer v2](../docs/spec/explorer-v2.md) 及[全球節點與算力](../docs/spec/explorer-network.md)。主體仍可單獨運作 |
+
+- 2026-12-31 CM-02 · net 已知 QUIC 端點重撥最長等待改為 4 秒，每 5 秒檢查超過 20 秒未訂閱的同儕，未修改共識門檻。
+- 2026-12-31 CM-07 · node 的 Caloud 簽署席將持久化狀態摘要同步到卷外，啟動與送出前檢查。未修改線上訊息格式。
+
+CM-07　borg-node 的 ceremony 與 bootstrap 提供首次換席離線授權核對，不變更創世。
+
+CM-07 首次換席使用已核對的期末最終確認證明和三席授權。chain 的歷史重播以父區塊所屬期別核對憑證，生效區塊以新名單核對提案並寫入協定狀態。node 依期別查詢名單並拒絕資料目錄撤回換席紀錄。exec 的選用掛鉤提供已生效換席摘要的位置。僅供已核對的 Borg 啟動流程使用。
+
+CM-07（2026-12-31）在 `crates/consensus/src/{engine,tests,types}.rs` 增加可拒絕簽署的授權介面，於 `crates/node/src/{lib,validator,witness}.rs` 接上 Caloud 獨立見證及共識檢查點。未安裝授權介面時沿用原簽署流程。
+
+CM-07 的 `validator --no-transactions` 限定演練鏈 99432002 與已核對的發行資料。驗證者和閘道的資料目錄都鎖定此模式。停用信標交易和其他自動送單，將交易池容量設為零，建置、檢查及同步區塊時拒絕非空交易清單。一般啟動的交易規則不變。

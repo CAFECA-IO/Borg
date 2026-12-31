@@ -126,7 +126,8 @@ class Child:
 
 
 class Rehearsal:
-    def __init__(self, binary, root):
+    def __init__(self, binary, root, *, no_transactions=False):
+        self.no_transactions = no_transactions
         self.binary = binary
         self.root = root
         self.passwords = [secrets.token_hex(32).encode() for _ in range(8)]
@@ -187,6 +188,11 @@ class Rehearsal:
             self.run(i, "bootstrap", "import-share", *self.pins, *role, "--deal", "envelopes.json",
                      "--account-key", f"{i}.account", "--out", f"{i}.share")
             self.run(i, "bootstrap", "arm", *self.pins, *role, "--datadir", f"data{i}")
+        # Info: (20261231 - Luphia) CM-07 Never create a signed transaction in a read-only drill.
+        if self.no_transactions:
+            self.tx = "0x"
+            print("Read-only rehearsal prepared", flush=True)
+            return
         (self.root / "directive").write_text("Disposable loopback rehearsal", encoding="utf-8")
         self.tx = self.run(6, "bootstrap", "first-directive", *self.pins, "--platform-key", "6.account",
                            "--text-file", "directive").strip()
@@ -200,6 +206,8 @@ class Rehearsal:
         args = ["validator", *self.pins, "--node-key", f"{i}.peer", "--datadir", f"data{i}",
                 "--p2p-host", HOST, "--p2p-port", self.p2p[i], "--rpc", f"{HOST}:{self.rpc[i]}",
                 "--metrics", f"{HOST}:{self.metrics[i]}", "--archive"]
+        if self.no_transactions:
+            args.append("--no-transactions")
         if i < 4:
             return args + ["--role", f"v{i + 1}", "--key", f"{i}.bls", "--account-key", f"{i}.account",
                            "--beacon-share-file", f"{i}.share"]
@@ -252,7 +260,10 @@ class Rehearsal:
             else:
                 check(health["ready"], f"node {i} not ready: {health['status']}")
                 beacon = rpc(port, "eth_call", {"to": PROTOCOL, "data": "0x989a3317" + "00" * 32}, at)
-                check(int(beacon[2:66], 16) > 0 and int(beacon[66:], 16) == 3, "beacon threshold not reached")
+                if self.no_transactions:
+                    check(beacon == "0x" + "00" * 64, "unexpected beacon transaction")
+                else:
+                    check(int(beacon[2:66], 16) > 0 and int(beacon[66:], 16) == 3, "beacon threshold not reached")
 
     def test_edge(self, i):
         edge = Edge((HOST, 0), self.probes[i].status, True, False, rpc_port=self.rpc[i], explorer_port=self.ui[i - 4])
@@ -312,6 +323,10 @@ class Rehearsal:
         self.run(0, *self.args(0), reject="already held")
         self.run(4, *self.args(4), "--key", "0.bls", reject="gateway cannot hold")
         self.stop(0)
+        if self.no_transactions:
+            ordinary = self.args(0)
+            ordinary.remove("--no-transactions")
+            self.run(0, *ordinary, reject="transaction-free rehearsal requires --no-transactions")
         for i in range(6):
             self.start(i)
         check(time.time() < self.start_at, "startup took too long for the pre-genesis check")
@@ -320,16 +335,18 @@ class Rehearsal:
         for port in self.ui:
             check(url(port, "api/borg/identity")["name"] == "rehearsal", "wrong explorer identity")
         wait(lambda: time.time() > self.start_at + 4, 95, "genesis time")
-        txid = rpc(self.rpc[4], "eth_sendRawTransaction", self.tx)
+        if not self.no_transactions:
+            txid = rpc(self.rpc[4], "eth_sendRawTransaction", self.tx)
         wait(lambda: min(s["finalized"] for s in self.states()) >= 4, 140, "first four blocks")
         n = self.common_block()
-        receipts = [rpc(p, "eth_getTransactionReceipt", txid) for p in self.rpc]
-        check(all(x and x["status"] == "0x1" and int(x["blockNumber"], 16) <= n for x in receipts),
-              "first free transaction did not finalize")
-        check(len({x["blockHash"] for x in receipts}) == 1, "receipt divergence")
-        for port in self.ui:
-            result = url(port, f"api/borg/transactions?q={txid}")
-            check(result["total"] == 1 and result["coverage"]["finalized"] >= n, "missing indexed transaction")
+        if not self.no_transactions:
+            receipts = [rpc(p, "eth_getTransactionReceipt", txid) for p in self.rpc]
+            check(all(x and x["status"] == "0x1" and int(x["blockNumber"], 16) <= n for x in receipts),
+                  "first free transaction did not finalize")
+            check(len({x["blockHash"] for x in receipts}) == 1, "receipt divergence")
+            for port in self.ui:
+                result = url(port, f"api/borg/transactions?q={txid}")
+                check(result["total"] == 1 and result["coverage"]["finalized"] >= n, "missing indexed transaction")
         self.audit()
         self.test_edge(4)
         self.test_edge(5)
@@ -342,9 +359,11 @@ class Rehearsal:
         time.sleep(28)
         check([s["finalized"] for s in self.states()] == heights, "two seats kept finalizing")
         n = self.common_block()
+        recovery_start = time.monotonic()
         self.start(2)
         self.start(3)
         wait(lambda: min(s["finalized"] for s in self.states()) >= n + 2, 160, "recovery")
+        print(f"Recovery to two new finalized blocks: {time.monotonic() - recovery_start:.1f}s", flush=True)
         at = self.common_block()
         # Info: (20261229 - Luphia) CM-02 / CM-07. Rebuild a non-signing follower from genesis.
         expected = rpc(self.rpc[4], "eth_getBlockByNumber", hex(at), False)
@@ -355,7 +374,13 @@ class Rehearsal:
         restored = rpc(self.rpc[5], "eth_getBlockByNumber", hex(at), False)
         check(all(restored[k] == expected[k] for k in ("hash", "stateRoot")), "recovery divergence")
         self.run(0, *self.args(0), reject="already held")
-        self.common_block()
+        final = self.common_block()
+        if self.no_transactions:
+            for port in self.rpc:
+                for height in range(1, final + 1):
+                    block = rpc(port, "eth_getBlockByNumber", hex(height), False)
+                    check(block and block["transactions"] == [], f"nonempty rehearsal block {height}")
+            print(f"PASS zero transactions through height {final} on all six nodes", flush=True)
         self.audit()
         print("PASS gateway rebuilt from genesis and duplicate signer rejected", flush=True)
         print("PASS encrypted seats, two non-signing gateways, 4/3/2/4 seats, same finalized state", flush=True)
@@ -368,9 +393,10 @@ class Rehearsal:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--binary", type=Path, required=True)
+    parser.add_argument("--no-transactions", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="borg-loopback-") as tmp:
-        rehearsal = Rehearsal(args.binary.resolve(strict=True), Path(tmp))
+        rehearsal = Rehearsal(args.binary.resolve(strict=True), Path(tmp), no_transactions=args.no_transactions)
         try:
             rehearsal.exercise()
         except Exception:

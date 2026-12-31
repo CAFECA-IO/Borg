@@ -26,6 +26,14 @@ CERT_DIGEST = sha256(bytes.fromhex(CERT_CODE[2:])).hexdigest()
 
 
 class ReleaseTests(unittest.TestCase):
+    # Info: (20261231 - Luphia) CM-07
+    def test_sandbox_claim(self):
+        with patch.object(runtime, "tpm_challenge", side_effect=lambda op, nonce: nonce if op == b"L" else b""):
+            runtime.claim_sandbox()
+        with patch.object(runtime, "tpm_challenge", return_value=b"old"):
+            with self.assertRaises(ValueError):
+                runtime.claim_sandbox()
+
     def test_revocation_fails_closed(self):
         with patch.object(runtime, "tpm_challenge", side_effect=[b"ok", b"other", OSError()]):
             runtime.check_authorization(b"ok", b"sealed")
@@ -98,6 +106,39 @@ class ReleaseTests(unittest.TestCase):
         approval = dict(commit=env["CALOUD_COMMIT"], lockSha256=env["BORG_LOCK_SHA256"], role=role)
         (self.tmp / "approved.json").write_text(json.dumps(approval))
         return public, env, lock, network
+
+    # Info: (20261231 - Luphia) CM-07 Recovery certificates cannot be substituted on the volume.
+    def test_rotation_requires_exact_release_digest(self):
+        public, env, lock, _ = self.fixture()
+        certificate = public / "rotation.json"
+        certificate.write_bytes(b"fixture")
+        with self.assertRaises(ValueError):
+            runtime.check_inputs(env, self.tmp, BINARY)
+        locked = dict(lock, rotationSha256=release.sha(certificate))
+        release.verify(BINARY, public, locked)
+        with self.assertRaises(ValueError):
+            release.validate(dict(locked, txEnabled=True))
+        certificate.write_bytes(b"changed")
+        with self.assertRaises(ValueError):
+            release.verify(BINARY, public, locked)
+
+    # Info: (20261231 - Luphia) CM-07 Pin the whole isolated chain, including the gateway processes.
+    def test_transaction_free_mode_is_scoped_to_the_closed_drill(self):
+        _, env, lock, _ = self.fixture()
+        keys = self.tmp / "keys"
+        keys.mkdir()
+        for file in ("peer.json", "password.seal"):
+            (keys / file).touch()
+        for role in release.ROLES:
+            for chain_id, enabled, expected in [(99432002, False, True), (99432001, False, False),
+                                                (99432002, True, False)]:
+                policy = dict(lock, pin=dict(lock["pin"], chainId=chain_id), txEnabled=enabled)
+                checked = policy, {"timestamp": 0}
+                with patch("runtime.check_inputs", return_value=checked), patch("runtime.subprocess.Popen") as spawn:
+                    edge, _, _ = runtime.service(dict(env, BORG_ROLE=role), self.tmp, BINARY, ("127.0.0.1", 0))
+                    with edge:
+                        self.assertEqual("--no-transactions" in spawn.call_args.args[0], expected)
+                        self.assertEqual(edge.submit, enabled and role.startswith("gw-"))
 
     def test_public_release_locked_to_binary_network_image_and_specific_volume(self):
         public, env, lock, network = self.fixture()
@@ -399,6 +440,16 @@ class ReleaseTests(unittest.TestCase):
             release.publish(target, digest, digest)
         self.assertTrue((target / "keep").exists())
 
+    # Info: (20261231 - Luphia) CM-01
+    def test_shared_rehearsal_keeps_verification_capacity(self):
+        ids = {role: f"12345678-1234-4234-8234-{i % 4:012d}" for i, role in enumerate(release.ROLES)}
+        digest = sha256(b"fixture").hexdigest()
+        release.render(self.tmp, digest, digest, runners=ids, isolated=True)
+        for role in ids:
+            text = (self.tmp / role / ".caloud/compose.yml").read_text()
+            self.assertIn("x-caloud-http: private", text)
+            self.assertIn("cpus: " + ("0.75" if role in ("v3", "v4") else "0.5"), text)
+
     def test_runner_assignments(self):
         ids = {role: f"12345678-1234-4234-8234-{i:012d}" for i, role in enumerate(release.ROLES)}
         for bad in ({}, dict(ids, v1=ids["v3"]), dict(ids, v1="auto"), dict(ids, **{"gw-b": ids["gw-a"]})):
@@ -483,6 +534,13 @@ class ResourceTests(unittest.TestCase):
         self.assertFalse(result["complete"])
         self.assertIsNone(result["monthlyMinor"])
         self.assertIn("missing evidence for machineUnlock", result["errors"])
+
+    # Info: (20261231 - Luphia) CM-07 A successful restart is not a permanent-loss drill.
+    def test_recovery_evidence_is_independent_of_restart(self):
+        for key in ("permanentTpmLoss", "oldSeatRejected", "snapshotRollback", "privateColdPull", "gatewayFailover"):
+            record = self.worksheet()
+            del record["evidenceSha256"][key]
+            self.assertIn("missing evidence for " + key, resources.assess(record)["errors"])
 
     def worksheet(self):
         record = resources.template()

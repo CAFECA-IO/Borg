@@ -23,14 +23,15 @@
 //! on the new anchor without ever signing again in a round it already used. When phase B ran, it
 //! finalizes the terminal block, and the first PoS block carries that proof.
 
-use crate::keys;
+use crate::{keys, witness::Witness};
 use alloy_consensus::Header;
 use alloy_primitives::{Address, B256, Bytes};
 use anyhow::{Context, Result, bail};
 use borgchain_chain::{Chain, ChainError, EXTRA_DATA_LEN};
 use borgchain_consensus::{
     Action, BlockInfo, BlsScheme, Cert, CommitProof, Config, Engine, Message, Persisted, Proposal,
-    Qc, Tc, ValidatorIndex, ValidatorSet, decode_cert, encode_cert, randao_msg,
+    Qc, SignGuard, SignKind, Tc, ValidatorIndex, ValidatorSet, decode_cert, encode_cert,
+    randao_msg,
 };
 use borgchain_ipld::{Envelope, decode_block, verify};
 use borgchain_net::{Announce, NetEvent, NetHandle};
@@ -191,7 +192,16 @@ pub fn next_consensus_epoch(chain: &Chain) -> Result<Option<u64>> {
 /// The committee of `epoch` from local state, if known yet.
 pub fn committee_of(chain: &Chain, epoch: u64) -> Result<Option<EpochCommittee>> {
     let r = chain.store().reader()?;
-    Ok(queries::committee_at(&StateView::latest(&r), chain.config().chain_id, epoch)?)
+    let mut c = queries::committee_at(&StateView::latest(&r), chain.config().chain_id, epoch)?;
+    if chain.rotation_epoch().is_some_and(|start| epoch >= start)
+        && let Some(current) = &mut c
+    {
+        let seats = chain.bootstrap_at(u64::MAX);
+        anyhow::ensure!(current.pubkeys.len() == 4, "invalid bootstrap committee");
+        current.pubkeys = seats.iter().map(|v| v.bls_pubkey).collect();
+        current.fee_recipients = seats.iter().map(|v| v.account).collect();
+    }
+    Ok(c)
 }
 
 fn validator_set(c: &EpochCommittee) -> ValidatorSet {
@@ -272,6 +282,8 @@ enum Internal {
 // Info: (20261219 - Luphia)
 /// Everything about the epoch being run.
 struct EpochCtx {
+    // Info: (20261231 - Luphia) CM-07 Last acknowledged digest, independent of later volume writes.
+    host_head: Option<(Witness, B256)>,
     epoch: u64,
     engine: Engine<BlsScheme>,
     committee: EpochCommittee,
@@ -365,6 +377,52 @@ impl std::fmt::Debug for Validator {
 /// Votes seen per (epoch, round, signer), for equivocation detection.
 type SeenVotes = HashMap<(u64, u64, u16), (B256, BlsSignature)>;
 
+/// Info: (20261231 - Luphia) CM-07 The incoming identity must be the one approved by survivors.
+#[derive(Debug)]
+pub struct RotationVote {
+    pub epoch: u64,
+    pub seat: u8,
+    pub receipt: B256,
+    pub replacement: bls::BlsPublicKey,
+    pub digest: B256,
+}
+
+// Info: (20261231 - Luphia) CM-07 A survivor commits to one proposal before returning a signature.
+pub fn fence_rotation(
+    dir: &std::path::Path,
+    chain: &Chain,
+    public_key: &bls::BlsPublicKey,
+    vote: RotationVote,
+) -> Result<()> {
+    let RotationVote { epoch, seat, receipt, replacement, digest } = vote;
+    let path = dir.join("consensus/consensus-state.json");
+    let raw = std::fs::read(&path)?;
+    let prior: Persisted<BlsScheme> = serde_json::from_slice(&raw)?;
+    anyhow::ensure!(prior.epoch == epoch && !digest.is_zero(), "stale or advanced consensus state");
+    let mut record: serde_json::Value = serde_json::from_slice(&raw)?;
+    let selected = serde_json::to_value(digest)?;
+    anyhow::ensure!(
+        record.get("rotationVote").is_none_or(|v| v == &selected),
+        "conflicting rotation vote"
+    );
+    record["rotationVote"] = selected;
+    let next = serde_json::to_vec(&record)?;
+    let before = alloy_primitives::keccak256(&raw);
+    let witness = if std::env::var_os("BORG_CALOUD_SEAL").is_some() {
+        let witness = Witness::for_signer(chain, public_key)?;
+        witness.checkpoint(before, before)?;
+        Some(witness)
+    } else {
+        None
+    };
+    write_durable(&path, &next)?;
+    if let Some(witness) = witness {
+        witness.checkpoint(before, alloy_primitives::keccak256(&next))?;
+        witness.rotate(epoch, seat, receipt, &replacement, digest)?;
+    }
+    Ok(())
+}
+
 impl Validator {
     fn state_path(&self) -> PathBuf {
         self.cfg.state_dir.join("consensus-state.json")
@@ -399,6 +457,12 @@ impl Validator {
     }
 
     fn enter_epoch(&self, epoch: u64) -> Result<EpochCtx> {
+        anyhow::ensure!(
+            !self.chain.halted_before(
+                epoch.saturating_mul(self.chain.rules().epoch_slots).saturating_add(1)
+            ),
+            "awaiting rotation certificate"
+        );
         let mode = mode_of(&self.chain, epoch)?.context("no committee for this epoch")?;
         let anchor = epoch_anchor(&self.chain, epoch)?.context("epoch anchor not final yet")?;
         let committee = committee_of(&self.chain, epoch)?.context("committee not in state yet")?;
@@ -423,7 +487,33 @@ impl Validator {
         };
         // Info: (20261219 - Luphia) A state file that exists but cannot be read must not be ignored: starting over would
         // Info: (20261219 - Luphia) let this node vote again in rounds it already voted in (equivocation).
-        let persisted = match std::fs::read(self.state_path()) {
+        let raw = std::fs::read(self.state_path());
+        let mut host_head = None;
+        if !self.keys.is_empty() && std::env::var_os("BORG_CALOUD_SEAL").is_some() {
+            let digest = match &raw {
+                Ok(b) => alloy_primitives::keccak256(b),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => B256::ZERO,
+                Err(e) => return Err(anyhow::anyhow!("cannot read safety state: {e}")),
+            };
+            let [key] = self.keys.as_slice() else { bail!("one witnessed key required") };
+            let witness = Witness::for_signer(&self.chain, &key.public_key())?;
+            witness.checkpoint(digest, digest).context("witness checkpoint mismatch")?;
+            host_head = Some((witness, digest));
+        }
+        if let Ok(bytes) = &raw
+            && !self.keys.is_empty()
+            && self.chain.rules().borg_bootstrap
+        {
+            let record: serde_json::Value = serde_json::from_slice(bytes)?;
+            if let Some(vote) = record.get("rotationVote") {
+                anyhow::ensure!(
+                    Some(serde_json::from_value::<B256>(vote.clone())?)
+                        == self.chain.rotation_digest(),
+                    "missing or conflicting rotation certificate"
+                );
+            }
+        }
+        let persisted = match raw {
             Ok(b) => Some(serde_json::from_slice::<Persisted<BlsScheme>>(&b).with_context(|| {
                 format!(
                     "consensus state {} is unreadable; restore it from a backup (or, knowing this \
@@ -490,7 +580,11 @@ impl Validator {
             ?mode,
             "epoch starting"
         );
-        Ok(EpochCtx { epoch, engine, committee, end, mode, me, resumed_round })
+        let engine = match &host_head {
+            Some((witness, _)) => engine.with_sign_guard(witness.clone()),
+            None => engine,
+        };
+        Ok(EpochCtx { host_head, epoch, engine, committee, end, mode, me, resumed_round })
     }
 
     // Info: (20261219 - Luphia)
@@ -590,6 +684,9 @@ impl Validator {
         loop {
             self.handle(&mut ctx, actions, &itx, &sources, &rounds, &mut future, &mut dg, &orphans)
                 .await;
+            if ctx.host_head.as_ref().is_some_and(|(w, _)| w.failed()) {
+                bail!("signing stopped after independent witness failure");
+            }
             let after = (ctx.engine.round(), ctx.engine.high_qc().round);
             if after != logged {
                 logged = after;
@@ -828,7 +925,9 @@ impl Validator {
             return vec![];
         }
         tracing::warn!(epoch = ctx.epoch, old = %current.hash, new = %anchor.hash, "terminal block replaced; restarting the epoch");
-        let _ = self.persist(&ctx.engine);
+        if !self.persist(ctx) {
+            return vec![];
+        }
         match self.enter_epoch(ctx.epoch) {
             Ok(next) => {
                 *ctx = next;
@@ -1033,12 +1132,29 @@ impl Validator {
 
     // Info: (20261219 - Luphia)
     /// Writes the engine's safety state; false if it did not reach the disk.
-    fn persist(&self, engine: &Engine<BlsScheme>) -> bool {
-        let bytes = serde_json::to_vec(&engine.persisted()).expect("state serializes");
+    fn persist(&self, ctx: &mut EpochCtx) -> bool {
+        let state = ctx.engine.persisted();
+        let bytes = if let Some(digest) = self.chain.rotation_digest() {
+            let mut value = serde_json::to_value(&state).expect("state serializes");
+            value["rotationVote"] = serde_json::json!(digest);
+            serde_json::to_vec(&value).expect("rotation state serializes")
+        } else {
+            serde_json::to_vec(&state).expect("state serializes")
+        };
         let path = self.state_path();
-        match write_durable(&path, &bytes) {
+        match write_durable(&path, &bytes).and_then(|()| {
+            if let Some((witness, head)) = &mut ctx.host_head {
+                let next = alloy_primitives::keccak256(&bytes);
+                witness.checkpoint(*head, next)?;
+                *head = next;
+            }
+            Ok(())
+        }) {
             Ok(()) => true,
             Err(e) => {
+                if let Some((witness, _)) = &ctx.host_head {
+                    witness.stop();
+                }
                 tracing::error!("could not persist consensus state: {e}");
                 false
             }
@@ -1064,24 +1180,23 @@ impl Validator {
             // Info: (20261219 - Luphia) the node could otherwise sign again in a round it already signed in. The timer
             // Info: (20261219 - Luphia) stays armed, so it retries once writing works again.
             let mut unsaved = false;
-            if queue.iter().any(|a| {
-                matches!(
-                    a,
-                    Action::SendTo(..)
-                        | Action::Broadcast(Message::Timeout(_))
-                        | Action::Broadcast(Message::Vote(_))
-                        | Action::Commit { .. }
-                )
-            }) {
-                unsaved = !self.persist(&ctx.engine);
+            if ctx.host_head.is_some() && queue.iter().any(|a| matches!(a, Action::Broadcast(_)))
+                || queue.iter().any(|a| {
+                    matches!(
+                        a,
+                        Action::SendTo(..)
+                            | Action::Broadcast(Message::Timeout(_))
+                            | Action::Broadcast(Message::Vote(_))
+                            | Action::Commit { .. }
+                    )
+                })
+            {
+                unsaved = !self.persist(ctx);
             }
             let batch: Vec<_> = queue.drain(..).collect();
             for a in batch {
                 match a {
-                    Action::Broadcast(Message::Vote(_) | Message::Timeout(_))
-                    | Action::SendTo(..)
-                        if unsaved =>
-                    {
+                    Action::Broadcast(_) | Action::SendTo(..) if unsaved => {
                         tracing::warn!("consensus state not saved; withholding a vote or timeout");
                     }
                     Action::Broadcast(m) | Action::SendTo(_, m) => {
@@ -1170,17 +1285,27 @@ impl Validator {
                         };
                         let fee_recipient = self
                             .chain
-                            .config()
-                            .borg_bootstrap
+                            .bootstrap_at(self.chain.rules().epoch_end(ctx.epoch))
                             .iter()
                             .find(|v| v.bls_pubkey == sk.public_key())
                             .map_or(fee_recipient, |v| v.account);
                         let (chain, pool, itx) =
                             (self.chain.clone(), self.pool.clone(), itx.clone());
                         let (slot, epoch) = (self.cfg.slot_ms, ctx.epoch);
+                        let witness = ctx.host_head.as_ref().map(|(w, _)| w.clone());
                         tokio::spawn(async move {
-                            match propose(&chain, &pool, round, &qc, cert, slot, fee_recipient, &sk)
-                                .await
+                            match propose(
+                                &chain,
+                                &pool,
+                                round,
+                                &qc,
+                                cert,
+                                slot,
+                                fee_recipient,
+                                &sk,
+                                witness,
+                            )
+                            .await
                             {
                                 Ok((block, payload)) => {
                                     let b = Built { block, qc, tc, payload, epoch };
@@ -1387,6 +1512,7 @@ async fn propose(
     slot_ms: u64,
     fee_recipient: Address,
     key: &BlsSecretKey,
+    witness: Option<Witness>,
 ) -> Result<(BlockInfo, Vec<u8>)> {
     // Info: (20261219 - Luphia) The parent may still be validating when its QC forms; give it a moment.
     let mut parent = None;
@@ -1406,7 +1532,14 @@ async fn propose(
     }
     let timestamp = (now_ms() / 1000).max(parent.timestamp + 1);
     let height = parent.number + 1;
-    let reveal = key.sign(&randao_msg(chain.config().chain_id, height));
+    let message = randao_msg(chain.config().chain_id, height);
+    if let Some(witness) = witness {
+        anyhow::ensure!(
+            witness.allow(SignKind::Randao, qc.epoch, height, &message),
+            "unwitnessed reveal"
+        );
+    }
+    let reveal = key.sign(&message);
     let extra: Bytes = [round.to_be_bytes().as_slice(), reveal.as_slice()].concat().into();
     let candidates = {
         let r = chain.store().reader()?;
@@ -1806,8 +1939,10 @@ pub async fn run(args: ValidatorArgs) -> Result<()> {
 /// Info: (20261220 - Luphia) Identities from encrypted files, already checked by the Borg entry point.
 #[derive(Debug)]
 pub struct BootstrapIdentity {
+    pub no_transactions: bool,
     pub peer: libp2p::identity::Keypair,
     pub signer: Option<BlsSecretKey>,
+    pub rotation: Option<borgchain_chain::BootstrapRotation>,
 }
 
 /// Info: (20261220 - Luphia) Bind the in-memory genesis and decrypted node identity to one signing role.
@@ -1834,6 +1969,79 @@ pub async fn run_checked(
         }
         keys.push(k);
     }
+    let mut chain = Chain::open(&args.datadir, &genesis)?;
+    // Info: (20261231 - Luphia) CM-07 A copied or restarted rehearsal volume must retain its transaction policy.
+    let no_transactions = identity.as_ref().is_some_and(|id| id.no_transactions);
+    let policy = args.datadir.join("no-transactions.pin");
+    if no_transactions {
+        chain.require_empty_blocks()?;
+        if policy.try_exists()? {
+            anyhow::ensure!(
+                std::fs::read(&policy)? == chain.genesis_hash().as_slice(),
+                "invalid rehearsal pin"
+            );
+        } else {
+            anyhow::ensure!(
+                chain.head()?.number == 0,
+                "transaction-free drill must start at genesis"
+            );
+            write_durable(&policy, chain.genesis_hash().as_slice())?;
+        }
+    } else {
+        anyhow::ensure!(
+            !policy.try_exists()?,
+            "transaction-free rehearsal requires --no-transactions"
+        );
+    }
+    let pin = args.datadir.join("rotation.pin");
+    if genesis
+        .config
+        .borg_bootstrap
+        .iter()
+        .any(|v| keys.iter().any(|k| k.public_key() == v.bls_pubkey))
+        && identity.as_ref().is_some_and(|id| id.rotation.is_some())
+    {
+        anyhow::ensure!(
+            args.datadir.join("signer.active").is_file()
+                && args.datadir.join("consensus/consensus-state.json").is_file(),
+            "missing survivor safety record"
+        );
+    }
+    if let Some(plan) = identity.as_mut().and_then(|id| id.rotation.take()) {
+        let digest = plan.digest;
+        let boundary = plan.height;
+        let epoch_proof = plan.proof.clone();
+        chain = chain.with_rotation(plan)?;
+        if pin.try_exists()? {
+            anyhow::ensure!(std::fs::read(&pin)? == digest.as_slice(), "conflicting rotation");
+        } else {
+            anyhow::ensure!(chain.head()?.number == boundary, "late first rotation");
+            let safety = args.datadir.join("consensus/consensus-state.json");
+            if safety.try_exists()? && !keys.is_empty() {
+                let bytes = std::fs::read(safety)?;
+                let v: serde_json::Value = serde_json::from_slice(&bytes)?;
+                anyhow::ensure!(
+                    v.get("rotationVote") == Some(&serde_json::json!(digest)),
+                    "missing durable survivor vote"
+                );
+                let state: Persisted<BlsScheme> = serde_json::from_slice(&bytes)?;
+                anyhow::ensure!(
+                    state.epoch < chain.rotation_epoch().unwrap(),
+                    "already entered successor epoch"
+                );
+            }
+            let proof = args
+                .datadir
+                .join("consensus/epoch-proofs")
+                .join(format!("{}.cbor", chain.rotation_epoch().unwrap() - 1));
+            std::fs::create_dir_all(proof.parent().unwrap())?;
+            write_durable(&proof, &epoch_proof)?;
+            write_durable(&pin, digest.as_slice())?;
+        }
+    } else {
+        anyhow::ensure!(!pin.try_exists()?, "rotation certificate required");
+        chain.require_committee()?;
+    }
     if !genesis.config.borg_bootstrap.is_empty() {
         let id = identity
             .as_ref()
@@ -1842,20 +2050,23 @@ pub async fn run_checked(
             .public()
             .to_peer_id()
             .to_string();
-        let seat = genesis.config.borg_bootstrap.iter().find(|v| v.peer_id == id);
+        let seat = chain.bootstrap_at(u64::MAX).iter().find(|v| v.peer_id == id);
         match (seat, keys.as_slice()) {
-            (Some(s), [k]) if s.bls_pubkey == k.public_key() && args.ext.is_some() => {}
+            (Some(s), [k])
+                if s.bls_pubkey == k.public_key() && args.ext.is_none() == no_transactions => {}
             (None, []) if args.ext.is_none() => {}
             _ => bail!("signer key, sidecar and peer identity do not match the assigned role"),
         }
     }
-    let chain = Arc::new(Chain::open(&args.datadir, &genesis)?);
+    let chain = Arc::new(chain);
     let cfg = chain.config().clone();
-    let pool = Arc::new(TxPool::new(borgchain_txpool::PoolConfig::new(
-        cfg.chain_id,
-        cfg.gas_limit,
-        cfg.min_base_fee_wei,
-    )));
+    let mut limits =
+        borgchain_txpool::PoolConfig::new(cfg.chain_id, cfg.gas_limit, cfg.min_base_fee_wei);
+    if no_transactions {
+        // Info: (20261231 - Luphia) CM-07 RPC, direct peer delivery and gossip share this empty pool.
+        limits.max_txs = 0;
+    }
+    let pool = Arc::new(TxPool::new(limits));
     if let Some(g) = args.mining.gas_target {
         chain.set_gas_target(g);
     }

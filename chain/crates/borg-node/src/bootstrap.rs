@@ -33,14 +33,49 @@ impl Role {
     }
 }
 
+// Info: (20261231 - Luphia) CM-07 Require an independently pinned certificate on every restart.
+#[derive(Debug, clap::Args)]
+pub struct Handoff {
+    #[arg(long,requires_all=["manifest","rotation_sha256"])]
+    rotation: Option<PathBuf>,
+    #[arg(long, requires = "rotation")]
+    rotation_sha256: Option<alloy_primitives::B256>,
+}
+
+impl Handoff {
+    fn apply(&self, r: &mut Release) -> Result<Option<borgchain_chain::BootstrapRotation>> {
+        let Some(path) = &self.rotation else { return Ok(None) };
+        ensure!(
+            path.symlink_metadata()?.is_file() && path.metadata()?.len() <= 2_200_000,
+            "invalid rotation file"
+        );
+        let bytes = fs::read(path)?;
+        let actual = <sha2::Sha256 as sha2::Digest>::digest(&bytes);
+        ensure!(
+            actual[..] == self.rotation_sha256.context("missing rotation digest")?[..],
+            "rotation pin mismatch"
+        );
+        let cert: borg_node::ceremony::RotationCertificate = serde_json::from_slice(&bytes)?;
+        let p = &cert.proposal;
+        let (next, plan) = cert.authorize(r, (p.height, p.finalized, p.retirement))?;
+        r.manifest = next;
+        Ok(Some(plan))
+    }
+}
+
 #[derive(Debug, clap::Args)]
 pub struct Profile {
+    /// CM-07 Run the pinned rehearsal without transactions, including automatic beacon submissions.
+    #[arg(long, requires = "manifest")]
+    no_transactions: bool,
     #[arg(long, requires_all=["release_pin","role"])]
     manifest: Option<PathBuf>,
     #[arg(long, requires = "manifest")]
     release_pin: Option<PathBuf>,
     #[arg(long, value_enum, requires = "manifest")]
     role: Option<Role>,
+    #[command(flatten)]
+    handoff: Handoff,
 }
 
 #[derive(Debug, clap::Args)]
@@ -61,6 +96,60 @@ impl Pinned {
 
 #[derive(Debug, clap::Subcommand)]
 pub enum Setup {
+    // Info: (20261231 - Luphia) CM-07 Only a stopped, synchronized surviving seat can approve.
+    ApproveRotation {
+        #[command(flatten)]
+        pinned: Pinned,
+        #[arg(long)]
+        datadir: PathBuf,
+        #[arg(long)]
+        role: Role,
+        #[arg(long)]
+        key: PathBuf,
+        #[arg(long)]
+        proposal: PathBuf,
+        #[arg(long)]
+        epoch_proof: PathBuf,
+        #[arg(long)]
+        height: u64,
+        #[arg(long)]
+        finalized: alloy_primitives::B256,
+        #[arg(long)]
+        retirement: alloy_primitives::B256,
+        #[arg(long)]
+        out: PathBuf,
+    },
+    // Info: (20261231 - Luphia) CM-07 Bind a new signer to a fully synchronized unsigned replica.
+    ArmReplacement {
+        #[command(flatten)]
+        pinned: Pinned,
+        #[command(flatten)]
+        handoff: Handoff,
+        #[arg(long)]
+        datadir: PathBuf,
+        #[arg(long)]
+        role: Role,
+    },
+    // Info: (20261231 - Luphia) CM-07 This never arms a replacement.
+    /// Check three surviving approvals against independently supplied evidence.
+    VerifyRotation {
+        #[command(flatten)]
+        pinned: Pinned,
+        #[arg(long)]
+        proposal: PathBuf,
+        #[arg(long)]
+        signatures: PathBuf,
+        #[arg(long)]
+        height: u64,
+        #[arg(long)]
+        finalized: alloy_primitives::B256,
+        #[arg(long)]
+        retirement: alloy_primitives::B256,
+        #[arg(long)]
+        epoch_proof: PathBuf,
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
     // Info: (20261220 - Luphia)
     /// Generate a fresh 3-of-4 beacon and encrypt one share to each signed public seat.
     Deal {
@@ -74,6 +163,8 @@ pub enum Setup {
     // Info: (20261220 - Luphia)
     /// Import just this seat's share into a new encrypted v3 keystore.
     ImportShare {
+        #[command(flatten)]
+        handoff: Handoff,
         #[command(flatten)]
         pinned: Pinned,
         #[arg(long)]
@@ -139,6 +230,117 @@ pub fn setup(command: Setup, seal: Option<&Path>) -> Result<()> {
     use borg_node::ceremony;
     use zeroize::Zeroizing;
     match command {
+        Setup::ApproveRotation {
+            pinned,
+            datadir,
+            role,
+            key,
+            proposal,
+            epoch_proof,
+            height,
+            finalized,
+            retirement,
+            out,
+        } => {
+            borg_protocol::install();
+            let r = pinned.release()?;
+            let index = role.seat().context("gateway cannot approve")?;
+            let rotation: ceremony::Rotation = serde_json::from_slice(&fs::read(proposal)?)?;
+            ensure!(usize::from(rotation.seat) != index + 1, "retired seat cannot approve");
+            ensure!(fs::metadata(&epoch_proof)?.len() <= 1_048_576, "epoch proof too large");
+            rotation.check_epoch(&r, (height, finalized, retirement), &fs::read(epoch_proof)?)?;
+            let key_guard = File::open(&key)?;
+            key_guard.try_lock()?;
+            let _seat_guard =
+                acquire_inner(&datadir, &binding(&r, index), r.genesis.timestamp, false)?;
+            ensure!(
+                datadir.join("signer.active").is_file()
+                    && !datadir.join("rotation.pin").try_exists()?,
+                "not an active original seat"
+            );
+            let chain = borgchain_chain::Chain::open(&datadir, &r.genesis)?;
+            ensure!(
+                !chain.halted_before(height) && chain.halted_before(height.saturating_add(1)),
+                "missing handoff stop"
+            );
+            let head = chain.head()?;
+            ensure!(
+                head.number == height && head.hash_slow() == finalized,
+                "local finalized head disagrees"
+            );
+            let (sk, encrypted) = borgchain::keys::load_key_file(&key)?;
+            ensure!(
+                encrypted && sk.public_key() == r.manifest.validators[index].bls_pubkey,
+                "wrong approving identity"
+            );
+            let challenge = rotation.challenge(&r)?;
+            borgchain::validator::fence_rotation(
+                &datadir,
+                &chain,
+                &sk.public_key(),
+                borgchain::validator::RotationVote {
+                    epoch: height / r.genesis.config.epoch_slots - 1,
+                    seat: rotation.seat,
+                    receipt: retirement,
+                    replacement: rotation.replacement.bls_pubkey,
+                    digest: alloy_primitives::keccak256(&challenge),
+                },
+            )?;
+            let mut f = File::create_new(out)?;
+            f.write_all(&serde_json::to_vec(&sk.sign(&challenge))?)?;
+            f.sync_all()?;
+        }
+        Setup::VerifyRotation {
+            pinned,
+            proposal,
+            signatures,
+            height,
+            finalized,
+            retirement,
+            epoch_proof,
+            out,
+        } => {
+            let r = pinned.release()?;
+            ensure!(fs::metadata(&epoch_proof)?.len() <= 1_048_576, "epoch proof too large");
+            let cert = ceremony::RotationCertificate {
+                proposal: serde_json::from_slice(&fs::read(proposal)?)?,
+                signatures: serde_json::from_slice(&fs::read(signatures)?)?,
+                epoch_proof: fs::read(epoch_proof)?.into(),
+            };
+            cert.authorize(&r, (height, finalized, retirement))?;
+            if let Some(path) = out {
+                let bytes = serde_json::to_vec(&cert)?;
+                let mut f = File::create_new(path)?;
+                f.write_all(&bytes)?;
+                f.sync_all()?;
+                println!(
+                    "rotation sha256 {}",
+                    hex::encode(<sha2::Sha256 as sha2::Digest>::digest(bytes))
+                );
+            }
+            println!("approvals and old epoch finality verified; signer remains disabled");
+        }
+        Setup::ArmReplacement { pinned, handoff, datadir, role } => {
+            let mut r = pinned.release()?;
+            let index = role.seat().context("gateway has no seat")?;
+            let old = r.manifest.validators[index].clone();
+            let plan = handoff.apply(&mut r)?.context("missing replacement certificate")?;
+            ensure!(old != plan.seats[index], "cannot re-arm a surviving seat");
+            for name in
+                ["signer.lock", "signer.active", "rotation.pin", "consensus/consensus-state.json"]
+            {
+                ensure!(!datadir.join(name).try_exists()?, "replacement requires unsigned replica");
+            }
+            ensure!(datadir.join("mdbx.dat").is_file(), "missing synchronized chain");
+            let height = plan.height;
+            borg_protocol::install();
+            let chain = borgchain_chain::Chain::open(&datadir, &r.genesis)?.with_rotation(plan)?;
+            ensure!(chain.head()?.number == height, "replacement must be at certified boundary");
+            let mut f = File::create_new(datadir.join("signer.lock"))?;
+            f.write_all(&binding(&r, index))?;
+            f.sync_all()?;
+            sync_dir(&datadir)?;
+        }
         Setup::Deal { chain_id, seats, out } => {
             let seats = serde_json::from_slice(&fs::read(seats)?)?;
             let deal = ceremony::distribute(chain_id, &seats)?;
@@ -153,8 +355,9 @@ pub fn setup(command: Setup, seal: Option<&Path>) -> Result<()> {
                 }))?
             );
         }
-        Setup::ImportShare { pinned, role, account_key, deal, out } => {
-            let r = pinned.release()?;
+        Setup::ImportShare { pinned, role, account_key, deal, out, handoff } => {
+            let mut r = pinned.release()?;
+            handoff.apply(&mut r)?;
             let index = role.seat().context("a gateway cannot import a share")?;
             let secret = Zeroizing::new(key_arg(
                 account_key.to_str().context("invalid account key path")?,
@@ -245,13 +448,19 @@ fn binding(r: &Release, index: usize) -> Vec<u8> {
     .into_bytes()
 }
 
+#[cfg(test)]
 fn acquire(dir: &Path, expected: &[u8], timestamp: u64) -> Result<File> {
+    acquire_inner(dir, expected, timestamp, false)
+}
+
+fn acquire_inner(dir: &Path, expected: &[u8], timestamp: u64, replacement: bool) -> Result<File> {
     use std::io::Read;
     // Info: (20261229 - Luphia) CM-07 A linked lock or safety directory cannot establish exclusive ownership.
     for item in [
         "",
         "signer.lock",
         "signer.active",
+        "rotation.pin",
         "consensus",
         "consensus/consensus-state.json",
         "mdbx.dat",
@@ -284,7 +493,10 @@ fn acquire(dir: &Path, expected: &[u8], timestamp: u64) -> Result<File> {
         );
     } else {
         ensure!(
-            SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs() < timestamp
+            (SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs() < timestamp
+                || (replacement
+                    && dir.join("mdbx.dat").is_file()
+                    && !dir.join("rotation.pin").try_exists()?))
                 && !state.try_exists()?,
             "refusing a late or reused initial signer"
         );
@@ -314,11 +526,17 @@ pub fn prepare(a: &mut BorgValidatorArgs, seal: Option<&Path>) -> Result<Startup
         );
         return Ok(Startup { genesis, identity: None, _guard: None });
     };
-    let r = verified(
+    let mut r = verified(
         path,
         &v.genesis,
         a.profile.release_pin.as_deref().context("missing release pin")?,
     )?;
+    let no_transactions = a.profile.no_transactions;
+    ensure!(
+        !no_transactions || r.fingerprint.chain_id == 99_432_002,
+        "transaction-free mode requires rehearsal chain 99432002"
+    );
+    let rotation = a.profile.handoff.apply(&mut r)?;
     let role = a.profile.role.context("missing role")?;
     ensure!(
         !v.p2p.mainnet_bootnodes
@@ -392,11 +610,16 @@ pub fn prepare(a: &mut BorgValidatorArgs, seal: Option<&Path>) -> Result<Startup
                 ),
             "wrong beacon share or index"
         );
-        v.ext = Some(std::sync::Arc::new(
-            borg_node::sidecar::Sidecar::new(sk, chain, Some((id, share)))
-                .map_err(anyhow::Error::msg)?,
-        ));
-        Some((acquire(&v.datadir, &binding(&r, i), r.genesis.timestamp)?, key_lock))
+        // Info: (20261231 - Luphia) CM-07 Still verify every key but never construct an automatic transaction signer in this drill.
+        if !no_transactions {
+            v.ext = Some(std::sync::Arc::new(
+                borg_node::sidecar::Sidecar::new(sk, chain, Some((id, share)))
+                    .map_err(anyhow::Error::msg)?,
+            ));
+        }
+        let replacement = rotation.is_some() && r.genesis.config.borg_bootstrap[i] != *seat;
+        let guard = acquire_inner(&v.datadir, &binding(&r, i), r.genesis.timestamp, replacement)?;
+        Some((guard, key_lock))
     } else {
         ensure!(
             v.key.is_empty()
@@ -404,6 +627,7 @@ pub fn prepare(a: &mut BorgValidatorArgs, seal: Option<&Path>) -> Result<Startup
                 && a.beacon_share_file.is_none()
                 && a.beacon_share.is_none()
                 && r.manifest.validators.iter().all(|v| v.peer_id != peer)
+                && r.genesis.config.borg_bootstrap.iter().all(|v| v.peer_id != peer)
                 && !v.datadir.join("signer.lock").try_exists()?
                 && !v.datadir.join("signer.active").try_exists()?,
             "gateway cannot hold a seat or signing credentials"
@@ -419,7 +643,12 @@ pub fn prepare(a: &mut BorgValidatorArgs, seal: Option<&Path>) -> Result<Startup
         .collect();
     Ok(Startup {
         genesis: r.genesis,
-        identity: Some(borgchain::validator::BootstrapIdentity { peer: identity, signer }),
+        identity: Some(borgchain::validator::BootstrapIdentity {
+            peer: identity,
+            no_transactions,
+            signer,
+            rotation,
+        }),
         _guard: guard,
     })
 }

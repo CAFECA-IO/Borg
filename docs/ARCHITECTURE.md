@@ -91,3 +91,5 @@ borg CLI ─ borg_* RPC ─► droned
 ## CM-05 主機封存
 
 borg-keystore 支援 caloud-tpm-v1，由主機代理完成 TPM 封存。詳見 2026-12-28-caloud-seal 決策。驗收前不啟動主網。
+
+CM-07 的共識簽署端只使用本機通訊端聯繫 Caloud TPM 代理。代理經雙向 TLS 核對獨立見證，簽署端不得自行建立、替換或重設見證紀錄。詳見[簽署見證決策](decisions/2026-12-31-caloud-fence.md)。
