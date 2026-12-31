@@ -8,8 +8,9 @@ import sys
 import time
 from urllib.parse import urlsplit
 from gateway import strict, unique
-from runtime import PROTOCOL, REWARDS, SUPPLY, MINTED
-from release import code_sha256, read_lock, require, validate
+from runtime import PROTOCOL, REWARDS, SUPPLY, MINTED, matches_checkpoint
+from release import (FIXTURE_CHAINS, GATEWAYS, check_rotation_files, code_sha256, hexdigest,
+                     is_word, read_lock, require, validate)
 
 
 class Endpoint:
@@ -62,15 +63,23 @@ def matches_explorer(status, pin, contract):
     return isinstance(cfg, dict) and str(cfg.get("contract")).lower() == contract.lower()
 
 
-def compare(pin, local, health, gateways, utc, lock=None):
+def compare(pin, local, health, gateways, utc, lock=None, *, lock_sha256=None, boundary=None):
     warnings, critical, observations = [], [], {}
     report = {"utc": utc, "chainId": pin["chainId"], "warnings": warnings, "critical": critical,
               "observations": observations}
     expected = pin["genesisHash"]
     contract = None
+    resume = None
     if lock is not None:
         require(validate(lock)["pin"] == pin, "observer pin differs from release")
         contract = lock.get("certificates")
+        resume = lock.get("resumeAfterRotation")
+        if lock_sha256 is not None:
+            require(hexdigest(lock_sha256), "invalid release digest")
+            report["releaseSha256"] = lock_sha256
+            report["gateways"] = {}
+            if "rotationSha256" in lock:
+                report["rotationSha256"] = lock["rotationSha256"]
     try:
         stats = health.get("/health")
         if (stats["chain_id"] != pin["chainId"] or stats["phase"] != "pos"
@@ -78,7 +87,10 @@ def compare(pin, local, health, gateways, utc, lock=None):
             critical.append("observer identity mismatch")
             return report
         n = stats["finalized"]
-        if n == 0 or stats["peers"] < 1 or stats["head_age_secs"] >= 60:
+        require(all(type(stats[k]) is int and 0 <= stats[k] < 2 ** 64
+                    for k in ("finalized", "peers", "head_age_secs")), "invalid observer metrics")
+        report["observerHealth"] = dict(height=n, peers=stats["peers"], headAgeSeconds=stats["head_age_secs"])
+        if n == 0 or stats["peers"] < 1 or not 0 <= stats["head_age_secs"] < 60:
             warnings.append("observer not current")
         if stats["head_age_secs"] >= 180:
             critical.append("no current observer block for 180 seconds")
@@ -92,12 +104,27 @@ def compare(pin, local, health, gateways, utc, lock=None):
             if state["status"] in {"identity_mismatch", "supply_mismatch", "finality_conflict",
                                    "stalled_critical", "certificates_mismatch"}:
                 critical.append(name + " " + state["status"])
-            if not state["ready"] or abs(utc - state["time"]) > 20:
+            if (state["ready"] is not True or state["status"] != "ready"
+                    or type(state["time"]) is not int or abs(utc - state["time"]) > 20
+                    or type(state["height"]) is not int or not 0 < state["height"] < 2 ** 64):
                 warnings.append(name + " not current")
                 continue
             if state["role"] != name or state["chainId"] != pin["chainId"] or state["genesis"] != expected:
                 critical.append(name + " identity mismatch")
                 continue
+            if lock is not None and lock_sha256 is not None:
+                # Info: (20261231 - Luphia) CM-08 Catch stale readiness or an RPC route pointing to a different node.
+                head = {k: state[k] for k in ("height", "blockHash", "stateRoot")}
+                report["gateways"][name] = dict(head, submitEnabled=state.get("submitEnabled"))
+                if (not is_word(head["blockHash"]) or not is_word(head["stateRoot"])
+                        or not matches_checkpoint(node.rpc("eth_getBlockByNumber", hex(head["height"]), False), head)):
+                    critical.append(name + " readiness block differs from RPC")
+                if (state.get("releaseSha256") != lock_sha256
+                        or state.get("rotationSha256") != lock.get("rotationSha256")):
+                    critical.append(name + " release mismatch")
+                if state.get("submitEnabled") is not lock["txEnabled"]:
+                    problems = warnings if state.get("submitEnabled") is False else critical
+                    problems.append(name + " submission policy mismatch")
             if abs(state["height"] - stats["finalized"]) > 2:
                 warnings.append(name + " height gap")
             if lock is not None and not matches_explorer(node.get("/api/status"), pin, contract):
@@ -107,9 +134,15 @@ def compare(pin, local, health, gateways, utc, lock=None):
         except Exception:
             warnings.append(name + " unreachable")
     report["height"] = n
+    if resume and n < resume["height"]:
+        warnings.append("checkpoint not yet finalized by all nodes")
     for name, node in available.items():
         try:
             sample = evidence(node, n)
+            if resume and n >= resume["height"]:
+                anchor = node.rpc("eth_getBlockByNumber", hex(resume["height"]), False)
+                if not matches_checkpoint(anchor, resume):
+                    critical.append(name + " resume checkpoint mismatch")
             if contract:
                 digest = code_sha256(node.rpc("eth_getCode", contract, hex(n)))
                 if not digest:
@@ -121,10 +154,20 @@ def compare(pin, local, health, gateways, utc, lock=None):
             warnings.append(name + " missing proof")
             continue
         observations[name] = sample
-        if sample["supply"] != sample["rewards"] or int(sample["supply"]) > int(sample["minted"]):
+        if sample["supply"] != sample["rewards"] or not 0 <= int(sample["supply"]) <= int(sample["minted"]):
             critical.append(name + " unexpected issuance")
     if len({json.dumps(s, sort_keys=True) for s in observations.values()}) > 1:
         critical.append("finalized state divergence")
+    # Info: (20261231 - Luphia) CM-07 Only propose public facts. No release, grant or write authorization is issued.
+    if (not warnings and not critical and lock is not None and lock_sha256 and "rotationSha256" in lock
+            and not lock["txEnabled"] and pin["chainId"] not in FIXTURE_CHAINS
+            and type(boundary) is int and 0 < boundary < n and set(observations) == {"observer", *GATEWAYS}):
+        proof = observations["observer"]
+        if is_word(proof["hash"]) and is_word(proof["root"]):
+            report["resumeCandidate"] = dict(closedLockSha256=lock_sha256, height=n, blockHash=proof["hash"],
+                                              stateRoot=proof["root"])
+        else:
+            critical.append("invalid post-rotation checkpoint")
     return report
 
 
@@ -147,14 +190,21 @@ def main():
     try:
         pin = strict(args.pin.read_bytes())
         lock = read_lock(args.release, args.lock_sha256) if args.release is not None else None
+        boundary = None
         require(isinstance(pin, dict) and type(pin.get("chainId")) is int and isinstance(pin.get("genesisHash"), str),
                 "invalid observer pin")
         if lock is not None:
             require(lock["pin"] == pin, "observer pin differs from release")
+            if "rotationSha256" in lock:
+                boundary = check_rotation_files(args.release.parent, lock)
+            if "rehearsalOrigins" in lock:
+                require(lock["rehearsalOrigins"] == {"gw-a": args.gw_a, "gw-b": args.gw_b},
+                        "gateway origins differ from release")
     except (OSError, ValueError, TypeError):
         print(json.dumps(dict(utc=utc, critical=["invalid observer pin or release lock"], warnings=[], observations={})))
         return 2
-    report = compare(pin, Endpoint(args.local_rpc, True), Endpoint(args.local_metrics, True), gateways, utc, lock)
+    report = compare(pin, Endpoint(args.local_rpc, True), Endpoint(args.local_metrics, True), gateways, utc, lock,
+                     lock_sha256=args.lock_sha256, boundary=boundary)
     print(json.dumps(report, sort_keys=True))
     return 2 if report["critical"] else 1 if report["warnings"] else 0
 

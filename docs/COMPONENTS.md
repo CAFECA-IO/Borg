@@ -106,8 +106,8 @@
 
 | 需要做的事 | 用這個 | 位置 |
 |---|---|---|
-| 核對 Caloud 資源、準備卷、鎖定六個專案及比對閘道 | `resources.py`、`release.py`、`runtime.py`、`watch.py` | [部署手冊](../deploy/net/mainnet/README.md) |
-| 重建公開創世、席位、加密信標分片、初次啟用與第一筆指令 | `mainnet build/verify`、`bootstrap` | `borg-node/src/{mainnet,bootstrap,ceremony}.rs` |
+| 核對 Caloud 資源、準備卷、鎖定六個專案、比對雙閘道及換席後的交易恢復證據 | `resources.py`、`release.py`、`runtime.py`、`watch.py` | [部署手冊](../deploy/net/mainnet/README.md) |
+| 重建公開創世、席位、加密信標分片、初次啟用、第一筆指令與換席憑證查驗 | `mainnet build/verify`、`bootstrap`、`bootstrap inspect-rotation` | `borg-node/src/{mainnet,bootstrap,ceremony}.rs` |
 | 逐期工作、發行和歷史贊助 | `rewards::{distribute,total,member}`、`BlockDelta` | `borg-protocol/src/rewards.rs`、`exec/src/hooks.rs` |
 | 交易分頁、收據、算力報價與每期收入 | `Catalog`、`BorgLedger` | `borg-node/src/catalog/`、`borg-node/src/explorer/ledger.js` |
 | 全球節點、簽名量測與 1 BOLT 換算 | `BorgNetwork`、`sign-benchmark`、`verify-benchmark` | `borg-node/src/explorer/network.js`、`borg-node/src/benchmark.rs`、`node/src/explorer/globe.js` |

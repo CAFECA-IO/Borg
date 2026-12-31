@@ -106,15 +106,33 @@ class Budget:
 class Edge(ThreadingHTTPServer):
     allow_reuse_address = True
 
-    def __init__(self, addr, state, gateway=False, submit=False, public=None, rpc_port=RPC, explorer_port=EXPLORER):
+    def __init__(self, addr, state, gateway=False, submit=False, public=None, rpc_port=RPC, explorer_port=EXPLORER,
+                 *, stop_file=None, rehearsal_host=None, private=False):
         self.state = state
         self.gateway = gateway
         self.rpc_port, self.explorer_port = rpc_port, explorer_port
-        self.submit = submit
+        self.submit = gateway and submit
+        self.stop_file = stop_file
+        self.rehearsal_host = rehearsal_host
+        self.private = private or not gateway
+        self.submissions_allowed()
         self.public = public or {}
         self.slots = threading.BoundedSemaphore(24)
         self.reads, self.writes = Budget(120, 10), Budget(10, 10)
         super().__init__(addr, Handler)
+
+    def submissions_allowed(self):
+        # Info: (20261231 - Luphia) CM-08 Any stop entry or stat failure latches writes off until reviewed restart.
+        if self.submit and self.stop_file is not None:
+            try:
+                self.stop_file.lstat()
+            except FileNotFoundError:
+                pass
+            except OSError:
+                self.submit = False
+            else:
+                self.submit = False
+        return self.submit
 
     def process_request(self, request, client_address):
         if not self.slots.acquire(blocking=False):
@@ -140,6 +158,27 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, *args):
         pass
+
+    def parse_request(self):
+        if not super().parse_request():
+            return False
+        # Info: (20261231 - Luphia) CM-04 Caloud terminates TLS and replaces both forwarding headers.
+        # Info: (20261231 - Luphia) Private health probes send neither header. Host ports must remain closed.
+        host = self.server.rehearsal_host
+        if not self.server.private and host is None:
+            return True
+        forwarded = self.headers.get_all("X-Forwarded-Host", [])
+        proto = self.headers.get_all("X-Forwarded-Proto", [])
+        if not forwarded and not proto and "X-Forwarded-For" not in self.headers:
+            if self.server.private or (self.command == "GET" and self.path in ("/live", "/preflight", "/ready")):
+                return True
+        elif not self.server.private and proto == ["https"] and forwarded == [host]:
+            names = self.headers.get_all("Host", [])
+            if len(names) == 1 and names[0].lower() in (host, host + ":443"):
+                return True
+        self.close_connection = True
+        self.reply(403, {})
+        return False
 
     def reply(self, status, body, mime="application/json"):
         if not isinstance(body, bytes):
@@ -182,6 +221,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.path in ("/live", "/preflight"):
             return self.reply(200 if health.get("live") else 503, {"live": health.get("live", False)})
         if self.path == "/ready":
+            if s.gateway:
+                health = dict(health, submitEnabled=s.submissions_allowed() and health.get("ready") is True)
             return self.reply(200 if health.get("ready") else 503, health)
         if not s.gateway:
             return self.reply(404, {})
@@ -203,7 +244,7 @@ class Handler(BaseHTTPRequestHandler):
         if not s.gateway or self.path not in ("/rpc", "/submit"):
             return self.reply(403, {})
         write = self.path == "/submit"
-        if write and not s.submit:
+        if write and not s.submissions_allowed():
             return self.reply(403, {})
         if not s.state().get("ready"):
             return self.reply(503, {})
@@ -222,4 +263,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(403, {})
         except (ValueError, RecursionError, OSError):
             return self.reply(400, {})
+        if write and (not s.submissions_allowed() or not s.state().get("ready")):
+            return self.reply(403, {})
         return self.forward(s.rpc_port, "/", body)

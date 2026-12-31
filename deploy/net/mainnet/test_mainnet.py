@@ -55,6 +55,7 @@ class ReleaseTests(unittest.TestCase):
                 self.assertIsNone(child)
                 self.assertIsNone(probe)
                 self.assertFalse(edge.gateway or edge.submit)
+                self.assertTrue(edge.private)
                 self.assertTrue(edge.state()["live"])
                 self.assertFalse(edge.state()["ready"])
         self.assertFalse(list(self.tmp.iterdir()))
@@ -111,11 +112,13 @@ class ReleaseTests(unittest.TestCase):
     def test_rotation_requires_exact_release_digest(self):
         public, env, lock, _ = self.fixture()
         certificate = public / "rotation.json"
-        certificate.write_bytes(b"fixture")
+        certificate.write_bytes(b'{"proposal":{"height":14400}}')
         with self.assertRaises(ValueError):
             runtime.check_inputs(env, self.tmp, BINARY)
         locked = dict(lock, rotationSha256=release.sha(certificate))
-        release.verify(BINARY, public, locked)
+        # Info: (20261231 - Luphia) CM-07 A pinned but incomplete certificate is rejected by the real node.
+        with self.assertRaises(subprocess.CalledProcessError):
+            release.verify(BINARY, public, locked)
         with self.assertRaises(ValueError):
             release.validate(dict(locked, txEnabled=True))
         certificate.write_bytes(b"changed")
@@ -356,6 +359,7 @@ class ReleaseTests(unittest.TestCase):
                         self.assertIsNone(child)
                         self.assertIsNone(probe)
                         self.assertTrue(edge.state()["live"])
+                        self.assertTrue(edge.private)
                         self.assertFalse(edge.state()["ready"] or edge.gateway or edge.submit)
                 self.assertEqual({p.name for p in root.iterdir()}, {"keys", "public", "prepared.json"})
                 for d in ("keys", "public"):

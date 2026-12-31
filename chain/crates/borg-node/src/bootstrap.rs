@@ -96,6 +96,14 @@ impl Pinned {
 
 #[derive(Debug, clap::Subcommand)]
 pub enum Setup {
+    // Info: (20261231 - Luphia) CM-07 The release preflight uses the same public handoff checks as the node.
+    /// Check an assembled rotation certificate without a keystore or a data directory.
+    InspectRotation {
+        #[command(flatten)]
+        pinned: Pinned,
+        #[command(flatten)]
+        handoff: Handoff,
+    },
     // Info: (20261231 - Luphia) CM-07 Only a stopped, synchronized surviving seat can approve.
     ApproveRotation {
         #[command(flatten)]
@@ -230,6 +238,18 @@ pub fn setup(command: Setup, seal: Option<&Path>) -> Result<()> {
     use borg_node::ceremony;
     use zeroize::Zeroizing;
     match command {
+        Setup::InspectRotation { pinned, handoff } => {
+            let mut r = pinned.release()?;
+            let plan = handoff.apply(&mut r)?.context("missing rotation certificate")?;
+            println!(
+                "{}",
+                serde_json::json!({
+                    "height": plan.height,
+                    "digest": plan.digest,
+                    "bootnodes": r.manifest.bootnodes,
+                })
+            );
+        }
         Setup::ApproveRotation {
             pinned,
             datadir,

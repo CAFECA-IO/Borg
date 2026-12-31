@@ -338,6 +338,8 @@ fn replay(blocks: u64, rotate: bool) -> anyhow::Result<()> {
             let stale = encode_cert(&Cert::Qc(qc(epoch, round - 1, n - 1, parent)));
             assert!(a.build_on(&parent, [], time, account, extra.clone(), stale).is_err());
         }
+        // Info: (20261231 - Luphia) CM-07 Leave room for a finalized checkpoint before the first submission.
+        let submit = if rotate { 14_404 } else { 1 };
         let mut candidates = Vec::new();
         if n == 1 {
             assert!(
@@ -351,6 +353,8 @@ fn replay(blocks: u64, rotate: bool) -> anyhow::Result<()> {
                 )
                 .is_err()
             );
+        }
+        if n == submit {
             candidates.push((tx(28_222, 0), s.address()));
             let sign = |key: &[u8; 32], text: String| {
                 borg_node::ceremony::first_directive(&r, key, 0, text)
@@ -373,12 +377,16 @@ fn replay(blocks: u64, rotate: bool) -> anyhow::Result<()> {
         }
         let built = a.build_on(&parent, candidates, time, account, extra, cert.clone())?;
         let p = a.pending(&built.hash).unwrap();
-        if n == 1 {
+        if n == submit {
             assert_eq!(built.included.len(), 1, "{:?}", built.rejected);
             assert_eq!(built.rejected.len(), 2);
             assert!(p.executed.receipts[0].status());
         }
         b.verify_block(&built.header, p.executed.transactions.clone(), cert)?;
+        if n == submit {
+            let checked = b.pending(&built.hash).unwrap();
+            assert_eq!(checked.executed.receipts, p.executed.receipts);
+        }
         a.commit_pending(&built.hash)?;
         b.commit_pending(&built.hash)?;
     }
@@ -532,6 +540,50 @@ fn first_rotation_requires_all_surviving_seats() -> anyhow::Result<()> {
     let checkpoint = (height, block, evidence);
     let raw = encode_cert(&Cert::Epoch(proof.clone()));
     let next = rotation.certified_successor(&release, checkpoint, &approvals, &raw)?;
+    // Info: (20261231 - Luphia) CM-07 Exercise the exact command used by the release preflight.
+    let public = tempfile::tempdir()?;
+    let write = |name: &str, data: &[u8]| std::fs::write(public.path().join(name), data);
+    write("manifest.json", &serde_json::to_vec(&release.manifest)?)?;
+    write("genesis.json", &release.bytes)?;
+    write("pin.json", &serde_json::to_vec(&release.fingerprint)?)?;
+    let mut certificate = borg_node::ceremony::RotationCertificate {
+        proposal: rotation,
+        signatures: approvals,
+        epoch_proof: raw.clone().into(),
+    };
+    let inspect = |c: &borg_node::ceremony::RotationCertificate, correct_digest: bool| {
+        use sha2::{Digest, Sha256};
+        let bytes = serde_json::to_vec(c)?;
+        write("rotation.json", &bytes)?;
+        let digest = if correct_digest { B256::from_slice(&Sha256::digest(&bytes)) } else { block };
+        std::process::Command::new(env!("CARGO_BIN_EXE_borg-chain"))
+            .current_dir(public.path())
+            .args([
+                "bootstrap",
+                "inspect-rotation",
+                "--manifest",
+                "manifest.json",
+                "--genesis",
+                "genesis.json",
+                "--release-pin",
+                "pin.json",
+                "--rotation",
+                "rotation.json",
+                "--rotation-sha256",
+                &digest.to_string(),
+            ])
+            .output()
+    };
+    let inspected = inspect(&certificate, true)?;
+    assert!(inspected.status.success(), "{}", String::from_utf8_lossy(&inspected.stderr));
+    let result: serde_json::Value = serde_json::from_slice(&inspected.stdout)?;
+    assert_eq!(result["height"], height);
+    assert_eq!(result["digest"], serde_json::json!(alloy_primitives::keccak256(&msg)));
+    assert_eq!(result["bootnodes"], serde_json::json!(next.bootnodes));
+    assert!(!inspect(&certificate, false)?.status.success());
+    certificate.signatures[0] = keys[1].sign(&msg);
+    assert!(!inspect(&certificate, true)?.status.success());
+    let mut rotation = certificate.proposal;
     assert_eq!(next.validators[1].bls_pubkey, rotation.replacement.bls_pubkey);
     assert!(next.validators.iter().all(|s| s.bls_pubkey != keys[1].public_key()));
     assert_eq!(release.manifest.validators[1].bls_pubkey, keys[1].public_key());

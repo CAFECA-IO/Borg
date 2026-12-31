@@ -13,7 +13,7 @@ import threading
 import time
 
 from gateway import Edge, EXPLORER, METRICS, RPC, request, rpc, strict
-from release import IMAGE, ROLES, code_sha256, hexdigest, read_lock, require, verify
+from release import IMAGE, ROLES, code_sha256, empty_rehearsal, hexdigest, https_host, read_lock, require, verify
 
 BASE = Path(__file__).resolve().parent
 BINARY = Path("/usr/local/bin/borg-chain")
@@ -29,10 +29,17 @@ def now():
     return int(time.time())
 
 
+def matches_checkpoint(block, checkpoint):
+    return (isinstance(block, dict) and block.get("number") == hex(checkpoint["height"])
+            and block.get("hash") == checkpoint["blockHash"] and block.get("stateRoot") == checkpoint["stateRoot"])
+
+
 class Probe:
-    def __init__(self, role, pin, timestamp, *, certificates=None):
+    def __init__(self, role, pin, timestamp, *, certificates=None, resume=None, rotation=None, lock_sha256=None):
         self.role, self.pin, self.timestamp = role, pin, timestamp
         self.certificates = certificates
+        self.resume, self.rotation = resume, rotation
+        self.lock_sha256 = lock_sha256
         self.last_height = None
         self.last_hash = None
         self.progress = None
@@ -46,7 +53,8 @@ class Probe:
             return dict(live=False, ready=False, status="probe_timeout")
         return self.current
 
-    def sample(self, metrics, chain_id, genesis, block, balances, utc, clock, *, contract_digest=None):
+    def sample(self, metrics, chain_id, genesis, block, balances, utc, clock, *, contract_digest=None,
+               checkpoint_block=None):
         n = metrics["finalized"]
         if not (chain_id == metrics["chain_id"] == self.pin["chainId"]
                 and genesis["hash"] == self.pin["genesisHash"] and genesis["stateRoot"] == self.pin["stateRoot"]
@@ -55,6 +63,13 @@ class Probe:
         if self.last_height is not None and (n < self.last_height or n == self.last_height
                                              and block["hash"] != self.last_hash):
             self.incident = "finality_conflict"
+        # Info: (20261231 - Luphia) CM-07 Check local evidence on every poll, including after an earlier success.
+        confirmed = self.resume is None
+        if self.resume is not None and n >= self.resume["height"]:
+            anchor = block if n == self.resume["height"] else checkpoint_block
+            confirmed = matches_checkpoint(anchor, self.resume)
+            if anchor is not None and not confirmed:
+                self.incident = "finality_conflict"
         supply, rewards, minted = balances
         if supply != rewards or not 0 <= supply <= minted:
             self.incident = "supply_mismatch"
@@ -77,6 +92,8 @@ class Probe:
             status = "stalled"
         elif self.progress is None or n == 0:
             status = "waiting_progress"
+        elif not confirmed:
+            status = "waiting_checkpoint"
         elif not 0 <= lag <= 2 or metrics["head_age_secs"] >= 60 or metrics["peers"] == 0:
             status = "behind"
         elif self.certificates and contract_digest != self.certificates[1]:
@@ -88,6 +105,10 @@ class Probe:
                             chainId=chain_id, genesis=genesis["hash"], height=n, blockHash=block["hash"],
                             stateRoot=block["stateRoot"], supply=str(supply), minted=str(minted),
                             lag=lag, stalledSeconds=elapsed)
+        if self.rotation:
+            self.current["rotationSha256"] = self.rotation
+        if self.lock_sha256:
+            self.current["releaseSha256"] = self.lock_sha256
         self.sampled = clock
         if status != old:
             print(json.dumps(self.current), flush=True)
@@ -102,9 +123,12 @@ class Probe:
             balances = [int(rpc("eth_getStorageAt", account, key, at), 16)
                         for account, key in [(PROTOCOL, SUPPLY), (REWARDS, "0x0"), (PROTOCOL, MINTED)]]
             digest = code_sha256(rpc("eth_getCode", self.certificates[0], at)) if self.certificates else None
+            anchor = None
+            if self.resume is not None and metrics["finalized"] > self.resume["height"]:
+                anchor = rpc("eth_getBlockByNumber", hex(self.resume["height"]), False)
             self.sample(metrics, int(rpc("eth_chainId"), 16), rpc("eth_getBlockByNumber", "0x0", False),
                         rpc("eth_getBlockByNumber", at, False), balances, now(), time.monotonic(),
-                        contract_digest=digest)
+                        contract_digest=digest, checkpoint_block=anchor)
         except Exception as exc:
             if self.current.get("status") != "unavailable":
                 print(json.dumps(dict(status="unavailable", reason=type(exc).__name__)), flush=True)
@@ -206,7 +230,7 @@ def check_inputs(env, data, binary):
     approval = strict(approval_path.read_bytes())
     require(approval == {"role": role, "commit": env["CALOUD_COMMIT"], "lockSha256": env["BORG_LOCK_SHA256"]},
             "volume does not authorize this role and deployed commit")
-    manifest = verify(binary, public, lock)
+    manifest = verify(binary, public, lock, node=data / "node")
     return lock, manifest
 
 
@@ -223,18 +247,24 @@ def service(env, data=DATA, binary=BINARY, listen=("0.0.0.0", 8080), fixtures=BA
     certificates = None
     if gateway and "certificates" in lock:
         certificates = (lock["certificates"], lock["certificatesCodeSha256"])
-    probe = Probe(role, lock["pin"], manifest["timestamp"], certificates=certificates)
+    probe = Probe(role, lock["pin"], manifest["timestamp"], certificates=certificates,
+                  resume=lock.get("resumeAfterRotation"), rotation=lock.get("rotationSha256"),
+                  lock_sha256=env["BORG_LOCK_SHA256"])
     public = {"/genesis/" + name: (data / "public" / name).read_bytes()
               for name in ("manifest.json", "genesis.json", "pin.json")}
     args = command(data, role, binary, certificates=lock.get("certificates"))
     # Info: (20261231 - Luphia) CM-07 A closed rehearsal also suppresses the protocol sidecar on validators.
-    if lock["network"] == "rehearsal" and lock["pin"]["chainId"] == 99432002 and not lock["txEnabled"]:
+    if empty_rehearsal(lock):
         args.append("--no-transactions")
     if "rotationSha256" in lock:
         args.extend(["--rotation", data / "public" / "rotation.json",
                      "--rotation-sha256", "0x" + lock["rotationSha256"]])
-    submit = gateway and lock["txEnabled"] and not (data / "stop-transactions").exists()
-    edge = Edge(listen, probe.status, gateway, submit, public)
+    host = None
+    if gateway and "rehearsalOrigins" in lock:
+        host = https_host(lock["rehearsalOrigins"][role])
+    edge = Edge(listen, probe.status, gateway, lock["txEnabled"], public,
+                stop_file=data / "stop-transactions", rehearsal_host=host,
+                private=lock["network"] == "rehearsal" and host is None)
     # Info: (20261220 - Luphia) No password variable, interactive prompt or plaintext fallback.
     try:
         child = subprocess.Popen(args, stdin=subprocess.DEVNULL,
@@ -291,7 +321,7 @@ def main():
         while not stop.is_set():
             if child:
                 require(child.poll() is None, "node stopped")
-                edge.submit = edge.submit and not (DATA / "stop-transactions").exists()
+                edge.submissions_allowed()
                 if monitored and time.monotonic() >= next_check:
                     check_authorization(challenge, sealed)
                     next_check = time.monotonic() + 10

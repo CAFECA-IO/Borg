@@ -16,6 +16,8 @@ ROLES = ("v1", "v2", "v3", "v4", "gw-a", "gw-b")
 IMAGE = "ghcr.io/cafeca-io/borg-mainnet@sha256:"
 DRAFT_DIGEST = "${BORG_IMAGE_SHA256:?render_an_approved_release}"
 DRAFT_LOCK = "${BORG_LOCK_SHA256:?render_an_approved_release}"
+FIXTURE_CHAINS = (99432001, 99432002)
+GATEWAYS = ROLES[4:]
 
 
 def require(value, message):
@@ -40,6 +42,25 @@ def is_address(value):
             and int(value, 16) != 0)
 
 
+def is_word(value):
+    return isinstance(value, str) and value.startswith("0x") and hexdigest(value[2:])
+
+
+def https_host(origin):
+    # Info: (20261231 - Luphia) CM-04 The origin is a canonical DNS name on port 443, never a URL prefix.
+    require(isinstance(origin, str) and origin.startswith("https://"), "expected HTTPS origin")
+    host = origin[8:]
+    labels = host.split(".")
+    require(len(host) <= 253 and len(labels) >= 2 and not labels[-1].isdigit()
+            and all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", s) for s in labels),
+            "expected a lowercase DNS origin without credentials, port or path")
+    return host
+
+
+def empty_rehearsal(lock):
+    return lock["network"] == "rehearsal" and lock["pin"]["chainId"] == 99432002 and not lock["txEnabled"]
+
+
 def code_sha256(code):
     require(isinstance(code, str) and re.fullmatch(r"0x(?:[0-9a-fA-F]{2})*", code),
             "invalid runtime bytecode")
@@ -50,11 +71,8 @@ def validate(lock):
     keys = {"version", "network", "releaseTag", "sourceCommit", "image", "binarySha256",
             "manifestSha256", "networkSha256", "pin", "reviewers", "approvalRecordSha256", "txEnabled"}
     certificates = {"certificates", "certificatesCodeSha256"}
-    if isinstance(lock,dict) and "rotationSha256" in lock:
-        require(hexdigest(lock["rotationSha256"]) and lock.get("txEnabled") is False,
-                "rotation must be pinned with transactions disabled")
-        keys.add("rotationSha256")
-    require(isinstance(lock, dict) and set(lock) in (keys, keys | certificates)
+    options = {"rotationSha256", "resumeAfterRotation", "rehearsalOrigins"}
+    require(isinstance(lock, dict) and set(lock) - options in (keys, keys | certificates)
             and type(lock["version"]) is int and lock["version"] == 1, "unexpected release schema")
     if "certificates" in lock:
         require(is_address(lock["certificates"]) and hexdigest(lock["certificatesCodeSha256"]),
@@ -79,27 +97,92 @@ def validate(lock):
     # Info: (20261228 - Luphia) The independent observer also validates the lock without running the genesis builder.
     require(pin["chainId"] not in (1337, 8017, 8018, 28221, 28222, 31337), "reserved chain")
     if lock["network"] == "mainnet":
-        require(pin["chainId"] not in (99432001, 99432002), "rehearsal chain")
+        require(pin["chainId"] not in FIXTURE_CHAINS, "rehearsal chain")
     for k in ("genesisHash", "stateRoot", "sha256"):
-        require(isinstance(pin[k], str) and pin[k].startswith("0x") and hexdigest(pin[k][2:]), "invalid " + k)
+        require(is_word(pin[k]), "invalid " + k)
+    if "rehearsalOrigins" in lock:
+        origins = lock["rehearsalOrigins"]
+        require(lock["network"] == "rehearsal" and pin["chainId"] not in FIXTURE_CHAINS
+                and isinstance(origins, dict) and set(origins) == set(GATEWAYS)
+                and len({https_host(origin) for origin in origins.values()}) == 2,
+                "need a dedicated rehearsal chain and two different HTTPS gateways")
+    if "rotationSha256" in lock:
+        require(hexdigest(lock["rotationSha256"]), "invalid rotation digest")
+    # Info: (20261231 - Luphia) CM-07 A normal write approval cannot also authorize the initial handoff.
+    require(("resumeAfterRotation" in lock) == ("rotationSha256" in lock and lock["txEnabled"]),
+            "resume approval required only for a rotated release accepting transactions")
+    if "resumeAfterRotation" in lock:
+        resume = lock["resumeAfterRotation"]
+        require(pin["chainId"] not in FIXTURE_CHAINS and isinstance(resume, dict)
+                and set(resume) == {"closedLockSha256", "height", "blockHash", "stateRoot"}
+                and hexdigest(resume["closedLockSha256"])
+                and type(resume["height"]) is int and 0 < resume["height"] < 2 ** 64
+                and is_word(resume["blockHash"]) and is_word(resume["stateRoot"]),
+                "invalid post-rotation checkpoint or fixture chain")
     return lock
 
 
 def read_lock(path, expected):
+    require(not path.is_symlink() and path.is_file() and path.stat().st_size <= 64 * 1024,
+            "invalid or linked release lock")
     raw = path.read_bytes()
     require(hashlib.sha256(raw).hexdigest() == expected, "release digest mismatch")
     return validate(strict(raw))
 
 
-def verify(binary, files, lock):
-    validate(lock)
+def check_rotation_files(files, lock):
     rotation = files / "rotation.json"
     require(not rotation.is_symlink(), "linked rotation certificate")
-    if "rotationSha256" in lock:
-        require(rotation.is_file() and rotation.stat().st_size <= 2_200_000
-                and sha(rotation) == lock["rotationSha256"], "rotation digest mismatch")
-    else:
+    if "rotationSha256" not in lock:
         require(not rotation.exists(), "unapproved rotation certificate")
+        return
+    require(rotation.is_file() and rotation.stat().st_size <= 2_200_000, "invalid rotation file")
+    raw = rotation.read_bytes()
+    require(hashlib.sha256(raw).hexdigest() == lock["rotationSha256"], "rotation digest mismatch")
+    certificate = strict(raw)
+    proposal = certificate.get("proposal") if isinstance(certificate, dict) else None
+    require(isinstance(proposal, dict) and type(proposal.get("height")) is int and 0 < proposal["height"] < 2 ** 64,
+            "invalid rotation boundary")
+    if "resumeAfterRotation" not in lock:
+        return proposal["height"]
+    resume = lock["resumeAfterRotation"]
+    closed = read_lock(files / "rotation-closed.json", resume["closedLockSha256"])
+    # Info: (20261231 - Luphia) Keep the whole reviewed deployment fixed across the write-only transition.
+    expected = dict(closed, txEnabled=True, resumeAfterRotation=resume,
+                    **{k: lock[k] for k in ("releaseTag", "reviewers", "approvalRecordSha256")})
+    require(not closed["txEnabled"] and expected == lock
+            and closed["releaseTag"] != lock["releaseTag"]
+            and closed["approvalRecordSha256"] != lock["approvalRecordSha256"],
+            "resume requires the matching closed release and a fresh review")
+    require(proposal["height"] < resume["height"], "checkpoint must follow the rotation")
+    return proposal["height"]
+
+
+def inspect_rotation(binary, files, lock):
+    checked = subprocess.run([binary, "bootstrap", "inspect-rotation", "--manifest", files / "manifest.json",
+                              "--genesis", files / "genesis.json", "--release-pin", files / "pin.json",
+                              "--rotation", files / "rotation.json", "--rotation-sha256",
+                              "0x" + lock["rotationSha256"]], check=True, stdout=subprocess.PIPE, timeout=45)
+    result = strict(checked.stdout)
+    require(isinstance(result, dict) and is_word(result.get("digest"))
+            and type(result.get("height")) is int and result["height"] > 0, "invalid rotation inspection")
+    return result
+
+
+def check_public_peers(bootnodes):
+    require(isinstance(bootnodes, list) and len(bootnodes) == 4, "need four QUIC bootnodes")
+    ips = set()
+    for bootnode in bootnodes:
+        match = re.fullmatch(r"/ip4/([0-9.]+)/udp/4720/quic-v1/p2p/[a-zA-Z0-9]+", bootnode)
+        require(match, "expected QUIC/4720")
+        ip = ipaddress.IPv4Address(match[1])
+        require(ip.is_global and not ip.is_multicast and ip not in ips, "need four distinct public IPv4s")
+        ips.add(ip)
+
+
+def verify(binary, files, lock, *, node=None):
+    validate(lock)
+    boundary = check_rotation_files(files, lock)
     manifest = files / "manifest.json"
     genesis = files / "genesis.json"
     pin = files / "pin.json"
@@ -122,19 +205,32 @@ def verify(binary, files, lock):
                               "--pin", pin], check=True, stdout=subprocess.PIPE, timeout=45)
     require(json.loads(rebuilt.stdout) == expected, "rebuild mismatch")
     release = strict(manifest.read_bytes())
-    if lock["network"] == "mainnet":
-        ips = set()
-        for bootnode in release["bootnodes"]:
-            match = re.fullmatch(r"/ip4/([0-9.]+)/udp/4720/quic-v1/p2p/[a-zA-Z0-9]+", bootnode)
-            require(match, "expected QUIC/4720")
-            ip = ipaddress.IPv4Address(match[1])
-            require(ip.is_global and not ip.is_multicast and ip not in ips, "need four distinct public IPv4s")
-            ips.add(ip)
+    rotation = inspect_rotation(binary, files, lock) if "rotationSha256" in lock else None
+    if rotation:
+        require(boundary == rotation["height"], "rotation height mismatch")
+    if lock["network"] == "mainnet" or "rehearsalOrigins" in lock:
+        check_public_peers(release["bootnodes"])
+        if rotation:
+            check_public_peers(rotation["bootnodes"])
+    if node is not None:
+        require(not node.is_symlink(), "linked node directory")
+        marker = node / "rotation.pin"
+        require(not marker.is_symlink(), "linked rotation pin")
+        if marker.exists() or "resumeAfterRotation" in lock:
+            require(rotation and marker.is_file() and marker.stat().st_size == 32
+                    and marker.read_bytes() == bytes.fromhex(rotation["digest"][2:]),
+                    "missing or conflicting installed rotation")
+        policy = node / "no-transactions.pin"
+        require(not policy.is_symlink() and (empty_rehearsal(lock) or not policy.exists()),
+                "transaction-free volume cannot change mode")
     return release
 
 
-def templates(role, image=DRAFT_DIGEST, digest=DRAFT_LOCK, *, prepare=None, isolated=False, shared=False):
+def templates(role, image=DRAFT_DIGEST, digest=DRAFT_LOCK, *, prepare=None, isolated=False, shared=False,
+              full_rehearsal=False):
     require(role in ROLES, "unknown role")
+    require(not full_rehearsal or (isolated and prepare in (None, "rehearsal")),
+            "full rehearsal requires an isolated network")
     if prepare is None:
         require((image, digest) == (DRAFT_DIGEST, DRAFT_LOCK) or hexdigest(image) and hexdigest(digest),
                 "incomplete release lock")
@@ -146,17 +242,20 @@ def templates(role, image=DRAFT_DIGEST, digest=DRAFT_LOCK, *, prepare=None, isol
         command = f'    command: ["prepare", "{prepare}"]\n'
         approval = ""
     volume = "chain-" + role
+    short = isolated and not full_rehearsal
+    private = prepare is not None or role not in GATEWAYS or short
+    cpus = 0.5 if role in GATEWAYS or (short and shared) else 0.75
     # Info: (20261228 - Luphia) Runner may stop a rendered project without deployment variables. Only runtime authorizes startup.
     compose = f"""# Info: (20261220 - Luphia) Keep this volume local to the Caloud environment.
 x-caloud-tpm: required
-x-caloud-http: {"private" if prepare or isolated or role.startswith("v") else "ready"}
+x-caloud-http: {"private" if private else "ready"}
 services:
   node:
     image: "{IMAGE}{image}"
 {command}    restart: unless-stopped
     stop_grace_period: 60s
     mem_limit: 1g
-    cpus: {0.75 if role.startswith("v") and not (isolated and shared) else 0.5}
+    cpus: {cpus}
     environment:
       CALOUD_ENV: "${{CALOUD_ENV:-}}"
       CALOUD_COMMIT: "${{CALOUD_COMMIT:-}}"
@@ -191,7 +290,7 @@ def placement(rows):
     return rows
 
 
-def render(root, image, digest=DRAFT_LOCK, *, prepare=None, runners=None, isolated=False):
+def render(root, image, digest=DRAFT_LOCK, *, prepare=None, runners=None, isolated=False, full_rehearsal=False):
     require(hexdigest(image), "render requires a pinned image")
     # Info: (20261231 - Luphia) CM-01 Reserve a verification slot only on shared rehearsal hosts.
     isolated = isolated or prepare == "rehearsal"
@@ -199,7 +298,7 @@ def render(root, image, digest=DRAFT_LOCK, *, prepare=None, runners=None, isolat
     if runners is not None:
         placement(runners)
         shared = {runners[r] for r in ROLES[4:]}
-    plans = {role: templates(role, image, digest, prepare=prepare, isolated=isolated,
+    plans = {role: templates(role, image, digest, prepare=prepare, isolated=isolated, full_rehearsal=full_rehearsal,
                              shared=bool(runners and runners[role] in shared)) for role in ROLES}
     if runners is not None:
         for role, files in plans.items():
@@ -214,10 +313,10 @@ def render(root, image, digest=DRAFT_LOCK, *, prepare=None, runners=None, isolat
                 out.write(text)
 
 
-def publish(out, image, digest=DRAFT_LOCK, *, prepare=None, runners=None, isolated=False):
+def publish(out, image, digest=DRAFT_LOCK, *, prepare=None, runners=None, isolated=False, full_rehearsal=False):
     out.mkdir(parents=True, exist_ok=False)
     try:
-        render(out, image, digest, prepare=prepare, runners=runners, isolated=isolated)
+        render(out, image, digest, prepare=prepare, runners=runners, isolated=isolated, full_rehearsal=full_rehearsal)
     except BaseException:
         # Info: (20261228 - Luphia) CM-05. Only remove the fresh output owned by this invocation.
         shutil.rmtree(out)
@@ -232,22 +331,27 @@ def main():
     parser.add_argument("--lock-sha256")
     parser.add_argument("--prepare", choices=("rehearsal", "mainnet"),
                         help="render a non-signing preparation stage for empty volumes")
+    parser.add_argument("--full-rehearsal", action="store_true",
+                        help="use full CPU only for --prepare rehearsal, never publish a route")
     parser.add_argument("--image-sha256")
     parser.add_argument("--runners", type=Path, required=True)
     args = parser.parse_args()
+    if args.full_rehearsal and args.prepare != "rehearsal":
+        parser.error("--full-rehearsal is only for --prepare rehearsal; use locked rehearsalOrigins for deployment")
     runners = placement(strict(args.runners.read_bytes()))
     if args.prepare:
         if (not hexdigest(args.image_sha256)
                 or any(v is not None for v in (args.public_dir, args.binary, args.lock_sha256))):
             parser.error("--prepare requires --image-sha256 and no release inputs")
-        publish(args.out, args.image_sha256, prepare=args.prepare, runners=runners)
+        publish(args.out, args.image_sha256, prepare=args.prepare, runners=runners, full_rehearsal=args.full_rehearsal)
         return
     if not (args.public_dir and args.binary and args.lock_sha256) or args.image_sha256 is not None:
         parser.error("release requires --public-dir, --binary and --lock-sha256")
     lockfile = args.public_dir / "release.json"
     lock = read_lock(lockfile, args.lock_sha256)
     verify(args.binary.resolve(strict=True), args.public_dir, lock)
-    publish(args.out, lock["image"][len(IMAGE):], args.lock_sha256, runners=runners, isolated=lock["network"] == "rehearsal")
+    publish(args.out, lock["image"][len(IMAGE):], args.lock_sha256, runners=runners,
+            isolated=lock["network"] == "rehearsal", full_rehearsal="rehearsalOrigins" in lock)
 
 
 if __name__ == "__main__":
