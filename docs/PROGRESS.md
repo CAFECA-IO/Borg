@@ -2,7 +2,7 @@
 
 > **這份文件隨時更新**：完成一項工作、改變計畫、遇到阻礙或做了決定時，在同一個 commit 裡更新這裡。
 > 里程碑的驗收細節在 `docs/*-STATUS.md`，階段計畫在 `docs/PHASE-*-PLAN.md`。
-> 最後更新：2026-12-31
+> 最後更新：2027-01-01
 
 ## 1. 總覽
 
@@ -38,6 +38,7 @@ CM-05 東京 NitroTPM 重啟與異機拒絕、四區 gVisor 容器驗收通過�
 
 | 工作 | 狀態 | 備註 |
 |---|---|---|
+| Locutus l011 | ◐ 本機驗證完成 | [引擎與能力](L1-STATUS.md#locutus-l011)已通過正反例，待發布映像與正式 GPU 驗收。 |
 | 主網、收益與 Explorer v2 | ◐ 四區短測與恢復提交工具完成，待 P0 核准 | [驗收紀錄](MAINNET-ACCEPTANCE.md)。六程序引導、分帳、索引、證書及[全球節點與 1 BOLT](spec/explorer-network.md)已測。依[部署計畫](CALOUD-MAINNET-PLAN.md)核對版本、排程、容量與交易恢復，正式創世仍暫緩 |
 | 金鑰保存（`borg-keystore`，PLAN §11.5） | ◐ 測試網完成 | `borg-keystore`：TPM 2.0 封存（直接對 `/dev/tpmrm0`，不需 libtss2）、v3 keystore、行程保護；`borg-chain` 與 `locutusd` 改用，正式鏈拒絕明文與命令列金鑰。三台測試網機器與三台的 Locutus（含供應 sinobee.ai 的 .147）已轉換並刪除明文。剩：libp2p `node.key`、`droned`／`borg-host` 整合（M7） |
 | 鏈 C2 ① 結算、再生、發行、花費上限、換金鑰、社交復原、成熟期預支、冪等鍵 | ✅ | `docs/C2-STATUS.md`。換金鑰採簽署者對應（`docs/decisions/2026-11-09-key-rotation.md`）。成熟期預支鎖進推論通道留到 ③；測試網尚未升級到這個版本 |
@@ -48,6 +49,8 @@ CM-05 東京 NitroTPM 重啟與異機拒絕、四區 gVisor 容器驗收通過�
 | M5 前沿檢查 | ◐ | 範圍與順序：`docs/decisions/2026-11-18-m5-scope.md`（Kernel → 鏈 → Locutus）。Kernel 完成：單元格式、排除規則、模板鍵、前沿檢查、`tool contribute`、`ask_remote`。鏈完成：Collective 模型、信標指定、`claimFrontier`（模板限量、補助）、`redeemSplit`（`docs/M5-STATUS.md`，CHAIN.md 0.38）；`droned unit submit`。似然稽核：稽核者以 llama.cpp 計分（主人決定），.147 實測冒充 8–24%、照實 1.5%，驗收通過（`docs/eval/2026-11-19-likelihood-audit.md`）。測試網（升級到 M5、指定 Collective 模型、平台指令 v1、一個 drone）跑通完整的貢獻流程（`docs/eval/2026-11-20-testnet-contribution.md`）。之後：主動稽核、主人的貢獻同意、M6 |
 
 ## 3. 最近的變更
+
+2027-01-01 · [Locutus l011](../deploy/locutus/README.md#l011) 固定 DeepSeek 引擎與驗證器。啟動時檢查整卡預留、驗證 JSON Schema 反例及指定工具，回報時比對實際模板、載入狀態與版本。[資源與相容性決定](decisions/2027-01-01-locutus-l011.md)
 
 2026-12-31 · [換席後恢復提交的本機驗收](MAINNET-ACCEPTANCE.md#2026-12-31-換席後恢復提交與正式規格隔離設定)通過。短週期七節點複測含空目錄跟隨者，第 24 塊的完整收據一致。標準期長雙資料庫重播在第 14,404 塊確認首筆指令。[Caloud 資源與見證復原需求](spec/caloud-mainnet-capacity-witness.md)已整理，仍待四區同版驗收。
 
@@ -176,6 +179,8 @@ CM-05 東京 NitroTPM 重啟與異機拒絕、四區 gVisor 容器驗收通過�
 | 2026-11-08 | 第 3 階段完成：工具網路限制、發布、安裝、勘誤、託管釋出 | 9756287 |
 
 ## 4. 阻礙與待主人處理
+
+- Locutus l011 待推送映像後再改 AIHub 標籤。確認新版 Caloud 控制平台與 Runner 已能分開顯示整卡用量和排程預留，實測首段回應、長上下文及連續請求期間的顯存餘裕。
 
 - 主網放行（2026-12-31）仍待核准鏈號、平台根、保管人、首日服務、預算、網域與復原目標。三組[隔離演練佐證](MAINNET-ACCEPTANCE.md)不含正式簽核。先完成 NET-2 和兩機創世重建。
 - CM-01 至 CM-06　依[資源擴充及見證復原需求](spec/caloud-mainnet-capacity-witness.md)取得兩案報價與窗口。控制面已更新，四台 Runner 尚須核對及對齊版本。須驗證常設獨立見證、指定位置、私有映像冷啟、卷交接、公開入口與驗證副本容量。

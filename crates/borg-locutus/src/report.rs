@@ -3,6 +3,12 @@ use super::{LinkConfig, ModelInfo};
 use serde_json::{json, Value};
 use std::time::Duration;
 
+const DEEPSEEK: &str = "deepseek-v4.1-flash-gsq-rco-iq1_s";
+const ULTRA: &str = "qwen4-35b-a3b-ultra";
+// Info: (20270101 - Luphia) SHA-256 來自 1214 第一個 GGUF 分片的 tokenizer.chat_template，換模板須重新驗證能力。
+const DEEPSEEK_TEMPLATE: &str = "903df607cc3b40f00e3385cda730c66a2b542489754b9a9d9add88bc7b1a5f6f";
+const ULTRA_TEMPLATE: &str = "fa5c7fb06ab489f810663114f507c0473460162d89721c3b6b85081a1b65da4f";
+
 fn describe(model: &ModelInfo, data: Option<&[Value]>, health: Option<&Value>) -> Value {
     let mut out = json!(model);
     let expected = model.backend_id();
@@ -162,8 +168,8 @@ fn strata_caps(out: &mut Value, backend: &str, props: &Value, schema: bool) {
     if let Some(preserve) = caps["supports_preserve_reasoning"].as_bool() {
         out["preserveReasoning"] = json!(preserve);
     }
-    // Info: (20261226 - Luphia) 僅套用已核對的 Ultra 模板與 Strata 介面。保留思考歷史不代表能輸出思考內容。
-    if backend != "qwen4-35b-a3b-ultra" {
+    // Info: (20270101 - Luphia) 保留歷史與產生推理內容分開判斷，模型族名稱不能作為能力依據。
+    if !matches!(backend, ULTRA | DEEPSEEK) {
         return;
     }
     let Some(template) = props["chat_template"].as_str() else {
@@ -171,13 +177,19 @@ fn strata_caps(out: &mut Value, backend: &str, props: &Value, schema: bool) {
     };
     use sha2::{Digest, Sha256};
     let hash = hex::encode(Sha256::digest(template.replace("\r\n", "\n").as_bytes()));
-    if hash != "fa5c7fb06ab489f810663114f507c0473460162d89721c3b6b85081a1b65da4f" {
-        return;
-    }
-    ultra_caps(out, schema);
+    verified_template_caps(out, backend, &hash, schema);
 }
 
-fn ultra_caps(out: &mut Value, schema: bool) {
+fn verified_template_caps(out: &mut Value, backend: &str, hash: &str, schema: bool) {
+    match (backend, hash) {
+        (ULTRA, ULTRA_TEMPLATE) => {}
+        (DEEPSEEK, DEEPSEEK_TEMPLATE) if out["engineVersion"] == "0.1.99" => {}
+        _ => return,
+    }
+    // Info: (20270101 - Luphia) DeepSeek 的工具強制選擇和嚴格輸出必須通過同一組啟動自檢。
+    if backend == DEEPSEEK && !schema {
+        return;
+    }
     if out["tools"] == true && out["toolChoice"].is_null() {
         out["toolChoice"] = json!("any");
     }
@@ -252,6 +264,53 @@ fn check_engine(out: &mut Value, props: &Value, version: &str) {
     out["engineVersion"] = json!(version);
 }
 
+// Info: (20270101 - Luphia) 後端清單只證明存在。固定引擎的擴充能力要另外查核實際載入的模型與自檢。
+fn enrich_strata(
+    out: &mut Value,
+    backend: &str,
+    props: &Value,
+    version: Option<&str>,
+    schema: bool,
+) {
+    if out["state"] != "ready" {
+        return;
+    }
+    let required_only = out["toolChoice"] == "required";
+    let object_only = out["responseFormat"] == "json_object";
+    if backend == DEEPSEEK {
+        // Info: (20270101 - Luphia) 清單上的正面宣告須通過自檢，明確限制則始終生效。
+        if let Some(fields) = out.as_object_mut() {
+            fields.retain(|key, value| match key.as_str() {
+                "toolChoice" => value == "auto",
+                "reasoning" => value == false,
+                "responseFormat" => value == "none",
+                _ => true,
+            });
+        }
+        if props["model_alias"] != backend || props["is_sleeping"] != false {
+            out["state"] = json!("unhealthy");
+            out["issue"] = json!(if props.is_null() {
+                "probe_failed"
+            } else if props["model_alias"] != backend {
+                "id_mismatch"
+            } else {
+                "not_ready"
+            });
+            return;
+        }
+    }
+    if let (ULTRA | DEEPSEEK, Some(version)) = (backend, version) {
+        check_engine(out, props, version);
+    }
+    strata_caps(out, backend, props, schema);
+    if required_only && out["toolChoice"] == "any" {
+        out["toolChoice"] = json!("required");
+    }
+    if object_only && out["responseFormat"] == "json_schema" {
+        out["responseFormat"] = json!("json_object");
+    }
+}
+
 pub(super) fn snapshot(cfg: &LinkConfig) -> Snapshot {
     if let Some(phase) = startup() {
         return loading(&cfg.models, &phase);
@@ -284,7 +343,7 @@ pub(super) fn snapshot(cfg: &LinkConfig) -> Snapshot {
     let strata = cfg
         .models
         .iter()
-        .any(|m| m.backend_id() == "qwen4-35b-a3b-ultra")
+        .any(|m| matches!(m.backend_id(), ULTRA | DEEPSEEK))
         || data.is_some_and(|rows| rows.iter().any(|r| r["owned_by"] == "strata"));
     let health = strata.then(|| {
         fetch(&format!(
@@ -299,19 +358,15 @@ pub(super) fn snapshot(cfg: &LinkConfig) -> Snapshot {
         .map(|m| describe(m, data, health.as_ref()))
         .collect();
     if strata && models.iter().any(|m| m["state"] == "ready") {
-        if let Some(props) = fetch(&format!(
+        let props = fetch(&format!(
             "{}/props",
             base.strip_suffix("/v1").unwrap_or(base)
-        )) {
-            let schema = std::env::var("LOCUTUS_SCHEMA").as_deref() == Ok("1");
-            for (model, out) in cfg.models.iter().zip(&mut models) {
-                strata_caps(out, model.backend_id(), &props, schema);
-                if model.backend_id() == "qwen4-35b-a3b-ultra" {
-                    if let Ok(version) = std::env::var("LOCUTUS_ENGINE_VERSION") {
-                        check_engine(out, &props, &version);
-                    }
-                }
-            }
+        ))
+        .unwrap_or(Value::Null);
+        let schema = std::env::var("LOCUTUS_SCHEMA").as_deref() == Ok("1");
+        let version = std::env::var("LOCUTUS_ENGINE_VERSION").ok();
+        for (model, out) in cfg.models.iter().zip(&mut models) {
+            enrich_strata(out, model.backend_id(), &props, version.as_deref(), schema);
         }
     }
     let actual: Vec<_> = data
@@ -423,16 +478,81 @@ fn props_only_enrich_matching_live_model() {
         out,
         json!({"state":"ready","engine":"healthy","tools":true,"parallelToolCalls":true,"preserveReasoning":true})
     );
-    ultra_caps(&mut out, false);
+    verified_template_caps(&mut out, ULTRA, ULTRA_TEMPLATE, false);
     assert_eq!(out["toolChoice"], "any");
     assert_eq!(out["responseFormat"], "json_object");
     assert_eq!(out["reasoning"], true);
     let mut other = json!({"tools":false,"reasoning":false});
-    ultra_caps(&mut other, true);
+    verified_template_caps(&mut other, ULTRA, ULTRA_TEMPLATE, true);
     assert_eq!(
         other,
         json!({"tools":false,"reasoning":false,"responseFormat":"json_schema"})
     );
+}
+
+// Info: (20270101 - Luphia) 比對 1214 實際公開欄位，不把未知模板、版本漂移或缺少驗證器當成可強制選工具。
+#[test]
+fn deepseek_requires_verified_runtime_and_template() {
+    let mut model: ModelInfo = serde_json::from_value(
+        json!({"id":"deepseek-v4.1-flash-1214","sha256":"ab","formats":["openai"],"context":32768}),
+    )
+    .unwrap();
+    model.backend = DEEPSEEK.into();
+    let health = json!({"status":"ok","model":DEEPSEEK,"loaded":true});
+    let rows = [
+        json!({"id":DEEPSEEK,"status":{"value":"loaded"},"limit":{"context":32768,"output":32760},"supported_parameters":["structured_outputs"]}),
+    ];
+    let describe_live = || describe(&model, Some(&rows), Some(&health));
+    let props = json!({"model_alias":DEEPSEEK,"is_sleeping":false,"chat_template":"unknown","chat_template_caps":{"supports_tools":true,"supports_tool_calls":true,"supports_parallel_tool_calls":true,"supports_preserve_reasoning":true}});
+    let mut out = describe_live();
+    enrich_strata(&mut out, DEEPSEEK, &props, Some("0.1.99"), true);
+    assert_eq!(out["engineVersion"], "0.1.99");
+    assert_eq!(out["maxOutputTokens"], 32760);
+    assert_eq!(out["parallelToolCalls"], true);
+    assert_eq!(out["preserveReasoning"], true);
+    for (hash, verified) in [(ULTRA_TEMPLATE, true), (DEEPSEEK_TEMPLATE, false)] {
+        verified_template_caps(&mut out, DEEPSEEK, hash, verified);
+        assert!(
+            out["toolChoice"].is_null()
+                && out["responseFormat"].is_null()
+                && out["reasoning"].is_null()
+        );
+    }
+    let mut unknown = describe_live();
+    enrich_strata(&mut unknown, DEEPSEEK, &props, None, true);
+    verified_template_caps(&mut unknown, DEEPSEEK, DEEPSEEK_TEMPLATE, true);
+    assert!(unknown["toolChoice"].is_null() && unknown["responseFormat"].is_null());
+    verified_template_caps(&mut out, DEEPSEEK, DEEPSEEK_TEMPLATE, true);
+    assert_eq!(out["toolChoice"], "any");
+    assert_eq!(out["responseFormat"], "json_schema");
+    assert_eq!(out["reasoning"], true);
+    let mut restricted = describe_live();
+    restricted["toolChoice"] = json!("auto");
+    restricted["reasoning"] = json!(false);
+    restricted["responseFormat"] = json!("none");
+    enrich_strata(&mut restricted, DEEPSEEK, &props, Some("0.1.99"), true);
+    verified_template_caps(&mut restricted, DEEPSEEK, DEEPSEEK_TEMPLATE, true);
+    assert_eq!(restricted["toolChoice"], "auto");
+    assert_eq!(restricted["reasoning"], false);
+    assert_eq!(restricted["responseFormat"], "none");
+    for (bad, issue) in [
+        (Value::Null, "probe_failed"),
+        (json!({"model_alias":"other"}), "id_mismatch"),
+        (
+            json!({"model_alias":DEEPSEEK,"is_sleeping":true}),
+            "not_ready",
+        ),
+        (
+            json!({"model_alias":DEEPSEEK,"is_sleeping":false,"build_info":"Strata 0.1.98"}),
+            "model_failed",
+        ),
+    ] {
+        let mut out = describe_live();
+        enrich_strata(&mut out, DEEPSEEK, &bad, Some("0.1.99"), true);
+        assert_eq!(out["issue"], issue);
+        assert_eq!(out["state"], "unhealthy");
+        assert!(out["responseFormat"].is_null());
+    }
 }
 
 #[test]

@@ -1,4 +1,8 @@
 # Info: (20261231 - Luphia) 固定 Strata Terminal 與官方 dsv41 CUDA 13 引擎，沿用 Locutus 驗證與健康檢查流程。
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS schema
+COPY schema.lock /tmp/schema.lock
+RUN python -m pip install --disable-pip-version-check --no-cache-dir --require-hashes --only-binary=:all: --target=/schema -r /tmp/schema.lock
+
 FROM ghcr.io/niko1221/strata:0.2.47-cuda13@sha256:3e046a99994c3cf5f7d198845f3abec5b8e49ff4e9f2b2a56cb74f3dcd533f69
 ARG LOCUTUS_TAG
 ARG LOCUTUS_REV
@@ -8,6 +12,12 @@ ENV LOCUTUS_TAG=$LOCUTUS_TAG LOCUTUS_REV=$LOCUTUS_REV \
 RUN set -eu; test -n "$(find /opt/strata/components/shapes/dsv41/engine -type f -name strata-dsv41 -print -quit)"; \
     apt-get update; apt-get install -y --no-install-recommends curl util-linux; \
     rm -rf /var/lib/apt/lists/*; useradd --uid 10001 --create-home locutus
+# Info: (20270101 - Luphia) 使用服務實際執行的 Python 驗證，避免缺套件時只檢查 JSON 物件。
+COPY --from=schema /schema/ /opt/strata/terminal/python/lib/python3.12/site-packages/
+COPY verify-engine.py verify-schema.py /opt/locutus/
+RUN mkdir -p /opt/locutus/offline && \
+    /opt/strata/terminal/python/bin/python3 /opt/locutus/verify-engine.py --deepseek && \
+    /opt/strata/terminal/python/bin/python3 /opt/locutus/verify-schema.py --deepseek
 COPY --chmod=0755 locutusd /usr/local/bin/
 COPY --chmod=0755 entry.sh healthcheck.sh /opt/locutus/
 COPY presets/deepseek-v4.1-flash-1214.sh /opt/locutus/presets/

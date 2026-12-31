@@ -1,5 +1,7 @@
 # 供應平台的 Locutus 節點映像
 
+目前的 DeepSeek 節點請看 [l011 建置與部署](#l011)。舊版 Qwen、測試後端及當時的預設值保留供查閱。
+
 > 2026-12-16 建立。計畫與現況：`docs/AIHUB-LOCUTUS-PLAN.md`；協定：`docs/spec/locutus-platform-link.md`。
 > **現況（2026-12-17）：`mock` 預設檔已在本機走完（握手、三種格式、收據、SIGTERM、降權、後端金鑰、下載與核對）。映像 `l001` 已建置、推送並公開，`mock` 在 Docker 裡走通（主人的 Mac，amd64 模擬：握手與三種格式的收據）；`qwen4-35b-a3b` 預設檔的檔案清單與 sha256 已填，但沒有在有 GPU 的機器上執行過。**
 
@@ -13,9 +15,9 @@
 | `LOCUTUS_HUB_NAME` | 否 | 集線器自稱的名稱（challenge 的 `hub`）。不設的話是 `LOCUTUS_HUB` 的主機名稱；名稱不符時節點不簽、連不上 |
 | `LOCUTUS_MODEL` | 是 | 模型預設檔 id（`presets/` 的檔名）；不在清單或顯示記憶體不夠時啟動失敗，不自動降級 |
 | `LOCUTUS_KEYSTORE_PASSWORD` | 是 | 節點金鑰 keystore 的密碼，至少 16 個字元。用平台的加密變數注入；只交給 `locutusd`，後端拿不到 |
-| `LOCUTUS_SLOTS` | 否 | 同時處理的請求數，預設 2（後端的並行槽位與 hello 的 `slots`） |
-| `LOCUTUS_CONTEXT` | 否 | 每個槽位的上下文長度，預設 262144 |
-| `LOCUTUS_VRAM_MB` | 否 | 顯示記憶體上限；沒設定時用 `CALOUD_GPU_MEMORY_MB`，都沒有就用整張卡 |
+| `LOCUTUS_SLOTS` | 否 | DeepSeek 預設 1，舊版 Qwen 預設 2 |
+| `LOCUTUS_CONTEXT` | 否 | 每槽上下文長度。DeepSeek 預設 32768，舊版 Qwen 預設 262144 |
+| `LOCUTUS_VRAM_MB` | 否 | 顯存預留量，未設時採用 `CALOUD_GPU_MEMORY_MB` 或整卡容量。DeepSeek 只接受完整顯卡，請勿以此變數模擬引擎硬上限 |
 | `LOCUTUS_REASONING` | 否 | 請求沒指定時的預設思考等級：`none`、`low`、`medium`、`high`，預設 `low` |
 | `LOCUTUS_TIMEOUT_S` | 否 | 單一請求上限，預設 1800 |
 | `LOCUTUS_STOP_GRACE_S` | 否 | 收到 SIGTERM 後等進行中的請求幾秒，預設 30；容器的停止寬限要比它長 |
@@ -65,6 +67,7 @@ Strata 的要求（它的 Docker 說明）：
 
 | id | 後端 | 狀態 |
 |---|---|---|
+| `deepseek-v4.1-flash-1214` | Strata 0.2.47，dsv41 0.1.99 | l010、l011 專用，不包含假後端 |
 | `mock` | 映像內的假後端（`examples/mock_backend.rs`），不需要 GPU、不下載 | 可用：給平台測試集線器 |
 | `qwen4-35b-a3b` | Strata 的 Ultra 檔 | 檔案與 sha256 已固定；**沒有在有 GPU 的機器上執行過** |
 
@@ -105,7 +108,7 @@ volumes:
 
 假後端回固定的內容：一般對話、串流、有 `tools` 時的工具呼叫、有 `response_format` 時的 JSON、Anthropic 格式，都帶 `usage`。`MOCK_DELAY_MS` 調大可以測取消。
 
-## 建映像
+## 舊版 Qwen 與測試映像
 
 ```sh
 cargo zigbuild --release --target x86_64-unknown-linux-gnu.2.31 -p borg-locutus --bin locutusd --example mock_backend
@@ -119,7 +122,7 @@ docker login ghcr.io          # GitHub 帳號，權杖要有 write:packages
 - 推送後到 GitHub 的 Packages 把 `borg-locutus` 設成 Public，Caloud 才拉得到。
 - 換 Strata 的版本：`STRATA_IMAGE=ghcr.io/niko1221/strata:<版本>-cuda13@sha256:<摘要> ./build-push.sh <新標籤>`，並重跑驗收。
 
-## 還沒驗證的
+## 早期 Qwen 待驗項目
 
 - `MODEL_PATH` 指到我們下載的資料夾時，Strata 是否還要另外下載東西（例如 tokenizer）。
 - 顯示記憶體上限：以 `STRATA_SET` 的 `vram-reserve-mib` 傳給引擎，是否生效、40 GB 下的實際用量；`LOCUTUS_STRATA_SET` 可以不重建映像就補設定。
@@ -151,6 +154,22 @@ docker login ghcr.io          # GitHub 帳號，權杖要有 write:packages
 ## l009 啟動階段
 
 先更新 AIHub 以接受 model_prepare。權重校驗後，Strata 的準備與完整性檢查顯示為準備模型檔案，開始載入後忽略延遲的準備訊息。
+
+## l011
+
+從 Borg 倉庫根目錄執行。Docker 需已登入 GHCR 並有套件寫入權限。建置腳本會把目前的 Git 提交寫入映像。
+
+```sh
+cargo zigbuild --locked --release --target x86_64-unknown-linux-gnu.2.31 -p borg-locutus --bin locutusd &&
+install -m 0755 target/x86_64-unknown-linux-gnu/release/locutusd deploy/locutus/locutusd &&
+./deploy/locutus/build-push.sh l011 &&
+docker buildx imagetools inspect ghcr.io/cafeca-io/borg-locutus:l011
+```
+
+- 使用 `Dockerfile.deepseek`，沿用 l010 的六個權重檔與 `/data`。Strata 0.2.47 的 Python 3.12 安裝 `schema.lock` 指定版本並比對雜湊。建置與啟動都要驗證引擎、檢查 JSON Schema 正反例和 DSML 的強制與指定工具前綴。
+- Caloud 保留 `gpu_singleton: true`，省略 `x-caloud.gpu_memory`。整卡預留防止其他服務共用。若預留值低於驅動顯示的容量，或無法取得卡容量，節點會在下載前結束。GPU 預留不代表模型已載入。
+- 就緒條件包括模型清單、健康檢查與 `/props` 一致。模板須符合 1214 的實際雜湊，並通過引擎與驗證器自檢，才回報推理、可指定工具及嚴格輸出。Schema 驗證發生在 Strata 送出最後答案之前，不保證模型每次都能產生合規答案。
+- 確認遠端映像可讀取後，才將 AIHub 的映像標籤改成 `l011`。驗收要涵蓋錯誤 Schema（400）、無解條件（502 或串流錯誤）、工具選擇、首個 token 耗時及長上下文顯存用量。回復時只改回已發布的 `l010`，保留整卡預留、節點身分與資料卷。舊版無法提供相同能力。
 
 ### l010 · DeepSeek-V4.1-Flash-1214
 

@@ -50,7 +50,15 @@ if [ "$PRESET_MIN_VRAM_MB" -gt 0 ]; then
   num LOCUTUS_VRAM_MB "$VRAM_MB"
   [ "$VRAM_MB" -ge "$PRESET_MIN_VRAM_MB" ] \
     || die "$MODEL needs $PRESET_MIN_VRAM_MB MB of GPU memory, the limit is $VRAM_MB MB (no automatic downgrade)"
-  echo "locutus: GPU memory limit $VRAM_MB MB (card ${CARD_MB:-unknown} MB)"
+  echo "locutus: GPU reservation $VRAM_MB MiB (card ${CARD_MB:-unknown} MiB)"
+  # Info: (20270101 - Luphia) dsv41 自行決定顯存使用量，禁止以部分卡配額啟動。排程容量可略高於驅動可見值。
+  if [ "$MODEL" = deepseek-v4.1-flash-1214 ]; then
+    allocation=${CALOUD_GPU_MEMORY_MB:-$VRAM_MB}
+    num CALOUD_GPU_MEMORY_MB "$allocation"
+    [ -n "$CARD_MB" ] && [ "$CARD_MB" -gt 0 ] || die "cannot verify exclusive GPU reservation"
+    [ "$allocation" -ge "$CARD_MB" ] && [ "$VRAM_MB" -ge "$CARD_MB" ] \
+      || die "DeepSeek requires an exclusive GPU: remove x-caloud.gpu_memory and partial LOCUTUS_VRAM_MB"
+  fi
 fi
 
 # Info: (20261219 - Luphia) 權重：不在 volume 才下載（可續傳），核對 sha256；模型的 sha256 是檔案清單的雜湊（README.md）
@@ -154,14 +162,16 @@ export LOCUTUS_STARTUP_FILE="$START_DIR/stage"
 phase weights_verify
 export LOCUTUS_SCHEMA=0
 unset LOCUTUS_ENGINE_VERSION
-if [ "$MODEL" = qwen4-35b-a3b ]; then
+if [ "$MODEL" = qwen4-35b-a3b ] || [ "$MODEL" = deepseek-v4.1-flash-1214 ]; then
   PY=/opt/strata/terminal/python/bin/python3
-  "$PY" /opt/locutus/verify-schema.py || die "Strata JSON Schema validation unavailable"
-  export LOCUTUS_SCHEMA=1
+  set --
+  if [ "$MODEL" = deepseek-v4.1-flash-1214 ]; then set -- --deepseek; fi
   export STRATA_COMPONENTS_DIR=/opt/strata/components STRATA_UPDATE_FEED=/opt/locutus/offline
-  LOCUTUS_ENGINE_VERSION=$("$PY" /opt/locutus/verify-engine.py) || die "unexpected Qwen engine"
-  export LOCUTUS_ENGINE_VERSION
-  echo "locutus: pinned Qwen engine $LOCUTUS_ENGINE_VERSION"
+  phase engine_check
+  LOCUTUS_ENGINE_VERSION=$("$PY" /opt/locutus/verify-engine.py "$@") || die "unexpected engine for $MODEL"
+  "$PY" /opt/locutus/verify-schema.py "$@" || die "Strata schema or tool validation unavailable"
+  export LOCUTUS_ENGINE_VERSION LOCUTUS_SCHEMA=1
+  echo "locutus: verified $MODEL engine $LOCUTUS_ENGINE_VERSION, JSON Schema self-test passed"
 fi
 # Info: (20261226 - Luphia) 保留 Strata 的輸出和 PID，從實際啟動事件更新階段，不把日誌傳給平台。
 mkfifo "$START_DIR/output"
@@ -178,7 +188,7 @@ mkfifo "$START_DIR/output"
            case "$line" in
              *"Downloading the engine"*) phase engine_download ;;
              *"Checking the engine"*|*"Test-starting the engine"*) phase engine_check ;;
-             *"Checking that the model files"*|*"checking them:"*|*"Preparing Qwen"*) phase model_prepare ;;
+             *"Checking that the model files"*|*"checking them:"*|*"Preparing Qwen"*|*"Preparing DeepSeek"*) phase model_prepare ;;
            esac
          fi ;;
     esac
@@ -236,7 +246,7 @@ while :; do
   if [ $((n % 30)) -eq 0 ] && [ -n "${VRAM_MB:-}" ] && command -v nvidia-smi >/dev/null 2>&1; then
     used=$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits 2>/dev/null | head -1 | tr -dc 0-9) || used=""
     if [ -n "$used" ] && [ "$used" -gt "$VRAM_MB" ]; then
-      echo "locutus: WARNING GPU memory in use $used MB is over the limit $VRAM_MB MB" >&2
+      echo "locutus: WARNING GPU card usage $used MiB exceeds reservation $VRAM_MB MiB" >&2
     fi
   fi
 done
