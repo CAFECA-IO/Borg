@@ -151,3 +151,12 @@ docker login ghcr.io          # GitHub 帳號，權杖要有 write:packages
 ## l009 啟動階段
 
 先更新 AIHub 以接受 model_prepare。權重校驗後，Strata 的準備與完整性檢查顯示為準備模型檔案，開始載入後忽略延遲的準備訊息。
+
+### l010 · DeepSeek-V4.1-Flash-1214
+
+在本目錄執行 `./build-push.sh l010`，使用 Dockerfile.deepseek 和 linux/amd64 的 locutusd。
+固定 [Strata 0.2.47](https://github.com/Niko1221/Strata/tree/v0.2.47) CUDA 13 及 [ISTA-DASLab 權重](https://huggingface.co/ISTA-DASLab/DeepSeek-V4.1-Flash-1214-GSQ-RCO-GGUF/tree/02631ea947c2548e52b520d72a8fe63d43804bf5)。
+五個 IQ1_S 分片與 IQ4_NL Engram 合計 214,435,721,541 bytes。第一次啟動前建議 /data 至少有 210 GiB 可用空間。
+預設一個槽位、32,768 tokens，關閉視覺與 DSpark。節點沿用 /data/node，下載可續傳，逐檔校驗。
+內部模型為 `locutus/deepseek-v4.1-flash-1214`，上游為 `deepseek-v4.1-flash-gsq-rco-iq1_s`。
+部署後核對引擎載入、實際 GPU 與主記憶體用量、模型清單及第一筆推理。回復舊版需同時改回 l009 和 qwen4-35b-a3b。

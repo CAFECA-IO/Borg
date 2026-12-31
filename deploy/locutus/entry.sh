@@ -33,7 +33,7 @@ case "$REASONING" in none|low|medium|high) ;; *) die "LOCUTUS_REASONING must be 
 
 # Info: (20261219 - Luphia) 預設檔：不在清單就失敗，不自動換別的
 [ -f "$PRESETS/$MODEL.sh" ] || die "no preset '$MODEL' (have: $(ls "$PRESETS" | sed 's/\.sh$//' | tr '\n' ' '))"
-PRESET_FILES=""; PRESET_VISION=false; PRESET_MAX_CONTEXT=0; PRESET_MIN_VRAM_MB=0; PRESET_READY_MATCH=""
+PRESET_MODEL_DIR="$DATA/models/$MODEL"; PRESET_FILES=""; PRESET_VISION=false; PRESET_MAX_CONTEXT=0; PRESET_MIN_VRAM_MB=0; PRESET_READY_MATCH=""
 . "$PRESETS/$MODEL.sh"
 case "$PRESET_READY_MATCH" in *\'*) die "preset $MODEL: PRESET_READY_MATCH must not contain a single quote" ;; esac
 [ "$PRESET_MAX_CONTEXT" -eq 0 ] || [ "$CONTEXT" -le "$PRESET_MAX_CONTEXT" ] \
@@ -54,7 +54,8 @@ if [ "$PRESET_MIN_VRAM_MB" -gt 0 ]; then
 fi
 
 # Info: (20261219 - Luphia) 權重：不在 volume 才下載（可續傳），核對 sha256；模型的 sha256 是檔案清單的雜湊（README.md）
-mkdir -p "$DATA/models/$MODEL"
+# Info: (20261231 - Luphia) 新版 Strata 會搬移舊版模型目錄，直接使用目的地以避免重複下載。節點金鑰留在原處。
+mkdir -p "$PRESET_MODEL_DIR"
 # Info: (20261226 - Luphia) 先以固定清單計算版本，實際權重全部通過校驗後才啟動後端。
 phase() {
   [ -n "${LOCUTUS_STARTUP_FILE:-}" ] || return 0
@@ -62,13 +63,14 @@ phase() {
   mv "$LOCUTUS_STARTUP_FILE.next" "$LOCUTUS_STARTUP_FILE"
 }
 prepare_files() {
+  if command -v preset_check_space >/dev/null 2>&1; then preset_check_space; fi
   OLDIFS=$IFS; IFS='
 '
   for line in $PRESET_FILES; do
     IFS=$OLDIFS
     # shellcheck disable=SC2086
     set -- $line
-    name=$1; want=$2; url=$3; f="$DATA/models/$MODEL/$name"
+    name=$1; want=$2; url=$3; f="$PRESET_MODEL_DIR/$name"
     case "$name" in */*|.*) die "preset $MODEL: bad file name '$name'" ;; esac
     if [ ! -f "$f" ]; then
       phase weights_download

@@ -11,14 +11,19 @@ TAG=${1:-l009}
 REPO=${REPO:-ghcr.io/cafeca-io}
 cd "$(dirname "$0")"
 REV=$(git rev-parse --verify HEAD)
-for f in locutusd mock-backend; do
+files=locutusd
+if [ "$TAG" != l010 ]; then files="locutusd mock-backend"; fi
+for f in $files; do
   [ -f "$f" ] || { echo "missing $f"; exit 1; }
 done
 set -- --platform linux/amd64 --build-arg LOCUTUS_TAG="$TAG" --build-arg LOCUTUS_REV="$REV" -t "$REPO/borg-locutus:$TAG"
 [ -z "${STRATA_IMAGE:-}" ] || set -- "$@" --build-arg STRATA_IMAGE="$STRATA_IMAGE"
 # Info: (20261226 - Luphia) 可重用本機已核對的封裝，無快取時由 Dockerfile 下載固定版本。
 cache=../../target/locutus/qwen-0.1.94
-if [ -f "$cache/qwen.tar.gz" ]; then
+# Info: (20261231 - Luphia) l010 使用官方內附的 DeepSeek 引擎，不載入舊版 Qwen 套件。
+if [ "$TAG" = l010 ]; then
+  set -- "$@" -f Dockerfile.deepseek
+elif [ -f "$cache/qwen.tar.gz" ]; then
   if command -v sha256sum >/dev/null 2>&1; then
     digest=$(sha256sum "$cache/qwen.tar.gz")
   else
