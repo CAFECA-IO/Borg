@@ -581,8 +581,14 @@ impl Validator {
             "epoch starting"
         );
         // Info: (20270101 - Luphia) Borg patch CM-03. Preserve ordinary chain startup.
-        let engine =
-            if self.chain.rules().borg_bootstrap { engine.with_pinned_recovery() } else { engine };
+        let engine = if self.chain.rules().borg_bootstrap {
+            engine.with_pinned_recovery()
+        } else if borgchain_exec::hooks::installed().is_some() {
+            // Info: (20270102 - Luphia) Borg patch CM-03. Plain upstream nodes keep their timer.
+            engine.with_weighted_pacing()
+        } else {
+            engine
+        };
         let engine = match &host_head {
             Some((witness, _)) => engine.with_sign_guard(witness.clone()),
             None => engine,

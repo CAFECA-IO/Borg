@@ -461,3 +461,62 @@ fn pinned_restart_retains_only_a_verified_certificate_for_the_last_vote() {
         assert_eq!(resumed.round(), saved.last_voted);
     }
 }
+
+// Info: (20270102 - Luphia) Borg patch CM-03. Retries back off, only TCs for our current round count.
+#[test]
+fn weighted_timers_separate_same_round_retries_from_progress() {
+    let (sks, pks) = bls_set(4);
+    let anchor = B256::repeat_byte(1);
+    let weighted = ValidatorSet::from_seats(4, vec![0, 1, 2, 3, 3]);
+    let fresh = |set| {
+        let cfg = Config::genesis(8017, set, Some(0), anchor, 1000);
+        Engine::new(cfg, BlsScheme::new(pks.clone(), &sks[..1]))
+    };
+    let timeout = |i: u16, round| {
+        Message::Timeout(Timeout {
+            epoch: 0,
+            round,
+            high_qc: Qc::anchor(0, anchor, 0),
+            signer: i,
+            sig: sks[i as usize].sign(&timeout_msg(8017, 0, round, 0)),
+            last_tc: None,
+        })
+    };
+    let mut e = fresh(weighted.clone()).with_weighted_pacing();
+    e.start();
+    for wait in [2000, 4000, 8000, 8000] {
+        e.on_timeout(1);
+        assert_eq!(e.round_timeout_ms(), wait);
+        e.on_message(timeout(1, 1));
+        assert_eq!(e.round(), 1);
+    }
+    for round in 1..=10 {
+        if round > 1 {
+            e.on_timeout(round);
+        }
+        for signer in [1, 3] {
+            e.on_message(timeout(signer, round));
+        }
+        assert_eq!(e.round(), round + 1);
+        let after = e.round_timeout_ms();
+        assert_eq!(after, 1000 << (round / 3).min(3));
+        for signer in [1, 3] {
+            e.on_message(timeout(signer, round));
+        }
+        assert_eq!(e.round_timeout_ms(), after);
+    }
+    for mut original in [
+        fresh(weighted.clone()),
+        fresh(weighted.clone()).with_weighted_pacing().with_pinned_recovery(),
+        fresh(weighted).with_pinned_recovery().with_weighted_pacing(),
+        fresh(ValidatorSet::equal(4)).with_weighted_pacing(),
+    ] {
+        original.start();
+        original.on_timeout(1);
+        for i in [1, 3] {
+            original.on_message(timeout(i, 1));
+        }
+        assert_eq!(original.round(), 2);
+        assert_eq!(original.round_timeout_ms(), 2000);
+    }
+}

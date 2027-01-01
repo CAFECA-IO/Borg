@@ -45,7 +45,7 @@ pub struct Config {
     pub anchor: BlockInfo,
     /// Info: (20261219 - Luphia) Height of the epoch's last real block.
     pub end_height: u64,
-    /// Info: (20261219 - Luphia) Base round timeout in milliseconds (doubles on consecutive timeouts, up to 8x).
+    /// Info: (20270102 - Luphia) CM-03. Base round timeout in milliseconds (exponential backoff, up to 8x).
     pub base_timeout_ms: u64,
 }
 
@@ -190,6 +190,8 @@ pub struct Engine<S: Scheme> {
     timed_out: HashSet<Round>,
     proposed: HashSet<Round>,
     consecutive_timeouts: u32,
+    // Info: (20270102 - Luphia) Borg patch CM-03. Only count locally timed-out rounds advanced by their own verified TC.
+    certified_timeouts: Option<u32>,
     /// Info: (20261219 - Luphia) Latest QC whose commit is blocked on a missing ancestor.
     blocked_commit: Option<Qc<S>>,
     requested: HashSet<B256>,
@@ -224,15 +226,25 @@ impl<S: Scheme> Engine<S> {
             timed_out: HashSet::new(),
             proposed: HashSet::new(),
             consecutive_timeouts: 0,
+            certified_timeouts: None,
             blocked_commit: None,
             requested: HashSet::new(),
             finished: false,
         }
     }
 
+    /// Info: (20270102 - Luphia) Borg patch CM-03. Opt in at epoch start only for non-uniform seat weights.
+    pub fn with_weighted_pacing(mut self) -> Self {
+        if !self.pinned_recovery && self.cfg.validators.weights.windows(2).any(|w| w[0] != w[1]) {
+            self.certified_timeouts = Some(0);
+        }
+        self
+    }
+
     /// Info: (20270101 - Luphia) Borg patch CM-03. Only the pinned four-seat deployment opts in.
     pub fn with_pinned_recovery(mut self) -> Self {
         self.pinned_recovery = self.cfg.validators.len() == 4 && self.cfg.me.len() == 1;
+        self.certified_timeouts = None;
         self
     }
 
@@ -378,10 +390,14 @@ impl<S: Scheme> Engine<S> {
     }
 
     fn timeout_ms(&self) -> u64 {
-        self.cfg.base_timeout_ms << self.consecutive_timeouts.min(3)
+        // Info: (20270102 - Luphia) Borg patch CM-03. A two-chain commit needs three
+        // Info: (20270102 - Luphia) consecutive leaders. A missing TC still costs a full backoff step.
+        let steps =
+            self.consecutive_timeouts.saturating_add(self.certified_timeouts.unwrap_or(0) / 3);
+        self.cfg.base_timeout_ms << steps.min(3)
     }
 
-    /// Info: (20261219 - Luphia) Length of the current round's timer (the base timeout, doubled per consecutive timeout).
+    /// Info: (20270102 - Luphia) CM-03. Length of the current round's timer, including local backoff.
     pub fn round_timeout_ms(&self) -> u64 {
         self.timeout_ms()
     }
@@ -406,6 +422,13 @@ impl<S: Scheme> Engine<S> {
     fn enter_round(&mut self, round: Round, tc: Option<Tc<S>>, out: &mut Vec<Action<S>>) {
         if round <= self.round {
             return;
+        }
+        if let Some(advanced) = &mut self.certified_timeouts
+            && tc.as_ref().is_some_and(|t| t.round == self.round)
+            && self.timed_out.contains(&self.round)
+        {
+            *advanced = advanced.saturating_add(1);
+            self.consecutive_timeouts = 0;
         }
         self.round = round;
         self.entry_tc = tc;
@@ -459,6 +482,9 @@ impl<S: Scheme> Engine<S> {
         self.try_commit(qc, out);
         if qc.round >= self.round {
             self.consecutive_timeouts = 0;
+            if let Some(advanced) = &mut self.certified_timeouts {
+                *advanced = 0;
+            }
             self.enter_round(qc.round + 1, None, out);
         }
     }
