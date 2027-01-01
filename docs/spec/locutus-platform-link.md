@@ -88,11 +88,11 @@
   - 結束：`{"t":"end","id","receipt":{…}}`。
   - 在送出 `head` 之前就失敗時（不支援的模型、忙碌、後端連不上）：`{"t":"fail","id","status":503,"message":"…"}`。
 - 取消：集線器 → 節點 `{"t":"cancel","id"}`（轉接端的用戶斷線、逾時）。節點停止讀取後端並關閉那個請求，不再送 `end`。
-  - 取消之後節點不再送這個 id 的訊框；取消送達之前已經交出的訊框仍可能到，集線器要丟掉不認得的 id。
+  - 取消之後節點停止轉送該工作的內容與收據。l013 協商成功後，工作結束會回覆取消確認。先前已經交出的訊框仍可能到達，集線器要丟掉不認得的 id。
   - 取消要等後端的下一段資料到了才生效：串流請求很快，非串流請求要等後端算完。集線器對節點最好一律用串流。
 - 容量：
   - 節點宣告 `slots`，但後端可能自己有佇列。
-  - 集線器把請求派給進行中最少的節點；進行中的數量超過 `slots + 3` 時不派，直接回 503。
+  - 集線器先找空槽。額外的 3 筆等待保留在集線器，槽位空出才送出下一筆工作。
   - 節點同時處理的請求超過 `slots + 3` 時回 `fail 503`。
 
 ## 4. 收據
@@ -174,3 +174,17 @@ Strata 讀取 `status.value`、`limit.context`、`limit.output`、`meta.llamaswa
 ### l008 啟動階段
 
 在雙方支援 reports 的常駐模式，啟動中的模型只回報 state=loading 與 startup。階段代碼為 weights_download、weights_verify、engine_check、engine_download、model_loading。階段可跳過或重複，無需逐一出現。啟動中不派送，節點對提早送達的 job 回覆 503。後端開始回應後改由健康與精確模型識別探測決定就緒。engineVersion 為已核對的引擎版本，與 hello.agent 的映像標籤及 Git 提交分開呈現。
+
+### l013
+
+常駐 Strata 節點與集線器在 `challenge` 和 `hello` 都提供 `reports: true` 與 `tokenize: true` 才啟用。節點需設定 `LOCUTUS_STRATA_TOKENIZE=1`。平台僅對已授權且回報就緒的模型使用。舊版的工作與收據格式保持不變。
+
+```json
+{"t":"tokenize","id":"<uuid>","path":"chat/completions","body":"<已套用思考、工具與結構化輸出設定的對話 JSON>"}
+{"t":"tokenized","id":"<uuid>","count":260521,"context":262144}
+```
+
+- 分詞和正式派單使用不同的 id。節點經相同模型別名與思考預設處理後，僅呼叫後端 `POST /v1/tokenize`。以 Strata 回傳的 `count`、`max_model_len` 為準。每次最多等待 25 秒，限制同時兩筆 CPU 工作。不轉送 token ID，不執行推理，不產生用量與收據。
+- 無效請求回 `fail 400`。忙碌、逾時、未就緒或後端異常回 `fail 503`。集線器不以估計值覆蓋錯誤，忽略逾時或取消後才到的結果。
+- 集線器決定分流與等待上限，送往同一節點的工作不超過槽位。已派送的工作收到 `cancel` 後，節點在阻塞讀取退出時回覆 `{"t":"cancelled","id":"<uuid>"}`。已先收到 `end` 或 `fail` 可忽略後續通知。
+- Strata 在該筆 SSE 的用量事件回傳 `timings.prompt_ms` 與 `timings.predicted_ms` 時，集線器可用來區分輸入處理與生成。這些操作統計不寫進簽章，也不使用全域最近一次推理來推估。

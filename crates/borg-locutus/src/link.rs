@@ -9,6 +9,8 @@
 
 #[path = "report.rs"]
 mod report;
+#[path = "tokenize.rs"]
+mod tokenize;
 
 use crate::ondemand::Control;
 use crate::proto::{address_of, personal_sign};
@@ -250,12 +252,14 @@ struct Job {
 }
 
 /// Info: (20261219 - Luphia) 共用的狀態：進行中的請求。
-#[derive(Default)]
-struct Jobs(Mutex<HashMap<String, Job>>);
+struct Jobs {
+    active: Mutex<HashMap<String, Job>>,
+    confirm_cancel: bool,
+}
 
 impl Jobs {
     fn len(&self) -> usize {
-        self.0.lock().map(|m| m.len()).unwrap_or(0)
+        self.active.lock().map(|m| m.len()).unwrap_or(0)
     }
 }
 
@@ -301,7 +305,12 @@ async fn session(
     if !reporting && report::startup().is_some() {
         return Err("waiting for backend before linking to a legacy hub".into());
     }
+    // Info: (20270102 - Luphia) 只有具備 Strata 對話分詞介面的常駐節點才協商此擴充。
+    let can_tokenize = reporting
+        && ch["tokenize"] == true
+        && std::env::var("LOCUTUS_STRATA_TOKENIZE").as_deref() == Ok("1");
     let hello = json!({
+        "tokenize": can_tokenize,
         "reports": reporting,
         "t": "hello", "v": 1, "address": address, "ts": ts, "sig": sig,
         "agent": cfg.agent, "slots": cfg.slots, "models": cfg.models,
@@ -333,7 +342,10 @@ async fn session(
     let mut reports = tokio::time::interval(Duration::from_secs(8));
     let mut probe = None;
     let mut previous = String::new();
-    let jobs = Arc::new(Jobs::default());
+    let jobs = Arc::new(Jobs {
+        active: Mutex::default(),
+        confirm_cancel: can_tokenize,
+    });
     let mut tick = tokio::time::interval(TICK);
     let mut last_frame = tokio::time::Instant::now();
     // Info: (20261219 - Luphia) 收尾：`Some(期限)` 之後不接新的請求
@@ -373,7 +385,7 @@ async fn session(
                     let late = tokio::time::Instant::now() >= deadline;
                     if late {
                         // Info: (20261219 - Luphia) 逾時：停掉剩下的請求，各回一個 fail（工作執行緒看到取消後不再送訊框）
-                        let left: Vec<String> = jobs.0.lock().map(|mut m| {
+                        let left: Vec<String> = jobs.active.lock().map(|mut m| {
                             m.drain().map(|(id, j)| { j.cancel.store(true, Ordering::SeqCst); id }).collect()
                         }).unwrap_or_default();
                         for id in left {
@@ -401,7 +413,16 @@ async fn session(
                 };
                 let Ok(v) = serde_json::from_str::<Value>(&text) else { continue };
                 match v["t"].as_str() {
-                    Some("job") if draining.is_some() => {
+                    Some("tokenize") if can_tokenize => {
+                        if draining.is_some() || cfg.stop.load(Ordering::SeqCst) || report::startup().is_some() {
+                            if let Some(id) = v["id"].as_str() {
+                                fail(&out_tx, id, 503, "tokenizer unavailable");
+                            }
+                        } else {
+                            tokenize::start(cfg, &v, &out_tx);
+                        }
+                    }
+                    Some("job") if draining.is_some() || cfg.stop.load(Ordering::SeqCst) => {
                         if let Some(id) = v["id"].as_str() {
                             fail(&out_tx, id, 503, "node shutting down");
                         }
@@ -414,7 +435,7 @@ async fn session(
                     Some("job") => start_job(cfg, key, &v, &jobs, &out_tx, ctl.clone(), on_usage.clone()),
                     Some("cancel") => {
                         if let Some(id) = v["id"].as_str() {
-                            if let Ok(m) = jobs.0.lock() {
+                            if let Ok(m) = jobs.active.lock() {
                                 if let Some(j) = m.get(id) {
                                     j.cancel.store(true, Ordering::SeqCst);
                                 }
@@ -478,7 +499,7 @@ fn start_job(
         return fail(out, &id, 503, "node busy");
     }
     let cancel = Arc::new(AtomicBool::new(false));
-    if let Ok(mut m) = jobs.0.lock() {
+    if let Ok(mut m) = jobs.active.lock() {
         m.insert(
             id.clone(),
             Job {
@@ -500,8 +521,12 @@ fn start_job(
             ctl.as_deref(),
             on_usage,
         );
-        if let Ok(mut m) = jobs.0.lock() {
+        if let Ok(mut m) = jobs.active.lock() {
             m.remove(&id);
+        }
+        // Info: (20270102 - Luphia) 阻塞讀取結束才可交還槽位。取消時不產生收據。
+        if jobs.confirm_cancel && cancel.load(Ordering::SeqCst) {
+            let _ = out.send(json!({"t":"cancelled","id":id}).to_string());
         }
     });
 }
@@ -537,6 +562,26 @@ fn run_job(
     }
 }
 
+// Info: (20270102 - Luphia) 分詞與推理套用相同的後端模型名稱與思考設定。收據仍使用平台派單原文。
+fn backend_body<'a>(
+    body: &'a str,
+    path: &str,
+    info: &ModelInfo,
+) -> Result<std::borrow::Cow<'a, str>, String> {
+    let rename = info.backend_id() != info.id;
+    if !rename && info.reasoning_effort.is_none() {
+        return Ok(body.into());
+    }
+    let mut v: Value = serde_json::from_str(body).map_err(|e| e.to_string())?;
+    if rename {
+        v["model"] = Value::String(info.backend_id().to_owned());
+    }
+    if let Some(e) = &info.reasoning_effort {
+        default_effort(&mut v, path, e);
+    }
+    Ok(v.to_string().into())
+}
+
 #[allow(clippy::too_many_arguments)]
 fn forward(
     cfg: &LinkConfig,
@@ -555,24 +600,7 @@ fn forward(
         .build()
         .into();
     let url = format!("{}/{path}", cfg.backend_url.trim_end_matches('/'));
-    // Info: (20261219 - Luphia) 平台用宣告的 id；後端的模型名稱不同時改寫，請求沒指定思考程度時加上節點的預設
-    // Info: (20261219 - Luphia) （收據的請求雜湊仍是收到的原文）
-    let rename = info.backend_id() != info.id;
-    let effort = info.reasoning_effort.as_ref();
-    let rewritten;
-    let body_out = if rename || effort.is_some() {
-        let mut v: Value = serde_json::from_str(body).map_err(|e| e.to_string())?;
-        if rename {
-            v["model"] = Value::String(info.backend_id().to_owned());
-        }
-        if let Some(e) = effort {
-            default_effort(&mut v, path, e);
-        }
-        rewritten = v.to_string();
-        rewritten.as_str()
-    } else {
-        body
-    };
+    let body_out = backend_body(body, path, info)?;
     let mut req = agent.post(&url).header("content-type", "application/json");
     if let Some(k) = &cfg.backend_key {
         req = req.header("authorization", &format!("Bearer {k}"));
@@ -587,7 +615,7 @@ fn forward(
         .and_then(|v| v.to_str().ok())
         .unwrap_or("application/json")
         .to_owned();
-    // Info: (20261219 - Luphia) 取消之後不再送這個 id 的訊框（已經交給連線的除外）
+    // Info: (20270102 - Luphia) 取消之後不再送出資料或收據，退出工作時再向支援取消確認的集線器回覆。
     let cancelled = || cancel.load(Ordering::SeqCst);
     if cancelled() {
         return Ok(());

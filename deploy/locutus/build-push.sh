@@ -6,13 +6,13 @@
 # Info: (20261219 - Luphia) 換 Strata 的版本：STRATA_IMAGE=ghcr.io/niko1221/strata:<版本>-cuda13@sha256:<摘要> ./build-push.sh <新標籤>
 # Info: (20261219 - Luphia) 推送後到 GitHub 的 Packages 把 borg-locutus 設成 Public，Caloud 才拉得到。
 set -e
-TAG=${1:-l012}
+TAG=${1:-l013}
 REPO=${REPO:-ghcr.io/cafeca-io}
 cd "$(dirname "$0")"
 REV=$(git rev-parse --verify HEAD)
 # Info: (20270101 - Luphia) DeepSeek 單獨封裝，不得誤用 Qwen 或測試後端。
 case "$TAG" in
-  l010|l011|l012) files=locutusd; dockerfile=Dockerfile.deepseek ;;
+  l010|l011|l012|l013) files=locutusd; dockerfile=Dockerfile.deepseek ;;
   *) files="locutusd mock-backend"; dockerfile=Dockerfile ;;
 esac
 for f in $files; do
