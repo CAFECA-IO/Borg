@@ -130,8 +130,31 @@ impl Scenario {
 
     /// Info: (20261219 - Luphia) Random scenario for `seed`.
     pub fn random(seed: u64) -> Self {
+        Self::sample(seed, false)
+    }
+
+    // Info: (20270101 - Luphia) CM-03 Borg patch. Hold the committee fixed across the crash.
+    fn restart(seed: u64, leave_one_down: bool) -> Self {
+        let mut sc = Self::sample(seed, true);
+        let pause = 5_000 + seed % 5_600;
+        if leave_one_down {
+            sc.byzantine.clear();
+        }
+        sc.crashes = (0..4)
+            .map(|node| {
+                let absent = leave_one_down && u64::from(node) == seed % 4;
+                (node, pause, (!absent).then_some(pause + 1_400 + u64::from(node) * 140))
+            })
+            .collect();
+        sc.partition_until_ms = sc.partition_until_ms.min(pause - 1_000);
+        sc.gst_ms = pause + 2_200;
+        sc.duration_ms = sc.gst_ms + 120_000;
+        sc
+    }
+
+    fn sample(seed: u64, pinned: bool) -> Self {
         let mut rng = StdRng::seed_from_u64(seed);
-        let n = rng.random_range(4..=10);
+        let n = if pinned { 4 } else { rng.random_range(4..=10) };
         let f = (n - 1) / 3;
         // Info: (20261219 - Luphia) Up to f byzantine; sometimes more faults than f (safety-only scenarios, via crashes).
         let nbyz = rng.random_range(0..=f);
@@ -180,7 +203,7 @@ impl Scenario {
             .collect();
         let dmin = rng.random_range(1..60);
         // Info: (20261219 - Luphia) Half the scenarios change committees every few blocks.
-        let (epoch_len, committees) = if rng.random_bool(0.5) {
+        let (epoch_len, committees) = if !pinned && rng.random_bool(0.5) {
             let len = rng.random_range(3..=12);
             let committees = (0..8)
                 .map(|_| {
@@ -382,12 +405,19 @@ fn record_commit(
 
 /// Info: (20261219 - Luphia) Runs one scenario.
 pub fn run(sc: &Scenario) -> Report {
+    simulate(sc, false)
+}
+
+fn simulate(sc: &Scenario, pinned: bool) -> Report {
     let genesis = keccak256(b"sim-genesis");
     let anchor = BlockInfo { hash: genesis, parent: B256::ZERO, round: 0, height: 0 };
     let mut rng = StdRng::seed_from_u64(sc.seed ^ 0x5eed);
     let mut nodes: Vec<Node> = (0..sc.n)
         .map(|i| Node {
-            engine: engine_for(sc, i, 0, anchor.clone()),
+            engine: {
+                let engine = engine_for(sc, i, 0, anchor.clone());
+                if pinned { engine.with_pinned_recovery() } else { engine }
+            },
             byz: sc.byzantine.iter().find(|(b, _)| *b as usize == i).map(|(_, k)| *k),
             up: true,
             committed: BTreeMap::new(),
@@ -479,9 +509,34 @@ pub fn run(sc: &Scenario) -> Report {
             );
         }
         match ev {
-            Event::Crash { node } => nodes[node].up = false,
+            Event::Crash { node } => {
+                nodes[node].up = false;
+                if pinned {
+                    // Info: (20270101 - Luphia) CM-03 Keep in-flight messages, drop volatile local jobs.
+                    for event in &mut events {
+                        if matches!(event, Some(Event::Timer { node: n, .. }
+                            | Event::Built { node: n, .. }
+                            | Event::Fetched { node: n, .. }
+                            | Event::Validated { node: n, .. }) if *n == node)
+                        {
+                            *event = None;
+                        }
+                    }
+                }
+            }
             Event::Recover { node } => {
                 nodes[node].up = true;
+                if pinned {
+                    let state = nodes[node].engine.persisted();
+                    let config = nodes[node].engine.config().clone();
+                    let mut engine =
+                        Engine::resume(config, MockScheme, state).with_pinned_recovery();
+                    if nodes[node].byz != Some(Byzantine::Silent) {
+                        pending_actions.push((node, now, engine.start()));
+                    }
+                    nodes[node].engine = engine;
+                    continue;
+                }
                 // Info: (20261219 - Luphia) A recovered node re-arms its timer; state was kept (crash-recovery with durable
                 // Info: (20261219 - Luphia) consensus state, which the node persists).
                 let r = nodes[node].engine.round();
@@ -800,10 +855,22 @@ pub struct Summary {
 
 /// Info: (20261219 - Luphia) Runs scenarios `first..first + count` and aggregates.
 pub fn run_many(first: u64, count: u64) -> Summary {
+    batch(first, count, None)
+}
+
+/// Info: (20270101 - Luphia) CM-03 Cold restart of four pinned seats with at most one fault.
+pub fn run_restarts(first: u64, count: u64, leave_one_down: bool) -> Summary {
+    batch(first, count, Some(leave_one_down))
+}
+
+fn batch(first: u64, count: u64, restart: Option<bool>) -> Summary {
     let mut s = Summary::default();
     for seed in first..first + count {
-        let sc = Scenario::random(seed);
-        let r = run(&sc);
+        let sc = match restart {
+            None => Scenario::random(seed),
+            Some(missing) => Scenario::restart(seed, missing),
+        };
+        let r = simulate(&sc, restart.is_some());
         s.scenarios += 1;
         s.messages += r.messages;
         if sc.epoch_len != u64::MAX {
@@ -895,6 +962,21 @@ mod tests {
         assert!(r.safety_violations.is_empty(), "{:?}", r.safety_violations);
         assert!(r.max_epoch >= 4, "reached epoch {}", r.max_epoch);
         assert!(r.min_honest_height >= 20, "only {}", r.min_honest_height);
+    }
+
+    // Info: (20270101 - Luphia) CM-03 Include seeds that stalled without the entry certificate.
+    #[test]
+    fn recover_pinned_committee_from_disk() {
+        for seed in [114, 170, 625, 630, 795, 1012, 1187, 1274] {
+            let trio = Scenario::restart(seed, true);
+            assert_eq!(trio.faulty(), vec![(seed % 4) as usize]);
+            for leave_one_down in [false, true] {
+                let s = run_restarts(seed, 1, leave_one_down);
+                assert_eq!(s.liveness_required, 1);
+                assert!(s.safety_violations.is_empty(), "{:?}", s.safety_violations);
+                assert!(s.liveness_failures.is_empty(), "seed {seed}, missing {leave_one_down}");
+            }
+        }
     }
 
     #[test]

@@ -277,7 +277,7 @@ class ReleaseTests(unittest.TestCase):
     def test_gateway_is_not_ready_until_approved_code_is_finalized(self):
         contract = "0x" + "ab" * 20
         probe = runtime.Probe("gw-a", PIN, 100, certificates=(contract, CERT_DIGEST))
-        stats = dict(head=5, finalized=4, chain_id=PIN["chainId"], phase="pos", head_age_secs=1, peers=4)
+        stats = dict(head=5, finalized=4, chain_id=PIN["chainId"], phase="pos", head_age_secs=1, peers=4, direct_peers=3)
         called = []
 
         def rpc(method, *args):
@@ -533,6 +533,11 @@ class ReleaseTests(unittest.TestCase):
 
 
 class ResourceTests(unittest.TestCase):
+    def setUp(self):
+        evidence = tempfile.TemporaryDirectory()
+        self.addCleanup(evidence.cleanup)
+        self.evidence = Path(evidence.name)
+
     def test_blank_resource_record_cannot_clear_net2(self):
         result = resources.assess(resources.template())
         self.assertFalse(result["complete"])
@@ -546,37 +551,85 @@ class ResourceTests(unittest.TestCase):
             del record["evidenceSha256"][key]
             self.assertIn("missing evidence for " + key, resources.assess(record)["errors"])
 
+    def bind(self, record, directory):
+        context = resources.context_digest(record)
+        for key in resources.CHECKS:
+            proof = directory / (key + ".json")
+            proof.write_text(json.dumps(dict(check=key, status="passed", contextSha256=context)))
+            record["evidenceSha256"][key] = release.sha(proof)
+
     def worksheet(self):
         record = resources.template()
         for i, role in enumerate(release.ROLES):
             row = record["nodes"][role]
             row.update(project=role, runner=role, host=role, failureDomain=role, volume=role,
-                       recoveryContact="operator", initialMiB=10, dailyMiB=1, capacityMiB=143)
+                       recoveryContact="operator", initialMiB=10, dailyMiB=1, capacityMiB=143,
+                       cpuCores=4, memoryBytes=8 << 30, otherCpuMillis=0, otherMemoryBytes=0,
+                       tpm=True, serialVerification=True, disk=role, otherMiB=0, scratchMiB=0)
             if i < 4:
                 row.update(subnet=role, publicIPv4=f"11.0.0.{i+1}", forwardedUdp=4720)
             else:
                 row.update(httpsOrigin="https://"+role+".example.org")
         record.update(observer=dict(outsideCaloud=True, failureDomain="outside", contact="on-call"),
-                      evidenceSha256={k: sha256(k.encode()).hexdigest() for k in resources.CHECKS},
-                      cost=dict(currency="TWD", monthlyLimitMinor=700, overlapMinor=100,
+                      witness=dict(storageId="primary", strong=True, regions=sorted(resources.REGIONS),
+                                   sites=[dict(host=r, region=r, failureDomain=r)
+                                          for r in sorted(resources.REGIONS)[:2]]),
+                      releaseSha256="ab"*32,
+                      cost=dict(currency="TWD", monthlyLimitMinor=2000, overlapMinor=100,
                                 monthlyMinor=dict.fromkeys(resources.COSTS, 100)))
+        self.bind(record, self.evidence)
         return record
+
+    def test_release_must_match_effective_bootnodes_and_lock(self):
+        record = self.worksheet()
+        peers = [f"/ip4/11.0.0.{n}/udp/4720/quic-v1/p2p/id{n}" for n in range(1, 5)]
+        release.admit_release(record, "ab"*32, peers)
+        with self.assertRaisesRegex(ValueError, "release mismatch"):
+            release.admit_release(record, "cd"*32, peers)
+        with self.assertRaisesRegex(ValueError, "address mismatch"):
+            release.admit_release(record, "ab"*32, peers[::-1])
+
+    def test_failed_mislabelled_and_stale_receipts_are_rejected(self):
+        record = self.worksheet()
+        valid = self.evidence / "directQuic.json"
+        for change in (dict(status="failed"), dict(check="other"), dict(contextSha256="ab"*32)):
+            self.bind(record, self.evidence)
+            valid.write_text(json.dumps(dict(json.loads(valid.read_bytes()), **change)))
+            record["evidenceSha256"]["directQuic"] = release.sha(valid)
+            self.assertIn("unverified evidence for directQuic", resources.assess(record, self.evidence)["errors"])
+        self.bind(record, self.evidence)
+        record["releaseSha256"] = "bc"*32
+        self.assertFalse(resources.assess(record, self.evidence)["complete"])
 
     def test_simultaneous_networks_cannot_reuse_addresses_or_persistent_resources(self):
         one, two = self.worksheet(), self.worksheet()
-        conflicts = resources.assess_concurrent(one, two)
+        concurrent = self.evidence / "other"
+        concurrent.mkdir()
+
+        def both():
+            self.bind(one, self.evidence)
+            self.bind(two, concurrent)
+            return resources.assess_concurrent(one, two, self.evidence, concurrent)
+
+        conflicts = both()
         self.assertFalse(conflicts["complete"])
         for key in ("project", "volume", "publicIPv4", "httpsOrigin"):
             self.assertIn("networks share " + key, conflicts["errors"])
         for i, (role, row) in enumerate(two["nodes"].items()):
-            row.update(project="other-" + role, volume="other-" + role)
+            row.update(project="other-" + role, volume="other-" + role, disk="other-" + role)
             if role.startswith("v"):
                 row.update(publicIPv4=f"11.0.1.{i+1}")
             else:
                 row.update(httpsOrigin="https://" + role + ".other.example.org")
-        self.assertTrue(resources.assess_concurrent(one, two)["complete"])
+        two["witness"]["storageId"] = "secondary"
+        self.assertTrue(both()["complete"], both())
+        self.assertEqual(both()["peakMonthMinor"], 2000)
+        one["cost"]["monthlyLimitMinor"] = two["cost"]["monthlyLimitMinor"] = 1999
+        self.assertIn("combined peak month over budget", both()["errors"])
+        two["cost"]["currency"] = "USD"
+        self.assertIsNone(both()["peakMonthMinor"])
         two["nodes"]["gw-a"]["httpsOrigin"] = "https://GW-B.EXAMPLE.ORG.:443/"
-        self.assertIn("networks share httpsOrigin", resources.assess_concurrent(one, two)["errors"])
+        self.assertIn("networks share httpsOrigin", both()["errors"])
         self.assertFalse(resources.assess_concurrent(one, resources.template())["complete"])
 
     # Info: (20261229 - Luphia) CM-01. Two DNS names alone cannot prove isolation.
@@ -588,20 +641,62 @@ class ResourceTests(unittest.TestCase):
 
     def test_fault_domains_cost_and_capacity(self):
         record = self.worksheet()
-        report = resources.assess(record)
-        self.assertEqual(report, dict(complete=True, monthlyMinor=600, peakMonthMinor=700,
-                                      errors=[], warnings=[]))
-        record["cost"]["monthlyLimitMinor"] = 699
+        report = resources.assess(record, self.evidence)
+        self.assertTrue(report["complete"], report)
+        self.assertEqual((report["monthlyMinor"], report["peakMonthMinor"]), (900, 1000))
+        record["cost"]["monthlyLimitMinor"] = 999
         record["nodes"]["v1"].update(publicIPv4="11.0.0.2", failureDomain="v2", capacityMiB=142)
         record["nodes"]["gw-b"]["host"] = "gw-a"
         record["observer"]["failureDomain"] = "v3"
         report = resources.assess(record)
         self.assertFalse(report["complete"])
-        self.assertEqual(len(report["warnings"]), 1)
+        self.assertIn("v1 disk exceeds 70% within 90 days", report["errors"])
         for group in ("host", "failureDomain", "publicIPv4"):
             self.assertIn("missing or shared " + group, report["errors"])
         self.assertIn("independent observer", report["errors"])
         self.assertIn("over budget including rehearsal", report["errors"])
+
+
+    # Info: (20270101 - Luphia) CM-01 Four 2-core hosts have no room for both standard gateways.
+    def test_realistic_headroom_and_physical_disks(self):
+        for first in range(1, 5):
+            for second in range(1, 5):
+                if first == second:
+                    continue
+                record = self.worksheet()
+                nodes = record["nodes"]
+                for row in nodes.values():
+                    row.update(cpuCores=2, memoryBytes=4 << 30)
+                nodes["v4"].update(otherCpuMillis=250, otherMemoryBytes=512 << 20)
+                for role, number in (("gw-a", first), ("gw-b", second)):
+                    seat = nodes["v"+str(number)]
+                    for k in ("host", "runner", "failureDomain", "otherCpuMillis", "otherMemoryBytes", "disk"):
+                        nodes[role][k] = seat[k]
+                report = resources.assess(record, self.evidence)
+                self.assertFalse(report["complete"])
+                self.assertEqual(sum("insufficient host capacity" in e for e in report["errors"]), 2)
+                self.assertEqual(sum("disk exceeds" in e for e in report["errors"]), 2)
+                for row in nodes.values():
+                    row.update(cpuCores=4, memoryBytes=8 << 30, capacityMiB=300)
+                self.bind(record, self.evidence)
+                self.assertTrue(resources.assess(record, self.evidence)["complete"])
+                nodes["v1"]["serialVerification"] = False
+                self.assertFalse(resources.assess(record, self.evidence)["complete"])
+
+    def test_unverifiable_or_reused_evidence_and_shared_witness(self):
+        record = self.worksheet()
+        self.assertFalse(resources.assess(record)["complete"])
+        self.assertTrue(resources.assess(record, preparing=True)["complete"])
+        (self.evidence / "directQuic.json").write_bytes(b"changed")
+        report = resources.assess(record, self.evidence)
+        self.assertIn("unverified evidence for directQuic", report["errors"])
+        record["witness"]["sites"][0]["host"] = "V1"
+        record["witness"]["strong"] = False
+        record["evidenceSha256"]["machineUnlock"] = record["evidenceSha256"]["placement"]
+        report = resources.assess(record, self.evidence)
+        for error in ("witness on application host", "reused evidence for machineUnlock",
+                      "two independent witness sites and three strong replicas required"):
+            self.assertIn(error, report["errors"])
 
 
 class EdgeTests(unittest.TestCase):
@@ -629,15 +724,18 @@ class EdgeTests(unittest.TestCase):
         self.addCleanup(redirect.__exit__, None, None, None)
         p = runtime.Probe("v1", PIN, 100)
 
-        def sample(height, t, balances=(0, 0, 0), h="good"):
+        def sample(height, t, balances=(0, 0, 0), h="good", direct=3):
             return p.sample(dict(head=height, finalized=height, chain_id=PIN["chainId"], phase="pos",
-                                 head_age_secs=1, peers=3), PIN["chainId"],
+                                 head_age_secs=1, peers=3, direct_peers=direct), PIN["chainId"],
                             dict(hash=PIN["genesisHash"], stateRoot=PIN["stateRoot"]),
                             dict(number=hex(height), hash=h, stateRoot="root"), balances, t, t)["status"]
 
         self.assertEqual(sample(0, 90), "waiting_genesis")
         self.assertEqual(sample(0, 100), "waiting_progress")
         self.assertEqual(sample(1, 105), "ready")
+        for invalid in (None, 0, 1, True, 4):
+            self.assertEqual(sample(1, 106, direct=invalid), "insufficient_direct_peers")
+        self.assertEqual(sample(1, 107, direct=2), "ready")
         self.assertEqual(sample(1, 165), "stalled")
         self.assertEqual(sample(1, 285), "stalled_critical")
         self.assertEqual(sample(2, 286), "ready")

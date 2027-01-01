@@ -24,6 +24,8 @@ pub struct Status {
     pub difficulty: f64,
     /// Info: (20261219 - Luphia) Connected peers.
     pub peers: u64,
+    /// Info: (20270101 - Luphia) CM-03. Healthy manifest peers only, excluding gateways.
+    pub direct_peers: u64,
     /// Info: (20261219 - Luphia) Pooled transactions.
     pub pool: usize,
     /// Info: (20261219 - Luphia) First block with local state history and body (0 unless started from a snapshot).
@@ -39,6 +41,7 @@ pub fn status(chain: &Chain, pool: Option<&TxPool>) -> Status {
     let mut s = Status {
         chain_id: chain.config().chain_id,
         peers: metrics::PEERS.get(),
+        direct_peers: metrics::DIRECT_PEERS.get(),
         pool: pool.map(|p| p.len()).unwrap_or(0),
         ..Default::default()
     };

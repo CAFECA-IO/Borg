@@ -410,3 +410,107 @@ async fn nodes_learn_each_other_from_heartbeats() {
         tokio::time::sleep(Duration::from_millis(300)).await;
     }
 }
+
+// Info: (20270101 - Luphia) Borg patch CM-03. Four real QUIC transports, no relay or gateway.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn direct_consensus_recovers_without_a_gateway() {
+    let ports: Vec<_> = (0..4).map(|_| std::net::UdpSocket::bind("127.0.0.1:0").unwrap()).collect();
+    let keys: Vec<_> = (0..4).map(|_| identity::Keypair::generate_ed25519()).collect();
+    let addresses: Vec<Multiaddr> = ports
+        .iter()
+        .map(|s| {
+            format!("/ip4/127.0.0.1/udp/{}/quic-v1", s.local_addr().unwrap().port())
+                .parse()
+                .unwrap()
+        })
+        .collect();
+    let config = |i: usize| NetConfig {
+        chain_id: 99432002,
+        keypair: keys[i].clone(),
+        listen: vec![addresses[i].clone()],
+        bootnodes: (0..4)
+            .filter(|j| i != *j)
+            .map(|j| addresses[j].clone().with(Protocol::P2p(keys[j].public().to_peer_id())))
+            .collect(),
+        producer: None,
+        fork_id: "aabbccdd-0".into(),
+        fork_check: Some(ForkCheck(Arc::new(|remote| {
+            if remote == "aabbccdd-0" { PeerRules::Compatible } else { PeerRules::Incompatible }
+        }))),
+        relay_server: false,
+        agent: String::new(),
+    };
+    let mut duplicate = config(0);
+    duplicate.bootnodes[1] = duplicate.bootnodes[0].clone();
+    assert!(start_pinned(duplicate, Arc::new(Mem::default())).await.is_err());
+    let mut nodes = Vec::new();
+    for (i, socket) in ports.into_iter().enumerate() {
+        drop(socket);
+        nodes.push(start_pinned(config(i), Arc::new(Mem::default())).await.unwrap());
+    }
+    async fn check(nodes: &mut [(NetHandle, mpsc::Receiver<NetEvent>)], stage: u8) {
+        tokio::time::timeout(Duration::from_secs(40), async {
+            for attempt in 0u32.. {
+                if futures::future::join_all(nodes.iter().map(|(n, _)| n.peers()))
+                    .await
+                    .iter()
+                    .all(|peers| peers.len() == nodes.len() - 1)
+                {
+                    let mut msg = vec![stage];
+                    msg.extend_from_slice(&attempt.to_be_bytes());
+                    let (sender, receivers) = nodes.split_last_mut().unwrap();
+                    sender.0.publish_consensus(msg.clone()).await.unwrap();
+                    let mut arrived = 0;
+                    for (_, rx) in receivers {
+                        let received = tokio::time::timeout(Duration::from_millis(500), async {
+                            while let Some(event) = rx.recv().await {
+                                if matches!(event, NetEvent::Consensus { data, .. } if data==msg) {
+                                    return true;
+                                }
+                            }
+                            false
+                        })
+                        .await;
+                        if matches!(received, Ok(true)) {
+                            arrived += 1;
+                        }
+                    }
+                    if arrived == nodes.len() - 1 {
+                        return;
+                    }
+                }
+                tokio::time::sleep(Duration::from_millis(150)).await;
+            }
+        })
+        .await
+        .expect("pinned links or consensus did not recover");
+    }
+    check(&mut nodes, 1).await;
+    let (last, mut events) = nodes.pop().unwrap();
+    last.shutdown().await;
+    tokio::time::timeout(Duration::from_secs(5), async { while events.recv().await.is_some() {} })
+        .await
+        .unwrap();
+    drop(last);
+    check(&mut nodes, 2).await;
+    // Info: (20270101 - Luphia) CM-03 Wait for Quinn's draining endpoint to release its UDP socket.
+    let Protocol::Udp(port) = addresses[3].iter().nth(1).unwrap() else { unreachable!() };
+    tokio::time::timeout(Duration::from_secs(12), async {
+        loop {
+            match std::net::UdpSocket::bind(("127.0.0.1", port)) {
+                Ok(_) => break,
+                Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
+                    tokio::time::sleep(Duration::from_millis(50)).await
+                }
+                Err(e) => panic!("UDP bind failed: {e}"),
+            }
+        }
+    })
+    .await
+    .expect("shutdown must release the pinned socket");
+    nodes.push(start_pinned(config(3), Arc::new(Mem::default())).await.unwrap());
+    check(&mut nodes, 3).await;
+    for (h, _) in &nodes {
+        h.shutdown().await;
+    }
+}

@@ -317,6 +317,61 @@ class Rehearsal:
         print(f"{len(blocks)} nodes agree at {at}: {blocks[0]['hash']}", flush=True)
         return at
 
+    # Info: (20270101 - Luphia) CM-03 No gateways, no transaction-serving endpoint or public chain.
+    def direct_only(self):
+        check(self.no_transactions, "direct-only exercise requires disabled transactions")
+        self.provision()
+        for i in range(4):
+            self.start(i)
+        self.audit()
+        wait(lambda: all(s["direct_peers"] >= 2 for s in self.states()), 60, "cold direct peers")
+        wait(lambda: min(s["finalized"] for s in self.states()) >= 3, 180, "first direct blocks")
+        n = self.common_block()
+        self.audit()
+        self.stop(3)
+        wait(lambda: min(s["finalized"] for s in self.states()) >= n+3, 135, "three-seat progress")
+        self.common_block()
+        self.stop(2)
+        time.sleep(15)
+        heights = [s["finalized"] for s in self.states()]
+        time.sleep(28)
+        check([s["finalized"] for s in self.states()] == heights, "two seats kept finalizing")
+        n = self.common_block()
+        self.rejoin((2, 3), n)
+        print("PASS 4/3/2/4 without gateways", flush=True)
+
+        # Info: (20270101 - Luphia) CM-03 Keep the original data and compare across a full stop.
+        at = hex(self.common_block())
+        prior = rpc(self.rpc[0], "eth_getBlockByNumber", at, False)
+        high = max(s["finalized"] for s in self.states())
+        self.close()
+        self.rejoin(range(4), high)
+        for port in self.rpc[:4]:
+            block = rpc(port, "eth_getBlockByNumber", at, False)
+            check((block["hash"], block["stateRoot"]) == (prior["hash"], prior["stateRoot"]),
+                  "finalized history changed across restart")
+        print("PASS collective restart with unchanged history and renewed finality", flush=True)
+
+    def rejoin(self, returning, high):
+        start = time.monotonic()
+        for i in returning:
+            self.start(i)
+        check(set(self.nodes) == set(range(4)), "expected four validators without gateways")
+
+        def reached():
+            states = self.states()
+            heights = [s["finalized"] for s in states]
+            return (min(heights) >= high+2 and max(heights)-min(heights) <= 2
+                    and all(s["direct_peers"] >= 2 for s in states))
+
+        wait(lambda: all(s["direct_peers"] >= 2 for s in self.states()),
+             max(0, 60 - (time.monotonic() - start)), "direct peers after outage")
+        print(f"Direct paths restored in {time.monotonic()-start:.1f}s", flush=True)
+        wait(reached, max(0, 180 - (time.monotonic() - start)), "direct finality")
+        self.common_block()
+        self.audit()
+        print(f"Direct finality in {time.monotonic()-start:.1f}s", flush=True)
+
     def exercise(self):
         self.provision()
         self.start(0)
@@ -394,11 +449,15 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--no-transactions", action="store_true")
+    parser.add_argument("--direct-only", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="borg-loopback-") as tmp:
         rehearsal = Rehearsal(args.binary.resolve(strict=True), Path(tmp), no_transactions=args.no_transactions)
         try:
-            rehearsal.exercise()
+            if args.direct_only:
+                rehearsal.direct_only()
+            else:
+                rehearsal.exercise()
         except Exception:
             for i, node in rehearsal.nodes.items():
                 out, err = node.result()

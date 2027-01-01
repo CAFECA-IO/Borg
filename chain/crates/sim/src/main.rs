@@ -13,6 +13,13 @@ fn main() {
             .and_then(|v| v.parse().ok())
             .unwrap_or(default)
     };
+    // Info: (20270101 - Luphia) CM-03 Opt in to actual checkpoint reload for pinned seats.
+    let restart = args.iter().any(|arg| arg == "--pinned-restart");
+    let leave_one_down = args.iter().any(|arg| arg == "--leave-one-down");
+    if leave_one_down && !restart {
+        eprintln!("--leave-one-down requires --pinned-restart");
+        std::process::exit(2);
+    }
     let count = get("--scenarios", 10_000);
     let first = get("--first", 0);
     let started = Instant::now();
@@ -24,7 +31,11 @@ fn main() {
         .map(|c| {
             let start = first + c * chunk;
             let n = chunk.min(first + count - start);
-            borgchain_sim::run_many(start, n)
+            if restart {
+                borgchain_sim::run_restarts(start, n, leave_one_down)
+            } else {
+                borgchain_sim::run_many(start, n)
+            }
         })
         .collect();
     let mut total = borgchain_sim::Summary::default();

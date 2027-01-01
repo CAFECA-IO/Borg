@@ -28,18 +28,22 @@ cmp "$PUBLIC/pin.json" chain/genesis/borg-rehearsal.pin.json
 
 ## NET-2 資源清單
 
-用 `python3 deploy/net/mainnet/resources.py --template` 輸出空白 JSON 至管制區。填寫後用 `python3 deploy/net/mainnet/resources.py --check "$REVIEW/resources.json"` 離線核對。缺項回傳 1，格式不符回傳 2。不得在 Git 中提交實際聯絡人、機器或專案資料。
+以 `python3 deploy/net/mainnet/resources.py --template` 產生受管制的資源清單。勿將真實聯絡資訊、IP 或專案資料提交 Git。缺項回傳 1，格式錯誤回傳 2。
 
-- `nodes` 包含 `v1` 至 `v4`、`gw-a`、`gw-b`。分別記錄專案、卷、Runner、主機、故障範圍、復原聯絡人、起始與日增量、容量（MiB）。驗證席另填網段及直連 IP，核對四席的放置限制、四個專屬 IPv4 和 UDP 4720 轉發。閘道分兩台主機及兩個 HTTPS 網域。`observer` 應在 Caloud 外。
-- `cost` 同一幣別，以最小貨幣單位整數填入六項月費與演練重疊費。檢查尖峰月是否超過上限。以 90 天增量和 30% 剩餘磁碟作為容量警示。
-- `evidenceSha256` 填入儲存庫存取權、隔離演練配額、放置、解鎖、舊簽署者隔離、備份復原、外部同步與輪值等證據的 SHA-256。工具只查表格一致性。覆核人須查驗原始證據、實際主機與核准預算。
-
-演練與正式網同時運作時，兩份清單須交叉檢查。使用平台可唯一識別的專案與卷 ID。兩張表各自檢查容量和預算，並排除兩網共用專案、卷、直連 IP 和 HTTPS 主機名。工具顯示第一張表的費用，重疊期金額須按報價填入 `overlapMinor`。另由保管人核對兩網金鑰互相獨立。
+- 六個角色各填專案、卷、Runner UUID、主機、故障範圍、實體裝置、TPM 與維運聯絡人。四席各需直連網段、獨立公網 IPv4 及 UDP 4720。兩閘道分屬不同主機及故障範圍並各有獨立的 HTTPS 網域。獨立觀測站須在 Caloud 外。兩個見證站分區部署，獨立於六角色主機，使用東京、首爾、大阪三區同一強一致儲存。
+- `cpuCores`、`memoryBytes` 填實體數值，平台採可分配 90%。`otherCpuMillis`、`otherMemoryBytes` 填所有其他租戶及備份等已分配量，含暫停及待回收項目。同機各列數值要一致。每席 750m、每閘道 500m 和各 1024 MiB。常駐合計再加一份該機最大驗證額度。只有平台可保證逐機序列驗證才能填 `serialVerification=true`。
+- `disk` 填唯一實體裝置 ID，同碟的 `capacityMiB` 與 `otherMiB` 一致。既有使用量加各角色的 `initialMiB`、90 倍 `dailyMiB`、`scratchMiB` 不得超過 70%。九項月費和額外重疊費按同幣別最小單位計算。兩網併行時須合計費用並使用共同預算，勿重複計同一費用。不得共用專案、卷、直連 IPv4、HTTPS 主機或見證權威分區。
+- 正式準備時 `release.py --prepare mainnet` 加入 `--resources "$SHEET"`。先核對容量、放置、成本和見證站。正式執行版另填 `releaseSha256`，用下列命令取得清單摘要。十五項證據各存一份 `<項目名稱>.json`，包含 `check`（同項目名稱）、`status`（通過為 `passed`）、`contextSha256`（清單摘要）及受管制的驗收資料。清單的 `evidenceSha256` 填每份原始檔 SHA-256。禁止符號連結及重複證據。每份至多 16 MiB。清單摘要涵蓋除 `evidenceSha256` 外所有值。異動後須重新覆核。工具只查格式、關聯及摘要，覆核人仍須核實身分、時間及原始量測。
+- 正式版 `release.py` 須另帶 `--resources "$SHEET" --evidence-dir "$EVIDENCE"`，核對發行鎖、六筆固定 Runner 與四個有效啟動位址，含換席後的新端點。隔離演練不能替代正式核准。
 
 ```sh
-python3 -B deploy/net/mainnet/resources.py --check "$REVIEW/NET-2-mainnet.json" \
-  --concurrent "$REVIEW/NET-2-rehearsal.json"
+python3 -B deploy/net/mainnet/resources.py --context "$SHEET"
+python3 -B deploy/net/mainnet/resources.py --check "$SHEET" --evidence-dir "$EVIDENCE"
+python3 -B deploy/net/mainnet/resources.py --check "$SHEET" --evidence-dir "$EVIDENCE" \
+  --concurrent "$OTHER_SHEET" --concurrent-evidence "$OTHER_EVIDENCE"
 ```
+
+在兩閘道都關閉時以 `rehearse.py --binary "$BINARY" --no-transactions --direct-only` 測試四席、三席、兩席及恢復四席，再讓全部四席停機。沿用各自的原始資料和身分重啟，驗證停機前最後共同區塊的雜湊與狀態根未變，且在 180 秒內超過停機前最高確定高度至少兩塊。另在隔離機驗收實際 UDP 4720 轉送。就緒須同時符合原有鏈身分、同儕進度及至少兩個合格的直連同儕。見[決策及驗收目標](../../../docs/decisions/2027-01-01-caloud-direct-recovery.md)。
 
 **部署限制**　一般專案不可自行轉接 `devices` 或設定 `ports`。由平台管理 UDP 轉送，透過各機的受控代理使用 TPM 2.0 封存與解鎖。正式環境必須另行核對版本、部署路徑與發行核准。四區隔離演練的範圍見[驗收紀錄](../../../docs/MAINNET-ACCEPTANCE.md)。不得以明文檔、環境變數、共用密碼或提高容器權限繞過。
 

@@ -86,6 +86,9 @@ pub struct Persisted<S: Scheme> {
     pub high_qc: Qc<S>,
     /// Info: (20261219 - Luphia) Highest round voted or timed out in.
     pub last_voted: Round,
+    /// Info: (20270102 - Luphia) CM-03 Restore the verified proof of entry, never a clock hint.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry_tc: Option<Tc<S>>,
     /// Info: (20261219 - Luphia)
     /// Blocks above `committed` this engine knows (proposed or fetched). Their rounds are not in
     /// mined headers (phase B checkpoints), so without them a restarted node could not walk from a
@@ -169,6 +172,7 @@ pub struct Engine<S: Scheme> {
     cfg: Config,
     scheme: S,
     guard: Option<Box<dyn SignGuard>>,
+    pinned_recovery: bool,
     round: Round,
     last_voted: Round,
     high_qc: Qc<S>,
@@ -206,6 +210,7 @@ impl<S: Scheme> Engine<S> {
             cfg,
             scheme,
             guard: None,
+            pinned_recovery: false,
             round: 0,
             last_voted: 0,
             high_qc: gqc,
@@ -223,6 +228,12 @@ impl<S: Scheme> Engine<S> {
             requested: HashSet::new(),
             finished: false,
         }
+    }
+
+    /// Info: (20270101 - Luphia) Borg patch CM-03. Only the pinned four-seat deployment opts in.
+    pub fn with_pinned_recovery(mut self) -> Self {
+        self.pinned_recovery = self.cfg.validators.len() == 4 && self.cfg.me.len() == 1;
+        self
     }
 
     /// Info: (20261231 - Luphia) CM-07 Attach after creating or resuming the engine, before start.
@@ -262,6 +273,12 @@ impl<S: Scheme> Engine<S> {
         e.high_qc = p.high_qc;
         e.last_voted = p.last_voted;
         e.round = e.high_qc.round.max(e.last_voted);
+        e.entry_tc = p.entry_tc.filter(|t| {
+            t.round.checked_add(1) == Some(e.last_voted)
+                && t.high_qc.round <= e.high_qc.round
+                && t.round > e.high_qc.round
+                && e.verify_tc(t)
+        });
         e
     }
 
@@ -289,6 +306,7 @@ impl<S: Scheme> Engine<S> {
                 .unwrap_or_else(|| self.anchor_qc()),
             high_qc: self.high_qc.clone(),
             last_voted: self.last_voted,
+            entry_tc: if self.pinned_recovery { self.entry_tc.clone() } else { None },
             blocks: {
                 let mut v: Vec<BlockInfo> = self
                     .blocks
@@ -371,6 +389,15 @@ impl<S: Scheme> Engine<S> {
     /// Info: (20261219 - Luphia) Starts the engine: enters round 1.
     pub fn start(&mut self) -> Vec<Action<S>> {
         let mut out = Vec::new();
+        // Info: (20270101 - Luphia) Borg patch CM-03. A local vote alone cannot justify a
+        // Info: (20270101 - Luphia) CM-07 new round. Wait for its QC or time out without voting again.
+        if self.pinned_recovery && self.round == self.last_voted && self.round > self.high_qc.round
+        {
+            return vec![Action::ScheduleTimeout {
+                round: self.round,
+                after_ms: self.timeout_ms(),
+            }];
+        }
         let next = self.round + 1;
         self.enter_round(next, None, &mut out);
         out
@@ -705,7 +732,11 @@ impl<S: Scheme> Engine<S> {
     ) -> Vec<Action<S>> {
         let mut out = Vec::new();
         let me = self.leader(block.round);
-        if block.round != self.round || !self.is_me(me) || self.finished {
+        if block.round != self.round
+            || !self.is_me(me)
+            || self.finished
+            || self.pinned_recovery && block.round <= self.last_voted
+        {
             return out;
         }
         let Some(sig) = self.sign(
@@ -853,7 +884,8 @@ impl<S: Scheme> Engine<S> {
     fn on_timeout_msg(&mut self, t: Timeout<S>, out: &mut Vec<Action<S>>) {
         if t.epoch != self.cfg.epoch
             || (t.signer as usize) >= self.cfg.validators.len()
-            || t.round + 2 < self.round
+            || t.round >= Round::MAX - 1
+            || t.round.saturating_add(2) < self.round
             || t.high_qc.round >= t.round
             || !self.scheme.verify(
                 t.signer,
@@ -865,7 +897,7 @@ impl<S: Scheme> Engine<S> {
             return;
         }
         if let Some(tc) = &t.last_tc
-            && tc.round + 1 == t.round
+            && tc.round.checked_add(1) == Some(t.round)
             && tc.round >= self.round
             && self.verify_tc(tc)
         {
@@ -896,10 +928,18 @@ impl<S: Scheme> Engine<S> {
             };
             self.process_tc(&tc, out);
         } else if self.cfg.validators.is_one_third(weight)
-            && t.round == self.round
+            && (t.round == self.round || self.pinned_recovery && t.round > self.round)
             && !self.timed_out.contains(&t.round)
+            && !self.finished
         {
-            // Info: (20261219 - Luphia) Some honest validator gave up on this round: join so a TC can form.
+            // Info: (20270101 - Luphia) Borg patch CM-03. Join a verified timeout, never propose
+            // Info: (20270101 - Luphia) CM-07 or vote on a minority certificate. Only a QC/TC can unblock voting.
+            if t.round > self.round {
+                self.round = t.round;
+                self.entry_tc = None;
+                self.requested.clear();
+                self.prune();
+            }
             self.local_timeout(out);
         }
     }

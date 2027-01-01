@@ -269,7 +269,7 @@ class Node:
     def get(self, path):
         if path == "/health":
             return dict(chain_id=CHAIN["chainId"], phase="pos", finalized=self.height, head=self.height,
-                        head_age_secs=1, peers=3)
+                        head_age_secs=1, peers=3, direct_peers=3)
         if path == "/api/status":
             return dict(chainId=CHAIN["chainId"], genesis=CHAIN["genesisHash"])
         return self.ready
