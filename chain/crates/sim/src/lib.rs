@@ -339,6 +339,8 @@ fn engine_for(sc: &Scenario, node: usize, epoch: u64, anchor: BlockInfo) -> Engi
         },
         MockScheme,
     )
+    // Info: (20270102 - Luphia) Borg patch CM-03. Use the production committee's timer without changing the simulated deadline.
+    .with_weighted_pacing()
 }
 
 /// Info: (20261219 - Luphia) Epoch proofs published by nodes (the announcement path), by epoch.
@@ -962,6 +964,17 @@ mod tests {
         assert!(r.safety_violations.is_empty(), "{:?}", r.safety_violations);
         assert!(r.max_epoch >= 4, "reached epoch {}", r.max_epoch);
         assert!(r.min_honest_height >= 20, "only {}", r.min_honest_height);
+    }
+
+    // Info: (20270102 - Luphia) Borg patch CM-03. Repeated silent leaders after the network stabilizes.
+    #[test]
+    fn weighted_leaders_progress_after_initial_losses() {
+        let sc = Scenario::random(39753);
+        assert_eq!(sc.duration_ms, 60_000);
+        assert!(sc.expects_liveness());
+        let report = run(&sc);
+        assert!(report.safety_violations.is_empty(), "{report:?}");
+        assert!(report.min_honest_height >= report.height_at_gst + 2, "{report:?}");
     }
 
     // Info: (20270101 - Luphia) CM-03 Include seeds that stalled without the entry certificate.

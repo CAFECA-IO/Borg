@@ -5,6 +5,7 @@
 
 | 檔案 | 修改 | 原因 |
 |---|---|---|
+| `crates/consensus/src/{engine,tests}.rs`、`node/src/validator.rs`、`sim/src/lib.rs` | CM-03 [加權委員會逾時](../docs/decisions/2027-01-02-weighted-timeouts.md) | 已有當輪逾時證書的換輪與同輪無回覆分開計時。固定席、無 Borg 掛鉤與等權席保留原計時 |
 | `crates/sim/src/{lib,main}.rs` | CM-03 固定四席集體重啟及僅三席復原的可重現測試模式 | 以保存的檢查點重建引擎，保留通用情境與驗收標準 |
 | `crates/consensus/src/{engine,tests}.rs`、`node/src/validator.rs` | CM-03、CM-07 固定四席重啟時在未取得證書的最後一輪只等待或送出逾時。超過三分之一有效權重的同輪逾時可讓落後者加入逾時 | 防止兩兩停在不同輪。重新驗證已保存的前輪逾時證書，以免三席重啟時失去證明。提案、投票、見證與三票證明規則不變 |
 | `crates/net/src/direct.rs`、`net/src/lib.rs`、`node/src/{p2p,validator,metrics}.rs`、`primitives/src/metrics.rs` | CM-03 固定同儕錯開重撥、更新 NAT 來源埠、逐連線身分與訂閱檢查，另報健康直連數 | 四席在閘道關閉時自行組網，不改變一般節點的撥號及共識規則 |

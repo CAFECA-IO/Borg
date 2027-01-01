@@ -2,6 +2,10 @@
 
 > 對照 `docs/design/CHAIN.md` §6 的 C2 列與 `docs/PHASE-4-PLAN.md`。C2 分三段，本文件隨進度更新。
 
+## 2027-01-02 加權委員會逾時
+
+CM-03 擴大模擬發現沉默席使種子 39753 超時。[計時決策與驗收範圍](decisions/2027-01-02-weighted-timeouts.md)涵蓋加權換輪、持續失聯與等權模式差異。
+
 ## 2027-01-01 四席復原與資源准入
 
 [四席復原決策](decisions/2027-01-01-caloud-direct-recovery.md)涵蓋固定同儕、重啟及逾時證書。以下測試應隨修改一併執行。實機條件及未通過的正式放行項目見[主網驗收](MAINNET-ACCEPTANCE.md)。
