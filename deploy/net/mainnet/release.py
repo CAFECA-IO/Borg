@@ -226,6 +226,12 @@ def verify(binary, files, lock, *, node=None):
     return release
 
 
+# Info: (20270101 - Luphia) CM-01 Keep NET-2 and the rendered production limits together.
+def service_limits(role, short_shared=False):
+    require(role in ROLES, "unknown role")
+    return (500 if role in GATEWAYS or short_shared else 750), 1024
+
+
 def templates(role, image=DRAFT_DIGEST, digest=DRAFT_LOCK, *, prepare=None, isolated=False, shared=False,
               full_rehearsal=False):
     require(role in ROLES, "unknown role")
@@ -244,7 +250,8 @@ def templates(role, image=DRAFT_DIGEST, digest=DRAFT_LOCK, *, prepare=None, isol
     volume = "chain-" + role
     short = isolated and not full_rehearsal
     private = prepare is not None or role not in GATEWAYS or short
-    cpus = 0.5 if role in GATEWAYS or (short and shared) else 0.75
+    cpu_millis, memory = service_limits(role, short and shared)
+    cpus = cpu_millis / 1000
     # Info: (20261228 - Luphia) Runner may stop a rendered project without deployment variables. Only runtime authorizes startup.
     compose = f"""# Info: (20261220 - Luphia) Keep this volume local to the Caloud environment.
 x-caloud-tpm: required
@@ -254,7 +261,7 @@ services:
     image: "{IMAGE}{image}"
 {command}    restart: unless-stopped
     stop_grace_period: 60s
-    mem_limit: 1g
+    mem_limit: {memory // 1024}g
     cpus: {cpus}
     environment:
       CALOUD_ENV: "${{CALOUD_ENV:-}}"
@@ -323,6 +330,13 @@ def publish(out, image, digest=DRAFT_LOCK, *, prepare=None, runners=None, isolat
         raise
 
 
+def admit_release(sheet, digest, bootnodes):
+    require(sheet.get("releaseSha256") == digest, "NET-2 release mismatch")
+    check_public_peers(bootnodes)
+    require([sheet["nodes"][role]["publicIPv4"] for role in ROLES[:4]]
+            == [address.split("/")[2] for address in bootnodes], "NET-2 address mismatch")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--public-dir", type=Path)
@@ -335,11 +349,24 @@ def main():
                         help="use full CPU only for --prepare rehearsal, never publish a route")
     parser.add_argument("--image-sha256")
     parser.add_argument("--runners", type=Path, required=True)
+    parser.add_argument("--resources", type=Path, help="approved NET-2 worksheet for mainnet")
+    parser.add_argument("--evidence-dir", type=Path, help="independent operational evidence")
     args = parser.parse_args()
     if args.full_rehearsal and args.prepare != "rehearsal":
         parser.error("--full-rehearsal is only for --prepare rehearsal; use locked rehearsalOrigins for deployment")
     runners = placement(strict(args.runners.read_bytes()))
+    def admit(preparing):
+        from resources import assess
+        require(args.resources, "mainnet requires NET-2 placement")
+        sheet = strict(args.resources.read_bytes())
+        require(assess(sheet, args.evidence_dir, preparing=preparing)["complete"], "NET-2 admission failed")
+        require({k: row["runner"] for k, row in sheet["nodes"].items()} == runners,
+                "NET-2 runner mismatch")
+        return sheet
+
     if args.prepare:
+        if args.prepare == "mainnet":
+            admit(True)
         if (not hexdigest(args.image_sha256)
                 or any(v is not None for v in (args.public_dir, args.binary, args.lock_sha256))):
             parser.error("--prepare requires --image-sha256 and no release inputs")
@@ -349,7 +376,12 @@ def main():
         parser.error("release requires --public-dir, --binary and --lock-sha256")
     lockfile = args.public_dir / "release.json"
     lock = read_lock(lockfile, args.lock_sha256)
-    verify(args.binary.resolve(strict=True), args.public_dir, lock)
+    binary = args.binary.resolve(strict=True)
+    manifest = verify(binary, args.public_dir, lock)
+    if lock["network"] == "mainnet":
+        active = (inspect_rotation(binary, args.public_dir, lock)
+                  if "rotationSha256" in lock else manifest)
+        admit_release(admit(False), args.lock_sha256, active["bootnodes"])
     publish(args.out, lock["image"][len(IMAGE):], args.lock_sha256, runners=runners,
             isolated=lock["network"] == "rehearsal", full_rehearsal="rehearsalOrigins" in lock)
 

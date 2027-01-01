@@ -63,6 +63,17 @@ impl P2pArgs {
         producer: Option<PeerId>,
         keypair: libp2p::identity::Keypair,
     ) -> Result<(NetHandle, mpsc::Receiver<NetEvent>)> {
+        self.start_network(chain, producer, keypair, false).await
+    }
+
+    // Info: (20270101 - Luphia) Borg patch CM-03. Bootstrap identities are provisioned separately.
+    pub(crate) async fn start_network(
+        &self,
+        chain: Arc<borgchain_chain::Chain>,
+        producer: Option<PeerId>,
+        keypair: libp2p::identity::Keypair,
+        pinned: bool,
+    ) -> Result<(NetHandle, mpsc::Receiver<NetEvent>)> {
         let listen = vec![
             format!("/ip4/{}/udp/{}/quic-v1", self.p2p_host, self.p2p_port).parse()?,
             format!("/ip4/{}/tcp/{}", self.p2p_host, self.p2p_port).parse()?,
@@ -96,7 +107,12 @@ impl P2pArgs {
             relay_server: self.relay_server,
             agent: crate::CLIENT_VERSION.to_string(),
         };
-        let (net, events) = borgchain_net::start(cfg, Arc::new(ChainBlocks(chain))).await?;
+        let source = Arc::new(ChainBlocks(chain));
+        let (net, events) = if pinned {
+            borgchain_net::start_pinned(cfg, source).await?
+        } else {
+            borgchain_net::start(cfg, source).await?
+        };
         tracing::info!(peer_id = %net.peer_id(), "p2p identity");
         Ok((net, events))
     }

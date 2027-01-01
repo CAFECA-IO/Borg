@@ -30,6 +30,7 @@ use libp2p::{
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, sync::Arc, time::Duration};
 use tokio::sync::{mpsc, oneshot};
+mod direct;
 
 /// Info: (20261219 - Luphia) Default P2P port (TCP and UDP/QUIC).
 pub const DEFAULT_PORT: u16 = 8017;
@@ -518,6 +519,24 @@ pub async fn start(
     cfg: NetConfig,
     source: Arc<dyn BlockSource>,
 ) -> Result<(NetHandle, mpsc::Receiver<NetEvent>), NetError> {
+    start_inner(cfg, source, direct::Direct::default()).await
+}
+
+/// Info: (20270101 - Luphia) Borg patch CM-03. Only use after verifying the bootstrap and peer pins.
+pub async fn start_pinned(
+    cfg: NetConfig,
+    source: Arc<dyn BlockSource>,
+) -> Result<(NetHandle, mpsc::Receiver<NetEvent>), NetError> {
+    let direct = direct::Direct::new(&cfg)?;
+    start_inner(cfg, source, direct).await
+}
+
+async fn start_inner(
+    cfg: NetConfig,
+    source: Arc<dyn BlockSource>,
+    direct: direct::Direct,
+) -> Result<(NetHandle, mpsc::Receiver<NetEvent>), NetError> {
+    let pinned = direct.enabled();
     let setup = |e: &dyn std::fmt::Display| NetError::Setup(e.to_string());
     let chain_id = cfg.chain_id;
     let agent = agent_string(&cfg);
@@ -536,7 +555,12 @@ pub async fn start(
                 yamux::Config::default,
             )
             .map_err(|e| setup(&e))?
-            .with_quic()
+            .with_quic_config(|mut config| {
+                if pinned {
+                    config.keep_alive_interval = Duration::from_secs(2);
+                }
+                config
+            })
             .with_dns()
             .map_err(|e| setup(&e))?
             .with_relay_client(noise::Config::new, yamux::Config::default)
@@ -572,7 +596,15 @@ pub async fn start(
                         identify::Config::new(format!("/borgchain/{chain_id}/1.0.0"), key.public())
                             .with_agent_version(agent.clone()),
                     ),
-                    ping: ping::Behaviour::default(),
+                    ping: if pinned {
+                        ping::Behaviour::new(
+                            ping::Config::new()
+                                .with_interval(Duration::from_secs(3))
+                                .with_timeout(Duration::from_secs(4)),
+                        )
+                    } else {
+                        ping::Behaviour::default()
+                    },
                     kad,
                     gossipsub,
                     stream: libp2p_stream::Behaviour::new(),
@@ -623,7 +655,7 @@ pub async fn start(
     swarm.behaviour_mut().gossipsub.subscribe(&storage_topic(chain_id)).map_err(|e| setup(&e))?;
     swarm.behaviour_mut().gossipsub.subscribe(&tx_topic(chain_id)).map_err(|e| setup(&e))?;
     swarm.behaviour_mut().gossipsub.subscribe(&nodes_topic(chain_id)).map_err(|e| setup(&e))?;
-    for addr in &cfg.bootnodes {
+    for addr in cfg.bootnodes.iter().filter(|_| !pinned) {
         if let Some(peer) = peer_of(addr) {
             swarm.behaviour_mut().kad.add_address(&peer, addr.clone());
         }
@@ -637,13 +669,21 @@ pub async fn start(
     let (cmd_tx, cmd_rx) = mpsc::channel(256);
     let (ev_tx, ev_rx) = mpsc::channel(EVENT_BUFFER);
     let book = nodes::NodeBook::default();
-    tokio::spawn(run(swarm, cfg, kad_protocol, cmd_rx, cmd_tx.clone(), ev_tx, book.clone()));
+    tokio::spawn(run(
+        swarm,
+        (cfg, direct),
+        kad_protocol,
+        cmd_rx,
+        cmd_tx.clone(),
+        ev_tx,
+        book.clone(),
+    ));
     Ok((NetHandle { cmd: cmd_tx, bitswap, peer_id, book }, ev_rx))
 }
 
 async fn run(
     mut swarm: Swarm<Behaviour>,
-    cfg: NetConfig,
+    (cfg, mut direct): (NetConfig, direct::Direct),
     kad_protocol: StreamProtocol,
     mut cmd_rx: mpsc::Receiver<Command>,
     cmd_tx: mpsc::Sender<Command>,
@@ -688,7 +728,11 @@ async fn run(
     let mut chain_peers: HashMap<PeerId, std::time::Instant> = HashMap::new();
     // Info: (20261229 - Luphia) CM-02 Retry only pinned QUIC addresses, even after a cold start without peers.
     let mut retries = HashMap::new();
-    let mut reconnect = tokio::time::interval(Duration::from_secs(2));
+    let mut reconnect = tokio::time::interval(if direct.enabled() {
+        Duration::from_millis(500)
+    } else {
+        Duration::from_secs(2)
+    });
     reconnect.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut subs_tick = tokio::time::interval(Duration::from_secs(5));
     subs_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -704,6 +748,10 @@ async fn run(
     loop {
         tokio::select! {
             _ = reconnect.tick() => {
+                if direct.enabled() {
+                    direct.tick(&mut swarm, &conns, &ctopic.hash());
+                    continue;
+                }
                 use libp2p::swarm::dial_opts::{DialOpts, PeerCondition};
                 let now = std::time::Instant::now();
                 for addr in &cfg.bootnodes {
@@ -894,7 +942,11 @@ async fn run(
                     conn_ip.remove(&peer_id);
                     book.disconnected(&peer_id);
                     chain_peers.remove(&peer_id);
-                    if redial.remove(&peer_id) {
+                    if direct.pinned(&peer_id) {
+                        swarm.behaviour_mut().gossipsub.remove_explicit_peer(&peer_id);
+                        direct.closed(&peer_id);
+                    }
+                    if redial.remove(&peer_id) && !direct.pinned(&peer_id) {
                         let _ = swarm.dial(peer_id);
                     }
                     storage_rate.remove(&peer_id);
@@ -904,7 +956,8 @@ async fn run(
                     let relayed = endpoint.get_remote_address().iter().any(|p| matches!(p, Protocol::P2pCircuit));
                     conns.entry(peer_id).or_default().insert(
                         connection_id,
-                        ConnInfo { relayed, opened: std::time::Instant::now(), last_pong: None },
+                        ConnInfo { relayed, opened: std::time::Instant::now(), last_pong: None,
+                            verified: false, quic: endpoint.get_remote_address().iter().any(|p| matches!(p, Protocol::QuicV1)) },
                     );
                     reach.insert(peer_id, addr_scope(endpoint.get_remote_address()));
                     if let Some(ip) = nodes::public_ip(endpoint.get_remote_address()) {
@@ -914,7 +967,7 @@ async fn run(
                         deliver(&ev_tx, NetEvent::Connected(peer_id));
                     }
                 }
-                SwarmEvent::Behaviour(BehaviourEvent::Identify(identify::Event::Received { peer_id, info, .. })) => {
+                SwarmEvent::Behaviour(BehaviourEvent::Identify(identify::Event::Received { peer_id, info, connection_id })) => {
                     let remote = info.agent_version.split_whitespace().find_map(|t| t.strip_prefix("fork/"));
                     let verdict = match (&cfg.fork_check, remote) {
                         (None, _) => PeerRules::Compatible,
@@ -940,6 +993,14 @@ async fn run(
                         ),
                         PeerRules::Compatible => {}
                     }
+                    // Info: (20270101 - Luphia) CM-03 Never promote arbitrary discovered peers.
+                    if direct.pinned(&peer_id)
+                        && let Some(c) = conns.get_mut(&peer_id).and_then(|cs| cs.get_mut(&connection_id))
+                        && c.quic && !c.relayed && !c.verified
+                    {
+                        c.verified = true;
+                        swarm.behaviour_mut().gossipsub.add_explicit_peer(&peer_id);
+                    }
                     chain_peers.entry(peer_id).or_insert_with(std::time::Instant::now);
                     book.observe_peer(peer_id, &info.agent_version, conn_ip.get(&peer_id).copied(), &info.listen_addrs);
                     if nodes::public_ip(&info.observed_addr).is_some() {
@@ -963,7 +1024,7 @@ async fn run(
                             listen_via_relays(&mut swarm, &relay_candidates, &mut relayed);
                         }
                     }
-                    if info.protocols.contains(&kad_protocol) {
+                    if !direct.pinned(&peer_id) && info.protocols.contains(&kad_protocol) {
                         // Info: (20261219 - Luphia) Only addresses others can use: public ones, plus private or loopback
                         // Info: (20261219 - Luphia) ones when we reach this peer that way ourselves (LAN, local tests).
                         // Info: (20261219 - Luphia) Otherwise nodes behind NAT or in containers would spread 192.168.x /
@@ -1157,6 +1218,9 @@ const SUBSCRIPTION_GRACE: Duration = Duration::from_secs(20);
 /// Info: (20261219 - Luphia) One open connection to a peer.
 #[derive(Debug, Clone, Copy)]
 struct ConnInfo {
+    // Info: (20270101 - Luphia) CM-03 Require identity and QUIC on the same connection.
+    verified: bool,
+    quic: bool,
     /// Info: (20261219 - Luphia) Through a circuit relay.
     relayed: bool,
     /// Info: (20261219 - Luphia) When it was established.
@@ -1374,6 +1438,8 @@ mod scope_tests {
         let t0 = std::time::Instant::now();
         let at = |s: u64| t0 + Duration::from_secs(s);
         let c = |relayed, opened, pong: Option<u64>| ConnInfo {
+            verified: false,
+            quic: false,
             relayed,
             opened: at(opened),
             last_pong: pong.map(at),

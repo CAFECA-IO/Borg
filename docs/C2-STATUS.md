@@ -2,6 +2,16 @@
 
 > 對照 `docs/design/CHAIN.md` §6 的 C2 列與 `docs/PHASE-4-PLAN.md`。C2 分三段，本文件隨進度更新。
 
+## 2027-01-01 四席復原與資源准入
+
+[四席復原決策](decisions/2027-01-01-caloud-direct-recovery.md)涵蓋固定同儕、重啟及逾時證書。以下測試應隨修改一併執行。實機條件及未通過的正式放行項目見[主網驗收](MAINNET-ACCEPTANCE.md)。
+
+| 要求 | 自動化測試 |
+|---|---|
+| CM-03 驗明身分與訂閱才計為直連，閘道全停仍可復原 | `partial_identity_stale_ping_and_other_topics_do_not_count`、`direct_consensus_recovers_without_a_gateway`、`rehearse.py --no-transactions --direct-only` |
+| CM-03、CM-07 重啟不重投，須有法定人數才可確定區塊 | `pinned_restart_waits_on_unfinished_votes_without_reproposing`、`late_seat_joins_only_verified_distinct_timeouts_and_still_requires_a_quorum`、`pinned_restart_retains_only_a_verified_certificate_for_the_last_vote`、`recover_pinned_committee_from_disk` |
+| CM-01、NET-2 覆核實體放置、成本、共用資源與證據 | `test_fault_domains_cost_and_capacity`、`test_unverifiable_or_reused_evidence_and_shared_witness`、`test_failed_mislabelled_and_stale_receipts_are_rejected`、`test_simultaneous_networks_cannot_reuse_addresses_or_persistent_resources` |
+
 ## 2026-12-20 引導網與 Explorer 整合
 
 | 範圍 | 本機結果 | 正式放行前 |

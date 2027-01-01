@@ -82,6 +82,8 @@ class Probe:
                               self.first if self.first is not None else clock))
         before = utc < self.timestamp
         lag = metrics["head"] - n
+        # Info: (20270101 - Luphia) CM-03 Other peers and stale sockets cannot satisfy direct quorum.
+        direct = metrics.get("direct_peers")
         if self.incident:
             status = self.incident
         elif before:
@@ -96,6 +98,8 @@ class Probe:
             status = "waiting_checkpoint"
         elif not 0 <= lag <= 2 or metrics["head_age_secs"] >= 60 or metrics["peers"] == 0:
             status = "behind"
+        elif type(direct) is not int or not 2 <= direct <= (3 if self.role.startswith("v") else 4):
+            status = "insufficient_direct_peers"
         elif self.certificates and contract_digest != self.certificates[1]:
             status = "certificates_mismatch"
         else:
@@ -104,7 +108,7 @@ class Probe:
         self.current = dict(live=True, ready=status == "ready", status=status, role=self.role, time=utc,
                             chainId=chain_id, genesis=genesis["hash"], height=n, blockHash=block["hash"],
                             stateRoot=block["stateRoot"], supply=str(supply), minted=str(minted),
-                            lag=lag, stalledSeconds=elapsed)
+                            lag=lag, directPeers=direct, stalledSeconds=elapsed)
         if self.rotation:
             self.current["rotationSha256"] = self.rotation
         if self.lock_sha256:

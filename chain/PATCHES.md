@@ -5,6 +5,9 @@
 
 | 檔案 | 修改 | 原因 |
 |---|---|---|
+| `crates/sim/src/{lib,main}.rs` | CM-03 固定四席集體重啟及僅三席復原的可重現測試模式 | 以保存的檢查點重建引擎，保留通用情境與驗收標準 |
+| `crates/consensus/src/{engine,tests}.rs`、`node/src/validator.rs` | CM-03、CM-07 固定四席重啟時在未取得證書的最後一輪只等待或送出逾時。超過三分之一有效權重的同輪逾時可讓落後者加入逾時 | 防止兩兩停在不同輪。重新驗證已保存的前輪逾時證書，以免三席重啟時失去證明。提案、投票、見證與三票證明規則不變 |
+| `crates/net/src/direct.rs`、`net/src/lib.rs`、`node/src/{p2p,validator,metrics}.rs`、`primitives/src/metrics.rs` | CM-03 固定同儕錯開重撥、更新 NAT 來源埠、逐連線身分與訂閱檢查，另報健康直連數 | 四席在閘道關閉時自行組網，不改變一般節點的撥號及共識規則 |
 | `crates/net/src/tests.rs` | macOS 用 `lsof` 統計測試行程已建立的 TCP 連線，並確認有監聽中的通訊端 | macOS 沒有 Linux 的 `/proc/self/fd` |
 | `crates/node/tests/m46_finality.rs` | 檢查整段私有分支的重組次數、深度與最終鏈頭 | 同難度時，雜湊排序可能讓重組提早發生，最後一塊只延長新鏈 |
 | 上游程式、合約、腳本與設定的註解（2026-12-19） | 依 `../docs/DESIGN-LANGUAGE.md` §3.3 補上類型、日期與作者，保留 CLI 說明與工具指令 | 同步上游時另行套用註解格式，避免把純排版變更混入協定補丁 |

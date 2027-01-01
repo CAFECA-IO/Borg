@@ -313,3 +313,151 @@ fn a_refused_vote_does_not_count_even_when_the_proposer_is_the_next_leader() {
         assert_eq!(*trace.lock().unwrap(), expected);
     }
 }
+
+// Info: (20270101 - Luphia) Borg patch CM-03. Reproduce two restart groups at the same QC.
+#[test]
+fn pinned_restart_waits_on_unfinished_votes_without_reproposing() {
+    let (sks, pks) = bls_set(4);
+    let scheme = BlsScheme::new(pks.clone(), &[]);
+    let anchor = B256::repeat_byte(1);
+    let qc = qc_for(&sks, &scheme, 0, 21, B256::repeat_byte(2), 17, &[0, 1, 3]);
+    let mut engines = Vec::new();
+    let mut timeouts = Vec::new();
+    for (member, last) in [21, 22, 22, 21].into_iter().enumerate() {
+        let cfg = Config::genesis(8017, ValidatorSet::equal(4), Some(member as u16), anchor, 1000);
+        let mut saved = Engine::new(cfg.clone(), scheme.clone()).persisted();
+        saved.high_qc = qc.clone();
+        saved.last_voted = last;
+        let signer = BlsScheme::new(pks.clone(), &sks[member..=member]);
+        let mut e = Engine::resume(cfg, signer, saved).with_pinned_recovery();
+        let start = e.start();
+        assert_eq!(e.round(), 22);
+        if last == 22 {
+            assert!(matches!(start.as_slice(), [Action::ScheduleTimeout { round: 22, .. }]));
+            let block =
+                BlockInfo { hash: B256::repeat_byte(3), parent: qc.block, round: 22, height: 18 };
+            assert!(e.on_proposed(block, qc.clone(), None, vec![]).is_empty());
+        }
+        for a in e.on_timeout(22) {
+            if let Action::Broadcast(t @ Message::Timeout(_)) = a {
+                timeouts.push(t);
+            }
+        }
+        engines.push(e);
+    }
+    assert_eq!(timeouts.len(), 4);
+    for e in &mut engines {
+        for t in &timeouts {
+            e.on_message(t.clone());
+        }
+        assert_eq!(e.round(), 23);
+        assert_eq!(e.persisted().last_voted, 22);
+        assert_eq!(serde_json::to_vec(e.high_qc()).unwrap(), serde_json::to_vec(&qc).unwrap());
+    }
+}
+
+// Info: (20270101 - Luphia) Borg patch CM-07. No vote, proposal or commit on two timeouts.
+#[test]
+fn late_seat_joins_only_verified_distinct_timeouts_and_still_requires_a_quorum() {
+    let (sks, pks) = bls_set(4);
+    let anchor = B256::repeat_byte(1);
+    let cfg = Config::genesis(8017, ValidatorSet::equal(4), Some(0), anchor, 1000);
+    let fresh = || Engine::new(cfg.clone(), BlsScheme::new(pks.clone(), &sks[..1]));
+    let timeout = |i: u16, id| {
+        Message::Timeout(Timeout {
+            epoch: 0,
+            round: 23,
+            high_qc: Qc::anchor(0, anchor, 0),
+            signer: i,
+            sig: sks[i as usize].sign(&timeout_msg(id, 0, 23, 0)),
+            last_tc: None,
+        })
+    };
+    let mut ordinary = fresh();
+    ordinary.start();
+    let mut e = fresh().with_pinned_recovery();
+    e.start();
+    for message in [timeout(1, 8017), timeout(1, 8017), timeout(2, 8018)] {
+        assert!(e.on_message(message).is_empty());
+        assert_eq!(e.round(), 1);
+    }
+    for i in [1, 2] {
+        ordinary.on_message(timeout(i, 8017));
+    }
+    assert_eq!(ordinary.round(), 1);
+    let acts = e.on_message(timeout(2, 8017));
+    assert!(
+        acts.iter().any(|a| matches!(a, Action::Broadcast(Message::Timeout(t)) if t.round == 23))
+    );
+    assert!(acts.iter().all(|a| matches!(
+        a,
+        Action::ScheduleTimeout { .. }
+            | Action::Broadcast(Message::Timeout(_))
+            | Action::Propose { round: 24, tc: Some(_), .. }
+    )));
+    assert_eq!(e.round(), 24);
+    assert_eq!(e.persisted().last_voted, 23);
+    assert_eq!(e.high_qc().round, 0);
+    assert_eq!(e.committed().height, 0);
+    assert!(e.on_timeout(23).is_empty());
+}
+
+// Info: (20270102 - Luphia) Borg patch CM-03. Two lagging validators, one ahead, one offline.
+#[test]
+fn pinned_restart_retains_only_a_verified_certificate_for_the_last_vote() {
+    let (sks, pks) = bls_set(4);
+    let anchor = B256::repeat_byte(1);
+    let cfg = |i| Config::genesis(8017, ValidatorSet::equal(4), Some(i), anchor, 1000);
+    let signer = |i: usize| BlsScheme::new(pks.clone(), &sks[i..=i]);
+    let mut ahead = Engine::new(cfg(2), signer(2)).with_pinned_recovery();
+    ahead.start();
+    for i in [0, 1, 2] {
+        ahead.on_message(Message::Timeout(Timeout {
+            epoch: 0,
+            round: 1,
+            high_qc: Qc::anchor(0, anchor, 0),
+            signer: i,
+            sig: sks[i as usize].sign(&timeout_msg(8017, 0, 1, 0)),
+            last_tc: None,
+        }));
+    }
+    ahead.on_timeout(2);
+    let encoded = serde_json::to_vec(&ahead.persisted()).unwrap();
+    let restore = |saved| Engine::resume(cfg(2), signer(2), saved).with_pinned_recovery();
+    let mut recovered = restore(serde_json::from_slice(&encoded).unwrap());
+    assert!(matches!(recovered.start().as_slice(), [Action::ScheduleTimeout { round: 2, .. }]));
+    let message = recovered
+        .on_timeout(2)
+        .into_iter()
+        .find_map(|a| match a {
+            Action::Broadcast(Message::Timeout(t)) if t.last_tc.is_some() => Some(t),
+            _ => None,
+        })
+        .expect("the two remaining validators must be able to follow");
+    for i in [0, 1] {
+        let mut peer = Engine::new(cfg(i), signer(i as usize)).with_pinned_recovery();
+        peer.start();
+        peer.on_timeout(1);
+        peer.on_message(Message::Timeout(message.clone()));
+        assert_eq!(peer.round(), 2);
+        assert_eq!(peer.committed().height, 0);
+    }
+    for mode in 0..4 {
+        let mut saved = ahead.persisted();
+        let tc = saved.entry_tc.as_mut().unwrap();
+        match mode {
+            0 => tc.entries.truncate(2),
+            1 => tc.entries[0].2 = sks[0].sign(&timeout_msg(8018, 0, 1, 0)),
+            2 => saved.last_voted = 3,
+            _ => saved.entry_tc = None,
+        }
+        let data = serde_json::to_vec(&saved).unwrap();
+        if mode == 3 {
+            assert!(!String::from_utf8_lossy(&data).contains("entry_tc"));
+        }
+        let mut resumed = restore(serde_json::from_slice(&data).unwrap());
+        resumed.start();
+        assert!(resumed.persisted().entry_tc.is_none());
+        assert_eq!(resumed.round(), saved.last_voted);
+    }
+}

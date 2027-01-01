@@ -580,6 +580,9 @@ impl Validator {
             ?mode,
             "epoch starting"
         );
+        // Info: (20270101 - Luphia) Borg patch CM-03. Preserve ordinary chain startup.
+        let engine =
+            if self.chain.rules().borg_bootstrap { engine.with_pinned_recovery() } else { engine };
         let engine = match &host_head {
             Some((witness, _)) => engine.with_sign_guard(witness.clone()),
             None => engine,
@@ -2071,7 +2074,7 @@ pub async fn run_checked(
         chain.set_gas_target(g);
     }
     let (net, events) = match identity {
-        Some(key) => args.p2p.start_with_identity(chain.clone(), None, key.peer).await?,
+        Some(key) => args.p2p.start_network(chain.clone(), None, key.peer, true).await?,
         None => args.p2p.start(&args.datadir, chain.clone(), None).await?,
     };
     let (events, mut storage_rx) = crate::storage::split(events);
