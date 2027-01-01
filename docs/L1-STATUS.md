@@ -64,6 +64,17 @@
       musl 不行（`borg-exec` 的沙箱用到 glibc 才有的常數）。
     - 換下的檔案留在 `/srv/locutus-vision/*.prev-platform`。
 
+## Locutus l012
+
+2027-01-01 · [DeepSeek 節點](../deploy/locutus/README.md#l012)
+
+| 項目 | 驗收依據 |
+|---|---|
+| 實機故障 | l011 通過自檢，後端已載入，但 `locutusd` 回報 `engine=healthy`、`reason=model_failed`。內部金鑰查不到模型，直接請求回 404。 |
+| 版本來源 | [dsv41 的 INFO](https://github.com/Niko1221/Strata/blob/v0.2.47/engine/src/dsv41/ds4_model.cu#L17312-L17314) 回報 `engine=ds4-0.1`。[Strata 的載入流程](https://github.com/Niko1221/Strata/blob/v0.2.47/terminal/serve/server.py#L1575-L1578) 用此值覆蓋清單版本，[模型屬性](https://github.com/Niko1221/Strata/blob/v0.2.47/terminal/serve/server.py#L11815-L11817) 因此顯示 `Strata ds4-0.1`。 |
+| 自檢 | `verify-engine.py --deepseek` 驗簽與核對檔案後，執行 `strata-dsv41 --version`，比對 0.1.99 與 BUILD.json 的提交。 |
+| 代號與能力 | `deepseek_runtime_label_needs_the_pinned_engine_and_startup_checks` 在舊版重現誤判。新版拒絕錯誤版本、未知代號、其他模型及缺少自檢的代號。原有 `deepseek_requires_verified_runtime_and_template` 繼續檢查模板及能力上限。 |
+
 ## Locutus l011
 
 2027-01-01 · [DeepSeek 節點](../deploy/locutus/README.md#l011)本機驗收

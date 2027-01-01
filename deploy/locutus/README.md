@@ -1,6 +1,6 @@
 # 供應平台的 Locutus 節點映像
 
-目前的 DeepSeek 節點請看 [l011 建置與部署](#l011)。舊版 Qwen、測試後端及當時的預設值保留供查閱。
+目前的 DeepSeek 節點請看 [l012 建置與部署](#l012)。舊版 Qwen、測試後端及當時的預設值保留供查閱。
 
 > 2026-12-16 建立。計畫與現況：`docs/AIHUB-LOCUTUS-PLAN.md`；協定：`docs/spec/locutus-platform-link.md`。
 > **現況（2026-12-17）：`mock` 預設檔已在本機走完（握手、三種格式、收據、SIGTERM、降權、後端金鑰、下載與核對）。映像 `l001` 已建置、推送並公開，`mock` 在 Docker 裡走通（主人的 Mac，amd64 模擬：握手與三種格式的收據）；`qwen4-35b-a3b` 預設檔的檔案清單與 sha256 已填，但沒有在有 GPU 的機器上執行過。**
@@ -67,7 +67,7 @@ Strata 的要求（它的 Docker 說明）：
 
 | id | 後端 | 狀態 |
 |---|---|---|
-| `deepseek-v4.1-flash-1214` | Strata 0.2.47，dsv41 0.1.99 | l010、l011 專用，不包含假後端 |
+| `deepseek-v4.1-flash-1214` | Strata 0.2.47，dsv41 0.1.99 | l012 使用 DeepSeek 專用映像，不包含假後端 |
 | `mock` | 映像內的假後端（`examples/mock_backend.rs`），不需要 GPU、不下載 | 可用：給平台測試集線器 |
 | `qwen4-35b-a3b` | Strata 的 Ultra 檔 | 檔案與 sha256 已固定；**沒有在有 GPU 的機器上執行過** |
 
@@ -155,21 +155,26 @@ docker login ghcr.io          # GitHub 帳號，權杖要有 write:packages
 
 先更新 AIHub 以接受 model_prepare。權重校驗後，Strata 的準備與完整性檢查顯示為準備模型檔案，開始載入後忽略延遲的準備訊息。
 
-## l011
+## l012
 
 從 Borg 倉庫根目錄執行。Docker 需已登入 GHCR 並有套件寫入權限。建置腳本會把目前的 Git 提交寫入映像。
 
 ```sh
 cargo zigbuild --locked --release --target x86_64-unknown-linux-gnu.2.31 -p borg-locutus --bin locutusd &&
 install -m 0755 target/x86_64-unknown-linux-gnu/release/locutusd deploy/locutus/locutusd &&
-./deploy/locutus/build-push.sh l011 &&
-docker buildx imagetools inspect ghcr.io/cafeca-io/borg-locutus:l011
+./deploy/locutus/build-push.sh l012 &&
+docker buildx imagetools inspect ghcr.io/cafeca-io/borg-locutus:l012
 ```
 
 - 使用 `Dockerfile.deepseek`，沿用 l010 的六個權重檔與 `/data`。Strata 0.2.47 的 Python 3.12 安裝 `schema.lock` 指定版本並比對雜湊。建置與啟動都要驗證引擎、檢查 JSON Schema 正反例和 DSML 的強制與指定工具前綴。
 - Caloud 保留 `gpu_singleton: true`，省略 `x-caloud.gpu_memory`。整卡預留防止其他服務共用。若預留值低於驅動顯示的容量，或無法取得卡容量，節點會在下載前結束。GPU 預留不代表模型已載入。
 - 就緒條件包括模型清單、健康檢查與 `/props` 一致。模板須符合 1214 的實際雜湊，並通過引擎與驗證器自檢，才回報推理、可指定工具及嚴格輸出。Schema 驗證發生在 Strata 送出最後答案之前，不保證模型每次都能產生合規答案。
-- 確認遠端映像可讀取後，才將 AIHub 的映像標籤改成 `l011`。驗收要涵蓋錯誤 Schema（400）、無解條件（502 或串流錯誤）、工具選擇、首個 token 耗時及長上下文顯存用量。回復時只改回已發布的 `l010`，保留整卡預留、節點身分與資料卷。舊版無法提供相同能力。
+- dsv41 的 `INFO engine=ds4-0.1` 會讓 Strata 在 `/props` 送出 `Strata ds4-0.1`。只有通過清單、簽章、檔案、執行檔版本與提交核對的 0.1.99，且啟動自檢成功，才接受這個完整代號。節點仍回報 `engineVersion=0.1.99`。其他版本和模型不能沿用這個代號。
+- 確認遠端映像可讀取後，才將 AIHub 的映像標籤改成 `l012`。驗收要涵蓋錯誤 Schema（400）、無解條件（502 或串流錯誤）、工具選擇、首個 token 耗時及長上下文顯存用量。若需復原，保留整卡預留、節點身分與資料卷。舊版 `l010` 只提供基本能力，不能用於嚴格驗證。
+
+### l011
+
+實機會把 dsv41 的代號誤判為版本衝突。即使 Strata 已就緒，節點仍回報 `model_failed`，AIHub 會停止派送。詳見[驗收紀錄](../../docs/L1-STATUS.md#locutus-l012)。
 
 ### l010 · DeepSeek-V4.1-Flash-1214
 

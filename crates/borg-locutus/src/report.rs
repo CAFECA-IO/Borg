@@ -4,6 +4,7 @@ use serde_json::{json, Value};
 use std::time::Duration;
 
 const DEEPSEEK: &str = "deepseek-v4.1-flash-gsq-rco-iq1_s";
+const DEEPSEEK_VERSION: &str = "0.1.99";
 const ULTRA: &str = "qwen4-35b-a3b-ultra";
 // Info: (20270101 - Luphia) SHA-256 來自 1214 第一個 GGUF 分片的 tokenizer.chat_template，換模板須重新驗證能力。
 const DEEPSEEK_TEMPLATE: &str = "903df607cc3b40f00e3385cda730c66a2b542489754b9a9d9add88bc7b1a5f6f";
@@ -183,7 +184,7 @@ fn strata_caps(out: &mut Value, backend: &str, props: &Value, schema: bool) {
 fn verified_template_caps(out: &mut Value, backend: &str, hash: &str, schema: bool) {
     match (backend, hash) {
         (ULTRA, ULTRA_TEMPLATE) => {}
-        (DEEPSEEK, DEEPSEEK_TEMPLATE) if out["engineVersion"] == "0.1.99" => {}
+        (DEEPSEEK, DEEPSEEK_TEMPLATE) if out["engineVersion"] == DEEPSEEK_VERSION => {}
         _ => return,
     }
     // Info: (20270101 - Luphia) DeepSeek 的工具強制選擇和嚴格輸出必須通過同一組啟動自檢。
@@ -299,7 +300,15 @@ fn enrich_strata(
             return;
         }
     }
-    if let (ULTRA | DEEPSEEK, Some(version)) = (backend, version) {
+    // Info: (20270101 - Luphia) Strata 0.2.47 用 INFO 的引擎代號覆蓋版本。只在已驗證的 dsv41 接受這個完整代號。
+    if backend == DEEPSEEK && props["build_info"] == "Strata ds4-0.1" {
+        if version != Some(DEEPSEEK_VERSION) || !schema {
+            out["state"] = json!("unhealthy");
+            out["issue"] = json!("model_failed");
+            return;
+        }
+        out["engineVersion"] = json!(DEEPSEEK_VERSION);
+    } else if let (ULTRA | DEEPSEEK, Some(version)) = (backend, version) {
         check_engine(out, props, version);
     }
     strata_caps(out, backend, props, schema);
@@ -376,7 +385,17 @@ pub(super) fn snapshot(cfg: &LinkConfig) -> Snapshot {
         .take(12)
         .map(|id| id.chars().take(150).collect::<String>())
         .collect();
-    let status:Vec<_>=cfg.models.iter().zip(&models).map(|(m,v)|json!({"model":m.id,"expected":m.backend_id(),"engine":v["engine"],"state":v["state"],"reason":v["issue"]})).collect();
+    let status: Vec<_> = cfg
+        .models
+        .iter()
+        .zip(&models)
+        .map(|(m, v)| {
+            json!({
+                "model":m.id, "expected":m.backend_id(), "engine":v["engine"],
+                "engineVersion":v["engineVersion"], "state":v["state"], "reason":v["issue"]
+            })
+        })
+        .collect();
     Snapshot {
         frame: json!({"t":"report","models":models}).to_string(),
         diagnostic: json!({"actual":actual,"reports":status}).to_string(),
@@ -552,6 +571,46 @@ fn deepseek_requires_verified_runtime_and_template() {
         assert_eq!(out["issue"], issue);
         assert_eq!(out["state"], "unhealthy");
         assert!(out["responseFormat"].is_null());
+    }
+}
+
+// Info: (20270101 - Luphia) 實際 dsv41 回傳 INFO engine=ds4-0.1，模擬引擎直接讀 BUILD.json 會漏掉此差異。
+#[test]
+fn deepseek_runtime_label_needs_the_pinned_engine_and_startup_checks() {
+    let probe = |backend, build: &str, version, schema| {
+        let mut out = json!({"state":"ready","engine":"healthy"});
+        let props = json!({
+            "model_alias":backend, "is_sleeping":false, "build_info":build,
+            "chat_template":"unknown", "chat_template_caps":{
+                "supports_tools":true, "supports_tool_calls":true, "supports_parallel_tool_calls":true
+            }
+        });
+        enrich_strata(&mut out, backend, &props, version, schema);
+        out
+    };
+    let label = "Strata ds4-0.1";
+    let pinned = Some("0.1.99");
+    let mut ready = probe(DEEPSEEK, label, pinned, true);
+    assert_eq!(ready["state"], "ready");
+    assert_eq!(ready["engineVersion"], "0.1.99");
+    assert_eq!(ready["parallelToolCalls"], true);
+    assert!(ready["responseFormat"].is_null() && ready["toolChoice"].is_null());
+    verified_template_caps(&mut ready, DEEPSEEK, DEEPSEEK_TEMPLATE, true);
+    assert_eq!(ready["toolChoice"], "any");
+    assert_eq!(ready["responseFormat"], "json_schema");
+    assert_eq!(ready["reasoning"], true);
+    for bad in [
+        probe(DEEPSEEK, label, None, true),
+        probe(DEEPSEEK, label, Some("0.1.98"), true),
+        probe(DEEPSEEK, label, pinned, false),
+        probe(DEEPSEEK, "Strata ds4-0.10", pinned, true),
+        probe(DEEPSEEK, "Strata ds4-0.1 0.1.98", pinned, true),
+        probe(DEEPSEEK, "Strata 0.1.98", pinned, true),
+        probe(ULTRA, label, Some("0.1.94"), true),
+    ] {
+        assert_eq!(bad["state"], "unhealthy", "{bad}");
+        assert_eq!(bad["issue"], "model_failed");
+        assert!(bad["responseFormat"].is_null() && bad["toolChoice"].is_null());
     }
 }
 
